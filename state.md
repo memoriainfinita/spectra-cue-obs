@@ -29,7 +29,7 @@ last_updated: 2026-07-01
 - [x] Plan de investigación: métodos para crear el plugin — `docs/plan-investigacion.md`
 - [x] Ejecutar la investigación → hallazgos en `docs/investigacion-hallazgos.md`
 - [x] Investigación 2 (QLab, vídeo, mercado) — hallazgos en `docs/investigacion-hallazgos-2.md`; C–F del plan quedan para la PoC y código de referencia
-- [ ] PoC: dock con HTML + botón que dispara un sonido (toolchain, browser panel, audio sin escena, canal JS→C++)
+- [x] PoC: dock con HTML + botón que dispara un sonido — superada, resultados en `docs/poc-resultados.md`, código en `poc/`
 - [ ] Diseñar el plugin y sus capacidades (brainstorming)
 
 ## History
@@ -54,3 +54,13 @@ niveles, stages); vídeo sobre programa confirmado vía canales de salida 7+ (pa
 Downstream Keyer); mercado libre — no existe QLab para OBS, demanda registrada en
 ideas.obsproject.com (oct 2025). Decidido: PoC antes del brainstorming (dock HTML +
 botón + sonido) para validar toolchain, browser panel, audio sin escena y canal JS→C++.
+
+### 2026-07-02 — Sesión 2 (cont.): PoC superada
+
+Toolchain instalado (Build Tools 2022 + SDK 22621 + CMake 4.3.3, winget). Plugin
+`spectra-poc` (código en `poc/`, sobre obs-plugintemplate) compila y carga en el OBS
+32.1.1 de Steam. Validado: dock CEF de terceros (panel API v3, window.obsstudio
+presente), audio sin escena (canal 62, en mixer, retrigger fiable), imagen sobre
+programa (canal 61, toggle), JS→C++ vía HTTP local (round-trip 6.4 ms). Vía híbrida
+confirmada como arquitectura. Resultados: `docs/poc-resultados.md`. Instalación de
+plugin en `%ProgramData%\obs-studio\plugins\`.

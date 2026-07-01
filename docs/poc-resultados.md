@@ -1,0 +1,48 @@
+---
+created: 2026-07-02
+status: completado
+codigo: ../poc/
+---
+
+# PoC — resultados
+
+Objetivo: validar los supuestos técnicos de la vía híbrida (motor nativo C++ + UI en browser panel) antes del diseño. Criterio de éxito: dock con HTML cuyo botón dispara un sonido.
+
+## Entorno
+
+- OBS Studio 32.1.1 (Steam: `C:\Program Files (x86)\Steam\steamapps\common\OBS Studio`)
+- Toolchain instalado en esta PoC: VS 2022 Build Tools 17.14 + Windows SDK 10.0.22621 + CMake 4.3.3 (winget)
+- Base: obs-plugintemplate (master, jul 2026), renombrado `spectra-poc`, `ENABLE_FRONTEND_API` + `ENABLE_QT` + Qt6 Network
+
+## Resultados
+
+| Supuesto | Resultado |
+|----------|-----------|
+| Toolchain Windows | Compila a la primera; plugin carga en OBS 32.1.1 |
+| Browser panel desde plugin de terceros | Dock CEF funcionando; `obs_browser_init_panel()` devuelve QCef, panel API v3 |
+| `window.obsstudio` en panels | Presente, v2.26.8 |
+| Audio sin escena | `ffmpeg_source` oculto en canal 62: suena sin fuentes en escena, visible en el mixer, retrigger fiable en ráfaga (<300 ms entre disparos) |
+| Imagen sobre programa | `image_source` en canal 61: aparece/desaparece sobre la salida de programa sin tocar escenas |
+| Canal JS→C++ | Servidor HTTP local (QTcpServer, 127.0.0.1:42839) + `fetch()` desde el panel: round-trip 6.4 ms |
+
+## Mecanismos verificados en código propio
+
+- Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
+- CEF: header `browser-panel.hpp` vendoreado; `cef->init_browser()` + `wait_for_browser_init()` antes de `create_widget()`; URL `file:///` vía `QUrl::fromLocalFile`
+- Audio: `obs_source_create("ffmpeg_source")` + `obs_source_set_hidden` + `obs_set_output_source(62, ...)`; retrigger con `obs_source_media_restart`
+- Imagen: ídem con `image_source` en canal 61; toggle asignando/quitando el source del canal
+- JS→C++: HTTP con header `Access-Control-Allow-Origin: *` (necesario: la página es origen `file://`)
+
+## Notas de iteración
+
+- Plugin instalado en `%ProgramData%\obs-studio\plugins\spectra-poc\` (bin\64bit + data) — OBS de Steam lo carga sin tocar su carpeta
+- El dll queda bloqueado mientras OBS corre: cerrar OBS antes de recopiar
+- Matar el proceso obs64 provoca el diálogo "unclean shutdown" al arrancar (elegir "Iniciar normalmente"; Safe Mode desactiva plugins de terceros): cerrar OBS por vía normal
+- Aviso benigno en log: "Failed to load 'en-US' text" (locale vacío)
+
+## Pendiente (no probado)
+
+- Drag & drop de archivos del explorador al panel CEF
+- Diálogo de abrir archivo desde la UI (nativo vía canal JS→C++, o file input HTML)
+- Multi-voz simultánea real (N sources en N canales a la vez)
+- Vídeo con movimiento en canal alto (solo se probó imagen estática)

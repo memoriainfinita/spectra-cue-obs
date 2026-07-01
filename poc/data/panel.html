@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spectra PoC</title>
+<style>
+  body {
+    margin: 0;
+    background: #1e1e2e;
+    color: #cdd6f4;
+    font-family: system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    gap: 16px;
+  }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: 2px; }
+  button {
+    background: #89b4fa;
+    color: #11111b;
+    border: none;
+    border-radius: 8px;
+    padding: 18px 48px;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button:active { background: #74c7ec; transform: scale(0.97); }
+  #status { font-size: 12px; color: #6c7086; min-height: 1em; }
+</style>
+</head>
+<body>
+  <h1>SPECTRA POC</h1>
+  <button id="play">PLAY</button>
+  <button id="image">IMG</button>
+  <div id="status">panel cargado — esperando</div>
+  <script>
+    const status = document.getElementById('status');
+    async function call(endpoint) {
+      const t0 = performance.now();
+      try {
+        const r = await fetch('http://127.0.0.1:42839/' + endpoint);
+        const j = await r.json();
+        const dt = (performance.now() - t0).toFixed(1);
+        status.textContent = j.ok
+          ? `OK${j.image ? ' — imagen ' + j.image : ''} — round-trip ${dt} ms`
+          : 'respuesta inesperada';
+      } catch (e) {
+        status.textContent = 'error: ' + e.message;
+      }
+    }
+    document.getElementById('play').addEventListener('click', () => call('play'));
+    document.getElementById('image').addEventListener('click', () => call('image'));
+    status.textContent = 'panel cargado — obsstudio: ' + (window.obsstudio ? 'presente v' + window.obsstudio.pluginVersion : 'ausente');
+  </script>
+</body>
+</html>
