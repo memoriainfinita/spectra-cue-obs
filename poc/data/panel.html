@@ -17,13 +17,14 @@
     gap: 16px;
   }
   h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: 2px; }
+  .row { display: flex; gap: 10px; }
   button {
     background: #89b4fa;
     color: #11111b;
     border: none;
     border-radius: 8px;
-    padding: 18px 48px;
-    font-size: 18px;
+    padding: 14px 22px;
+    font-size: 15px;
     font-weight: 700;
     cursor: pointer;
   }
@@ -33,8 +34,15 @@
 </head>
 <body>
   <h1>SPECTRA POC</h1>
-  <button id="play">PLAY</button>
-  <button id="image">IMG</button>
+  <div class="row">
+    <button id="play">PLAY</button>
+    <button id="image">IMG</button>
+    <button id="multi">MULTI</button>
+  </div>
+  <div class="row">
+    <button id="fade">FADE</button>
+    <button id="video">VIDEO</button>
+  </div>
   <div id="status">panel cargado — esperando</div>
   <script>
     const status = document.getElementById('status');
@@ -44,15 +52,16 @@
         const r = await fetch('http://127.0.0.1:42839/' + endpoint);
         const j = await r.json();
         const dt = (performance.now() - t0).toFixed(1);
+        const extra = j.image || j.multi || j.fade || j.video || '';
         status.textContent = j.ok
-          ? `OK${j.image ? ' — imagen ' + j.image : ''} — round-trip ${dt} ms`
+          ? `OK${extra ? ' — ' + extra : ''} — round-trip ${dt} ms`
           : 'respuesta inesperada';
       } catch (e) {
         status.textContent = 'error: ' + e.message;
       }
     }
-    document.getElementById('play').addEventListener('click', () => call('play'));
-    document.getElementById('image').addEventListener('click', () => call('image'));
+    for (const id of ['play', 'image', 'multi', 'fade', 'video'])
+      document.getElementById(id).addEventListener('click', () => call(id));
     status.textContent = 'panel cargado — obsstudio: ' + (window.obsstudio ? 'presente v' + window.obsstudio.pluginVersion : 'ausente');
   </script>
 </body>

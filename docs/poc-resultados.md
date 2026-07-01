@@ -25,6 +25,15 @@ Objetivo: validar los supuestos técnicos de la vía híbrida (motor nativo C++ 
 | Imagen sobre programa | `image_source` en canal 61: aparece/desaparece sobre la salida de programa sin tocar escenas |
 | Canal JS→C++ | Servidor HTTP local (QTcpServer, 127.0.0.1:42839) + `fetch()` desde el panel: round-trip 6.4 ms |
 
+### Segunda ronda (2026-07-02)
+
+| Supuesto | Resultado |
+|----------|-----------|
+| Multi-voz simultánea | 3 `ffmpeg_source` en canales 58-60 disparados a la vez: acorde completo audible, retrigger en ráfaga fiable |
+| Fade por rampa de volumen | QTimer 20 ms + `obs_source_set_volume`, rampa de 2 s: progresivo, sin saltos audibles |
+| Acceso a archivos locales | `QFileDialog::getOpenFileName` nativo abierto desde el bridge (endpoint `/video`): devuelve ruta real al plugin; patrón validado para cargar media desde la UI web |
+| Vídeo con movimiento | mp4 del usuario en loop sobre el programa (canal 56): fluido, con su audio, toggle on/off inmediato |
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
@@ -42,7 +51,4 @@ Objetivo: validar los supuestos técnicos de la vía híbrida (motor nativo C++ 
 
 ## Pendiente (no probado)
 
-- Drag & drop de archivos del explorador al panel CEF
-- Diálogo de abrir archivo desde la UI (nativo vía canal JS→C++, o file input HTML)
-- Multi-voz simultánea real (N sources en N canales a la vez)
-- Vídeo con movimiento en canal alto (solo se probó imagen estática)
+- Drag & drop de archivos del explorador al panel CEF (mitigado: el diálogo nativo cubre la carga de archivos)

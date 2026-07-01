@@ -20,8 +20,11 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <obs-frontend-api.h>
 #include <plugin-support.h>
 
+#include <QFileDialog>
+#include <QMainWindow>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -39,13 +42,39 @@ OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 
 #define POC_AUDIO_CHANNEL 62
 #define POC_IMAGE_CHANNEL 61
+#define POC_VOICE_CHANNEL_BASE 58 /* 58,59,60 for the chord */
+#define POC_FADE_CHANNEL 57
+#define POC_VIDEO_CHANNEL 56
 #define POC_HTTP_PORT 42839
 
 static QCef *cef = nullptr;
 static obs_source_t *audio_source = nullptr;
 static obs_source_t *image_source = nullptr;
+static obs_source_t *voice_sources[3] = {nullptr, nullptr, nullptr};
+static obs_source_t *fade_source = nullptr;
+static obs_source_t *video_source = nullptr;
 static bool image_visible = false;
+static bool fade_playing = false;
+static bool video_visible = false;
+static QTimer *fade_timer = nullptr;
 static QTcpServer *http_server = nullptr;
+
+static obs_source_t *poc_create_media_source(const char *data_file, const char *name, bool looping)
+{
+	char *path = obs_module_file(data_file);
+	if (!path) {
+		obs_log(LOG_ERROR, "%s not found in module data", data_file);
+		return nullptr;
+	}
+	obs_data_t *settings = obs_data_create();
+	obs_data_set_string(settings, "local_file", path);
+	obs_data_set_bool(settings, "looping", looping);
+	obs_source_t *src = obs_source_create("ffmpeg_source", name, settings, nullptr);
+	obs_data_release(settings);
+	obs_source_set_hidden(src, true);
+	bfree(path);
+	return src;
+}
 
 static void poc_play_sound(void)
 {
@@ -94,6 +123,94 @@ static bool poc_toggle_image(void)
 	return image_visible;
 }
 
+static void poc_play_chord(void)
+{
+	static const char *files[3] = {"voice1.wav", "voice2.wav", "voice3.wav"};
+	for (int i = 0; i < 3; i++) {
+		if (!voice_sources[i]) {
+			voice_sources[i] = poc_create_media_source(files[i], files[i], false);
+			obs_set_output_source(POC_VOICE_CHANNEL_BASE + i, voice_sources[i]);
+		} else {
+			obs_source_media_restart(voice_sources[i]);
+		}
+	}
+	obs_log(LOG_INFO, "PoC: 3 simultaneous voices on channels %d-%d", POC_VOICE_CHANNEL_BASE,
+		POC_VOICE_CHANNEL_BASE + 2);
+}
+
+static QByteArray poc_toggle_fade(void)
+{
+	if (!fade_playing) {
+		if (fade_timer && fade_timer->isActive())
+			fade_timer->stop();
+		if (!fade_source) {
+			fade_source = poc_create_media_source("loop.wav", "Spectra PoC Fade Loop", true);
+			obs_set_output_source(POC_FADE_CHANNEL, fade_source);
+		} else {
+			obs_set_output_source(POC_FADE_CHANNEL, fade_source);
+			obs_source_media_restart(fade_source);
+		}
+		obs_source_set_volume(fade_source, 1.0f);
+		fade_playing = true;
+		obs_log(LOG_INFO, "PoC: fade loop started");
+		return "{\"ok\":true,\"fade\":\"loop iniciado\"}";
+	}
+
+	if (!fade_timer) {
+		fade_timer = new QTimer();
+		fade_timer->setInterval(20);
+		QObject::connect(fade_timer, &QTimer::timeout, []() {
+			float vol = obs_source_get_volume(fade_source);
+			vol -= 0.02f * 0.5f; /* 20ms step, full ramp in 2s */
+			if (vol <= 0.0f) {
+				fade_timer->stop();
+				obs_set_output_source(POC_FADE_CHANNEL, nullptr);
+				obs_source_set_volume(fade_source, 1.0f);
+				fade_playing = false;
+				obs_log(LOG_INFO, "PoC: fade-out complete, source stopped");
+			} else {
+				obs_source_set_volume(fade_source, vol);
+			}
+		});
+	}
+	fade_timer->start();
+	obs_log(LOG_INFO, "PoC: fade-out started (2s ramp)");
+	return "{\"ok\":true,\"fade\":\"fade-out 2s\"}";
+}
+
+static QByteArray poc_video(void)
+{
+	if (video_visible) {
+		obs_set_output_source(POC_VIDEO_CHANNEL, nullptr);
+		video_visible = false;
+		obs_log(LOG_INFO, "PoC: video hidden");
+		return "{\"ok\":true,\"video\":\"oculto\"}";
+	}
+
+	if (!video_source) {
+		QWidget *main_window = (QWidget *)obs_frontend_get_main_window();
+		QString file = QFileDialog::getOpenFileName(main_window, "Spectra PoC - elegir video", QString(),
+							    "Video (*.mp4 *.mkv *.mov *.webm);;Todos (*.*)");
+		if (file.isEmpty())
+			return "{\"ok\":true,\"video\":\"cancelado\"}";
+
+		obs_data_t *settings = obs_data_create();
+		obs_data_set_string(settings, "local_file", file.toUtf8().constData());
+		obs_data_set_bool(settings, "looping", true);
+		video_source = obs_source_create("ffmpeg_source", "Spectra PoC Video", settings, nullptr);
+		obs_data_release(settings);
+		obs_source_set_hidden(video_source, true);
+		obs_log(LOG_INFO, "PoC: video source created from native file dialog: %s",
+			file.toUtf8().constData());
+	}
+
+	obs_set_output_source(POC_VIDEO_CHANNEL, video_source);
+	obs_source_media_restart(video_source);
+	video_visible = true;
+	obs_log(LOG_INFO, "PoC: video shown on channel %d", POC_VIDEO_CHANNEL);
+	return "{\"ok\":true,\"video\":\"reproduciendo\"}";
+}
+
 static void poc_start_http_server(void)
 {
 	http_server = new QTcpServer();
@@ -110,6 +227,13 @@ static void poc_start_http_server(void)
 					bool shown = poc_toggle_image();
 					body = shown ? "{\"ok\":true,\"image\":\"shown\"}"
 						     : "{\"ok\":true,\"image\":\"hidden\"}";
+				} else if (req.startsWith("GET /multi")) {
+					poc_play_chord();
+					body = "{\"ok\":true,\"multi\":\"3 voces\"}";
+				} else if (req.startsWith("GET /fade")) {
+					body = poc_toggle_fade();
+				} else if (req.startsWith("GET /video")) {
+					body = poc_video();
 				}
 				QByteArray resp = "HTTP/1.1 200 OK\r\n"
 						  "Content-Type: application/json\r\n"
@@ -184,6 +308,28 @@ void obs_module_unload(void)
 		obs_set_output_source(POC_IMAGE_CHANNEL, nullptr);
 		obs_source_release(image_source);
 		image_source = nullptr;
+	}
+	for (int i = 0; i < 3; i++) {
+		if (voice_sources[i]) {
+			obs_set_output_source(POC_VOICE_CHANNEL_BASE + i, nullptr);
+			obs_source_release(voice_sources[i]);
+			voice_sources[i] = nullptr;
+		}
+	}
+	if (fade_timer) {
+		fade_timer->stop();
+		delete fade_timer;
+		fade_timer = nullptr;
+	}
+	if (fade_source) {
+		obs_set_output_source(POC_FADE_CHANNEL, nullptr);
+		obs_source_release(fade_source);
+		fade_source = nullptr;
+	}
+	if (video_source) {
+		obs_set_output_source(POC_VIDEO_CHANNEL, nullptr);
+		obs_source_release(video_source);
+		video_source = nullptr;
 	}
 	if (http_server) {
 		http_server->close();

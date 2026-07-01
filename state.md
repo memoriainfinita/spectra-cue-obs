@@ -64,3 +64,8 @@ presente), audio sin escena (canal 62, en mixer, retrigger fiable), imagen sobre
 programa (canal 61, toggle), JS→C++ vía HTTP local (round-trip 6.4 ms). Vía híbrida
 confirmada como arquitectura. Resultados: `docs/poc-resultados.md`. Instalación de
 plugin en `%ProgramData%\obs-studio\plugins\`.
+
+Segunda ronda de PoC: multi-voz (3 voces simultáneas, canales 58-60), fade por rampa
+(QTimer + obs_source_set_volume, sin saltos), diálogo de archivo nativo desde el bridge
+(QFileDialog devuelve ruta real), vídeo mp4 en loop sobre programa (canal 56, fluido,
+con audio). Todos los supuestos técnicos del motor validados.
