@@ -27,7 +27,7 @@ last_updated: 2026-07-01
 ## TODO
 
 - [x] Plan de investigación: métodos para crear el plugin — `docs/plan-investigacion.md`
-- [ ] Ejecutar la investigación → hallazgos en `docs/investigacion-hallazgos.md`
+- [x] Ejecutar la investigación → hallazgos en `docs/investigacion-hallazgos.md`
 - [ ] Diseñar el plugin y sus capacidades (brainstorming)
 
 ## History
@@ -37,3 +37,11 @@ last_updated: 2026-07-01
 Carpeta creada. Decisión del usuario: empezar fresco con plugin nativo en lugar de continuar con HTMLs. El proyecto `plugin OBS` queda como consulta de lo que funcionó.
 
 Plan de investigación escrito (`docs/plan-investigacion.md`) tras búsqueda web previa. Hallazgos que moldearon el plan: browser-panel API de obs-browser usable por plugins de terceros (vía híbrida nativo+UI web), obs-soundboard como proyecto de referencia prioritario, Vendor API de obs-websocket como mecanismo de extensibilidad, scripting Lua/Python pre-descartado (sin docks reales).
+
+### 2026-07-01 — Sesión 2: Investigación ejecutada
+
+Hallazgos en `docs/investigacion-hallazgos.md`. Decisión recomendada: vía híbrida
+(motor nativo C++ + UI en browser panel vía obs_browser_init_panel, patrón en
+producción por Aitum/StreamElements). Hallazgo central: audio sin escena vía
+obs_set_output_source (obs-soundboard, canal 63; MAX_CHANNELS=64). Gap: canal
+JS→C++ no existe en la panel API, hay que construirlo. SQA descartado (muerto 2017).
