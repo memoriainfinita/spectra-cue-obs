@@ -28,6 +28,8 @@ last_updated: 2026-07-01
 
 - [x] Plan de investigación: métodos para crear el plugin — `docs/plan-investigacion.md`
 - [x] Ejecutar la investigación → hallazgos en `docs/investigacion-hallazgos.md`
+- [x] Investigación 2 (QLab, vídeo, mercado) — hallazgos en `docs/investigacion-hallazgos-2.md`; C–F del plan quedan para la PoC y código de referencia
+- [ ] PoC: dock con HTML + botón que dispara un sonido (toolchain, browser panel, audio sin escena, canal JS→C++)
 - [ ] Diseñar el plugin y sus capacidades (brainstorming)
 
 ## History
@@ -45,3 +47,10 @@ Hallazgos en `docs/investigacion-hallazgos.md`. Decisión recomendada: vía híb
 producción por Aitum/StreamElements). Hallazgo central: audio sin escena vía
 obs_set_output_source (obs-soundboard, canal 63; MAX_CHANNELS=64). Gap: canal
 JS→C++ no existe en la panel API, hay que construirlo. SQA descartado (muerto 2017).
+
+Investigación 2 ejecutada (`docs/plan-investigacion-2.md` → `docs/investigacion-hallazgos-2.md`):
+modelo de cue de QLab v5 documentado (pre/post-wait, continue modes, fades, matriz de
+niveles, stages); vídeo sobre programa confirmado vía canales de salida 7+ (patrón
+Downstream Keyer); mercado libre — no existe QLab para OBS, demanda registrada en
+ideas.obsproject.com (oct 2025). Decidido: PoC antes del brainstorming (dock HTML +
+botón + sonido) para validar toolchain, browser panel, audio sin escena y canal JS→C++.

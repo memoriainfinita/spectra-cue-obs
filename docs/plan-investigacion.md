@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-status: pendiente de ejecutar
+status: ejecutado — hallazgos en investigacion-hallazgos.md
 ---
 
 # Plan de investigación — métodos para crear el plugin
