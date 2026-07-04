@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <spectra/clock.h>
+#include <spectra/cue.h>
+#include <spectra/cue_type.h>
+#include <spectra/events.h>
+#include <spectra/show.h>
+#include <spectra/timeline.h>
+
+namespace spectra {
+
+class Engine {
+public:
+    Engine(Clock& clock, CueTypeRegistry& registry, EventBus& bus);
+
+    Show& show() { return show_; }
+    Timeline& timeline() { return timeline_; }
+
+    // Advance scheduled work and reap finished instances. The engine
+    // thread (task 18) calls this in its loop; tests call it directly.
+    void tick();
+
+    void trigger(const std::string& cue_id);
+    void stop(const std::string& cue_id);
+    void pause(const std::string& cue_id);
+    void resume(const std::string& cue_id);
+    void fade_to(const std::string& cue_id, const std::string& param, double value,
+                 const Curve& curve, Ms duration);
+
+    std::size_t live_count(const std::string& cue_id) const;
+    std::vector<CueState> live_states(const std::string& cue_id) const;
+
+private:
+    struct Live {
+        std::uint64_t serial{0};
+        std::string cue_id;
+        Cue snapshot;                        // edits apply on next start (spec §1)
+        std::unique_ptr<CueInstance> media;  // null while pre-waiting, and for groups
+        CueState state{CueState::idle};
+        bool finished{false};       // media (or duration) ended
+        bool postwait_done{true};   // task 9 manages the post-wait timer
+        bool preview{false};        // task 12: no next action, no playhead
+    };
+    using LivePtr = std::shared_ptr<Live>;
+
+    LivePtr start_instance(const Cue& cue);
+    void begin(const LivePtr& live);           // actual start (after pre-wait)
+    void on_media_finished(std::uint64_t serial);
+    void finish_if_complete(const LivePtr& live);
+    void stop_now(const LivePtr& live);
+    LivePtr by_serial(std::uint64_t serial) const;
+    std::vector<LivePtr> live_of(const std::string& cue_id) const;
+    void emit(EventType type, const std::string& cue_id, const std::string& msg = "");
+    void reap();
+
+    Clock& clock_;
+    CueTypeRegistry& registry_;
+    EventBus& bus_;
+    Timeline timeline_;
+    Show show_;
+    std::vector<LivePtr> live_;
+    std::uint64_t next_serial_{1};
+};
+
+}  // namespace spectra
