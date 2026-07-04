@@ -33,6 +33,7 @@ struct Show {
 
     Cue* find_cue(const std::string& id);
     const Cue* find_cue(const std::string& id) const;
+    bool erase_cue(const std::string& cue_id);
     CueList* find_list(const std::string& id);
     CueList* active_list();
     CueList* list_of(const std::string& cue_id);

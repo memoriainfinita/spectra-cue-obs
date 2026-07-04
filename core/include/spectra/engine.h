@@ -66,6 +66,9 @@ public:
     void fade_to(const std::string& cue_id, const std::string& param, double value,
                  const Curve& curve, Ms duration);
 
+    void update_cue(const Cue& edited);           // live-safe edit (spec §1)
+    void remove_cue(const std::string& cue_id);   // stops instances, then erases
+
     std::size_t live_count(const std::string& cue_id) const;
     std::vector<CueState> live_states(const std::string& cue_id) const;
 

@@ -528,6 +528,24 @@ void Engine::emit(EventType type, const std::string& cue_id, const std::string& 
     }
 }
 
+void Engine::update_cue(const Cue& edited) {
+    Cue* cue = show_.find_cue(edited.id);
+    if (!cue) return;
+    *cue = edited;  // live snapshots are copies: next start picks this up
+    emit(EventType::show_edited, edited.id);
+}
+
+void Engine::remove_cue(const std::string& cue_id) {
+    if (!show_.find_cue(cue_id)) return;
+    stop(cue_id);  // deleting a cue stops its instances first (spec §1)
+    if (CueList* list = show_.list_of(cue_id)) {
+        if (list->playhead_cue_id == cue_id)
+            list->playhead_cue_id = next_in_sequence(*list, cue_id);
+    }
+    show_.erase_cue(cue_id);
+    emit(EventType::show_edited, cue_id);
+}
+
 void Engine::mark_broken(const std::string& cue_id, const std::string& reason) {
     broken_.insert(cue_id);
     emit(EventType::cue_broken, cue_id, reason);

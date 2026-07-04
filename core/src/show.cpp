@@ -12,6 +12,17 @@ Cue* find_in(std::vector<Cue>& cues, const std::string& id) {
     return nullptr;
 }
 
+bool erase_in(std::vector<Cue>& cues, const std::string& id) {
+    for (auto it = cues.begin(); it != cues.end(); ++it) {
+        if (it->id == id) {
+            cues.erase(it);
+            return true;
+        }
+        if (erase_in(it->children, id)) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 Cue* Show::find_cue(const std::string& id) {
@@ -22,6 +33,12 @@ Cue* Show::find_cue(const std::string& id) {
 
 const Cue* Show::find_cue(const std::string& id) const {
     return const_cast<Show*>(this)->find_cue(id);
+}
+
+bool Show::erase_cue(const std::string& cue_id) {
+    for (auto& l : lists)
+        if (erase_in(l.cues, cue_id)) return true;
+    return false;
 }
 
 CueList* Show::find_list(const std::string& id) {
