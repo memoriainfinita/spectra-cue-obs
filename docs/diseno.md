@@ -65,7 +65,7 @@ Parámetros por tipo, referencia QLab v5 (investigación 2):
 ### Audio cue
 
 - Matriz de niveles: filas = canales del archivo, columnas = salidas; crosspoints libres, −inf a +0 dB arrastrando, >0 dB a mano
-- Semántica de "salidas" en OBS: tracks de audio (1-6) + monitoring. Supuesto a verificar en código antes del plan de implementación
+- Semántica de "salidas" en OBS: tracks de audio (1-6) + monitoring. Validado en PoC ronda 3 (`obs_source_set_audio_mixers` + `obs_source_set_monitoring_type`)
 - Envelope de fade integrado: curva lineal o custom con puntos de control editables
 - Play count: entero o infinito; slices con play count propio (0 = saltar sección)
 - Rate 0.03–33 (1.0 = normal) con "preserve pitch" opcional
@@ -74,7 +74,7 @@ Parámetros por tipo, referencia QLab v5 (investigación 2):
 
 - Target = archivo + salida sobre programa (canal de salida OBS, equivalente al "stage" de QLab)
 - Geometría: posición, escala, rotación, opacidad 0–100%, anchor; fill modes fit / fill / stretch
-- Mecanismo de geometría: un source en canal se renderiza a tamaño natural en el origen del canvas, sin transform. Cada video/image cue envuelve su source en una escena privada (las escenas dan transform por item). Pendiente de validación en código antes del plan de implementación
+- Mecanismo de geometría: un source en canal se renderiza a tamaño natural en el origen del canvas, sin transform. Cada video/image cue envuelve su source en una escena privada (las escenas dan transform por item); opacidad vía filtro `color_filter_v2` (el id `color_filter` v1 interpreta opacity como int 0–100). Validado en PoC ronda 3
 - Audio embebido: mismos parámetros que una audio cue
 - Play count y rate como audio
 

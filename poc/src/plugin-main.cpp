@@ -45,6 +45,8 @@ OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 #define POC_VOICE_CHANNEL_BASE 58 /* 58,59,60 for the chord */
 #define POC_FADE_CHANNEL 57
 #define POC_VIDEO_CHANNEL 56
+#define POC_GEOM_CHANNEL 55
+#define POC_MIX_CHANNEL 54
 #define POC_HTTP_PORT 42839
 
 static QCef *cef = nullptr;
@@ -53,9 +55,14 @@ static obs_source_t *image_source = nullptr;
 static obs_source_t *voice_sources[3] = {nullptr, nullptr, nullptr};
 static obs_source_t *fade_source = nullptr;
 static obs_source_t *video_source = nullptr;
+static obs_scene_t *geom_scene = nullptr;
+static obs_source_t *geom_video = nullptr;
+static obs_source_t *mix_source = nullptr;
 static bool image_visible = false;
 static bool fade_playing = false;
 static bool video_visible = false;
+static bool geom_visible = false;
+static int mix_state = -1;
 static QTimer *fade_timer = nullptr;
 static QTcpServer *http_server = nullptr;
 
@@ -211,6 +218,104 @@ static QByteArray poc_video(void)
 	return "{\"ok\":true,\"video\":\"reproduciendo\"}";
 }
 
+/* Round 3: geometry via private scene wrapping a media source on an output
+   channel. Validates: position, scale, rotation (scene item transform) and
+   opacity (color filter), i.e. QLab-style video geometry over the program. */
+static QByteArray poc_geom(void)
+{
+	if (geom_visible) {
+		obs_set_output_source(POC_GEOM_CHANNEL, nullptr);
+		geom_visible = false;
+		obs_log(LOG_INFO, "PoC: geom scene hidden");
+		return "{\"ok\":true,\"geom\":\"oculto\"}";
+	}
+
+	if (!geom_scene) {
+		QWidget *main_window = (QWidget *)obs_frontend_get_main_window();
+		QString file = QFileDialog::getOpenFileName(main_window, "Spectra PoC - video para geometria",
+							    QString(),
+							    "Video (*.mp4 *.mkv *.mov *.webm);;Todos (*.*)");
+		if (file.isEmpty())
+			return "{\"ok\":true,\"geom\":\"cancelado\"}";
+
+		obs_data_t *settings = obs_data_create();
+		obs_data_set_string(settings, "local_file", file.toUtf8().constData());
+		obs_data_set_bool(settings, "looping", true);
+		geom_video = obs_source_create("ffmpeg_source", "Spectra PoC Geom Video", settings, nullptr);
+		obs_data_release(settings);
+		obs_source_set_hidden(geom_video, true);
+
+		obs_data_t *fsettings = obs_data_create();
+		obs_data_set_double(fsettings, "opacity", 0.6);
+		/* color_filter (v1) reads opacity as int 0-100; v2 as float 0-1 */
+		obs_source_t *opacity_filter =
+			obs_source_create("color_filter_v2", "Spectra PoC Opacity", fsettings, nullptr);
+		obs_data_release(fsettings);
+		obs_source_filter_add(geom_video, opacity_filter);
+		obs_source_release(opacity_filter);
+
+		geom_scene = obs_scene_create_private("Spectra PoC Geom Scene");
+		obs_sceneitem_t *item = obs_scene_add(geom_scene, geom_video);
+
+		struct obs_video_info ovi;
+		obs_get_video_info(&ovi);
+		struct vec2 pos = {(float)ovi.base_width * 0.45f, (float)ovi.base_height * 0.05f};
+		struct vec2 scale = {0.5f, 0.5f};
+		obs_sceneitem_set_pos(item, &pos);
+		obs_sceneitem_set_scale(item, &scale);
+		obs_sceneitem_set_rot(item, 15.0f);
+
+		obs_log(LOG_INFO, "PoC: geom scene created (pos %.0f,%.0f scale 0.5 rot 15 opacity 0.6)",
+			pos.x, pos.y);
+	}
+
+	obs_set_output_source(POC_GEOM_CHANNEL, obs_scene_get_source(geom_scene));
+	obs_source_media_restart(geom_video);
+	geom_visible = true;
+	obs_log(LOG_INFO, "PoC: geom scene shown on channel %d", POC_GEOM_CHANNEL);
+	return "{\"ok\":true,\"geom\":\"escala 50%, rot 15, opacidad 60%\"}";
+}
+
+/* Round 3: audio routing semantics. Cycles through mixer track masks and
+   monitoring types on a looping source. Observable in the OBS mixer and
+   Advanced Audio Properties. */
+static QByteArray poc_audiomix(void)
+{
+	if (!mix_source) {
+		mix_source = poc_create_media_source("loop.wav", "Spectra PoC Mix Loop", true);
+		if (!mix_source)
+			return "{\"ok\":false}";
+	}
+
+	mix_state = (mix_state + 1) % 4;
+	QByteArray desc;
+	switch (mix_state) {
+	case 0:
+		obs_set_output_source(POC_MIX_CHANNEL, mix_source);
+		obs_source_media_restart(mix_source);
+		obs_source_set_audio_mixers(mix_source, 0x3); /* tracks 1+2 */
+		obs_source_set_monitoring_type(mix_source, OBS_MONITORING_TYPE_NONE);
+		desc = "tracks 1+2, sin monitor";
+		break;
+	case 1:
+		obs_source_set_audio_mixers(mix_source, 0); /* no tracks */
+		obs_source_set_monitoring_type(mix_source, OBS_MONITORING_TYPE_MONITOR_ONLY);
+		desc = "solo monitor, sin tracks";
+		break;
+	case 2:
+		obs_source_set_audio_mixers(mix_source, 0x3F); /* all 6 tracks */
+		obs_source_set_monitoring_type(mix_source, OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+		desc = "todos los tracks + monitor";
+		break;
+	case 3:
+		obs_set_output_source(POC_MIX_CHANNEL, nullptr);
+		desc = "parado";
+		break;
+	}
+	obs_log(LOG_INFO, "PoC: audiomix state %d (%s)", mix_state, desc.constData());
+	return "{\"ok\":true,\"mix\":\"" + desc + "\"}";
+}
+
 static void poc_start_http_server(void)
 {
 	http_server = new QTcpServer();
@@ -234,6 +339,10 @@ static void poc_start_http_server(void)
 					body = poc_toggle_fade();
 				} else if (req.startsWith("GET /video")) {
 					body = poc_video();
+				} else if (req.startsWith("GET /geom")) {
+					body = poc_geom();
+				} else if (req.startsWith("GET /audiomix")) {
+					body = poc_audiomix();
 				}
 				QByteArray resp = "HTTP/1.1 200 OK\r\n"
 						  "Content-Type: application/json\r\n"
@@ -330,6 +439,20 @@ void obs_module_unload(void)
 		obs_set_output_source(POC_VIDEO_CHANNEL, nullptr);
 		obs_source_release(video_source);
 		video_source = nullptr;
+	}
+	if (geom_scene) {
+		obs_set_output_source(POC_GEOM_CHANNEL, nullptr);
+		obs_scene_release(geom_scene);
+		geom_scene = nullptr;
+	}
+	if (geom_video) {
+		obs_source_release(geom_video);
+		geom_video = nullptr;
+	}
+	if (mix_source) {
+		obs_set_output_source(POC_MIX_CHANNEL, nullptr);
+		obs_source_release(mix_source);
+		mix_source = nullptr;
 	}
 	if (http_server) {
 		http_server->close();

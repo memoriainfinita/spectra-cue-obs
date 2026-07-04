@@ -34,6 +34,20 @@ Objetivo: validar los supuestos técnicos de la vía híbrida (motor nativo C++ 
 | Acceso a archivos locales | `QFileDialog::getOpenFileName` nativo abierto desde el bridge (endpoint `/video`): devuelve ruta real al plugin; patrón validado para cargar media desde la UI web |
 | Vídeo con movimiento | mp4 del usuario en loop sobre el programa (canal 56): fluido, con su audio, toggle on/off inmediato |
 
+### Tercera ronda (2026-07-04)
+
+Validación de los dos supuestos técnicos marcados en `diseno.md`:
+
+| Supuesto | Resultado |
+|----------|-----------|
+| Geometría de vídeo vía escena privada | `obs_scene_create_private` + `obs_scene_add` + transform de scene item (pos, escala 0.5, rot 15°) + filtro `color_filter_v2` (opacity 0.6), escena en canal 55: vídeo sobre programa transformado y semitransparente, toggle fiable |
+| Ruteo de audio a tracks + monitoring | `obs_source_set_audio_mixers` (máscara de tracks) + `obs_source_set_monitoring_type` sobre source en canal 54: los tres estados (tracks sin monitor / monitor sin tracks / todo) observables en mixer y Advanced Audio Properties |
+
+Bug encontrado y resuelto: el filtro de color creado con id `color_filter` (v1) interpreta
+`opacity` como entero 0–100 — un double 0.6 se trunca a 0 y el vídeo queda invisible
+(pero audible). OBS 32 registra la versión actual como `color_filter_v2`, con opacity
+float 0.0–1.0. Diagnóstico por log: la escena se creaba y asignaba sin errores.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`

@@ -96,3 +96,9 @@ seguridad del bridge (token de sesión, sin CORS wildcard — el `*` de la PoC d
 disparar cues a cualquier web local). Quedan dos supuestos técnicos a verificar en
 código antes del plan: geometría de vídeo vía escena privada por cue, y mapeo de la
 matriz de niveles a tracks de OBS + monitoring.
+
+PoC ronda 3: los dos supuestos validados (endpoints /geom y /audiomix). Geometría vía
+escena privada + transform + filtro de opacidad, en canal 55; ruteo con
+obs_source_set_audio_mixers y set_monitoring_type, canal 54. Bug resuelto por log:
+`color_filter` v1 trunca opacity double a int 0 (invisible); usar `color_filter_v2`
+(float 0-1). Spec sin supuestos pendientes; listo para el plan de implementación.

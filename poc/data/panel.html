@@ -43,6 +43,10 @@
     <button id="fade">FADE</button>
     <button id="video">VIDEO</button>
   </div>
+  <div class="row">
+    <button id="geom">GEOM</button>
+    <button id="audiomix">MIX</button>
+  </div>
   <div id="status">panel cargado — esperando</div>
   <script>
     const status = document.getElementById('status');
@@ -52,7 +56,7 @@
         const r = await fetch('http://127.0.0.1:42839/' + endpoint);
         const j = await r.json();
         const dt = (performance.now() - t0).toFixed(1);
-        const extra = j.image || j.multi || j.fade || j.video || '';
+        const extra = j.image || j.multi || j.fade || j.video || j.geom || j.mix || '';
         status.textContent = j.ok
           ? `OK${extra ? ' — ' + extra : ''} — round-trip ${dt} ms`
           : 'respuesta inesperada';
@@ -60,7 +64,7 @@
         status.textContent = 'error: ' + e.message;
       }
     }
-    for (const id of ['play', 'image', 'multi', 'fade', 'video'])
+    for (const id of ['play', 'image', 'multi', 'fade', 'video', 'geom', 'audiomix'])
       document.getElementById(id).addEventListener('click', () => call(id));
     status.textContent = 'panel cargado — obsstudio: ' + (window.obsstudio ? 'presente v' + window.obsstudio.pluginVersion : 'ausente');
   </script>
