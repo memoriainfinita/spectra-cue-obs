@@ -528,6 +528,19 @@ void Engine::emit(EventType type, const std::string& cue_id, const std::string& 
     }
 }
 
+void Engine::load_show(Show show) {
+    // Hard stop, no fades: the old document ends here.
+    auto snapshot = live_;
+    for (auto& live : snapshot) stop_now(live);
+    reap();
+    show_ = std::move(show);
+    if (!show_.find_list(show_.active_list_id) && !show_.lists.empty())
+        show_.active_list_id = show_.lists.front().id;
+    undo_stack_ = UndoStack{};
+    validate_all();
+    emit(EventType::show_loaded, "");
+}
+
 void Engine::update_cue(const Cue& edited) {
     Cue* cue = show_.find_cue(edited.id);
     if (!cue) return;

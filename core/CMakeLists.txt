@@ -12,6 +12,7 @@ add_library(spectra-core STATIC
   src/engine.cpp
   src/sequence.cpp
   src/commands.cpp
+  src/show_io.cpp
 )
 target_include_directories(spectra-core PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -37,6 +38,8 @@ add_executable(spectra-core-tests
   tests/test_robustness.cpp
   tests/test_live_edit.cpp
   tests/test_undo.cpp
+  tests/test_show_json.cpp
+  tests/test_load_show.cpp
 )
 target_link_libraries(spectra-core-tests PRIVATE spectra-core)
 target_include_directories(spectra-core-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)

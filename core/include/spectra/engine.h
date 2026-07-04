@@ -45,6 +45,8 @@ public:
     Show& show() { return show_; }
     Timeline& timeline() { return timeline_; }
 
+    void load_show(Show show);  // replaces the open show; always opens cold
+
     // Advance scheduled work and reap finished instances. The engine
     // thread (task 18) calls this in its loop; tests call it directly.
     void tick();

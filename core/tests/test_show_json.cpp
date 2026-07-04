@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <spectra/show_io.h>
+
+using namespace spectra;
+using namespace std::chrono_literals;
+
+namespace {
+Show sample_show() {
+    Show s;
+    s.name = "demo";
+    CueList list;
+    list.id = "list-1";
+    list.name = "Main";
+    Cue a = Cue::make("1", "audio");
+    a.name = "intro";
+    a.notes = "fade the lights";
+    a.color = 0x336699;
+    a.target = "C:/media/intro.wav";
+    a.pre_wait = 250ms;
+    a.duration_override = 5000ms;
+    a.post_wait = 100ms;
+    a.next_action = NextAction::trigger_after_end;
+    a.retrigger = RetriggerPolicy::new_instance;
+    a.armed = false;
+    a.fade_in = FadeSpec{200ms, Curve{}};
+    Curve custom;
+    custom.shape = Curve::Shape::custom;
+    custom.points = {{0.0, 0.0}, {1.0, 1.0}};
+    a.fade_out = FadeSpec{300ms, custom};
+    a.params = {{"volume", 0.8}};
+    Cue g = Cue::make("2", "group");
+    g.group_mode = GroupMode::timeline;
+    g.children.push_back(Cue::make("2.1", "video"));
+    list.cues.push_back(a);
+    list.cues.push_back(g);
+    list.playhead_cue_id = a.id;  // must NOT survive serialization
+    list.cart_layout.push_back({0, 1, 2, a.id});
+    s.lists.push_back(list);
+    s.active_list_id = "list-1";
+    return s;
+}
+}  // namespace
+
+TEST_CASE("show json round-trip preserves everything but execution state", "[show_json]") {
+    Show s = sample_show();
+    auto result = show_from_json(show_to_json(s));
+    REQUIRE(result.ok);
+    const Show& r = result.show;
+    REQUIRE(r.name == "demo");
+    REQUIRE(r.active_list_id == "list-1");
+    REQUIRE(r.lists.size() == 1);
+    REQUIRE(r.lists[0].playhead_cue_id.empty());  // opens cold (spec)
+
+    const Cue& a = r.lists[0].cues[0];
+    REQUIRE(a.id == s.lists[0].cues[0].id);
+    REQUIRE(a.number.str() == "1");
+    REQUIRE(a.name == "intro");
+    REQUIRE(a.notes == "fade the lights");
+    REQUIRE(a.color == 0x336699);
+    REQUIRE(a.type == "audio");
+    REQUIRE(a.target == "C:/media/intro.wav");
+    REQUIRE(a.pre_wait == 250ms);
+    REQUIRE(a.duration_override == 5000ms);
+    REQUIRE(a.post_wait == 100ms);
+    REQUIRE(a.next_action == NextAction::trigger_after_end);
+    REQUIRE(a.retrigger == RetriggerPolicy::new_instance);
+    REQUIRE_FALSE(a.armed);
+    REQUIRE(a.fade_in->duration == 200ms);
+    REQUIRE(a.fade_out->curve.shape == Curve::Shape::custom);
+    REQUIRE(a.params["volume"].get<double>() == Catch::Approx(0.8));
+
+    const Cue& g = r.lists[0].cues[1];
+    REQUIRE(g.group_mode == GroupMode::timeline);
+    REQUIRE(g.children.size() == 1);
+    REQUIRE(r.lists[0].cart_layout.size() == 1);
+    REQUIRE(r.lists[0].cart_layout[0].col == 2);
+}
+
+TEST_CASE("unknown cue-type and unknown fields survive intact", "[show_json]") {
+    Show s;
+    CueList list;
+    list.id = "l";
+    Cue alien = Cue::make("1", "dmx-lights");  // no such type registered
+    alien.params = {{"universe", 3}, {"channels", {1, 2, 3}}};
+    list.cues.push_back(alien);
+    s.lists.push_back(list);
+    s.active_list_id = "l";
+
+    auto j = show_to_json(s);
+    j["lists"][0]["cues"][0]["future_field"] = "ignored";
+    j["another_future_field"] = 42;
+
+    auto result = show_from_json(j);
+    REQUIRE(result.ok);
+    REQUIRE(result.show.lists[0].cues[0].type == "dmx-lights");
+    REQUIRE(result.show.lists[0].cues[0].params["universe"].get<int>() == 3);
+}
+
+TEST_CASE("newer format_version fails with a readable error", "[show_json]") {
+    auto j = show_to_json(Show{});
+    j["format_version"] = 999;
+    auto result = show_from_json(j);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.error.find("999") != std::string::npos);
+}
+
+TEST_CASE("missing format_version is treated as version 1", "[show_json]") {
+    auto j = show_to_json(Show{});
+    j.erase("format_version");
+    REQUIRE(show_from_json(j).ok);
+}
+
+TEST_CASE("malformed cue json fails cleanly, never throws", "[show_json]") {
+    nlohmann::json j = {{"format_version", 1}, {"lists", "not-an-array"}};
+    ShowParseResult result;
+    REQUIRE_NOTHROW(result = show_from_json(j));
+    REQUIRE_FALSE(result.ok);
+    REQUIRE_FALSE(result.error.empty());
+}
