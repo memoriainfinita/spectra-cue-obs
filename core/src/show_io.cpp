@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra/show_io.h>
 
+#include <filesystem>
+#include <fstream>
+
 #include <spectra/curve.h>
 
 namespace spectra {
+namespace fs = std::filesystem;
 namespace {
 
 const char* next_action_name(NextAction a) {
@@ -129,6 +133,58 @@ nlohmann::json migrate(nlohmann::json j) {
     return j;
 }
 
+bool is_path_like(const std::string& target) {
+    // Cue ids ("cue-42") never contain separators or drive colons.
+    return target.find('/') != std::string::npos ||
+           target.find('\\') != std::string::npos ||
+           target.find(':') != std::string::npos;
+}
+
+void relativize_media(std::vector<Cue>& cues, const fs::path& dir) {
+    for (Cue& c : cues) {
+        if (is_path_like(c.target)) {
+            fs::path t(c.target);
+            std::error_code ec;
+            if (t.is_absolute()) {
+                fs::path rel = fs::relative(t, dir, ec);
+                if (!ec && !rel.empty() && rel.native()[0] != '.')
+                    c.target = rel.generic_string();
+            }
+        }
+        relativize_media(c.children, dir);
+    }
+}
+
+void resolve_media(std::vector<Cue>& cues, const fs::path& dir) {
+    for (Cue& c : cues) {
+        if (is_path_like(c.target)) {
+            fs::path t(c.target);
+            std::error_code ec;
+            if (t.is_relative() && fs::exists(dir / t, ec))
+                c.target = (dir / t).lexically_normal().string();
+        }
+        resolve_media(c.children, dir);
+    }
+}
+
+bool write_atomic(const nlohmann::json& j, const fs::path& path) {
+    fs::path tmp(path.string() + ".tmp");
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out << j.dump(2);
+        if (!out.good()) return false;
+    }
+    std::error_code ec;
+    if (fs::exists(path, ec)) {
+        fs::copy_file(path, fs::path(path.string() + ".bak"),
+                      fs::copy_options::overwrite_existing, ec);
+        // A failed backup must not block the save.
+    }
+    fs::rename(tmp, path, ec);
+    return !ec;
+}
+
 }  // namespace
 
 nlohmann::json show_to_json(const Show& show) {
@@ -180,6 +236,67 @@ ShowParseResult show_from_json(nlohmann::json j) {
         result.error = "unknown error parsing show json";
     }
     return result;
+}
+
+bool save_show(const Show& show, const fs::path& path) {
+    Show copy = show;
+    for (auto& l : copy.lists) relativize_media(l.cues, path.parent_path());
+    if (!write_atomic(show_to_json(copy), path)) return false;
+    std::error_code ec;
+    fs::remove(autosave_path(path), ec);  // saved state supersedes the autosave
+    return true;
+}
+
+LoadResult load_show(const fs::path& path) {
+    LoadResult result;
+    std::error_code ec;
+    if (!fs::exists(path, ec)) {
+        result.error = "file not found: " + path.string();
+        return result;
+    }
+    std::ifstream in(path);
+    nlohmann::json j = nlohmann::json::parse(in, nullptr, /*allow_exceptions=*/false);
+    if (j.is_discarded()) {
+        result.error = "invalid json: " + path.string();
+        return result;
+    }
+    ShowParseResult parsed = show_from_json(std::move(j));
+    if (!parsed.ok) {
+        result.error = parsed.error;
+        return result;
+    }
+    result.show = std::move(parsed.show);
+    for (auto& l : result.show.lists) resolve_media(l.cues, path.parent_path());
+    result.ok = true;
+    return result;
+}
+
+fs::path autosave_path(const fs::path& show_path) {
+    return fs::path(show_path.string() + ".autosave");
+}
+
+bool autosave_show(const Show& show, const fs::path& show_path) {
+    Show copy = show;
+    for (auto& l : copy.lists) relativize_media(l.cues, show_path.parent_path());
+    fs::path ap = autosave_path(show_path);
+    fs::path tmp(ap.string() + ".tmp");
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out << show_to_json(copy).dump(2);
+        if (!out.good()) return false;
+    }
+    std::error_code ec;
+    fs::rename(tmp, ap, ec);
+    return !ec;
+}
+
+bool has_newer_autosave(const fs::path& show_path) {
+    std::error_code ec;
+    fs::path ap = autosave_path(show_path);
+    if (!fs::exists(ap, ec)) return false;
+    if (!fs::exists(show_path, ec)) return true;
+    return fs::last_write_time(ap, ec) > fs::last_write_time(show_path, ec);
 }
 
 }  // namespace spectra
