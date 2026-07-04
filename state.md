@@ -89,3 +89,10 @@ lista activa, número único, fade in/out propio, pool de canales, z-order, undo
 en el core, relink de media, semántica de pausa, settings de app vs show. Decisiones
 del usuario: licencia GPL-3.0 para todo (core incluido), UI en inglés con strings
 externalizados.
+
+Segunda pasada de huecos: 12 más, resueltos en el spec. Serios: callbacks plugin→core
+(on_finished/on_progress/on_error, sin los que "trigger after end" no funciona) y
+seguridad del bridge (token de sesión, sin CORS wildcard — el `*` de la PoC dejaba
+disparar cues a cualquier web local). Quedan dos supuestos técnicos a verificar en
+código antes del plan: geometría de vídeo vía escena privada por cue, y mapeo de la
+matriz de niveles a tracks de OBS + monitoring.

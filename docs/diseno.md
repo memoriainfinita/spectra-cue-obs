@@ -25,8 +25,16 @@ Base: QLab v5 (vocabulario probado) + generalizaciones de Linux Show Player dond
 - Next action (5 valores, de LiSP; sustituye a auto-continue/auto-follow de QLab): do nothing / trigger after post-wait / trigger after end / select after post-wait / select after end
 - Estado: `idle → pre-waiting → running → post-waiting/done`; además `armed/disarmed` y `broken` (target inválido = no disparable)
 - Política de retrigger por cue (disparo sobre cue ya sonando): `restart / nueva instancia / ignorar`. El modelo admite múltiples instancias vivas de la misma cue
+- Operaciones de control (stop, fade, pause) sobre una cue con múltiples instancias vivas: actúan sobre todas
 - Fade in/out propio opcional (duración + curva por extremo), ejecutado por el cue-type vía el mismo `fade_to`
-- Contrato del cue-type: `load / start / stop / pause / resume / fade_to(param, valor, curva, duración)`. El core llama, el plugin ejecuta
+- Contrato del cue-type, core→plugin: `load / start / stop / pause / resume / preview / fade_to(param, valor, curva, duración)`. `preview` ejecuta la cue fuera de secuencia: sin next action, sin mover playhead
+- Callbacks plugin→core: `on_finished / on_progress / on_error` — sin ellos "trigger after end" no puede funcionar. La duración efectiva (con rate, play count y slices) la calcula y reporta el cue-type
+
+### Edición durante la ejecución
+
+- Las ediciones de parámetros aplican al próximo start; la instancia viva no muta
+- Borrar una cue detiene sus instancias primero
+- El historial de undo cubre solo ediciones del show; el transporte no se deshace (GO no es un comando reversible)
 
 ### Cue list
 
@@ -57,6 +65,7 @@ Parámetros por tipo, referencia QLab v5 (investigación 2):
 ### Audio cue
 
 - Matriz de niveles: filas = canales del archivo, columnas = salidas; crosspoints libres, −inf a +0 dB arrastrando, >0 dB a mano
+- Semántica de "salidas" en OBS: tracks de audio (1-6) + monitoring. Supuesto a verificar en código antes del plan de implementación
 - Envelope de fade integrado: curva lineal o custom con puntos de control editables
 - Play count: entero o infinito; slices con play count propio (0 = saltar sección)
 - Rate 0.03–33 (1.0 = normal) con "preserve pitch" opcional
@@ -65,6 +74,7 @@ Parámetros por tipo, referencia QLab v5 (investigación 2):
 
 - Target = archivo + salida sobre programa (canal de salida OBS, equivalente al "stage" de QLab)
 - Geometría: posición, escala, rotación, opacidad 0–100%, anchor; fill modes fit / fill / stretch
+- Mecanismo de geometría: un source en canal se renderiza a tamaño natural en el origen del canvas, sin transform. Cada video/image cue envuelve su source en una escena privada (las escenas dan transform por item). Pendiente de validación en código antes del plan de implementación
 - Audio embebido: mismos parámetros que una audio cue
 - Play count y rate como audio
 
@@ -90,6 +100,7 @@ Tres piezas con fronteras duras. Motor agnóstico: la frontera con OBS la impone
 - Pool dinámico de canales de salida: rango configurable (los 64 canales se comparten con OBS —canal 0— y otros plugins como Downstream Keyer —7+—); adquisición al arrancar la cue, liberación al parar; pool agotado → la cue falla a `broken`, el show sigue
 - Z-order de vídeo/imagen concurrentes: lo da el canal (mecanismo confirmado); el pool asigna por orden de disparo
 - Crea el dock CEF y expone el bridge UI↔core: HTTP local de la PoC evolucionado — comandos entrantes + stream de eventos saliente
+- Seguridad del bridge: token de sesión generado al arrancar e inyectado al panel CEF; el bridge rechaza peticiones sin token. Sin CORS wildcard (el `Access-Control-Allow-Origin: *` de la PoC permitiría a cualquier página web de la máquina disparar cues vía fetch a localhost)
 
 ### UI web (panel CEF)
 
@@ -101,15 +112,18 @@ Tres piezas con fronteras duras. Motor agnóstico: la frontera con OBS la impone
 - Cue-types propios y ajenos usan la misma API de registro
 - Un plugin externo de OBS puede registrar cue-types en spectra (patrón Vendor API, investigación 1)
 - UI de cue-types ajenos: descriptor de propiedades (el cue-type declara sus parámetros, la UI genera el inspector). Sin HTML inyectado
+- El schema del descriptor lleva versión propia, como el show file
 
 ## 3. Persistencia: show file
 
 - Un show = un archivo JSON legible (`.spectra`), schema versionado (`format_version`) con migraciones hacia adelante desde el día uno
 - JSON por robustez: diffs en git, inspección a mano, recuperación manual
-- Contenido: cue lists completas + sección opaca por cue-type (cada cue-type serializa lo suyo)
+- Contenido: cue lists completas + sección opaca por cue-type (cada cue-type serializa lo suyo) + layout por cue list (posición de cada botón en la rejilla del cart, páginas)
+- Un solo show abierto a la vez
 - Media por ruta: relativa al show file cuando el archivo está en su carpeta (show portable)
 - Target inexistente al cargar → cue `broken`; nunca fallo de carga por archivo movido
 - Guardado atómico (temporal + rename), autosave periódico, backup rotatorio (`.spectra.bak`). Un crash a mitad de guardado no corrompe el show
+- Recuperación tras crash: al abrir un show con autosave más reciente que el archivo, ofrecer restaurar el autosave
 - No va en el show file: estado de ejecución (playhead, cues sonando). Un show abre siempre en frío
 - Settings de app separados del show file (JSON en el config dir de OBS): intervalo de autosave, fade de pánico, rango del pool de canales y demás parámetros operativos. Lo que afecta al contenido artístico va al show; lo operativo, a settings
 
@@ -121,7 +135,7 @@ Principio: vista sin estado propio; muestra el stream de eventos del core, edita
 |-------|-----------|
 | Cue list (principal) | Tabla estilo QLab: número, nombre, target, pre-wait, duración, post-wait, next action. Playhead visible, estado en vivo por fila (progreso, armed/broken), groups plegables en árbol |
 | Editor timeline | Para groups en modo timeline: pistas horizontales, cue hija = bloque posicionado por offset (pre-wait) con longitud = duración; arrastrar mueve el offset, coherente con la vista de lista. Regla, zoom, playhead animado |
-| Inspector | Cue seleccionada: pestañas básicas (identidad, tiempos, next action) + pestañas declaradas por el cue-type vía descriptor de propiedades. Relink de media en cues broken: rediálogo de archivo por cue y relink por carpeta ("buscar aquí los que falten") |
+| Inspector | Cue seleccionada: pestañas básicas (identidad, tiempos, next action) + pestañas declaradas por el cue-type vía descriptor de propiedades. Botón de preview (ejecuta la cue fuera de secuencia). Relink de media en cues broken: rediálogo de archivo por cue y relink por carpeta ("buscar aquí los que falten") |
 | Cart | Rejilla de botones; cada botón dispara una cue, sin playhead ni next actions. Misma cue list, distinta presentación (dualismo validado por LiSP) |
 | Transporte | Barra fija: GO, Panic/Stop-all, pausa global, indicador de show cargado/modificado |
 
