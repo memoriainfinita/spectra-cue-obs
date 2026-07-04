@@ -147,7 +147,117 @@ void Engine::begin(const LivePtr& live) {
 }
 
 void Engine::begin_group(const LivePtr& live) {
-    handle_finished(live);  // task 10 replaces this stub
+    const Cue& g = live->snapshot;
+    if (g.children.empty()) {
+        handle_finished(live);
+        return;
+    }
+    switch (g.group_mode) {
+    case GroupMode::timeline:
+        // All children start together; each child's pre-wait is its offset.
+        live->children_pending = static_cast<int>(g.children.size());
+        for (const Cue& child : g.children) start_instance(child, live->serial);
+        break;
+    case GroupMode::playlist:
+        live->playlist_index = 0;
+        start_instance(g.children[0], live->serial);
+        break;
+    case GroupMode::start_first_enter:
+        start_instance(g.children[0], live->serial);
+        if (g.children.size() > 1 && !live->preview) select(g.children[1].id);
+        break;
+    case GroupMode::start_first_exit:
+    case GroupMode::none:
+        start_instance(g.children[0], live->serial);
+        break;
+    }
+}
+
+void Engine::child_done(std::uint64_t group_serial) {
+    auto group = by_serial(group_serial);
+    if (!group || group->state == CueState::done || group->finished) return;
+    const Cue& g = group->snapshot;
+    switch (g.group_mode) {
+    case GroupMode::timeline:
+        if (--group->children_pending <= 0) handle_finished(group);
+        break;
+    case GroupMode::playlist:
+        ++group->playlist_index;
+        if (group->playlist_index < g.children.size())
+            start_instance(g.children[group->playlist_index], group->serial);
+        else
+            handle_finished(group);
+        break;
+    case GroupMode::start_first_enter:
+    case GroupMode::start_first_exit:
+    case GroupMode::none:
+        handle_finished(group);
+        break;
+    }
+}
+
+void Engine::mark_done(const LivePtr& live) {
+    if (live->state == CueState::done) return;
+    live->state = CueState::done;
+    if (live->parent_serial) child_done(live->parent_serial);
+}
+
+std::vector<Engine::LivePtr> Engine::children_of(std::uint64_t group_serial) const {
+    std::vector<LivePtr> out;
+    for (auto& l : live_)
+        if (l->parent_serial == group_serial && l->state != CueState::done) out.push_back(l);
+    return out;
+}
+
+void Engine::pause_live(const LivePtr& live) {
+    if (live->media) live->media->pause();
+    for (auto& child : children_of(live->serial)) pause_live(child);
+}
+
+void Engine::resume_live(const LivePtr& live) {
+    if (live->media) live->media->resume();
+    for (auto& child : children_of(live->serial)) resume_live(child);
+}
+
+std::optional<Ms> Engine::cue_duration(const std::string& cue_id) const {
+    const Cue* cue = show_.find_cue(cue_id);
+    if (!cue) return std::nullopt;
+    return duration_of_cue(*cue);
+}
+
+std::optional<Ms> Engine::duration_of_cue(const Cue& cue) const {
+    if (cue.group_mode != GroupMode::none) {
+        // Groups derive duration from children; their own override is ignored.
+        if (cue.children.empty()) return Ms{0};
+        switch (cue.group_mode) {
+        case GroupMode::timeline: {
+            Ms longest{0};
+            for (const Cue& ch : cue.children) {
+                auto d = duration_of_cue(ch);
+                if (!d) return std::nullopt;
+                Ms end = ch.pre_wait + *d;
+                if (end > longest) longest = end;
+            }
+            return longest;
+        }
+        case GroupMode::playlist: {
+            Ms sum{0};
+            for (const Cue& ch : cue.children) {
+                auto d = duration_of_cue(ch);
+                if (!d) return std::nullopt;
+                sum += ch.pre_wait + *d;
+            }
+            return sum;
+        }
+        case GroupMode::start_first_enter:
+        case GroupMode::start_first_exit:
+        case GroupMode::none:
+            return duration_of_cue(cue.children.front());
+        }
+    }
+    if (cue.duration_override) return cue.duration_override;
+    if (CueType* type = registry_.find(cue.type)) return type->duration_of(cue);
+    return std::nullopt;
 }
 
 void Engine::handle_finished(const LivePtr& live) {
@@ -190,20 +300,20 @@ std::string Engine::next_after(const std::string& cue_id) {
 }
 
 void Engine::finish_if_complete(const LivePtr& live) {
-    if (live->finished && live->postwait_done) {
-        live->state = CueState::done;
-    } else if (live->finished) {
+    if (live->finished && live->postwait_done)
+        mark_done(live);
+    else if (live->finished)
         live->state = CueState::post_waiting;
-    }
 }
 
 void Engine::stop_now(const LivePtr& live) {
     if (live->state == CueState::done) return;
-    if (live->media) live->media->stop();
-    live->finished = true;
+    live->finished = true;      // set first: child_done must see a finished group
     live->postwait_done = true;
-    live->state = CueState::done;
+    for (auto& child : children_of(live->serial)) stop_now(child);
+    if (live->media) live->media->stop();
     emit(EventType::cue_stopped, live->cue_id);
+    mark_done(live);
 }
 
 void Engine::stop(const std::string& cue_id) {
@@ -211,13 +321,11 @@ void Engine::stop(const std::string& cue_id) {
 }
 
 void Engine::pause(const std::string& cue_id) {
-    for (auto& live : live_of(cue_id))
-        if (live->media) live->media->pause();
+    for (auto& live : live_of(cue_id)) pause_live(live);
 }
 
 void Engine::resume(const std::string& cue_id) {
-    for (auto& live : live_of(cue_id))
-        if (live->media) live->media->resume();
+    for (auto& live : live_of(cue_id)) resume_live(live);
 }
 
 void Engine::fade_to(const std::string& cue_id, const std::string& param, double value,

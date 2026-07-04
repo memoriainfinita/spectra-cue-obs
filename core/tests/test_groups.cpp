@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <spectra/engine.h>
+#include "fake_cue_type.h"
+#include "simulated_clock.h"
+
+using namespace spectra;
+using namespace std::chrono_literals;
+
+namespace {
+struct Fixture {
+    SimulatedClock clock;
+    CueTypeRegistry registry;
+    EventBus bus;
+    std::shared_ptr<FakeCueType> fake = std::make_shared<FakeCueType>();
+    Engine engine{clock, registry, bus};
+    Fixture() {
+        registry.register_type(fake);
+        // Tests hold Cue& into this vector; keep them stable across add_cue.
+        engine.show().active_list()->cues.reserve(64);
+    }
+
+    // Builds group "1" with children "1.1", "1.2" and appends cue "2" after it.
+    Cue* build_group(GroupMode mode, Ms child2_prewait = Ms{0}) {
+        Cue g = Cue::make("1", "group");
+        g.group_mode = mode;
+        g.children.push_back(Cue::make("1.1", "fake"));
+        Cue c2 = Cue::make("1.2", "fake");
+        c2.pre_wait = child2_prewait;
+        g.children.push_back(c2);
+        auto* list = engine.show().active_list();
+        list->cues.push_back(g);
+        list->cues.push_back(Cue::make("2", "fake"));
+        return &list->cues[0];
+    }
+    void step(Ms d) { clock.advance(d); engine.tick(); }
+};
+}  // namespace
+
+TEST_CASE("timeline group starts children at their offsets", "[groups]") {
+    Fixture f;
+    Cue* g = f.build_group(GroupMode::timeline, 100ms);
+    f.engine.trigger(g->id);
+    REQUIRE(f.fake->created.size() == 1);  // child 1.1 at offset 0
+    f.step(100ms);
+    REQUIRE(f.fake->created.size() == 2);  // child 1.2 at offset 100
+
+    // group is done only when every child is done
+    f.fake->created[0]->finish();
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(g->id) == 1);
+    f.fake->created[1]->finish();
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(g->id) == 0);
+}
+
+TEST_CASE("playlist group runs children sequentially", "[groups]") {
+    Fixture f;
+    Cue* g = f.build_group(GroupMode::playlist);
+    f.engine.trigger(g->id);
+    REQUIRE(f.fake->created.size() == 1);
+    f.fake->created[0]->finish();
+    f.step(0ms);
+    REQUIRE(f.fake->created.size() == 2);
+    f.fake->created[1]->finish();
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(g->id) == 0);
+}
+
+TEST_CASE("start_first_enter fires first child and selects the second", "[groups]") {
+    Fixture f;
+    Cue* g = f.build_group(GroupMode::start_first_enter);
+    f.engine.trigger(g->id);
+    REQUIRE(f.fake->created.size() == 1);
+    REQUIRE(f.engine.show().active_list()->playhead_cue_id == g->children[1].id);
+}
+
+TEST_CASE("start_first_exit fires first child and leaves the playhead alone", "[groups]") {
+    Fixture f;
+    Cue* g = f.build_group(GroupMode::start_first_exit);
+    auto* list = f.engine.show().active_list();
+    f.engine.select(g->id);
+    f.engine.go();  // fires group, playhead moves past it to cue "2"
+    REQUIRE(f.fake->created.size() == 1);
+    REQUIRE(list->playhead_cue_id == list->cues[1].id);
+}
+
+TEST_CASE("group chains via its own next action when it finishes", "[groups]") {
+    Fixture f;
+    Cue* g = f.build_group(GroupMode::playlist);
+    g->next_action = NextAction::trigger_after_end;
+    f.engine.trigger(g->id);
+    f.fake->created[0]->finish();
+    f.step(0ms);
+    f.fake->created[1]->finish();
+    f.step(0ms);
+    // cue "2" fired by the group's trigger_after_end
+    auto* list = f.engine.show().active_list();
+    REQUIRE(f.engine.live_count(list->cues[1].id) == 1);
+}
+
+TEST_CASE("stopping a group stops its running children", "[groups]") {
+    Fixture f;
+    Cue* g = f.build_group(GroupMode::timeline);
+    f.engine.trigger(g->id);
+    REQUIRE(f.fake->created.size() == 2);
+    f.engine.stop(g->id);
+    REQUIRE(f.fake->created[0]->stops == 1);
+    REQUIRE(f.fake->created[1]->stops == 1);
+}
+
+TEST_CASE("pausing a group cascades to children", "[groups]") {
+    Fixture f;
+    Cue* g = f.build_group(GroupMode::timeline);
+    f.engine.trigger(g->id);
+    f.engine.pause(g->id);
+    REQUIRE(f.fake->created[0]->pauses == 1);
+    f.engine.resume(g->id);
+    REQUIRE(f.fake->created[0]->resumes == 1);
+}
+
+TEST_CASE("empty group finishes immediately", "[groups]") {
+    Fixture f;
+    Cue g = Cue::make("9", "group");
+    g.group_mode = GroupMode::timeline;
+    f.engine.show().active_list()->cues.push_back(g);
+    f.engine.trigger(g.id);
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(g.id) == 0);
+}
+
+TEST_CASE("cue_duration: override, cue-type report, group derivation", "[groups]") {
+    Fixture f;  // FakeCueType reports duration_of = 1000ms
+    Cue* g = f.build_group(GroupMode::timeline, 100ms);
+    auto* list = f.engine.show().active_list();
+
+    REQUIRE(f.engine.cue_duration(list->cues[1].id) == Ms{1000});  // plain cue
+
+    Cue& plain = list->cues[1];
+    plain.duration_override = Ms{500};
+    REQUIRE(f.engine.cue_duration(plain.id) == Ms{500});  // override wins
+
+    // timeline group: max(offset + duration) = 100 + 1000
+    REQUIRE(f.engine.cue_duration(g->id) == Ms{1100});
+
+    // playlist group: sum(offset + duration) = (0+1000) + (100+1000)
+    g->group_mode = GroupMode::playlist;
+    REQUIRE(f.engine.cue_duration(g->id) == Ms{2100});
+
+    // a group's own duration_override is ignored by design
+    g->group_mode = GroupMode::timeline;
+    g->duration_override = Ms{1};
+    REQUIRE(f.engine.cue_duration(g->id) == Ms{1100});
+
+    // unknown cue-type -> unknown duration
+    Cue alien = Cue::make("9", "no-such-type");
+    list->cues.push_back(alien);
+    REQUIRE_FALSE(f.engine.cue_duration(alien.id).has_value());
+}

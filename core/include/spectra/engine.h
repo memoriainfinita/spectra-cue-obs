@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,11 @@ public:
     std::size_t live_count(const std::string& cue_id) const;
     std::vector<CueState> live_states(const std::string& cue_id) const;
 
+    // Effective duration for display (spec §1, §4): override, else the
+    // cue-type's report; groups derive it from their children and ignore
+    // their own override. nullopt when any needed piece is unknown.
+    std::optional<Ms> cue_duration(const std::string& cue_id) const;
+
 private:
     struct Live {
         std::uint64_t serial{0};
@@ -63,6 +69,12 @@ private:
     std::string next_after(const std::string& cue_id);
     void finish_if_complete(const LivePtr& live);
     void stop_now(const LivePtr& live);
+    void child_done(std::uint64_t group_serial);
+    void mark_done(const LivePtr& live);
+    std::vector<LivePtr> children_of(std::uint64_t group_serial) const;
+    void pause_live(const LivePtr& live);
+    void resume_live(const LivePtr& live);
+    std::optional<Ms> duration_of_cue(const Cue& cue) const;
     LivePtr by_serial(std::uint64_t serial) const;
     std::vector<LivePtr> live_of(const std::string& cue_id) const;
     void emit(EventType type, const std::string& cue_id, const std::string& msg = "");
