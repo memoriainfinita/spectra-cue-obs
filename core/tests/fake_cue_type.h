@@ -1,33 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <spectra/cue.h>
 #include <spectra/cue_type.h>
 
-// Test double. Instances record every contract call; tests drive
-// callbacks by hand to simulate media finishing, progress or errors.
+// Test double. The recorder (FakeInstance) holds every contract call count
+// and the cue-type callbacks; tests drive callbacks by hand to simulate
+// media finishing, progress or errors. The recorder is owned by the
+// FakeCueType and outlives the engine's CueInstance, so tests can read call
+// counts even after the instance has been reaped.
 struct FadeCall {
     std::string param;
     double value;
     spectra::Ms duration;
 };
 
-class FakeInstance : public spectra::CueInstance {
+class FakeInstance {
 public:
     FakeInstance(spectra::CueTypeCallbacks cb, std::optional<spectra::Ms> dur)
-        : callbacks(std::move(cb)), dur_(dur) {}
-
-    bool start() override { ++starts; return start_result; }
-    void stop() override { ++stops; }
-    void pause() override { ++pauses; }
-    void resume() override { ++resumes; }
-    void fade_to(const std::string& param, double value, const spectra::Curve&, spectra::Ms d) override {
-        fades.push_back({param, value, d});
-    }
-    std::optional<spectra::Ms> duration() const override { return dur_; }
+        : callbacks(std::move(cb)), dur(dur) {}
 
     void finish() { callbacks.on_finished(); }
     void fail(const std::string& msg) { callbacks.on_error(msg); }
@@ -36,9 +31,26 @@ public:
     int starts{0}, stops{0}, pauses{0}, resumes{0};
     bool start_result{true};
     std::vector<FadeCall> fades;
+    std::optional<spectra::Ms> dur;
+};
+
+// Non-owning forwarder handed to the engine; the engine owns this and may
+// destroy it on reap, but the recorder it points to lives on in FakeCueType.
+class FakeProxy : public spectra::CueInstance {
+public:
+    explicit FakeProxy(std::shared_ptr<FakeInstance> rec) : rec_(std::move(rec)) {}
+
+    bool start() override { ++rec_->starts; return rec_->start_result; }
+    void stop() override { ++rec_->stops; }
+    void pause() override { ++rec_->pauses; }
+    void resume() override { ++rec_->resumes; }
+    void fade_to(const std::string& param, double value, const spectra::Curve&, spectra::Ms d) override {
+        rec_->fades.push_back({param, value, d});
+    }
+    std::optional<spectra::Ms> duration() const override { return rec_->dur; }
 
 private:
-    std::optional<spectra::Ms> dur_;
+    std::shared_ptr<FakeInstance> rec_;
 };
 
 class FakeCueType : public spectra::CueType {
@@ -58,11 +70,12 @@ public:
     std::unique_ptr<spectra::CueInstance> create_instance(
         const spectra::Cue& cue, spectra::CueTypeCallbacks cb) override {
         if (throw_on_create) throw std::runtime_error("create failed");
-        auto inst = std::make_unique<FakeInstance>(std::move(cb), instance_duration);
-        inst->start_result = start_result;
-        last = inst.get();
-        created.push_back(inst.get());
-        return inst;
+        auto rec = std::make_shared<FakeInstance>(std::move(cb), instance_duration);
+        rec->start_result = start_result;
+        owned.push_back(rec);
+        last = rec.get();
+        created.push_back(rec.get());
+        return std::make_unique<FakeProxy>(rec);
     }
 
     bool valid{true};
@@ -71,4 +84,5 @@ public:
     std::optional<spectra::Ms> instance_duration{spectra::Ms{1000}};
     FakeInstance* last{nullptr};
     std::vector<FakeInstance*> created;
+    std::vector<std::shared_ptr<FakeInstance>> owned;
 };

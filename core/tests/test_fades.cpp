@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <spectra/engine.h>
+#include "fake_cue_type.h"
+#include "simulated_clock.h"
+
+using namespace spectra;
+using namespace std::chrono_literals;
+
+namespace {
+struct Fixture {
+    SimulatedClock clock;
+    CueTypeRegistry registry;
+    EventBus bus;
+    std::shared_ptr<FakeCueType> fake = std::make_shared<FakeCueType>();
+    Engine engine{clock, registry, bus};
+    Fixture() {
+        registry.register_type(fake);
+        // Tests hold Cue& into this vector; keep them stable across add_cue.
+        engine.show().active_list()->cues.reserve(64);
+    }
+    Cue& add_cue(const char* number, const char* type = "fake") {
+        engine.show().active_list()->cues.push_back(Cue::make(number, type));
+        return engine.show().active_list()->cues.back();
+    }
+    void step(Ms d) { clock.advance(d); engine.tick(); }
+};
+}  // namespace
+
+TEST_CASE("curve json round-trip", "[fades]") {
+    Curve c;
+    c.shape = Curve::Shape::custom;
+    c.points = {{0.0, 0.0}, {0.5, 1.0}, {1.0, 1.0}};
+    Curve back = curve_from_json(curve_to_json(c));
+    REQUIRE(back.shape == Curve::Shape::custom);
+    REQUIRE(back.points == c.points);
+    REQUIRE(curve_from_json(curve_to_json(Curve{})).shape == Curve::Shape::linear);
+}
+
+TEST_CASE("fade cue fades every live instance of its target", "[fades]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    a.retrigger = RetriggerPolicy::new_instance;
+    Cue& fd = f.add_cue("2", "fade");
+    fd.target = a.id;
+    fd.duration_override = 400ms;
+    fd.params = {{"param", "volume"}, {"to", 0.1}, {"stop_target", false}};
+
+    f.engine.trigger(a.id);
+    f.engine.trigger(a.id);
+    f.engine.trigger(fd.id);
+
+    for (auto* inst : f.fake->created) {
+        REQUIRE(inst->fades.size() == 1);
+        REQUIRE(inst->fades[0].param == "volume");
+        REQUIRE(inst->fades[0].value == Catch::Approx(0.1));
+        REQUIRE(inst->fades[0].duration == 400ms);
+    }
+    REQUIRE(f.engine.live_count(fd.id) == 1);  // fade cue runs for its duration
+    f.step(400ms);
+    REQUIRE(f.engine.live_count(fd.id) == 0);
+    REQUIRE(f.engine.live_count(a.id) == 2);   // stop_target false
+}
+
+TEST_CASE("fade cue with empty param uses the target type default", "[fades]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& fd = f.add_cue("2", "fade");
+    fd.target = a.id;
+    fd.duration_override = 100ms;
+    fd.params = {{"param", ""}, {"to", 0.0}};
+    f.engine.trigger(a.id);
+    f.engine.trigger(fd.id);
+    REQUIRE(f.fake->created[0]->fades[0].param == "volume");  // FakeCueType default_fade_param
+}
+
+TEST_CASE("stop_target stops the target when the fade ends", "[fades]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& fd = f.add_cue("2", "fade");
+    fd.target = a.id;
+    fd.duration_override = 200ms;
+    fd.params = {{"param", "volume"}, {"to", 0.0}, {"stop_target", true}};
+    f.engine.trigger(a.id);
+    f.engine.trigger(fd.id);
+    f.step(200ms);
+    REQUIRE(f.fake->created[0]->stops == 1);
+    REQUIRE(f.engine.live_count(a.id) == 0);
+}
+
+TEST_CASE("fade cue with no live target finishes immediately", "[fades]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& fd = f.add_cue("2", "fade");
+    fd.target = a.id;
+    fd.duration_override = 200ms;
+    fd.params = {{"param", "volume"}, {"to", 0.0}};
+    f.engine.trigger(fd.id);
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(fd.id) == 0);
+}
+
+TEST_CASE("stop with fade_out ramps then stops", "[fades]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    a.fade_out = FadeSpec{300ms, Curve{}};
+    f.engine.trigger(a.id);
+    f.engine.stop(a.id);
+    REQUIRE(f.fake->created[0]->stops == 0);  // still ramping
+    REQUIRE(f.fake->created[0]->fades.size() == 1);
+    REQUIRE(f.fake->created[0]->fades[0].value == Catch::Approx(0.0));
+    f.step(300ms);
+    REQUIRE(f.fake->created[0]->stops == 1);
+}
+
+TEST_CASE("second stop during fade-out stops immediately", "[fades]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    a.fade_out = FadeSpec{300ms, Curve{}};
+    f.engine.trigger(a.id);
+    f.engine.stop(a.id);
+    f.engine.stop(a.id);
+    REQUIRE(f.fake->created[0]->stops == 1);
+}
+
+TEST_CASE("retrigger restart hard-cuts, ignoring fade_out", "[fades]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    a.fade_out = FadeSpec{300ms, Curve{}};
+    a.retrigger = RetriggerPolicy::restart;
+    f.engine.trigger(a.id);
+    f.engine.trigger(a.id);  // restart: old instance cut immediately, no ramp
+    REQUIRE(f.fake->created[0]->stops == 1);
+    REQUIRE(f.fake->created[0]->fades.empty());
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(a.id) == 1);
+}

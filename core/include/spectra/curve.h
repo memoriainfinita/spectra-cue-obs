@@ -3,6 +3,8 @@
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 namespace spectra {
 
 // Fade curve. curve_value maps normalized time t [0,1] to normalized
@@ -14,5 +16,8 @@ struct Curve {
 };
 
 double curve_value(const Curve& c, double t);
+
+nlohmann::json curve_to_json(const Curve& c);
+Curve curve_from_json(const nlohmann::json& j);
 
 }  // namespace spectra

@@ -34,4 +34,25 @@ double curve_value(const Curve& c, double t) {
     return t;
 }
 
+nlohmann::json curve_to_json(const Curve& c) {
+    static const char* names[] = {"linear", "ease_in", "ease_out", "s_curve", "custom"};
+    nlohmann::json j;
+    j["shape"] = names[static_cast<int>(c.shape)];
+    j["points"] = nlohmann::json::array();
+    for (auto& [t, v] : c.points) j["points"].push_back({t, v});
+    return j;
+}
+
+Curve curve_from_json(const nlohmann::json& j) {
+    Curve c;
+    std::string shape = j.value("shape", "linear");
+    if (shape == "ease_in") c.shape = Curve::Shape::ease_in;
+    else if (shape == "ease_out") c.shape = Curve::Shape::ease_out;
+    else if (shape == "s_curve") c.shape = Curve::Shape::s_curve;
+    else if (shape == "custom") c.shape = Curve::Shape::custom;
+    for (auto& p : j.value("points", nlohmann::json::array()))
+        c.points.emplace_back(p.at(0).get<double>(), p.at(1).get<double>());
+    return c;
+}
+
 }  // namespace spectra

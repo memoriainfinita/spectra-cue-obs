@@ -58,6 +58,7 @@ private:
         std::uint64_t parent_serial{0};  // group instance that started this
         int children_pending{0};         // group bookkeeping (task 10)
         std::size_t playlist_index{0};   // group bookkeeping (task 10)
+        bool fading_out{false};          // stop() is ramping this instance out
     };
     using LivePtr = std::shared_ptr<Live>;
 
@@ -67,6 +68,9 @@ private:
     void handle_finished(const LivePtr& live);
     void postwait_elapsed(std::uint64_t serial);
     std::string next_after(const std::string& cue_id);
+    void begin_fade(const LivePtr& live);
+    std::string default_fade_param_of(const std::string& cue_id) const;
+    void hard_stop(const std::string& cue_id);
     void finish_if_complete(const LivePtr& live);
     void stop_now(const LivePtr& live);
     void child_done(std::uint64_t group_serial);

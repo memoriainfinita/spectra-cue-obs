@@ -61,7 +61,7 @@ void Engine::trigger(const std::string& cue_id) {
         case RetriggerPolicy::ignore:
             return;
         case RetriggerPolicy::restart:
-            stop(cue_id);
+            hard_stop(cue_id);  // restart cuts, it never waits for fade_out
             break;
         case RetriggerPolicy::new_instance:
             break;
@@ -105,6 +105,8 @@ void Engine::begin(const LivePtr& live) {
 
     if (cue.group_mode != GroupMode::none) {
         begin_group(live);  // task 10; until then groups end immediately
+    } else if (cue.type == "fade") {
+        begin_fade(live);
     } else if (cue.armed) {
         if (CueType* type = registry_.find(cue.type)) {
             CueTypeCallbacks cb;
@@ -139,8 +141,9 @@ void Engine::begin(const LivePtr& live) {
         }
     }
 
-    if (!live->media && cue.group_mode == GroupMode::none) {
+    if (!live->media && cue.group_mode == GroupMode::none && cue.type != "fade") {
         // Disarmed or typeless: nothing plays, the cue ends at once.
+        // Fade cues have no media of their own and end on their timer.
         handle_finished(live);
     }
     if (cue.post_wait == Ms{0}) postwait_elapsed(serial);
@@ -171,6 +174,46 @@ void Engine::begin_group(const LivePtr& live) {
         start_instance(g.children[0], live->serial);
         break;
     }
+}
+
+void Engine::begin_fade(const LivePtr& live) {
+    const Cue& cue = live->snapshot;
+    Ms duration = cue.duration_override.value_or(Ms{0});
+    std::string param = cue.params.value("param", "");
+    if (param.empty()) param = default_fade_param_of(cue.target);
+    double to = cue.params.value("to", 0.0);
+    bool stop_target = cue.params.value("stop_target", false);
+    Curve curve = cue.params.contains("curve") ? curve_from_json(cue.params["curve"]) : Curve{};
+
+    auto targets = live_of(cue.target);
+    bool any = false;
+    for (auto& t : targets) {
+        if (t->media && !param.empty()) {
+            t->media->fade_to(param, to, curve, duration);
+            any = true;
+        }
+    }
+    if (!any) {
+        handle_finished(live);
+        return;
+    }
+    std::uint64_t serial = live->serial;
+    std::string target_id = cue.target;
+    timeline_.schedule_in(duration, [this, serial, target_id, stop_target] {
+        if (auto l = by_serial(serial)) {
+            if (l->state == CueState::done) return;
+            if (stop_target) stop(target_id);
+            handle_finished(l);
+        }
+    }, serial);
+}
+
+std::string Engine::default_fade_param_of(const std::string& cue_id) const {
+    const Cue* cue = show_.find_cue(cue_id);
+    if (!cue) return {};
+    CueType* type = registry_.find(cue->type);
+    if (!type) return {};
+    return type->descriptor().default_fade_param.value_or("");
 }
 
 void Engine::child_done(std::uint64_t group_serial) {
@@ -317,6 +360,28 @@ void Engine::stop_now(const LivePtr& live) {
 }
 
 void Engine::stop(const std::string& cue_id) {
+    for (auto& live : live_of(cue_id)) {
+        if (live->fading_out || live->state == CueState::done) {
+            stop_now(live);  // second stop: cut immediately
+            continue;
+        }
+        const Cue& cue = live->snapshot;
+        std::string param = default_fade_param_of(cue.id);
+        if (cue.fade_out && cue.fade_out->duration > Ms{0} && live->media &&
+            live->state == CueState::running && !param.empty()) {
+            live->fading_out = true;
+            live->media->fade_to(param, 0.0, cue.fade_out->curve, cue.fade_out->duration);
+            std::uint64_t serial = live->serial;
+            timeline_.schedule_in(cue.fade_out->duration, [this, serial] {
+                if (auto l = by_serial(serial)) stop_now(l);
+            }, serial);
+        } else {
+            stop_now(live);
+        }
+    }
+}
+
+void Engine::hard_stop(const std::string& cue_id) {
     for (auto& live : live_of(cue_id)) stop_now(live);
 }
 
