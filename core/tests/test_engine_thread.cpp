@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <spectra/engine_thread.h>
+
+#include <chrono>
+#include <future>
+#include <thread>
+
+#include "fake_cue_type.h"
+
+using namespace spectra;
+using namespace std::chrono_literals;
+
+TEST_CASE("commands run FIFO on the engine thread", "[engine_thread]") {
+    CueTypeRegistry registry;
+    EventBus bus;
+    EngineThread et(registry, bus);
+
+    std::vector<int> order;
+    std::promise<void> done;
+    for (int i = 0; i < 5; ++i)
+        et.post([&order, i](Engine&) { order.push_back(i); });
+    et.post([&done](Engine&) { done.set_value(); });
+    REQUIRE(done.get_future().wait_for(2s) == std::future_status::ready);
+    REQUIRE(order == std::vector<int>{0, 1, 2, 3, 4});
+}
+
+TEST_CASE("timed sequencing works with the real clock", "[engine_thread]") {
+    CueTypeRegistry registry;
+    EventBus bus;
+    auto fake = std::make_shared<FakeCueType>();
+    registry.register_type(fake);
+    EngineThread et(registry, bus);
+
+    std::promise<void> chained;
+    std::string b_id;
+    et.post([&](Engine& e) {
+        Cue a = Cue::make("1", "fake");
+        a.post_wait = Ms{30};
+        a.next_action = NextAction::trigger_after_postwait;
+        Cue b = Cue::make("2", "fake");
+        b_id = b.id;
+        auto* list = e.show().active_list();
+        list->cues.push_back(a);
+        list->cues.push_back(b);
+        e.trigger(a.id);
+    });
+    bus.subscribe([&](const Event& ev) {
+        if (ev.type == EventType::cue_started && ev.cue_id == b_id) chained.set_value();
+    });
+    REQUIRE(chained.get_future().wait_for(2s) == std::future_status::ready);
+}
+
+TEST_CASE("stop is idempotent and the destructor joins cleanly", "[engine_thread]") {
+    CueTypeRegistry registry;
+    EventBus bus;
+    auto et = std::make_unique<EngineThread>(registry, bus);
+    et->stop();
+    et->stop();
+    REQUIRE_NOTHROW(et.reset());
+}
