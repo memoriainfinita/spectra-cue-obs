@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-01
+last_updated: 2026-07-04
 ---
 
 # plugin spectra v0 — State
@@ -30,7 +30,8 @@ last_updated: 2026-07-01
 - [x] Ejecutar la investigación → hallazgos en `docs/investigacion-hallazgos.md`
 - [x] Investigación 2 (QLab, vídeo, mercado) — hallazgos en `docs/investigacion-hallazgos-2.md`; C–F del plan quedan para la PoC y código de referencia
 - [x] PoC: dock con HTML + botón que dispara un sonido — superada, resultados en `docs/poc-resultados.md`, código en `poc/`
-- [ ] Diseñar el plugin y sus capacidades (brainstorming)
+- [x] Diseñar el plugin y sus capacidades (brainstorming) — `docs/diseno.md`
+- [ ] Plan de implementación a partir del diseño (superpowers:writing-plans)
 
 ## History
 
@@ -69,3 +70,15 @@ Segunda ronda de PoC: multi-voz (3 voces simultáneas, canales 58-60), fade por 
 (QTimer + obs_source_set_volume, sin saltos), diálogo de archivo nativo desde el bridge
 (QFileDialog devuelve ruta real), vídeo mp4 en loop sobre programa (canal 56, fluido,
 con audio). Todos los supuestos técnicos del motor validados.
+
+### 2026-07-04 — Sesión 3: Diseño
+
+Brainstorming completado, diseño aprobado por secciones → `docs/diseno.md`. Principios
+declarados por el usuario: app universal y robusta, sin lógica MVP ni criterios
+comerciales; recomendar siempre lo mejor para la app. Decisiones: todo es plugin
+(cue-types propios y ajenos con la misma API), motor agnóstico (spectra-core C++ puro
+sin OBS, reloj inyectado, testeable sin OBS), modelo de cue QLab v5 + next actions y
+categorías de LiSP, groups con 4 modos incluido timeline (requisito de primera clase),
+show file JSON versionado con guardado atómico, UI web sin estado propio (list,
+timeline, inspector, cart, transporte), regla de robustez "el show nunca se detiene
+por un error", control externo vía triggers y cues de integración.
