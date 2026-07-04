@@ -3,6 +3,8 @@
 
 #include <algorithm>
 
+#include <spectra/sequence.h>
+
 namespace spectra {
 
 Engine::Engine(Clock& clock, CueTypeRegistry& registry, EventBus& bus)
@@ -17,6 +19,38 @@ Engine::Engine(Clock& clock, CueTypeRegistry& registry, EventBus& bus)
 void Engine::tick() {
     timeline_.tick();
     reap();
+}
+
+void Engine::go() {
+    CueList* list = show_.active_list();
+    if (!list || list->playhead_cue_id.empty()) return;
+    std::string fired = list->playhead_cue_id;
+    list->playhead_cue_id = next_in_sequence(*list, fired);
+    {
+        Event e;
+        e.type = EventType::playhead_moved;
+        e.cue_id = list->playhead_cue_id;
+        e.list_id = list->id;
+        e.time = timeline_.now();
+        bus_.emit(e);
+    }
+    trigger(fired);
+}
+
+void Engine::select(const std::string& cue_id) {
+    CueList* list = show_.list_of(cue_id);
+    if (!list) return;
+    list->playhead_cue_id = cue_id;
+    Event e;
+    e.type = EventType::playhead_moved;
+    e.cue_id = cue_id;
+    e.list_id = list->id;
+    e.time = timeline_.now();
+    bus_.emit(e);
+}
+
+void Engine::set_active_list(const std::string& list_id) {
+    if (show_.find_list(list_id)) show_.active_list_id = list_id;
 }
 
 void Engine::trigger(const std::string& cue_id) {

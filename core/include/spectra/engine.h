@@ -25,6 +25,10 @@ public:
     // thread (task 18) calls this in its loop; tests call it directly.
     void tick();
 
+    void go();                                  // GO on the active list
+    void select(const std::string& cue_id);     // move that list's playhead
+    void set_active_list(const std::string& list_id);
+
     void trigger(const std::string& cue_id);
     void stop(const std::string& cue_id);
     void pause(const std::string& cue_id);
