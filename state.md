@@ -82,3 +82,10 @@ categorías de LiSP, groups con 4 modos incluido timeline (requisito de primera 
 show file JSON versionado con guardado atómico, UI web sin estado propio (list,
 timeline, inspector, cart, transporte), regla de robustez "el show nunca se detiene
 por un error", control externo vía triggers y cues de integración.
+
+Revisión de huecos del spec a petición del usuario: 13 encontrados y resueltos en
+`docs/diseno.md` — parámetros de cue-types de media (sección 1b), retrigger por cue,
+lista activa, número único, fade in/out propio, pool de canales, z-order, undo/redo
+en el core, relink de media, semántica de pausa, settings de app vs show. Decisiones
+del usuario: licencia GPL-3.0 para todo (core incluido), UI en inglés con strings
+externalizados.

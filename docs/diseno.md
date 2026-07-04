@@ -19,17 +19,19 @@ Base: QLab v5 (vocabulario probado) + generalizaciones de Linux Show Player dond
 
 ### Cue (primitivo universal)
 
-- Identidad: número (decimal ordenable: 1, 1.5, 2...), nombre, notas, color
+- Identidad: número (decimal ordenable: 1, 1.5, 2...; único por show, con herramienta de renumerado), nombre, notas, color
 - Target opcional: otra cue, o recurso que el cue-type interpreta (archivo, dirección OSC...)
 - Tiempos: pre-wait, duración (propia o heredada del target), post-wait
 - Next action (5 valores, de LiSP; sustituye a auto-continue/auto-follow de QLab): do nothing / trigger after post-wait / trigger after end / select after post-wait / select after end
 - Estado: `idle → pre-waiting → running → post-waiting/done`; además `armed/disarmed` y `broken` (target inválido = no disparable)
+- Política de retrigger por cue (disparo sobre cue ya sonando): `restart / nueva instancia / ignorar`. El modelo admite múltiples instancias vivas de la misma cue
+- Fade in/out propio opcional (duración + curva por extremo), ejecutado por el cue-type vía el mismo `fade_to`
 - Contrato del cue-type: `load / start / stop / pause / resume / fade_to(param, valor, curva, duración)`. El core llama, el plugin ejecuta
 
 ### Cue list
 
 - Secuencia ordenada de cues con playhead ("standing by") y verbo GO
-- Varias cue lists por show
+- Varias cue lists por show; una es la lista activa. Playhead por lista; GO opera sobre la activa
 - Group cues: contenedor recursivo. Cuatro modos (QLab v5):
   - timeline: todas las hijas arrancan a la vez; pre-wait de cada hija = offset. Requisito de primera clase del usuario
   - start first & enter: secuencial dentro del grupo
@@ -45,7 +47,30 @@ Base: QLab v5 (vocabulario probado) + generalizaciones de Linux Show Player dond
 ### Transporte global
 
 - GO, Panic/Stop-all (con fade de pánico configurable), pausa global
+- Semántica de pausa: congela el reloj del secuenciador — pre/post-waits y fades incluidos; el cue-type decide cómo pausar su media
 - Todos los tiempos con el reloj inyectado, nunca el reloj del sistema directamente
+
+## 1b. Cue-types de media propios
+
+Parámetros por tipo, referencia QLab v5 (investigación 2):
+
+### Audio cue
+
+- Matriz de niveles: filas = canales del archivo, columnas = salidas; crosspoints libres, −inf a +0 dB arrastrando, >0 dB a mano
+- Envelope de fade integrado: curva lineal o custom con puntos de control editables
+- Play count: entero o infinito; slices con play count propio (0 = saltar sección)
+- Rate 0.03–33 (1.0 = normal) con "preserve pitch" opcional
+
+### Video cue
+
+- Target = archivo + salida sobre programa (canal de salida OBS, equivalente al "stage" de QLab)
+- Geometría: posición, escala, rotación, opacidad 0–100%, anchor; fill modes fit / fill / stretch
+- Audio embebido: mismos parámetros que una audio cue
+- Play count y rate como audio
+
+### Image cue
+
+- Geometría y opacidad como video cue; duración propia (sin fin natural)
 
 ## 2. Arquitectura de capas
 
@@ -54,6 +79,7 @@ Tres piezas con fronteras duras. Motor agnóstico: la frontera con OBS la impone
 ### spectra-core (librería C++ pura, sin OBS, sin Qt)
 
 - Modelo de dominio, secuenciador, registro de cue-types, serialización del show, bus de eventos saliente (cue arrancó/paró, progreso, playhead movido...)
+- Undo/redo: historial de comandos en el core (patrón command; toda edición del show es un comando reversible) — cualquier UI lo hereda
 - Dependencias inyectadas: reloj y scheduler
 - Compila sola; suite de tests propia sin OBS
 
@@ -61,6 +87,8 @@ Tres piezas con fronteras duras. Motor agnóstico: la frontera con OBS la impone
 
 - Instancia el core con el reloj real
 - Registra los cue-types de media (audio, vídeo, imagen), que hablan con libobs directamente: canales de salida validados en la PoC
+- Pool dinámico de canales de salida: rango configurable (los 64 canales se comparten con OBS —canal 0— y otros plugins como Downstream Keyer —7+—); adquisición al arrancar la cue, liberación al parar; pool agotado → la cue falla a `broken`, el show sigue
+- Z-order de vídeo/imagen concurrentes: lo da el canal (mecanismo confirmado); el pool asigna por orden de disparo
 - Crea el dock CEF y expone el bridge UI↔core: HTTP local de la PoC evolucionado — comandos entrantes + stream de eventos saliente
 
 ### UI web (panel CEF)
@@ -83,6 +111,7 @@ Tres piezas con fronteras duras. Motor agnóstico: la frontera con OBS la impone
 - Target inexistente al cargar → cue `broken`; nunca fallo de carga por archivo movido
 - Guardado atómico (temporal + rename), autosave periódico, backup rotatorio (`.spectra.bak`). Un crash a mitad de guardado no corrompe el show
 - No va en el show file: estado de ejecución (playhead, cues sonando). Un show abre siempre en frío
+- Settings de app separados del show file (JSON en el config dir de OBS): intervalo de autosave, fade de pánico, rango del pool de canales y demás parámetros operativos. Lo que afecta al contenido artístico va al show; lo operativo, a settings
 
 ## 4. UI
 
@@ -92,11 +121,13 @@ Principio: vista sin estado propio; muestra el stream de eventos del core, edita
 |-------|-----------|
 | Cue list (principal) | Tabla estilo QLab: número, nombre, target, pre-wait, duración, post-wait, next action. Playhead visible, estado en vivo por fila (progreso, armed/broken), groups plegables en árbol |
 | Editor timeline | Para groups en modo timeline: pistas horizontales, cue hija = bloque posicionado por offset (pre-wait) con longitud = duración; arrastrar mueve el offset, coherente con la vista de lista. Regla, zoom, playhead animado |
-| Inspector | Cue seleccionada: pestañas básicas (identidad, tiempos, next action) + pestañas declaradas por el cue-type vía descriptor de propiedades |
+| Inspector | Cue seleccionada: pestañas básicas (identidad, tiempos, next action) + pestañas declaradas por el cue-type vía descriptor de propiedades. Relink de media en cues broken: rediálogo de archivo por cue y relink por carpeta ("buscar aquí los que falten") |
 | Cart | Rejilla de botones; cada botón dispara una cue, sin playhead ni next actions. Misma cue list, distinta presentación (dualismo validado por LiSP) |
 | Transporte | Barra fija: GO, Panic/Stop-all, pausa global, indicador de show cargado/modificado |
 
 Stack: HTML/JS en panel CEF (validado en PoC). Framework concreto: decisión del plan de implementación, no condiciona el diseño.
+
+Idioma: UI en inglés como base, strings externalizados desde el día uno (i18n trivial después). Decisión del usuario 2026-07-04.
 
 ## 5. Ejecución, errores y robustez
 
@@ -121,3 +152,7 @@ Dos vías, ambas por la API pública de cue-types/triggers, sin privilegios inte
 
 1. Triggers de cue: además del GO manual, disparadores propios por cue — hotkey (API de hotkeys de OBS, visibles en su config estándar); futuro: MIDI note, OSC message. El core define el concepto de trigger; cada fuente de triggers es un plugin de integración
 2. Cues de integración (categoría LiSP): cue-types que emiten hacia fuera — OSC, MIDI, HTTP, vendor request de obs-websocket. Permite dirigir luces, otro software o el propio OBS (cambiar escena como action cue sobre el host)
+
+## 8. Licencia
+
+GPL-3.0 para todo el proyecto, spectra-core incluido. Decisión del usuario 2026-07-04. Compatible con libobs (GPL-2.0-or-later).
