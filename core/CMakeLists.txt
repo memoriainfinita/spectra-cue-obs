@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_library(spectra-core STATIC
   src/cue_number.cpp
   src/timeline.cpp
+  src/curve.cpp
 )
 target_include_directories(spectra-core PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -21,6 +22,7 @@ add_executable(spectra-core-tests
   tests/test_cue_number.cpp
   tests/test_timeline.cpp
   tests/test_events.cpp
+  tests/test_cue_type.cpp
 )
 target_link_libraries(spectra-core-tests PRIVATE spectra-core)
 target_include_directories(spectra-core-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
