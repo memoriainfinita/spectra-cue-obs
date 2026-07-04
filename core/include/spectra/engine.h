@@ -3,13 +3,16 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <spectra/clock.h>
 #include <spectra/cue.h>
 #include <spectra/cue_type.h>
 #include <spectra/events.h>
+#include <spectra/log.h>
 #include <spectra/show.h>
 #include <spectra/timeline.h>
 
@@ -18,6 +21,21 @@ namespace spectra {
 // How a cue is fired. `direct` is the cart's mode (spec §4): retrigger
 // policy applies, but no next actions and no playhead movement.
 enum class TriggerMode { sequence, direct };
+
+struct LiveInfo {
+    std::string cue_id;
+    CueState state;
+    bool paused;
+};
+
+// Full engine state for a reconnecting UI (spec §5).
+struct EngineSnapshot {
+    std::vector<LiveInfo> live;
+    std::vector<std::pair<std::string, std::string>> playheads;  // list_id, cue_id
+    std::string active_list_id;
+    std::vector<std::string> broken;
+    bool transport_paused{false};
+};
 
 class Engine {
 public:
@@ -55,6 +73,12 @@ public:
     // cue-type's report; groups derive it from their children and ignore
     // their own override. nullopt when any needed piece is unknown.
     std::optional<Ms> cue_duration(const std::string& cue_id) const;
+
+    // Robustness (spec §5): broken cues, validation, log, resync snapshot.
+    bool is_broken(const std::string& cue_id) const { return broken_.count(cue_id) > 0; }
+    void validate_all();
+    void set_logger(Logger* logger) { logger_ = logger; }
+    EngineSnapshot snapshot() const;
 
 private:
     struct Live {
@@ -95,6 +119,7 @@ private:
     LivePtr by_serial(std::uint64_t serial) const;
     std::vector<LivePtr> live_of(const std::string& cue_id) const;
     void emit(EventType type, const std::string& cue_id, const std::string& msg = "");
+    void mark_broken(const std::string& cue_id, const std::string& reason);
     void reap();
 
     Clock& clock_;
@@ -106,6 +131,8 @@ private:
     std::uint64_t next_serial_{1};
     Ms panic_fade_{500};
     Ms panic_until_{0};
+    std::set<std::string> broken_;
+    Logger* logger_{nullptr};
 };
 
 }  // namespace spectra

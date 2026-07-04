@@ -28,6 +28,26 @@ enum class EventType {
     show_loaded,
 };
 
+inline const char* event_type_name(EventType t) {
+    switch (t) {
+    case EventType::cue_started: return "cue_started";
+    case EventType::cue_stopped: return "cue_stopped";
+    case EventType::cue_finished: return "cue_finished";
+    case EventType::cue_progress: return "cue_progress";
+    case EventType::cue_broken: return "cue_broken";
+    case EventType::cue_error: return "cue_error";
+    case EventType::cue_paused: return "cue_paused";
+    case EventType::cue_resumed: return "cue_resumed";
+    case EventType::playhead_moved: return "playhead_moved";
+    case EventType::transport_paused: return "transport_paused";
+    case EventType::transport_resumed: return "transport_resumed";
+    case EventType::panic: return "panic";
+    case EventType::show_edited: return "show_edited";
+    case EventType::show_loaded: return "show_loaded";
+    }
+    return "unknown";
+}
+
 struct Event {
     EventType type{EventType::cue_started};
     std::string cue_id;

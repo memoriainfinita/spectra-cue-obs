@@ -2,7 +2,9 @@
 #include <spectra/engine.h>
 
 #include <algorithm>
+#include <functional>
 
+#include <spectra/events.h>
 #include <spectra/sequence.h>
 
 namespace spectra {
@@ -135,8 +137,22 @@ void Engine::begin(const LivePtr& live) {
             cb.on_error = [this, serial](const std::string& m) {
                 if (auto l = by_serial(serial)) emit(EventType::cue_error, l->cue_id, m);
             };
-            live->media = type->create_instance(cue, std::move(cb));
-            if (live->media) live->media->start();
+            // The show never stops because of an error (spec §5): a cue-type
+            // throwing or failing to start marks the cue broken; its waits and
+            // next actions still run so the sequence continues.
+            bool ok = false;
+            try {
+                live->media = type->create_instance(cue, std::move(cb));
+                if (live->media) ok = live->media->start();
+            } catch (const std::exception& ex) {
+                mark_broken(live->cue_id, ex.what());
+            } catch (...) {
+                mark_broken(live->cue_id, "unknown error in cue-type");
+            }
+            if (!ok && live->media) {
+                mark_broken(live->cue_id, "start failed");
+                live->media.reset();
+            }
         }
         if (live->media && cue.duration_override) {
             timeline_.schedule_in(*cue.duration_override, [this, serial] {
@@ -504,6 +520,62 @@ void Engine::emit(EventType type, const std::string& cue_id, const std::string& 
     e.message = msg;
     e.time = timeline_.now();
     bus_.emit(e);
+    if (logger_) {
+        std::string line = std::string(event_type_name(type));
+        if (!cue_id.empty()) line += " " + cue_id;
+        if (!msg.empty()) line += " (" + msg + ")";
+        logger_->log(timeline_.now(), line);
+    }
+}
+
+void Engine::mark_broken(const std::string& cue_id, const std::string& reason) {
+    broken_.insert(cue_id);
+    emit(EventType::cue_broken, cue_id, reason);
+    emit(EventType::cue_error, cue_id, reason);
+}
+
+void Engine::validate_all() {
+    broken_.clear();
+    for (auto& list : show_.lists) {
+        std::function<void(const std::vector<Cue>&)> walk = [&](const std::vector<Cue>& cues) {
+            for (const Cue& c : cues) {
+                if (c.group_mode != GroupMode::none) {
+                    walk(c.children);
+                    continue;
+                }
+                if (c.type == "fade") {
+                    if (!show_.find_cue(c.target))
+                        mark_broken(c.id, "fade target not found");
+                    continue;
+                }
+                CueType* type = registry_.find(c.type);
+                if (!type) {
+                    mark_broken(c.id, "unknown cue-type: " + c.type);
+                } else {
+                    bool ok = false;
+                    try {
+                        ok = type->validate(c);
+                    } catch (...) {
+                    }
+                    if (!ok) mark_broken(c.id, "validation failed");
+                }
+            }
+        };
+        walk(list.cues);
+    }
+}
+
+EngineSnapshot Engine::snapshot() const {
+    EngineSnapshot snap;
+    for (const auto& l : live_)
+        if (l->state != CueState::done)
+            snap.live.push_back({l->cue_id, l->state, l->paused});
+    for (const auto& list : show_.lists)
+        snap.playheads.emplace_back(list.id, list.playhead_cue_id);
+    snap.active_list_id = show_.active_list_id;
+    snap.broken.assign(broken_.begin(), broken_.end());
+    snap.transport_paused = timeline_.paused();
+    return snap;
 }
 
 void Engine::reap() {
