@@ -49,12 +49,18 @@ private:
         bool finished{false};       // media (or duration) ended
         bool postwait_done{true};   // task 9 manages the post-wait timer
         bool preview{false};        // task 12: no next action, no playhead
+        std::uint64_t parent_serial{0};  // group instance that started this
+        int children_pending{0};         // group bookkeeping (task 10)
+        std::size_t playlist_index{0};   // group bookkeeping (task 10)
     };
     using LivePtr = std::shared_ptr<Live>;
 
-    LivePtr start_instance(const Cue& cue);
+    LivePtr start_instance(const Cue& cue, std::uint64_t parent_serial = 0);
     void begin(const LivePtr& live);           // actual start (after pre-wait)
-    void on_media_finished(std::uint64_t serial);
+    void begin_group(const LivePtr& live);
+    void handle_finished(const LivePtr& live);
+    void postwait_elapsed(std::uint64_t serial);
+    std::string next_after(const std::string& cue_id);
     void finish_if_complete(const LivePtr& live);
     void stop_now(const LivePtr& live);
     LivePtr by_serial(std::uint64_t serial) const;

@@ -29,6 +29,7 @@ add_executable(spectra-core-tests
   tests/test_cue.cpp
   tests/test_engine_instances.cpp
   tests/test_go.cpp
+  tests/test_sequencer.cpp
 )
 target_link_libraries(spectra-core-tests PRIVATE spectra-core)
 target_include_directories(spectra-core-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)

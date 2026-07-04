@@ -70,31 +70,54 @@ void Engine::trigger(const std::string& cue_id) {
     start_instance(*cue);
 }
 
-Engine::LivePtr Engine::start_instance(const Cue& cue) {
+Engine::LivePtr Engine::start_instance(const Cue& cue, std::uint64_t parent_serial) {
     auto live = std::make_shared<Live>();
     live->serial = next_serial_++;
     live->cue_id = cue.id;
     live->snapshot = cue;  // instances never see later edits
+    live->parent_serial = parent_serial;
     live_.push_back(live);
-    begin(live);  // task 9 schedules this behind pre-wait instead
+
+    if (cue.pre_wait > Ms{0}) {
+        live->state = CueState::pre_waiting;
+        std::uint64_t serial = live->serial;
+        timeline_.schedule_in(cue.pre_wait, [this, serial] {
+            if (auto l = by_serial(serial))
+                if (l->state == CueState::pre_waiting) begin(l);
+        }, serial);  // owner tag: per-cue pause suspends this timer
+    } else {
+        begin(live);
+    }
     return live;
 }
 
 void Engine::begin(const LivePtr& live) {
     const Cue& cue = live->snapshot;
+    std::uint64_t serial = live->serial;
     live->state = CueState::running;
+    emit(EventType::cue_started, live->cue_id);
 
-    if (cue.armed) {
+    // Post-wait clock starts when the cue starts (spec §1).
+    live->postwait_done = false;
+    if (cue.post_wait > Ms{0})
+        timeline_.schedule_in(cue.post_wait, [this, serial] { postwait_elapsed(serial); },
+                              serial);
+
+    if (cue.group_mode != GroupMode::none) {
+        begin_group(live);  // task 10; until then groups end immediately
+    } else if (cue.armed) {
         if (CueType* type = registry_.find(cue.type)) {
             CueTypeCallbacks cb;
-            std::uint64_t serial = live->serial;
-            cb.on_finished = [this, serial] { on_media_finished(serial); };
-            cb.on_progress = [this, serial](double p, Ms) {
+            cb.on_finished = [this, serial] {
+                if (auto l = by_serial(serial)) handle_finished(l);
+            };
+            cb.on_progress = [this, serial](double p, Ms position) {
                 if (auto l = by_serial(serial)) {
                     Event e;
                     e.type = EventType::cue_progress;
                     e.cue_id = l->cue_id;
                     e.progress = p;
+                    e.position = position;
                     e.time = timeline_.now();
                     bus_.emit(e);
                 }
@@ -105,23 +128,65 @@ void Engine::begin(const LivePtr& live) {
             live->media = type->create_instance(cue, std::move(cb));
             if (live->media) live->media->start();
         }
+        if (live->media && cue.duration_override) {
+            timeline_.schedule_in(*cue.duration_override, [this, serial] {
+                if (auto l = by_serial(serial)) {
+                    if (l->finished || l->state == CueState::done) return;
+                    if (l->media) l->media->stop();
+                    handle_finished(l);
+                }
+            }, serial);
+        }
     }
-    emit(EventType::cue_started, live->cue_id);
 
-    if (!live->media) {
-        // Disarmed cue or no media: nothing plays, the cue ends at once.
-        live->finished = true;
-        finish_if_complete(live);
+    if (!live->media && cue.group_mode == GroupMode::none) {
+        // Disarmed or typeless: nothing plays, the cue ends at once.
+        handle_finished(live);
     }
+    if (cue.post_wait == Ms{0}) postwait_elapsed(serial);
 }
 
-void Engine::on_media_finished(std::uint64_t serial) {
-    if (auto live = by_serial(serial)) {
-        if (live->finished) return;  // idempotent
-        live->finished = true;
-        emit(EventType::cue_finished, live->cue_id);
-        finish_if_complete(live);
+void Engine::begin_group(const LivePtr& live) {
+    handle_finished(live);  // task 10 replaces this stub
+}
+
+void Engine::handle_finished(const LivePtr& live) {
+    if (live->finished || live->state == CueState::done) return;
+    live->finished = true;
+    emit(EventType::cue_finished, live->cue_id);
+    if (!live->preview) {
+        const Cue& cue = live->snapshot;
+        if (cue.next_action == NextAction::trigger_after_end) {
+            std::string next = next_after(live->cue_id);
+            if (!next.empty()) trigger(next);
+        } else if (cue.next_action == NextAction::select_after_end) {
+            std::string next = next_after(live->cue_id);
+            if (!next.empty()) select(next);
+        }
     }
+    finish_if_complete(live);
+}
+
+void Engine::postwait_elapsed(std::uint64_t serial) {
+    auto live = by_serial(serial);
+    if (!live || live->state == CueState::done) return;
+    live->postwait_done = true;
+    if (!live->preview) {
+        const Cue& cue = live->snapshot;
+        if (cue.next_action == NextAction::trigger_after_postwait) {
+            std::string next = next_after(live->cue_id);
+            if (!next.empty()) trigger(next);
+        } else if (cue.next_action == NextAction::select_after_postwait) {
+            std::string next = next_after(live->cue_id);
+            if (!next.empty()) select(next);
+        }
+    }
+    finish_if_complete(live);
+}
+
+std::string Engine::next_after(const std::string& cue_id) {
+    CueList* list = show_.list_of(cue_id);
+    return list ? next_in_sequence(*list, cue_id) : std::string{};
 }
 
 void Engine::finish_if_complete(const LivePtr& live) {
