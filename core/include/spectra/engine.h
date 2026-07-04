@@ -15,6 +15,10 @@
 
 namespace spectra {
 
+// How a cue is fired. `direct` is the cart's mode (spec §4): retrigger
+// policy applies, but no next actions and no playhead movement.
+enum class TriggerMode { sequence, direct };
+
 class Engine {
 public:
     Engine(Clock& clock, CueTypeRegistry& registry, EventBus& bus);
@@ -30,7 +34,14 @@ public:
     void select(const std::string& cue_id);     // move that list's playhead
     void set_active_list(const std::string& list_id);
 
-    void trigger(const std::string& cue_id);
+    void trigger(const std::string& cue_id, TriggerMode mode = TriggerMode::sequence);
+    void preview(const std::string& cue_id);  // audition, out of sequence (spec §1)
+    void panic();                             // stop-all with panic fade (spec §1)
+    void set_panic_fade(Ms fade) { panic_fade_ = fade; }
+    Ms panic_fade() const { return panic_fade_; }
+    void pause_all();
+    void resume_all();
+    bool is_paused(const std::string& cue_id) const;
     void stop(const std::string& cue_id);
     void pause(const std::string& cue_id);
     void resume(const std::string& cue_id);
@@ -59,10 +70,12 @@ private:
         int children_pending{0};         // group bookkeeping (task 10)
         std::size_t playlist_index{0};   // group bookkeeping (task 10)
         bool fading_out{false};          // stop() is ramping this instance out
+        bool paused{false};              // per-cue or global pause is holding it
     };
     using LivePtr = std::shared_ptr<Live>;
 
-    LivePtr start_instance(const Cue& cue, std::uint64_t parent_serial = 0);
+    LivePtr start_instance(const Cue& cue, std::uint64_t parent_serial = 0,
+                           bool out_of_sequence = false);
     void begin(const LivePtr& live);           // actual start (after pre-wait)
     void begin_group(const LivePtr& live);
     void handle_finished(const LivePtr& live);
@@ -91,6 +104,8 @@ private:
     Show show_;
     std::vector<LivePtr> live_;
     std::uint64_t next_serial_{1};
+    Ms panic_fade_{500};
+    Ms panic_until_{0};
 };
 
 }  // namespace spectra
