@@ -546,6 +546,44 @@ void Engine::remove_cue(const std::string& cue_id) {
     emit(EventType::show_edited, cue_id);
 }
 
+void Engine::execute_command(std::unique_ptr<Command> cmd) {
+    if (!cmd) return;
+    for (const auto& id : cmd->cues_removed_on_apply()) {
+        stop(id);
+        if (CueList* list = show_.list_of(id))
+            if (list->playhead_cue_id == id)
+                list->playhead_cue_id = next_in_sequence(*list, id);
+    }
+    undo_stack_.execute(std::move(cmd), show_);
+    emit(EventType::show_edited, "");
+}
+
+bool Engine::undo() {
+    if (Command* cmd = undo_stack_.next_undo())
+        for (const auto& id : cmd->cues_removed_on_revert()) {
+            stop(id);
+            if (CueList* list = show_.list_of(id))
+                if (list->playhead_cue_id == id)
+                    list->playhead_cue_id = next_in_sequence(*list, id);
+        }
+    bool ok = undo_stack_.undo(show_);
+    if (ok) emit(EventType::show_edited, "");
+    return ok;
+}
+
+bool Engine::redo() {
+    if (Command* cmd = undo_stack_.next_redo())
+        for (const auto& id : cmd->cues_removed_on_apply()) {
+            stop(id);
+            if (CueList* list = show_.list_of(id))
+                if (list->playhead_cue_id == id)
+                    list->playhead_cue_id = next_in_sequence(*list, id);
+        }
+    bool ok = undo_stack_.redo(show_);
+    if (ok) emit(EventType::show_edited, "");
+    return ok;
+}
+
 void Engine::mark_broken(const std::string& cue_id, const std::string& reason) {
     broken_.insert(cue_id);
     emit(EventType::cue_broken, cue_id, reason);

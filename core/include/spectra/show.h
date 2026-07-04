@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <spectra/cue.h>
 
 namespace spectra {
+
+struct CueLocation {
+    std::string list_id;
+    std::string parent_id;  // empty = top level of the list
+    std::size_t index{0};
+};
 
 // Cart layout: where each cue's button sits in the grid (spec §3, §4).
 struct CartSlot {
@@ -37,6 +44,13 @@ struct Show {
     CueList* find_list(const std::string& id);
     CueList* active_list();
     CueList* list_of(const std::string& cue_id);
+
+    std::optional<CueLocation> locate(const std::string& cue_id) const;
+    bool insert_cue(const CueLocation& loc, Cue cue);
+    std::optional<Cue> take_cue(const std::string& cue_id);
+    // Ids of cues whose number collides with another cue's (numbers are
+    // unique per show, spec §1). A warning for the UI, not broken.
+    std::vector<std::string> duplicate_numbers() const;
 };
 
 }  // namespace spectra

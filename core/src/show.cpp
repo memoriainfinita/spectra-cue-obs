@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra/show.h>
 
+#include <algorithm>
+#include <functional>
+#include <map>
+
 namespace spectra {
 namespace {
 
@@ -19,6 +23,19 @@ bool erase_in(std::vector<Cue>& cues, const std::string& id) {
             return true;
         }
         if (erase_in(it->children, id)) return true;
+    }
+    return false;
+}
+
+bool locate_in(const std::vector<Cue>& cues, const std::string& id,
+               const std::string& parent_id, std::string& out_parent, std::size_t& out_index) {
+    for (std::size_t i = 0; i < cues.size(); ++i) {
+        if (cues[i].id == id) {
+            out_parent = parent_id;
+            out_index = i;
+            return true;
+        }
+        if (locate_in(cues[i].children, id, cues[i].id, out_parent, out_index)) return true;
     }
     return false;
 }
@@ -53,6 +70,57 @@ CueList* Show::list_of(const std::string& cue_id) {
     for (auto& l : lists)
         if (find_in(l.cues, cue_id)) return &l;
     return nullptr;
+}
+
+std::optional<CueLocation> Show::locate(const std::string& cue_id) const {
+    for (const auto& l : lists) {
+        std::string parent;
+        std::size_t index = 0;
+        if (locate_in(l.cues, cue_id, "", parent, index))
+            return CueLocation{l.id, parent, index};
+    }
+    return std::nullopt;
+}
+
+bool Show::insert_cue(const CueLocation& loc, Cue cue) {
+    CueList* list = find_list(loc.list_id);
+    if (!list) return false;
+    std::vector<Cue>* target = &list->cues;
+    if (!loc.parent_id.empty()) {
+        Cue* parent = find_cue(loc.parent_id);
+        if (!parent) return false;
+        target = &parent->children;
+    }
+    std::size_t index = std::min(loc.index, target->size());
+    target->insert(target->begin() + index, std::move(cue));
+    return true;
+}
+
+std::optional<Cue> Show::take_cue(const std::string& cue_id) {
+    auto loc = locate(cue_id);
+    if (!loc) return std::nullopt;
+    CueList* list = find_list(loc->list_id);
+    std::vector<Cue>* source = &list->cues;
+    if (!loc->parent_id.empty()) source = &find_cue(loc->parent_id)->children;
+    Cue out = std::move((*source)[loc->index]);
+    source->erase(source->begin() + loc->index);
+    return out;
+}
+
+std::vector<std::string> Show::duplicate_numbers() const {
+    // number string -> ids carrying it, across every list and group level
+    std::map<std::string, std::vector<std::string>> by_number;
+    std::function<void(const std::vector<Cue>&)> walk = [&](const std::vector<Cue>& cues) {
+        for (const Cue& c : cues) {
+            by_number[c.number.str()].push_back(c.id);
+            walk(c.children);
+        }
+    };
+    for (const auto& l : lists) walk(l.cues);
+    std::vector<std::string> out;
+    for (const auto& [number, ids] : by_number)
+        if (ids.size() > 1) out.insert(out.end(), ids.begin(), ids.end());
+    return out;
 }
 
 }  // namespace spectra

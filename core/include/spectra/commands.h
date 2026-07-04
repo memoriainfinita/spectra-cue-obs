@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <spectra/show.h>
+
+namespace spectra {
+
+// Every show edit is a reversible command (spec §2). Transport is not.
+class Command {
+public:
+    virtual ~Command() = default;
+    virtual void apply(Show& show) = 0;
+    virtual void revert(Show& show) = 0;
+    virtual std::string label() const = 0;
+    // Cues that disappear from the show; the Engine stops their
+    // instances before applying/reverting (spec §1).
+    virtual std::vector<std::string> cues_removed_on_apply() const { return {}; }
+    virtual std::vector<std::string> cues_removed_on_revert() const { return {}; }
+};
+
+class AddCueCommand : public Command {
+public:
+    AddCueCommand(CueLocation loc, Cue cue) : loc_(std::move(loc)), cue_(std::move(cue)) {}
+    void apply(Show& show) override { show.insert_cue(loc_, cue_); }
+    void revert(Show& show) override { show.take_cue(cue_.id); }
+    std::string label() const override { return "Add cue " + cue_.number.str(); }
+    std::vector<std::string> cues_removed_on_revert() const override { return {cue_.id}; }
+
+private:
+    CueLocation loc_;
+    Cue cue_;
+};
+
+class RemoveCueCommand : public Command {
+public:
+    explicit RemoveCueCommand(std::string cue_id) : cue_id_(std::move(cue_id)) {}
+    void apply(Show& show) override {
+        loc_ = show.locate(cue_id_);
+        removed_ = show.take_cue(cue_id_);
+    }
+    void revert(Show& show) override {
+        if (loc_ && removed_) show.insert_cue(*loc_, *removed_);
+    }
+    std::string label() const override { return "Remove cue"; }
+    std::vector<std::string> cues_removed_on_apply() const override { return {cue_id_}; }
+
+private:
+    std::string cue_id_;
+    std::optional<CueLocation> loc_;
+    std::optional<Cue> removed_;
+};
+
+class EditCueCommand : public Command {
+public:
+    EditCueCommand(Cue before, Cue after)
+        : before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override {
+        if (Cue* c = show.find_cue(after_.id)) *c = after_;
+    }
+    void revert(Show& show) override {
+        if (Cue* c = show.find_cue(before_.id)) *c = before_;
+    }
+    std::string label() const override { return "Edit cue " + after_.number.str(); }
+
+private:
+    Cue before_, after_;
+};
+
+// to.index is the insertion index AFTER the cue is removed from its
+// source (take-then-insert): moving [a,b,c]'s a to index 2 -> [b,c,a].
+class MoveCueCommand : public Command {
+public:
+    MoveCueCommand(std::string cue_id, CueLocation to)
+        : cue_id_(std::move(cue_id)), to_(std::move(to)) {}
+    void apply(Show& show) override {
+        from_ = show.locate(cue_id_);
+        if (auto cue = show.take_cue(cue_id_)) show.insert_cue(to_, std::move(*cue));
+    }
+    void revert(Show& show) override {
+        if (!from_) return;
+        if (auto cue = show.take_cue(cue_id_)) show.insert_cue(*from_, std::move(*cue));
+    }
+    std::string label() const override { return "Move cue"; }
+
+private:
+    std::string cue_id_;
+    CueLocation to_;
+    std::optional<CueLocation> from_;
+};
+
+// Renumbers the top-level cues of a list: start, start+step, ...
+class RenumberCommand : public Command {
+public:
+    RenumberCommand(std::string list_id, std::int64_t start, std::int64_t step)
+        : list_id_(std::move(list_id)), start_(start), step_(step) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Renumber list"; }
+
+private:
+    std::string list_id_;
+    std::int64_t start_, step_;
+    std::vector<CueNumber> old_numbers_;
+};
+
+class UndoStack {
+public:
+    void execute(std::unique_ptr<Command> cmd, Show& show);
+    bool can_undo() const { return !done_.empty(); }
+    bool can_redo() const { return !undone_.empty(); }
+    bool undo(Show& show);
+    bool redo(Show& show);
+    Command* next_undo() const { return done_.empty() ? nullptr : done_.back().get(); }
+    Command* next_redo() const { return undone_.empty() ? nullptr : undone_.back().get(); }
+
+private:
+    std::vector<std::unique_ptr<Command>> done_;
+    std::vector<std::unique_ptr<Command>> undone_;
+};
+
+}  // namespace spectra

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <spectra/clock.h>
+#include <spectra/commands.h>
 #include <spectra/cue.h>
 #include <spectra/cue_type.h>
 #include <spectra/events.h>
@@ -68,6 +69,12 @@ public:
 
     void update_cue(const Cue& edited);           // live-safe edit (spec §1)
     void remove_cue(const std::string& cue_id);   // stops instances, then erases
+
+    // Undo/redo: every show edit is a command; transport never is (spec §1).
+    void execute_command(std::unique_ptr<Command> cmd);
+    bool undo();
+    bool redo();
+    UndoStack& undo_stack() { return undo_stack_; }
 
     std::size_t live_count(const std::string& cue_id) const;
     std::vector<CueState> live_states(const std::string& cue_id) const;
@@ -136,6 +143,7 @@ private:
     Ms panic_until_{0};
     std::set<std::string> broken_;
     Logger* logger_{nullptr};
+    UndoStack undo_stack_;
 };
 
 }  // namespace spectra
