@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-04
+last_updated: 2026-07-05
 ---
 
 # plugin spectra v0 — State
@@ -31,7 +31,11 @@ last_updated: 2026-07-04
 - [x] Investigación 2 (QLab, vídeo, mercado) — hallazgos en `docs/investigacion-hallazgos-2.md`; C–F del plan quedan para la PoC y código de referencia
 - [x] PoC: dock con HTML + botón que dispara un sonido — superada, resultados en `docs/poc-resultados.md`, código en `poc/`
 - [x] Diseñar el plugin y sus capacidades (brainstorming) — `docs/diseno.md`
-- [ ] Plan de implementación a partir del diseño (superpowers:writing-plans)
+- [x] Plan de implementación a partir del diseño — plan 1 (spectra-core) en `docs/superpowers/plans/2026-07-04-spectra-core.md`
+- [ ] Ejecutar plan 1 inline con superpowers:executing-plans (decisión: sesión nueva, sin subagentes)
+- [ ] Plan 2: host OBS + cue-types de media (tras completar plan 1)
+- [ ] Plan 3: bridge + UI web
+- [ ] Plan 4: control externo (triggers, cues de integración)
 
 ## History
 
@@ -102,3 +106,21 @@ escena privada + transform + filtro de opacidad, en canal 55; ruteo con
 obs_source_set_audio_mixers y set_monitoring_type, canal 54. Bug resuelto por log:
 `color_filter` v1 trunca opacity double a int 0 (invisible); usar `color_filter_v2`
 (float 0-1). Spec sin supuestos pendientes; listo para el plan de implementación.
+
+### 2026-07-04/05 — Sesión 4: Plan de implementación de spectra-core
+
+Decisión: 4 planes secuenciales por subsistema (core / host OBS / bridge+UI / control
+externo). Plan 1 escrito con superpowers:writing-plans →
+`docs/superpowers/plans/2026-07-04-spectra-core.md`: 18 tareas TDD con commit por
+tarea. Toolchain decidido: C++17, CMake >=3.28 (convenciones del obs-plugintemplate),
+Catch2 v3 y nlohmann/json vendorizados en `core/third_party/`.
+
+Revisión de huecos a petición del usuario: 13 encontrados y resueltos en el plan.
+Serios: ids con semilla de sesión (colisión entre sesiones), EventBus thread-safe,
+Engine::load_show, TriggerMode::direct para el cart (sin next actions), pausa por cue
+que congela sus waits (Timeline::suspend por owner), CueType::duration_of +
+Engine::cue_duration, EngineSnapshot para resync de UI. Medios: restart corta en seco,
+doble panic corta en seco, Show::duplicate_numbers, semántica post-removal de MoveCue.
+Documentados: duration_override ignorado en groups, timer de autosave en el host.
+
+Decisión de ejecución: plan 1 se implementa inline (executing-plans) en sesión nueva.
