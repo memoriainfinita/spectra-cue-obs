@@ -32,7 +32,7 @@ last_updated: 2026-07-05
 - [x] PoC: dock con HTML + botón que dispara un sonido — superada, resultados en `docs/poc-resultados.md`, código en `poc/`
 - [x] Diseñar el plugin y sus capacidades (brainstorming) — `docs/diseno.md`
 - [x] Plan de implementación a partir del diseño — plan 1 (spectra-core) en `docs/superpowers/plans/2026-07-04-spectra-core.md`
-- [ ] Ejecutar plan 1 inline con superpowers:executing-plans (decisión: sesión nueva, sin subagentes)
+- [x] Ejecutar plan 1 inline con superpowers:executing-plans — completado, 18 commits, 386 asserts en verde
 - [ ] Plan 2: host OBS + cue-types de media (tras completar plan 1)
 - [ ] Plan 3: bridge + UI web
 - [ ] Plan 4: control externo (triggers, cues de integración)
@@ -124,3 +124,30 @@ doble panic corta en seco, Show::duplicate_numbers, semántica post-removal de M
 Documentados: duration_override ignorado en groups, timer de autosave en el host.
 
 Decisión de ejecución: plan 1 se implementa inline (executing-plans) en sesión nueva.
+
+### 2026-07-05 — Sesión 5: spectra-core implementado (plan 1)
+
+Plan 1 ejecutado inline con superpowers:executing-plans, directo en master (decisión
+del usuario), un commit por tarea. Las 18 tareas completadas y en verde: 386 aserciones
+en 106 casos de test. Toolchain: CMake en `C:\Program Files\CMake\bin` (no está en el
+PATH de la sesión; hay que anteponerlo). Build: `cmake -S core -B core/build` +
+`cmake --build core/build --config Debug`; tests en `core\build\Debug\spectra-core-tests.exe`.
+
+Estructura entregada en `core/`: CueNumber, Clock+Timeline (con pausa global y suspend
+por owner), EventBus thread-safe, contrato CueType+registry+Curve, modelo Cue, Engine
+(instancias vivas, retrigger, secuenciador con pre/post-wait y next actions, 4 modos de
+grupo, fades y fade-out, panic con fade, pausa global/por-cue, preview, robustez con
+cue_broken/validate_all/log/snapshot, edición y borrado en vivo), undo/redo por comandos,
+show file JSON versionado con migraciones, persistencia atómica (save/load/autosave/bak/
+recovery, media relativa) y EngineThread con cola de comandos.
+
+Tres bugs latentes en los tests del plan corregidos durante la ejecución (use-after-free
+por leer FakeInstance tras el reaping, y una referencia colgante tras erase): se
+robusteció el doble de test `FakeCueType` con un proxy que reenvía a un registrador
+persistente, y se ajustaron dos asserts para observar antes del reaping / capturar id
+antes de borrar. Un bug real de implementación arreglado: el guard de fin inmediato en
+`Engine::begin` finalizaba los cue de fade (sin media propia) antes de su timer; se
+excluyó el tipo `"fade"`.
+
+Siguiente: plan 2 (host OBS + cue-types de media) se escribirá en sesión posterior con
+el core real delante, según lo decidido.
