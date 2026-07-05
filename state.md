@@ -34,7 +34,8 @@ last_updated: 2026-07-05
 - [x] Plan de implementación a partir del diseño — plan 1 (spectra-core) en `docs/superpowers/plans/2026-07-04-spectra-core.md`
 - [x] Ejecutar plan 1 inline con superpowers:executing-plans — completado, 18 commits, 386 asserts en verde
 - [x] Plan 2 escrito: host OBS + audio cue (slice vertical) — `docs/superpowers/plans/2026-07-05-spectra-host-audio.md`; revisado y con huecos corregidos. Pendiente de ejecutar inline en sesión siguiente
-- [ ] Ejecutar plan 2 inline (executing-plans), directo en master
+- [x] Ejecutar plan 2 inline (executing-plans), directo en master — 10 tareas, 11 commits. Pendiente solo el smoke-test manual del plugin (`docs/smoke-test-audio.md`)
+- [ ] Smoke-test manual del audio cue: construir target `spectra-obs` (obs-plugintemplate) + instalar en OBS + recorrer `docs/smoke-test-audio.md`
 - [ ] Plan 2b: cue-types de vídeo e imagen (escena privada, geometría, opacidad)
 - [ ] Plan 3: bridge + UI web
 - [ ] Plan 4: control externo (triggers, cues de integración)
@@ -187,3 +188,43 @@ volumen maestro del cue-type), D2 (retrigger recrea el source — aceptado y doc
 y CMake enlaza el target `spectra-core` en vez de re-listar sus fuentes.
 
 Decisión: plan 2 se ejecuta inline (executing-plans) en la sesión siguiente.
+
+### 2026-07-05 — Sesión 7: Plan 2 ejecutado (host OBS + audio cue)
+
+Plan 2 ejecutado inline con superpowers:executing-plans, directo en master, un commit
+por tarea (11 commits). Las 8 tareas con tests automáticos en verde; las 2 de libobs
+(Tasks 9-10) sin tests, cubiertas por el checklist de smoke-test manual pendiente.
+
+Core (2 añadidos, tests sin OBS): `Engine::set_marshaler` — los callbacks de cue-type
+(on_finished/progress/error) se enrutan por un marshaler inyectable; `EngineThread` lo
+cablea a su cola antes de arrancar el hilo, así una media que termina en un hilo de OBS
+no muta `live_` fuera del hilo del engine. `CueInstance::update(now)` — heartbeat por
+tick, llamado en `Engine::tick` para instancias vivas, con media y no pausadas, con el
+tiempo del timeline (congela en pausa global). Suite core: 386 -> 393 aserciones.
+
+Host nuevo en `host/` (módulo `spectra-host`, tests sin OBS/Qt, 60 aserciones): costura
+`ObsBackend` + `FakeObsBackend`; `ChannelPool` (dinámico, exhaustión = cue roto);
+`AppSettings` (JSON, fuera del show); `audio_params` (parseo + mapeo matriz de niveles a
+máscara de tracks OBS + volumen maestro, con límite documentado: OBS rutea por source con
+máscara de 6 tracks + monitoring, no ganancia por crosspoint); `AudioCueType`/
+`AudioCueInstance` (start/stop con canal, ramp de fade por `update`, progreso vía
+media_time, fade_in desde silencio en start, supresión de on_finished en loops);
+`RealObsBackend` (impl libobs, firmas confirmadas contra la PoC); `plugin_main` (entry con
+EngineThread + dock CEF + hotkey "Spectra: GO" como arnés de smoke-test, sin bridge hasta
+plan 3). CMake host reusa el target `spectra-core` por add_subdirectory; target de plugin
+`spectra-obs` gated por `BUILD_SPECTRA_PLUGIN` (OFF por defecto).
+
+Decisión de diseño durante la ejecución: la media del show de prueba se colocó en
+subdirectorio (`audio/beep.wav`) porque un target co-ubicado junto al show se serializa
+como nombre pelado, y `is_path_like` (show_io.cpp) lo rechaza, así que no resolvería; un
+target relativo con separador sí resuelve contra el directorio del show. Añadido
+`test_bundled_show.cpp` (permanente) que carga la fixture hecha a mano y verifica que
+parsea a un audio cue armado con media resuelta y existente; cableado con
+`SPECTRA_HOST_DATA_DIR` por compile definition.
+
+Toolchain host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`;
+tests en `host\build\Debug\spectra-host-tests.exe`. Añadido `host/.gitignore` (build/).
+
+Pendiente: smoke-test manual del plugin (`docs/smoke-test-audio.md`) — construir
+`spectra-obs` por el flujo obs-plugintemplate, instalar en `%ProgramData%\obs-studio\plugins\`
+y recorrer el checklist. Gatea el cierre real del plan 2.
