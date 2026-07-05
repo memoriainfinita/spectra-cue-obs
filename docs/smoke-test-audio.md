@@ -3,7 +3,7 @@
 Manual verification of the libobs-touching parts (`RealObsBackend`, plugin entry)
 that carry no automated tests (design §6). Build the `spectra-obs` plugin target
 through the obs-plugintemplate flow, install to
-`%ProgramData%\obs-studio\plugins\spectra\`, and walk the checklist.
+`%ProgramData%\obs-studio\plugins\spectra-obs\`, and walk the checklist.
 
 ## Setup
 

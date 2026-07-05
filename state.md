@@ -79,6 +79,7 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [ ] Plan 3: bridge + UI web
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [ ] Refinamiento posible (audio + video): un cue sin matriz de niveles queda con track_mask 0 (sin routing a tracks) aunque el volumen maestro sea 1.0. Heredado del slice de audio; decidir si el default debe rutear a algún track
+- [ ] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Decidir en plan 3+ si la UI restringe el rango o se busca otra vía (filtro/plugin de audio)
 
 ## History
 
@@ -380,3 +381,25 @@ geometría), fades acoplados, congelación por pause, z-order por canal. Slice d
 cerrado.
 
 Siguiente: plan 3 (bridge + UI web).
+
+### 2026-07-05 — Sesión 11: Revisión de los planes 2 y 2b
+
+Revisión a petición del usuario (las sesiones se ejecutaron con Opus) buscando contenido
+inventado o relleno. Ambos planes verificados contra la realidad: suites recompiladas y
+ejecutadas (core 393 / host 154, cifras exactas de state.md), checklists de smoke-test
+contrastados línea a línea con los logs reales de OBS (sesión 8: retrigger/pausa/panic;
+sesión 10: 3 cue-types, imagen auto-finaliza a 5.010 s por `duration_override`),
+`still.png` confirmado copia byte a byte de `poc/data/overlay.png`, marshaler cableado en
+producción (`engine_thread.cpp:9`), tests conductuales. Sin invenciones ni relleno.
+
+Arreglos aplicados (suites en verde, plugin recompilado e instalado):
+- Race use-after-free en `RealObsBackend::release_source`: se borraba el `EndedCtx` sin
+  desconectar el signal `media_ended`; ahora `signal_handler_disconnect` antes de liberar.
+- `speed_percent` clampeado a 1-200 (entero en ffmpeg_source; se enviaba rate*100 double).
+- `preserve_pitch` documentado como inaplicable (sin setting en ffmpeg_source) → TODO.
+- Miembro muerto `cb_` eliminado de `ImageCueInstance`.
+- Comentario erróneo en `test_video_cue.cpp` y ruta errónea en `smoke-test-audio.md`.
+
+Notado sin cambio: `media_restart` sin llamadores (retrigger recrea la source, D2); el
+`panic()` posteado en `obs_module_unload` puede descartarse al parar el hilo (limpieza
+real por destructores).
