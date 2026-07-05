@@ -8,6 +8,21 @@ namespace spectra::host {
 namespace {
 obs_source_t* src(SourceHandle h) { return static_cast<obs_source_t*>(h.ptr); }
 
+std::uint32_t anchor_to_align(Anchor a) {
+    switch (a) {
+        case Anchor::top_left: return OBS_ALIGN_TOP | OBS_ALIGN_LEFT;
+        case Anchor::top_center: return OBS_ALIGN_TOP | OBS_ALIGN_CENTER;
+        case Anchor::top_right: return OBS_ALIGN_TOP | OBS_ALIGN_RIGHT;
+        case Anchor::center_left: return OBS_ALIGN_CENTER | OBS_ALIGN_LEFT;
+        case Anchor::center: return OBS_ALIGN_CENTER;
+        case Anchor::center_right: return OBS_ALIGN_CENTER | OBS_ALIGN_RIGHT;
+        case Anchor::bottom_left: return OBS_ALIGN_BOTTOM | OBS_ALIGN_LEFT;
+        case Anchor::bottom_center: return OBS_ALIGN_BOTTOM | OBS_ALIGN_CENTER;
+        case Anchor::bottom_right: return OBS_ALIGN_BOTTOM | OBS_ALIGN_RIGHT;
+    }
+    return OBS_ALIGN_CENTER;
+}
+
 // media_ended signal trampoline; the on_ended std::function is heap-owned
 // and released when the source is released.
 struct EndedCtx { std::function<void()> fn; };
@@ -42,18 +57,40 @@ SourceHandle RealObsBackend::create_media_source(const std::string& name, const 
     return SourceHandle{source};
 }
 
+SourceHandle RealObsBackend::create_image_source(const std::string& name, const std::string& file) {
+    obs_data_t* settings = obs_data_create();
+    obs_data_set_string(settings, "file", file.c_str());
+    obs_source_t* source = obs_source_create("image_source", name.c_str(), settings, nullptr);
+    obs_data_release(settings);
+    if (!source) return SourceHandle{};
+    obs_source_set_hidden(source, true);
+    return SourceHandle{source};
+}
+
 void RealObsBackend::release_source(SourceHandle h) {
     if (!h) return;
     obs_source_t* s = src(h);
     obs_data_t* priv = obs_source_get_private_settings(s);
     auto* ctx = reinterpret_cast<EndedCtx*>(obs_data_get_int(priv, "spectra_ended_ctx"));
     obs_data_release(priv);
+    auto it = visuals_.find(s);
+    if (it != visuals_.end()) {
+        if (it->second.scene) obs_scene_release(it->second.scene);  // drops the item's ref to s
+        visuals_.erase(it);
+    }
     obs_source_release(s);
     delete ctx;
 }
 
 void RealObsBackend::set_output_channel(int ch, SourceHandle h) {
-    obs_set_output_source(static_cast<std::uint32_t>(ch), h ? src(h) : nullptr);
+    obs_source_t* out = nullptr;
+    if (h) {
+        auto it = visuals_.find(src(h));
+        out = (it != visuals_.end() && it->second.scene)
+                  ? obs_scene_get_source(it->second.scene)
+                  : src(h);
+    }
+    obs_set_output_source(static_cast<std::uint32_t>(ch), out);
 }
 void RealObsBackend::media_restart(SourceHandle h) { if (h) obs_source_media_restart(src(h)); }
 void RealObsBackend::set_volume(SourceHandle h, float v) { if (h) obs_source_set_volume(src(h), v); }
@@ -87,6 +124,48 @@ std::optional<Ms> RealObsBackend::probe_duration(const std::string& file) {
     obs_source_release(tmp);
     if (dur <= 0) return std::nullopt;
     return Ms{dur};
+}
+
+void RealObsBackend::set_geometry(SourceHandle h, const GeometryParams& g) {
+    if (!h) return;
+    obs_source_t* inner = src(h);
+    Visual& v = visuals_[inner];
+    if (!v.scene) {
+        obs_data_t* fs = obs_data_create();
+        obs_data_set_double(fs, "opacity", g.opacity);   // color_filter_v2: float 0..1
+        v.filter = obs_source_create("color_filter_v2", "spectra_opacity", fs, nullptr);
+        obs_data_release(fs);
+        obs_source_filter_add(inner, v.filter);
+        obs_source_release(v.filter);                    // filter list keeps its own ref
+        v.scene = obs_scene_create_private("spectra_visual_scene");
+        v.item = obs_scene_add(v.scene, inner);
+    }
+    struct obs_video_info ovi;
+    obs_get_video_info(&ovi);
+    // Fill delegated to OBS bounds; user scale multiplies the bounds box. Pos is
+    // an offset from the anchor. Exact composition tuned during the smoke-test.
+    obs_bounds_type bt = OBS_BOUNDS_SCALE_INNER;
+    if (g.fill == FillMode::fill) bt = OBS_BOUNDS_SCALE_OUTER;
+    else if (g.fill == FillMode::stretch) bt = OBS_BOUNDS_STRETCH;
+    struct vec2 bounds = {static_cast<float>(ovi.base_width * g.scale),
+                          static_cast<float>(ovi.base_height * g.scale)};
+    struct vec2 pos = {static_cast<float>(g.x), static_cast<float>(g.y)};
+    obs_sceneitem_set_alignment(v.item, anchor_to_align(g.anchor));
+    obs_sceneitem_set_bounds_type(v.item, bt);
+    obs_sceneitem_set_bounds(v.item, &bounds);
+    obs_sceneitem_set_bounds_alignment(v.item, OBS_ALIGN_CENTER);
+    obs_sceneitem_set_pos(v.item, &pos);
+    obs_sceneitem_set_rot(v.item, static_cast<float>(g.rotation));
+}
+
+void RealObsBackend::set_opacity(SourceHandle h, double o) {
+    if (!h) return;
+    auto it = visuals_.find(src(h));
+    if (it == visuals_.end() || !it->second.filter) return;
+    obs_data_t* s = obs_source_get_settings(it->second.filter);
+    obs_data_set_double(s, "opacity", o);
+    obs_source_update(it->second.filter, s);
+    obs_data_release(s);
 }
 
 }  // namespace spectra::host
