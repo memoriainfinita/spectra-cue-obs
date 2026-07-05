@@ -24,6 +24,30 @@ add_executable(spectra-host-tests
     tests/test_app_settings.cpp
     tests/test_audio_params.cpp
     tests/test_audio_cue.cpp
+    tests/test_bundled_show.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
+target_compile_definitions(spectra-host-tests PRIVATE
+    SPECTRA_HOST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+
+# Plugin target: links libobs + Qt. Built via the obs-plugintemplate flow,
+# not required for the test target above.
+option(BUILD_SPECTRA_PLUGIN "Build the OBS plugin target" OFF)
+if(BUILD_SPECTRA_PLUGIN)
+    find_package(libobs REQUIRED)
+    find_package(obs-frontend-api REQUIRED)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui)
+    add_library(spectra-obs MODULE
+        src/plugin_main.cpp
+        src/real_obs_backend.cpp
+        src/channel_pool.cpp
+        src/audio_params.cpp
+        src/audio_cue.cpp
+        src/app_settings.cpp
+    )
+    # spectra-core comes from the add_subdirectory at the top of this file.
+    target_include_directories(spectra-obs PRIVATE include src)
+    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui)
+    set_target_properties(spectra-obs PROPERTIES AUTOMOC ON)
+endif()

@@ -1,0 +1,37 @@
+{
+  "format_version": 1,
+  "name": "Spectra Audio Smoke Test",
+  "active_list_id": "list-main",
+  "lists": [
+    {
+      "id": "list-main",
+      "name": "Main",
+      "cues": [
+        {
+          "id": "cue-smoke-1",
+          "number": "1",
+          "name": "Beep",
+          "notes": "",
+          "color": 0,
+          "type": "audio",
+          "target": "audio/beep.wav",
+          "pre_wait_ms": 0,
+          "post_wait_ms": 0,
+          "next_action": "do_nothing",
+          "retrigger": "restart",
+          "armed": true,
+          "group_mode": "none",
+          "children": [],
+          "params": {
+            "levels": [[0.0, 0.0]],
+            "play_count": 1,
+            "rate": 1.0,
+            "preserve_pitch": true,
+            "monitoring": "none"
+          }
+        }
+      ],
+      "cart_layout": []
+    }
+  ]
+}
