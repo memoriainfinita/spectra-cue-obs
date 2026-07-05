@@ -28,6 +28,26 @@ struct MediaSettings {
     bool preserve_pitch{true};
 };
 
+enum class Anchor {
+    top_left, top_center, top_right,
+    center_left, center, center_right,
+    bottom_left, bottom_center, bottom_right
+};
+enum class FillMode { fit, fill, stretch };
+
+// Pure geometry for a visual cue. Defined here (not in geometry_params.h) so the
+// backend seam never includes the core Cue type. x/y are an offset in canvas
+// pixels from the anchor; scale multiplies on top of the fill mode.
+struct GeometryParams {
+    double x{0.0};
+    double y{0.0};
+    double scale{1.0};
+    double rotation{0.0};   // degrees
+    double opacity{1.0};    // 0..1
+    Anchor anchor{Anchor::center};
+    FillMode fill{FillMode::fit};
+};
+
 // Everything the media cue-types need from OBS. The real impl calls libobs;
 // the fake records calls and simulates media time / end for tests.
 class ObsBackend {

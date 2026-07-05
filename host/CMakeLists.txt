@@ -20,6 +20,7 @@ add_executable(spectra-host-tests
     src/audio_params.cpp
     src/audio_cue.cpp
     src/media_playback.cpp
+    src/geometry_params.cpp
     tests/test_scaffold.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
@@ -27,6 +28,7 @@ add_executable(spectra-host-tests
     tests/test_audio_cue.cpp
     tests/test_fade_ramp.cpp
     tests/test_media_playback.cpp
+    tests/test_geometry_params.cpp
     tests/test_bundled_show.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
@@ -56,6 +58,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/audio_params.cpp
         src/audio_cue.cpp
         src/media_playback.cpp
+        src/geometry_params.cpp
         src/app_settings.cpp
     )
     # spectra-core comes from the add_subdirectory at the top of this file.
