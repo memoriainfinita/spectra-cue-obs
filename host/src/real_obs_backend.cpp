@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "real_obs_backend.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include <obs.h>
 
 namespace spectra::host {
@@ -37,7 +40,12 @@ SourceHandle RealObsBackend::create_media_source(const std::string& name, const 
     obs_data_t* settings = obs_data_create();
     obs_data_set_string(settings, "local_file", s.file.c_str());
     obs_data_set_bool(settings, "looping", s.looping);
-    obs_data_set_double(settings, "speed_percent", s.rate * 100.0);
+    // ffmpeg_source's speed_percent is an int property with range 1..200; out of
+    // range the source misbehaves, so the design's 0.03..33 rate degrades to
+    // 0.01..2.0 here. It also has no pitch preservation: s.preserve_pitch cannot
+    // be honored (speed changes pitch). Both limits recorded in state.md TODO.
+    int speed = static_cast<int>(std::lround(s.rate * 100.0));
+    obs_data_set_int(settings, "speed_percent", std::clamp(speed, 1, 200));
     obs_source_t* source = obs_source_create("ffmpeg_source", name.c_str(), settings, nullptr);
     obs_data_release(settings);
     if (!source) return SourceHandle{};
@@ -73,6 +81,13 @@ void RealObsBackend::release_source(SourceHandle h) {
     obs_data_t* priv = obs_source_get_private_settings(s);
     auto* ctx = reinterpret_cast<EndedCtx*>(obs_data_get_int(priv, "spectra_ended_ctx"));
     obs_data_release(priv);
+    if (ctx) {
+        // Disconnect before releasing: media_ended fires on an OBS media thread,
+        // and the signal mutex guarantees no callback is in flight once
+        // disconnect returns, so deleting ctx below cannot race a late signal.
+        signal_handler_t* sh = obs_source_get_signal_handler(s);
+        signal_handler_disconnect(sh, "media_ended", on_media_ended, ctx);
+    }
     auto it = visuals_.find(s);
     if (it != visuals_.end()) {
         if (it->second.scene) obs_scene_release(it->second.scene);  // drops the item's ref to s

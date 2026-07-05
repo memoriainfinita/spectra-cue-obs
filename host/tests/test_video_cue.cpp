@@ -31,7 +31,7 @@ TEST_CASE("video start sets geometry before the channel and configures audio") {
     REQUIRE(obs.rec(h)->geometry_set);
     REQUIRE(obs.rec(h)->geometry.rotation == Catch::Approx(15.0));
     REQUIRE(obs.rec(h)->opacity == Catch::Approx(0.8));
-    REQUIRE(obs.rec(h)->track_mask == 0x3);       // two file channels on tracks 1+2
+    REQUIRE(obs.rec(h)->track_mask == 0x3);       // one file channel routed to tracks 1+2
     REQUIRE(obs.rec(h)->monitoring == MonitoringType::monitor_and_output);
 }
 

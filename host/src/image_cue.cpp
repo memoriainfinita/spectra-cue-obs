@@ -13,10 +13,12 @@ using spectra::Ms;
 namespace {
 class ImageCueInstance : public spectra::CueInstance {
 public:
+    // No callbacks: the engine drives the image's end via duration_override and
+    // an image emits no progress, so the instance has no use for them.
     ImageCueInstance(ObsBackend& obs, ChannelPool& pool, std::string file, GeometryParams geom,
-                     std::optional<spectra::FadeSpec> fade_in, spectra::CueTypeCallbacks cb)
+                     std::optional<spectra::FadeSpec> fade_in)
         : obs_(obs), pool_(pool), file_(std::move(file)), geom_(geom),
-          fade_in_(fade_in), cb_(std::move(cb)), last_opacity_(geom.opacity) {}
+          fade_in_(fade_in), last_opacity_(geom.opacity) {}
 
     ~ImageCueInstance() override { stop(); }
 
@@ -75,7 +77,6 @@ private:
     std::string file_;
     GeometryParams geom_;
     std::optional<spectra::FadeSpec> fade_in_;
-    spectra::CueTypeCallbacks cb_;
     int channel_{-1};
     SourceHandle handle_{};
     bool paused_{false};
@@ -109,10 +110,9 @@ bool ImageCueType::validate(const spectra::Cue& cue) const {
 }
 
 std::unique_ptr<spectra::CueInstance> ImageCueType::create_instance(
-    const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) {
+    const spectra::Cue& cue, spectra::CueTypeCallbacks) {
     GeometryParams g = geometry_params_from_cue(cue);
-    return std::make_unique<ImageCueInstance>(obs_, pool_, cue.target, g, cue.fade_in,
-                                              std::move(callbacks));
+    return std::make_unique<ImageCueInstance>(obs_, pool_, cue.target, g, cue.fade_in);
 }
 
 }  // namespace spectra::host
