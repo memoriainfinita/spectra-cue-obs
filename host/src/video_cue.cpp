@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <spectra_host/video_cue.h>
+
+#include <spectra_host/fade_ramp.h>
+#include <spectra_host/geometry_params.h>
+#include <spectra_host/media_playback.h>
+
+#include <algorithm>
+#include <filesystem>
+
+namespace spectra::host {
+
+using spectra::Ms;
+
+namespace {
+class VideoCueInstance : public spectra::CueInstance {
+public:
+    VideoCueInstance(ObsBackend& obs, ChannelPool& pool, AudioParams aparams,
+                     GeometryParams geom, std::optional<Ms> duration, spectra::CueTypeCallbacks cb)
+        : obs_(obs), mp_(obs, pool), aparams_(std::move(aparams)), geom_(geom),
+          duration_(duration), cb_(std::move(cb)), last_opacity_(geom.opacity) {}
+
+    ~VideoCueInstance() override { mp_.stop(); }
+
+    bool start() override {
+        MediaSettings s;
+        s.file = aparams_.file;
+        s.play_count = aparams_.play_count;
+        s.looping = aparams_.play_count == 0;
+        s.rate = aparams_.rate;
+        s.preserve_pitch = aparams_.preserve_pitch;
+        auto cb = cb_;
+        std::function<void()> on_ended =
+            s.looping ? std::function<void()>{}
+                      : std::function<void()>([cb] { if (cb.on_finished) cb.on_finished(); });
+        master_ = master_volume_from_levels(aparams_.levels);
+        if (!mp_.create("spectra_video", s, master_, track_mask_from_levels(aparams_.levels),
+                        aparams_.monitoring, std::move(on_ended)))
+            return false;
+        // Geometry BEFORE the channel (ordering contract): the backend wraps the
+        // source in a private scene that must exist when the channel is assigned.
+        obs_.set_geometry(mp_.handle(), geom_);
+        obs_.set_opacity(mp_.handle(), geom_.opacity);
+        last_opacity_ = geom_.opacity;
+        mp_.attach_to_channel();
+        // fade_in couples opacity + volume from 0 (design 1b, user decision).
+        if (aparams_.fade_in && aparams_.fade_in->duration > Ms{0}) {
+            mp_.set_volume(0.0f);
+            obs_.set_opacity(mp_.handle(), 0.0);
+            last_opacity_ = 0.0;
+            mp_.arm_volume_fade(0.0f, master_, aparams_.fade_in->curve, aparams_.fade_in->duration);
+            opacity_fade_.arm(0.0, geom_.opacity, aparams_.fade_in->curve, aparams_.fade_in->duration);
+        }
+        return true;
+    }
+
+    void stop() override { mp_.stop(); }
+    void pause() override { paused_ = true; mp_.pause(); }
+    void resume() override { paused_ = false; opacity_fade_.reseat(); mp_.resume(); }
+
+    void fade_to(const std::string& param, double value, const spectra::Curve& curve,
+                 Ms duration) override {
+        if (param == "volume") {
+            mp_.arm_volume_fade(mp_.volume(), static_cast<float>(value), curve, duration);
+        } else if (param == "opacity") {
+            // Coupled: opacity to `value`, volume to master * value, same ramp.
+            opacity_fade_.arm(last_opacity_, value, curve, duration);
+            mp_.arm_volume_fade(mp_.volume(), static_cast<float>(master_ * value), curve, duration);
+        }
+    }
+
+    void update(Ms now) override {
+        mp_.update(now);
+        if (!paused_ && opacity_fade_.active()) {
+            double o = opacity_fade_.advance(now);
+            obs_.set_opacity(mp_.handle(), o);
+            last_opacity_ = o;
+        }
+        if (!paused_ && cb_.on_progress) {
+            if (auto pos = mp_.media_time()) {
+                double prog = duration_ && duration_->count() > 0
+                                  ? std::min(1.0, static_cast<double>(pos->count()) /
+                                                      static_cast<double>(duration_->count()))
+                                  : 0.0;
+                cb_.on_progress(prog, *pos);
+            }
+        }
+    }
+
+    std::optional<Ms> duration() const override { return duration_; }
+
+private:
+    ObsBackend& obs_;
+    MediaPlayback mp_;
+    AudioParams aparams_;
+    GeometryParams geom_;
+    std::optional<Ms> duration_;
+    spectra::CueTypeCallbacks cb_;
+    bool paused_{false};
+    double last_opacity_{1.0};
+    double master_{1.0};
+    FadeRamp opacity_fade_;
+};
+}  // namespace
+
+spectra::PropertyDescriptor VideoCueType::descriptor() const {
+    spectra::PropertyDescriptor d;
+    d.default_fade_param = "opacity";
+    d.properties = {
+        {"file", "Video file", "file", {{"filters", "*.mp4 *.mkv *.mov *.webm"}}},
+        {"levels", "Level matrix", "matrix", {}},
+        {"monitoring", "Monitoring", "enum",
+         {{"values", {"none", "monitor_only", "monitor_and_output"}}}},
+        {"play_count", "Play count", "number", {{"min", 0}}},
+        {"rate", "Rate", "number", {{"min", 0.03}, {"max", 33.0}}},
+        {"preserve_pitch", "Preserve pitch", "bool", {}},
+        {"x", "X", "number", {}},
+        {"y", "Y", "number", {}},
+        {"scale", "Scale", "number", {{"min", 0.0}}},
+        {"rotation", "Rotation", "number", {}},
+        {"opacity", "Opacity", "number", {{"min", 0.0}, {"max", 1.0}}},
+        {"anchor", "Anchor", "enum",
+         {{"values", {"top_left", "top_center", "top_right", "center_left", "center",
+                      "center_right", "bottom_left", "bottom_center", "bottom_right"}}}},
+        {"fill", "Fill mode", "enum", {{"values", {"fit", "fill", "stretch"}}}},
+    };
+    return d;
+}
+
+bool VideoCueType::validate(const spectra::Cue& cue) const {
+    if (cue.target.empty()) return false;
+    std::error_code ec;
+    return std::filesystem::exists(cue.target, ec);
+}
+
+std::optional<Ms> VideoCueType::duration_of(const spectra::Cue& cue) const {
+    AudioParams p = audio_params_from_cue(cue, default_monitoring_);
+    return effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count);
+}
+
+std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
+    const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) {
+    AudioParams p = audio_params_from_cue(cue, default_monitoring_);
+    GeometryParams g = geometry_params_from_cue(cue);
+    auto dur = effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count);
+    return std::make_unique<VideoCueInstance>(obs_, pool_, std::move(p), g, dur,
+                                              std::move(callbacks));
+}
+
+}  // namespace spectra::host
