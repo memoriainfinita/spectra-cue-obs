@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
-#include <obs-module.h>
-#include <obs-frontend-api.h>
-#include <plugin-support.h>
-
-#include <QVBoxLayout>
-#include <QWidget>
-#include <QUrl>
-
+// Core and host headers FIRST: the core has a private Engine::emit method, and
+// Qt defines `emit` as a keyword macro. Parsing the core headers before any Qt
+// header (include guards keep them parsed once) avoids that macro collision.
 #include <memory>
 #include <string>
 
@@ -15,8 +10,18 @@
 #include <spectra_host/app_settings.h>
 #include <spectra_host/audio_cue.h>
 #include <spectra_host/channel_pool.h>
-#include "browser-panel.hpp"
 #include "real_obs_backend.h"
+
+// OBS + Qt afterwards (Qt now activates its emit/signals keyword macros).
+#include <obs-module.h>
+#include <obs-frontend-api.h>
+#include <plugin-support.h>
+
+#include <QVBoxLayout>
+#include <QWidget>
+#include <QUrl>
+
+#include "browser-panel.hpp"
 
 using namespace spectra;
 using namespace spectra::host;

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0
 cmake_minimum_required(VERSION 3.28)
-project(spectra-host LANGUAGES CXX)
+project(spectra-host VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,8 +38,16 @@ if(BUILD_SPECTRA_PLUGIN)
     find_package(libobs REQUIRED)
     find_package(obs-frontend-api REQUIRED)
     find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui)
+
+    # PLUGIN_NAME / PLUGIN_VERSION for obs_log and the locale, generated from the
+    # obs-plugintemplate plugin-support.c.in (extern const char*, not macros).
+    configure_file(src/plugin-support.c.in
+        ${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c @ONLY)
+
     add_library(spectra-obs MODULE
         src/plugin_main.cpp
+        src/browser-panel.hpp                       # Q_OBJECT: needs AUTOMOC
+        ${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c
         src/real_obs_backend.cpp
         src/channel_pool.cpp
         src/audio_params.cpp

@@ -24,6 +24,45 @@ last_updated: 2026-07-05
 - OBS Studio 32.1.1
 - Windows 10 Pro
 
+## Build
+
+CMake no está en el PATH de la sesión: anteponer `C:\Program Files\CMake\bin`.
+El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B` explícitos.
+
+### Tests (core y host, sin OBS ni Qt)
+
+- Core: `cmake -S core -B core/build` + `cmake --build core/build --config Debug`.
+  Ejecutar `core\build\Debug\spectra-core-tests.exe`.
+- Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
+  Ejecutar `host\build\Debug\spectra-host-tests.exe`.
+
+### Plugin OBS (spectra-obs.dll)
+
+Reusa los deps ya descargados de la PoC en `poc/.deps/`: obs-studio 31.1.1 + obs-deps/qt6
+prebuilt 2025-07-11; configs de libobs/obs-frontend-api en `poc/.deps/cmake`. Se compila
+contra 31.1.1 y carga en el OBS 32.1.1 de Steam (validado, igual que la PoC).
+
+Configurar (rutas absolutas; `<repo>` = raíz del proyecto):
+
+```
+cmake -S host -B host/build-plugin -G "Visual Studio 17 2022" -A "x64,version=10.0.22621" \
+  -D BUILD_SPECTRA_PLUGIN=ON \
+  -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2025-07-11-x64;<repo>/poc/.deps/obs-deps-qt6-2025-07-11-x64;<repo>/poc/.deps"
+```
+
+Compilar: `cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs`
+Salida: `host/build-plugin/RelWithDebInfo/spectra-obs.dll`
+
+El target `spectra-obs` está gated por `BUILD_SPECTRA_PLUGIN` (OFF por defecto), así el build
+de tests no toca OBS/Qt. `plugin_main.cpp` incluye los headers de core/host ANTES que Qt: la
+macro `emit` de Qt choca con el método privado `Engine::emit`.
+
+### Instalación en OBS
+
+`%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`
+(test-show.spectra, panel.html, audio\beep.wav, locale\en-US.ini). Cerrar OBS antes de
+recopiar (el dll queda bloqueado mientras OBS corre).
+
 ## TODO
 
 - [x] Plan de investigación: métodos para crear el plugin — `docs/plan-investigacion.md`
