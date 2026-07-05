@@ -21,13 +21,16 @@ TEST_CASE("bundled smoke-test show parses and resolves its media") {
     auto res = load_show(show);
     REQUIRE(res.ok);
     REQUIRE(res.show.lists.size() == 1);
-    REQUIRE(res.show.lists[0].cues.size() == 1);
+    REQUIRE(res.show.lists[0].cues.size() == 3);
 
-    const Cue& c = res.show.lists[0].cues[0];
-    REQUIRE(c.type == "audio");
-    REQUIRE(c.armed);
-
-    // load_show resolves a path-like relative target against the show dir.
-    REQUIRE_FALSE(c.target.empty());
-    REQUIRE(std::filesystem::exists(c.target));
+    const auto& cues = res.show.lists[0].cues;
+    REQUIRE(cues[0].type == "audio");
+    REQUIRE(cues[1].type == "video");
+    REQUIRE(cues[2].type == "image");
+    for (const Cue& c : cues) {
+        REQUIRE(c.armed);
+        REQUIRE_FALSE(c.target.empty());
+        REQUIRE(std::filesystem::exists(c.target));   // resolved next to the show
+    }
+    REQUIRE(cues[2].duration_override.has_value());   // image on-screen duration
 }

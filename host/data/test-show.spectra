@@ -29,6 +29,57 @@
             "preserve_pitch": true,
             "monitoring": "monitor_and_output"
           }
+        },
+        {
+          "id": "cue-smoke-2",
+          "number": "2",
+          "name": "Clip",
+          "notes": "",
+          "color": 0,
+          "type": "video",
+          "target": "video/clip.mp4",
+          "pre_wait_ms": 0,
+          "post_wait_ms": 0,
+          "next_action": "do_nothing",
+          "retrigger": "restart",
+          "armed": true,
+          "group_mode": "none",
+          "children": [],
+          "params": {
+            "levels": [[0.0, 0.0]],
+            "play_count": 0,
+            "rate": 1.0,
+            "preserve_pitch": true,
+            "monitoring": "monitor_and_output",
+            "scale": 0.5,
+            "rotation": 15.0,
+            "opacity": 0.8,
+            "anchor": "center",
+            "fill": "fit"
+          }
+        },
+        {
+          "id": "cue-smoke-3",
+          "number": "3",
+          "name": "Still",
+          "notes": "",
+          "color": 0,
+          "type": "image",
+          "target": "image/still.png",
+          "duration_ms": 5000,
+          "pre_wait_ms": 0,
+          "post_wait_ms": 0,
+          "next_action": "do_nothing",
+          "retrigger": "restart",
+          "armed": true,
+          "group_mode": "none",
+          "children": [],
+          "params": {
+            "scale": 0.5,
+            "opacity": 0.7,
+            "anchor": "center",
+            "fill": "fit"
+          }
         }
       ],
       "cart_layout": []
