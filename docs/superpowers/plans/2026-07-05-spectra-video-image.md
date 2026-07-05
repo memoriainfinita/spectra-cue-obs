@@ -162,8 +162,8 @@ private:
 
 - [ ] **Step 4: Run the tests, verify they pass**
 
-Run: `cmake --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe "[fade]" *fade*`
-Expected: the two new cases PASS (run the full exe to confirm no regressions).
+Run: `cmake --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe "*fade*"`
+Expected: the two new cases PASS (run the full exe with no filter to confirm no regressions).
 
 - [ ] **Step 5: Commit**
 
