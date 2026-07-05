@@ -9,6 +9,8 @@
 #include <spectra/show_io.h>
 #include <spectra_host/app_settings.h>
 #include <spectra_host/audio_cue.h>
+#include <spectra_host/image_cue.h>
+#include <spectra_host/video_cue.h>
 #include <spectra_host/channel_pool.h>
 #include "real_obs_backend.h"
 
@@ -138,6 +140,9 @@ void obs_module_post_load(void) {
     g_pool = std::make_unique<ChannelPool>(settings.pool_lo, settings.pool_hi);
     g_registry.register_type(
         std::make_shared<AudioCueType>(g_backend, *g_pool, settings.default_monitoring));
+    g_registry.register_type(
+        std::make_shared<VideoCueType>(g_backend, *g_pool, settings.default_monitoring));
+    g_registry.register_type(std::make_shared<ImageCueType>(g_backend, *g_pool));
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
 
