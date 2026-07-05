@@ -436,8 +436,8 @@ public:
     }
 
     void stop() override { mp_.stop(); }
-    void pause() override { mp_.pause(); }
-    void resume() override { mp_.resume(); }
+    void pause() override { paused_ = true; mp_.pause(); }
+    void resume() override { paused_ = false; mp_.resume(); }
 
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {
@@ -447,7 +447,7 @@ public:
 
     void update(Ms now) override {
         mp_.update(now);
-        if (cb_.on_progress) {
+        if (!paused_ && cb_.on_progress) {
             if (auto pos = mp_.media_time()) {
                 double prog = duration_ && duration_->count() > 0
                                   ? std::min(1.0, static_cast<double>(pos->count()) /
@@ -465,6 +465,7 @@ private:
     AudioParams params_;
     std::optional<Ms> duration_;
     spectra::CueTypeCallbacks cb_;
+    bool paused_{false};
 };
 }  // namespace
 
@@ -1013,7 +1014,7 @@ public:
             obs_.set_opacity(mp_.handle(), o);
             last_opacity_ = o;
         }
-        if (cb_.on_progress) {
+        if (!paused_ && cb_.on_progress) {
             if (auto pos = mp_.media_time()) {
                 double prog = duration_ && duration_->count() > 0
                                   ? std::min(1.0, static_cast<double>(pos->count()) /
@@ -1377,7 +1378,7 @@ In `host/src/real_obs_backend.h`, add includes and members. Replace the class bo
 #include <spectra_host/obs_backend.h>
 
 struct obs_scene;
-struct obs_sceneitem;
+struct obs_scene_item;   // libobs tag; obs_sceneitem_t = struct obs_scene_item
 struct obs_source;
 
 namespace spectra::host {
@@ -1403,7 +1404,7 @@ public:
 private:
     // inner source -> its private-scene wrapper (scene owns the item; the filter
     // lives on the inner source's filter list).
-    struct Visual { obs_scene* scene{nullptr}; obs_sceneitem* item{nullptr}; obs_source* filter{nullptr}; };
+    struct Visual { obs_scene* scene{nullptr}; obs_scene_item* item{nullptr}; obs_source* filter{nullptr}; };
     std::map<obs_source*, Visual> visuals_;
 };
 
