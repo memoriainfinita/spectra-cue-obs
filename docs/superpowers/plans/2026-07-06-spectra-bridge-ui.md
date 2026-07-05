@@ -19,6 +19,9 @@ Qt6 Network/Widgets (prebuilt obs-deps), Preact 10 + htm 3 (vendored, MIT), libo
 - Every new file starts with `// SPDX-License-Identifier: GPL-3.0` (or `<!-- ... -->` /
   `# ...` for HTML/py). Project license GPL-3.0.
 - C++ namespace `spectra::host`. UI strings in English, all through `strings.json`.
+  Two deliberate 3a exceptions: the next-action column renders raw enum text (its
+  labels belong to the inspector, 3b) and the native `QFileDialog` title/filter live
+  on the C++ side (OS dialog, not part of the web UI).
 - Host tests never touch Qt, OBS, or CEF. Protocol-layer sources go in BOTH source lists
   of `host/CMakeLists.txt` (tests + plugin); transport sources only in the plugin target.
 - CMake is not on PATH: prepend `C:\Program Files\CMake\bin`. Build/test commands
@@ -341,6 +344,13 @@ TEST_CASE("static resolution confines to the ui root") {
     REQUIRE_FALSE(resolve_static(root, "/../secret.txt").has_value());
     REQUIRE_FALSE(resolve_static(root, "/vendor/../../secret.txt").has_value());
     REQUIRE_FALSE(resolve_static(root, "/missing.js").has_value());
+
+    // Sibling dir whose name extends the root's must not pass the prefix check.
+    auto sibling = std::filesystem::temp_directory_path() / "spectra_ui_root2";
+    std::filesystem::create_directories(sibling);
+    { std::ofstream(sibling / "leak.txt") << "x"; }
+    REQUIRE_FALSE(resolve_static(root, "/../spectra_ui_root2/leak.txt").has_value());
+    std::filesystem::remove_all(sibling);
     std::filesystem::remove_all(root);
 }
 
@@ -445,10 +455,13 @@ std::optional<std::filesystem::path> resolve_static(const std::filesystem::path&
     if (ec) return std::nullopt;
     auto full = std::filesystem::weakly_canonical(root / rel, ec);
     if (ec) return std::nullopt;
-    // Confinement: the canonical path must start with the canonical root.
+    // Confinement: the canonical path must start with the canonical root AND
+    // continue with a separator (…/ui2/x must not pass for root …/ui).
     auto rs = root.native();
     auto fs = full.native();
-    if (fs.size() < rs.size() || fs.compare(0, rs.size(), rs) != 0) return std::nullopt;
+    if (fs.size() <= rs.size() || fs.compare(0, rs.size(), rs) != 0) return std::nullopt;
+    if (fs[rs.size()] != std::filesystem::path::preferred_separator && fs[rs.size()] != '/')
+        return std::nullopt;
     if (!std::filesystem::is_regular_file(full, ec) || ec) return std::nullopt;
     return full;
 }
@@ -1113,7 +1126,8 @@ Verify: each `.mjs` non-empty and starts with JS (not an HTML error page).
   "col_next": "Next",
   "badge_broken": "broken",
   "badge_disarmed": "disarmed",
-  "standing_by": "standing by"
+  "preview": "Preview",
+  "stop": "Stop"
 }
 ```
 
@@ -1161,6 +1175,11 @@ tr.cue .progress { position: absolute; left: 0; bottom: 0; height: 2px;
 .badge.broken { background: var(--broken); color: #fff; }
 .badge.disarmed { background: var(--dim); color: #101010; }
 .group-toggle { cursor: pointer; margin-right: 4px; color: var(--dim); }
+td.actions { white-space: nowrap; text-align: right; }
+td.actions button { background: none; border: none; color: var(--dim);
+  cursor: pointer; font-size: 11px; padding: 0 3px; visibility: hidden; }
+tr.cue:hover td.actions button { visibility: visible; }
+td.actions button:hover { color: var(--text); }
 .indent { display: inline-block; }
 .empty { display: flex; flex-direction: column; align-items: center;
   justify-content: center; height: 100%; gap: 12px; color: var(--dim); }
@@ -1266,7 +1285,10 @@ export function createStore() {
           delete live[ev.cue_id];
           break;
         case "cue_progress":
-          if (live[ev.cue_id]) live[ev.cue_id] = { ...live[ev.cue_id], progress: ev.progress };
+          // Creates the entry if absent: events are absolute states, so a
+          // missed cue_started self-heals on the next progress tick.
+          live[ev.cue_id] = { state: "running", paused: false,
+                              ...(live[ev.cue_id] || {}), progress: ev.progress };
           break;
         case "cue_paused":
           if (live[ev.cue_id]) live[ev.cue_id] = { ...live[ev.cue_id], paused: true };
@@ -1325,6 +1347,12 @@ SNAPSHOT = {
 }
 
 class H(http.server.SimpleHTTPRequestHandler):
+    # On Windows, mimetypes may map .js to text/plain via the registry, which
+    # blocks ES modules. Pin the ones the UI needs.
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+                      ".js": "text/javascript", ".mjs": "text/javascript",
+                      ".json": "application/json"}
+
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=UI, **kw)
 
@@ -1463,6 +1491,12 @@ function CueRow({ cue, st, depth }) {
       <td>${fmtMs(st.durations[cue.id])}</td>
       <td>${fmtMs(cue.post_wait_ms)}</td>
       <td>${(cue.next_action || "").replaceAll("_", " ")}</td>
+      <td class="actions">
+        <button title=${S.preview}
+          onClick=${(e) => { e.stopPropagation(); postCmd("preview_cue", { cue_id: cue.id }); }}>▶</button>
+        <button title=${S.stop}
+          onClick=${(e) => { e.stopPropagation(); postCmd("stop_cue", { cue_id: cue.id }); }}>■</button>
+      </td>
     </tr>
     ${isGroup && !collapsed
       ? cue.children.map((ch) => html`<${CueRow} cue=${ch} st=${st} depth=${depth + 1} />`)
@@ -1479,7 +1513,7 @@ function CueList({ st }) {
     <thead><tr>
       <th>${S.col_number}</th><th>${S.col_name}</th><th>${S.col_target}</th>
       <th>${S.col_prewait}</th><th>${S.col_duration}</th>
-      <th>${S.col_postwait}</th><th>${S.col_next}</th>
+      <th>${S.col_postwait}</th><th>${S.col_next}</th><th></th>
     </tr></thead>
     <tbody>${list.cues.map((c) => html`<${CueRow} cue=${c} st=${st} depth=${0} />`)}</tbody>
   </table></div>`;
@@ -1518,14 +1552,29 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Resync cycle (spec order): SSE first, snapshot second, events replay on top.
+// Resync cycle (spec order): (1) SSE connected, (2) snapshot, (3) replay the
+// events that arrived in between. Events between snapshot-compose (engine
+// thread) and snapshot-apply are buffered so they are never clobbered.
+let pendingEvents = null;   // non-null while a snapshot fetch is in flight
+
 async function resync() {
+  pendingEvents = [];
   try {
-    store.applySnapshot(await fetchSnapshot());
+    const snap = await fetchSnapshot();
+    store.applySnapshot(snap);
+    for (const ev of pendingEvents) store.applyEvent(ev);   // spec step (3)
     store.setConnected(true);
   } catch (e) {
     console.error("snapshot failed", e);
+  } finally {
+    pendingEvents = null;
   }
+}
+
+function onEvent(ev) {
+  if (ev.type === "show_loaded") { resync(); return; }
+  if (pendingEvents) { pendingEvents.push(ev); return; }
+  store.applyEvent(ev);
 }
 
 async function boot() {
@@ -1533,7 +1582,7 @@ async function boot() {
   store.subscribe(draw);
   draw(store.getState());
   connectEvents(
-    (ev) => { store.applyEvent(ev); if (ev.type === "show_loaded") resync(); },
+    onEvent,
     () => resync(),                       // onOpen: initial connect AND reconnect
     () => store.setConnected(false));     // onError: EventSource retries alone
 }
@@ -1617,6 +1666,7 @@ std::optional<Ms> RealObsBackend::probe_duration(const std::string& file) {
 
 #include <cstdint>
 #include <map>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -1681,6 +1731,7 @@ private:
 
 #include <obs-module.h>
 #include <obs-frontend-api.h>
+#include <plugin-support.h>   // obs_log
 
 #include <algorithm>
 
@@ -1781,6 +1832,7 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         sock->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                     "Cache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n");
         sock->flush();
+        buffers_.erase(sock);   // stream socket: no further requests parsed on it
         sse_clients_.push_back(sock);
         return;   // held open; cleaned up via disconnected/QPointer
     }
@@ -1813,6 +1865,8 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         engine_.post([this, guard, body](spectra::Engine& e) {
             CommandResult r = apply_command(e, body);   // engine thread
             QMetaObject::invokeMethod(this, [guard, r] {
+                if (!r.ok)   // spec: malformed/unknown -> {"ok":false} + log
+                    obs_log(LOG_WARNING, "spectra: cmd failed: %s", r.error.c_str());
                 if (!guard) return;
                 guard->write(QByteArray::fromStdString(
                     http_response(200, "application/json", result_json(r).dump())));
@@ -2062,7 +2116,10 @@ Build and install per state.md -> Build -> "Plugin OBS (spectra-obs.dll)"; the w
 - [ ] Reload the dock (right-click -> refresh, or close/reopen) while a loop
       plays: audio keeps playing, UI reconnects and shows the running cue again.
 - [ ] `curl http://127.0.0.1:<port>/api/snapshot` (no token) -> 403.
-- [ ] `curl http://127.0.0.1:<port>/../state.md` -> 404 (no path traversal).
+- [ ] `curl --path-as-is http://127.0.0.1:<port>/../test-show.spectra` -> 404
+      (`--path-as-is` or curl normalizes the `..` away before sending).
+- [ ] Hover a row: Preview/Stop buttons; Preview fires out of sequence (playhead
+      does not move), Stop kills that cue only.
 - [ ] Second snapshot (dock reload) logs no new `spectra_probe` source creations
       (probe cache) — check the OBS log.
 - [ ] Hotkeys "Spectra: GO/PANIC/PAUSE toggle" still listed in OBS settings and work.
