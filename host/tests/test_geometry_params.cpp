@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra_host/geometry_params.h>
+#include "fake_obs_backend.h"
 
 using namespace spectra;
 using namespace spectra::host;
@@ -37,4 +38,27 @@ TEST_CASE("geometry falls back to defaults on unknown enum strings") {
     GeometryParams g = geometry_params_from_cue(c);
     REQUIRE(g.anchor == Anchor::center);
     REQUIRE(g.fill == FillMode::fit);
+}
+
+TEST_CASE("fake backend records geometry/opacity and flags channel-before-geometry") {
+    FakeObsBackend obs;
+    SourceHandle img = obs.create_image_source("spectra_image", "still.png");
+    REQUIRE(obs.rec(img)->is_image);
+
+    GeometryParams g; g.opacity = 0.6; g.rotation = 15.0;
+    obs.set_geometry(img, g);
+    obs.set_output_channel(50, img);
+    REQUIRE(obs.rec(img)->geometry_set);
+    REQUIRE(obs.rec(img)->geometry.rotation == Catch::Approx(15.0));
+    REQUIRE(obs.rec(img)->opacity == Catch::Approx(0.6));
+    REQUIRE_FALSE(obs.bad_geometry_order);          // geometry preceded channel
+
+    obs.set_opacity(img, 0.2);
+    REQUIRE(obs.rec(img)->opacity == Catch::Approx(0.2));
+
+    // Wrong order on a second source trips the flag.
+    SourceHandle bad = obs.create_image_source("x", "x.png");
+    obs.set_output_channel(51, bad);
+    obs.set_geometry(bad, g);
+    REQUIRE(obs.bad_geometry_order);
 }

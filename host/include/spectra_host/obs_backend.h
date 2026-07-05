@@ -73,6 +73,14 @@ public:
 
     virtual std::optional<Ms> media_time(SourceHandle) = 0;              // current playhead
     virtual std::optional<Ms> probe_duration(const std::string& file) = 0;  // without playing
+
+    // Visual cue-types. The backend wraps the source in a private scene + item
+    // + color_filter_v2 for geometry/opacity; the handle stays the inner source.
+    // Ordering: set_geometry BEFORE set_output_channel (the wrapper must exist
+    // when the channel is assigned).
+    virtual SourceHandle create_image_source(const std::string& name, const std::string& file) = 0;
+    virtual void set_geometry(SourceHandle, const GeometryParams&) = 0;
+    virtual void set_opacity(SourceHandle, double) = 0;
 };
 
 }  // namespace spectra::host
