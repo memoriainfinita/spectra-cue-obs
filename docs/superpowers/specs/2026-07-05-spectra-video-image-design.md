@@ -99,16 +99,20 @@ alignment sin math extra.
   audio: levels, monitoring, volumen maestro), play_count, rate, preserve_pitch, fade_in.
 - Image: file, geometría completa, opacidad, duración (`duration_override`), fade_in.
 
-Limitación heredada del audio (no es trabajo nuevo de 2b): `preserve_pitch` no se cablea
-en `RealObsBackend` (`real_obs_backend.cpp:20-27` solo pone `local_file`/`looping`/
-`speed_percent`) y `play_count` finito >1 está diferido (`audio_cue.cpp:16-19`). El video
-los parsea igual que el audio pero arrastra la misma limitación; documentado para no
+Deuda heredada del audio (no es trabajo nuevo de 2b, a cerrar en un pase dedicado, no
+aceptada como definitiva — el proyecto es universal y robusto, sin recortes): `preserve_pitch`
+no se cablea en `RealObsBackend` (`real_obs_backend.cpp:20-27` solo pone `local_file`/
+`looping`/`speed_percent`) y `play_count` finito >1 está diferido (`audio_cue.cpp:16-19`). El
+video los parsea igual que el audio pero arrastra la misma limitación; documentado para no
 confundirlo con conducta nueva.
 
 ## Wiring (registro y build)
 
 - `obs_module_post_load` (`plugin_main.cpp:139-140`) registra también `VideoCueType` y
-  `ImageCueType` (el video toma `default_monitoring` como el audio).
+  `ImageCueType`. `VideoCueType` toma `default_monitoring` como el audio; `ImageCueType` no
+  (la imagen no tiene audio, su ctor no lleva monitoring).
+- Convenciones del proyecto en cada archivo nuevo: header `// SPDX-License-Identifier: GPL-3.0`
+  (GPL-3.0 para todo, decisión sesión 3) y namespace `spectra::host`.
 - `ObsBackend` gana 4 virtuales (`create_image_source`, `set_geometry`, `set_opacity`, y el
   ajuste de `set_output_channel`/`release_source`); `FakeObsBackend` las implementa,
   registra geometría y opacidad por handle, y afirma el orden geometría→canal.
