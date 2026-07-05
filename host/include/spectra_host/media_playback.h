@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include <functional>
+#include <optional>
+#include <string>
+
+#include <spectra_host/channel_pool.h>
+#include <spectra_host/fade_ramp.h>
+#include <spectra_host/obs_backend.h>
+
+namespace spectra::host {
+
+// Effective duration from a probed base and rate. play_count 0 = infinite loop
+// (unknown duration); any other value plays once in this slice (finite N>1 is a
+// later task, so duration must not claim N x).
+std::optional<spectra::Ms> effective_media_duration(std::optional<spectra::Ms> base,
+                                                    double rate, int play_count);
+
+// Channel + media-source lifecycle + volume (with fade). Shared by audio and
+// video cue instances. Start is split in two so a video instance can inject
+// set_geometry between source creation and channel assignment (ordering
+// contract in the geometry seam): call create(), then set geometry on handle(),
+// then attach_to_channel().
+class MediaPlayback {
+public:
+    MediaPlayback(ObsBackend& obs, ChannelPool& pool) : obs_(obs), pool_(pool) {}
+    ~MediaPlayback() { stop(); }
+    MediaPlayback(const MediaPlayback&) = delete;
+    MediaPlayback& operator=(const MediaPlayback&) = delete;
+
+    bool create(const std::string& name, const MediaSettings& settings, float master_volume,
+                std::uint32_t track_mask, MonitoringType monitoring,
+                std::function<void()> on_ended);
+    SourceHandle handle() const { return handle_; }
+    void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
+
+    void stop();
+    void pause() { paused_ = true; if (handle_) obs_.pause_backing(handle_); }
+    void resume() { paused_ = false; vol_.reseat(); if (handle_) obs_.resume_backing(handle_); }
+
+    void set_volume(float v) { if (handle_) { obs_.set_volume(handle_, v); last_volume_ = v; } }
+    float volume() const { return static_cast<float>(last_volume_); }
+    void arm_volume_fade(float from, float to, const spectra::Curve& c, spectra::Ms d) {
+        vol_.arm(from, to, c, d);
+    }
+    std::optional<spectra::Ms> media_time() const {
+        return handle_ ? obs_.media_time(handle_) : std::nullopt;
+    }
+
+    // Advance the volume fade on the engine clock; no-op while paused.
+    void update(spectra::Ms engine_now) {
+        if (paused_ || !handle_ || !vol_.active()) return;
+        double v = vol_.advance(engine_now);
+        obs_.set_volume(handle_, static_cast<float>(v));
+        last_volume_ = v;
+    }
+
+private:
+    ObsBackend& obs_;
+    ChannelPool& pool_;
+    int channel_{-1};
+    SourceHandle handle_{};
+    bool paused_{false};
+    double last_volume_{1.0};
+    FadeRamp vol_;
+};
+
+}  // namespace spectra::host
