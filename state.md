@@ -75,7 +75,7 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Plan 2 escrito: host OBS + audio cue (slice vertical) — `docs/superpowers/plans/2026-07-05-spectra-host-audio.md`; revisado y con huecos corregidos. Pendiente de ejecutar inline en sesión siguiente
 - [x] Ejecutar plan 2 inline (executing-plans), directo en master — 10 tareas, 11 commits. Pendiente solo el smoke-test manual del plugin (`docs/smoke-test-audio.md`)
 - [x] Smoke-test del audio cue: plugin construido, instalado y validado en OBS 32.1.1 vía botones del dock. Resultados en `docs/smoke-test-audio.md`. Slice de audio cerrado
-- [~] Plan 2b: cue-types de vídeo e imagen — spec (`docs/superpowers/specs/2026-07-05-spectra-video-image-design.md`) y plan (`docs/superpowers/plans/2026-07-05-spectra-video-image.md`) escritos, revisados y con huecos corregidos. Pendiente de ejecutar inline en sesión siguiente
+- [x] Plan 2b: cue-types de vídeo e imagen — ejecutado inline (10 tareas, 11 commits), suites en verde (host 154, core 393) y smoke-test en OBS validado por log + vista/oído. Resultados en `docs/smoke-test-video-image.md`
 - [ ] Plan 3: bridge + UI web
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [ ] Refinamiento posible (audio + video): un cue sin matriz de niveles queda con track_mask 0 (sin routing a tracks) aunque el volumen maestro sea 1.0. Heredado del slice de audio; decidir si el default debe rutear a algún track
@@ -341,3 +341,42 @@ directo posterior del `Engine::tick` (`engine.cpp:21-29`) confirmó que `update(
 instancias con `media && !paused && state != done`, lo que conduce fades y opacidad.
 
 Decisión: plan 2b se ejecuta inline (executing-plans) en la sesión siguiente.
+
+### 2026-07-05 — Sesión 10: Plan 2b ejecutado (vídeo + imagen)
+
+Plan 2b ejecutado inline con superpowers:executing-plans, directo en master, un commit
+por tarea (11 commits). Las 8 tareas con tests automáticos en verde; las 2 de libobs
+(Tasks 7-8) sin tests, cubiertas por el smoke-test. Suites: host 60→154 aserciones,
+core 393 sin cambios.
+
+Extraído del audio cue sin regresión: `FadeRamp` (interpolación pura sobre el reloj del
+engine, congela en pausa vía reseat) y `MediaPlayback` (canal + source + volumen con fade;
+arranque partido create/attach para inyectar geometría antes del canal). `GeometryParams`
+(struct puro en `obs_backend.h`, sin arrastrar `cue.h` a la costura) + parser con anchor de
+9 puntos y fill fit/fill/stretch. Tres virtuales nuevas en `ObsBackend`
+(`create_image_source`/`set_geometry`/`set_opacity`), con el `FakeObsBackend` grabando
+geometría/opacidad y un flag de orden (geometría antes que canal). `VideoCueType` (fade
+acoplado opacidad+volumen a la misma rampa; volume-only como alternativa) e `ImageCueType`
+(sin media; el fin lo conduce el engine vía `duration_override`, sin timer en la instancia).
+`RealObsBackend` libobs: image_source, escena privada + `color_filter_v2`, `set_output_channel`
+apunta el canal a la escena wrapper. Registro de ambos en el plugin.
+
+Dos correcciones durante la ejecución, ambas huecos del plan: (1) `image_cue.h` no arrastraba
+`spectra/cue.h`, así que declaraba sus métodos con el forward-decl `class Cue` de `cue_type.h`
+mientras el test veía `struct Cue` — mangling distinto, externos sin resolver; se añadió el
+include al header (los hermanos lo traían por transitividad vía `audio_params.h`). (2) media del
+show generada con ffmpeg: `clip.mp4` (testsrc + tono 440 Hz, para probar ruteo de audio del
+vídeo) y `still.png` (copia de `poc/data/overlay.png`), en subdirs `video/`/`image/` por
+`is_path_like`.
+
+Smoke-test en OBS 32.1.1 (spectra-obs.dll construido contra libobs 31.1.1, instalado en
+`%ProgramData%`, conducido por el servidor HTTP del arnés en 42840). Confirmado por log: carga,
+show de 3 cues, GO dispara los 3 cue-types sin cue_broken/error, la escena privada del vídeo se
+crea y se rutea, la imagen auto-finaliza vía `duration_override` a los 5.01 s exactos, PANIC
+detiene audio+vídeo con teardown limpio de la escena privada. Confirmado por el usuario a
+vista/oído: geometría (escala/rotación/opacidad) sobre programa, **audio del vídeo audible a
+través de la escena privada** (el único supuesto que la PoC no había probado junto con la
+geometría), fades acoplados, congelación por pause, z-order por canal. Slice de vídeo+imagen
+cerrado.
+
+Siguiente: plan 3 (bridge + UI web).
