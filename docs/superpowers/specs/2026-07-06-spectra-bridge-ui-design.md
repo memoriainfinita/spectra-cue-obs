@@ -31,8 +31,14 @@ Tres slices verticales, cada uno con su ciclo spec→plan→ejecución→smoke-t
   también pausa — el estado de pausa se deriva en el hilo del engine (o de los eventos
   `transport_paused/resumed`), nunca de estado del plugin. El GO hotkey deja de depender
   del wrap del arnés (tras open_show hay playhead en la primera cue; ver Protocolo).
+- **Arranque en frío de verdad:** el plugin ya no auto-carga `test-show.spectra` (eso era
+  arnés). OBS arranca sin show; la UI muestra estado vacío ("No show loaded" + Open). El
+  show empaquetado se queda como fixture de tests y para el smoke-test, que lo abre por el
+  diálogo. Coherente con "un show abre siempre en frío" (diseño §3).
 - Fuera de alcance: toda edición y save (3b), timeline y cart (3c), control externo por
-  puerto conocido (plan 4).
+  puerto conocido (plan 4). `AppSettings` sigue con defaults hardcodeados
+  (`plugin_main.cpp:139`): el bridge no necesita settings (puerto efímero) y su carga
+  desde el config dir de OBS entra en 3b con la edición.
 
 ## Arquitectura del bridge
 
@@ -49,7 +55,10 @@ framework, transporte fino):
   (`POST /api/cmd`), responder el snapshot (`GET /api/snapshot`), mantener el stream SSE
   (`GET /api/events`). Sin lógica propia: parsea, delega en la capa de protocolo, escribe
   la respuesta. Los comandos se postean a la cola del `EngineThread` (una sola cola, sin
-  carreras, diseño §5).
+  carreras, diseño §5). El parseo HTTP bufferiza por socket hasta tener la petición
+  completa (`readyRead` entrega fragmentos; el `readAll`+`startsWith` del arnés no vale
+  para POST con body): headers hasta el doble CRLF, body hasta `Content-Length`, con el
+  límite de tamaño de body ya citado en Seguridad.
 
 ### Cruce de hilos (reglas duras)
 
@@ -80,6 +89,10 @@ framework, transporte fino):
   auth propia es del plan 4.
 - Validación del header `Host` = `127.0.0.1[:puerto]` (anti DNS-rebinding, mismo
   endurecimiento que obs-websocket). Listen solo en `QHostAddress::LocalHost`.
+- **Estáticos sin path traversal:** la ruta pedida se normaliza y se confina a la raíz
+  servida (`ui/`); cualquier componente `..` o ruta que resuelva fuera → 404. MIME
+  correcto por extensión (`.mjs`/`.js` → `text/javascript`: los módulos ES lo exigen,
+  `.html`, `.css`, `.json`).
 
 ## Protocolo (superficie de 3a)
 
@@ -137,9 +150,20 @@ contenido. La capa de protocolo compone:
 - `live`, `playheads`, `active_list_id`, `broken`, `transport_paused`: de `EngineSnapshot`.
 - `durations`: mapa cue_id → ms efectivos vía `Engine::cue_duration` (`engine.h:88`), para
   la columna de duración (cierra el pendiente "duración mostrada" del checklist de audio).
+  Coste: `cue_duration` acaba en `probe_duration` (`engine.cpp:306-312` →
+  `duration_of` del cue-type), que crea una source ffmpeg de sondeo **síncrona en el hilo
+  del engine** por archivo (`real_obs_backend.cpp`). Para que el snapshot no cree N sources
+  por reconexión, `RealObsBackend` cachea `probe_duration` por ruta (mapa file → Ms; el
+  `FakeObsBackend` ya es una `probe_table`). Sin invalidación en 3a: la media no cambia
+  bajo un show cargado (relink es 3c).
 
-Resync: al conectar o reconectar el `EventSource`, la UI pide el snapshot y aplica los
-eventos posteriores. `EventSource` reconecta solo; la UI repite el ciclo.
+Resync — orden obligatorio para no perder eventos: (1) conectar el `EventSource`,
+(2) pedir el snapshot, (3) aplicar los eventos que hayan llegado desde (1). Un evento
+anterior al snapshot puede re-aplicarse: los eventos son estados absolutos
+(started/stopped/playhead en X), no incrementos, así que re-aplicarlos es idempotente.
+`EventSource` reconecta solo; la UI repite el ciclo. `Last-Event-ID` se ignora: no hay
+replay de eventos en el servidor, la reconexión resincroniza siempre por snapshot (los
+`id:` secuenciales son informativos/debug).
 
 ## UI de 3a
 
@@ -178,6 +202,10 @@ El dock CEF pasa a cargar `http://127.0.0.1:<puerto>/` en vez del `panel.html` p
   reconstruye todo al conectar.
 - El servidor no confía en el cliente: token, Host check, comandos validados, límite de
   tamaño de body.
+- Orden de shutdown en `obs_module_unload`: cerrar el servidor **antes** de parar el
+  `EngineThread` (el actual ya lo hace en ese orden) — con sockets held-open esperando
+  snapshot/open_show y `invokeMethod` en cola, el orden inverso escribiría en Qt muerto.
+  El guard `QPointer` cubre los sockets que mueran entre medias.
 
 ## Testing (diseño §6)
 
@@ -188,7 +216,9 @@ El dock CEF pasa a cargar `http://127.0.0.1:<puerto>/` en vez del `panel.html` p
 - **UI en navegador normal:** contra un servidor simulado con el mismo protocolo y datos
   de prueba; sin test automático de UI en 3a — la validación es el smoke-test.
 - **Smoke-test (OBS real), checklist:** dock carga la UI servida (puerto efímero en log);
-  show de 3 cues visible con duraciones; GO/Panic/pausa desde botones y teclado; progreso
-  en vivo por fila; matar/recargar el dock con el show sonando → el show sigue y la UI
-  resincroniza (regla §5); `curl` sin token → 403; Open con diálogo nativo carga otro
-  show; cierre de OBS limpio.
+  arranque en frío con estado vacío; Open con diálogo nativo carga el show empaquetado →
+  3 cues visibles con duraciones y playhead en la primera; GO/Panic/pausa desde botones y
+  teclado; progreso en vivo por fila; matar/recargar el dock con el show sonando → el
+  show sigue y la UI resincroniza (regla §5); `curl` sin token → 403 y `GET /../` → 404;
+  segundo snapshot no re-sondea duraciones (cache, sin sources `spectra_probe` nuevas en
+  log); cierre de OBS limpio.
