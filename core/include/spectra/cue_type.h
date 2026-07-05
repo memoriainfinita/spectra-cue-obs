@@ -49,6 +49,9 @@ public:
     virtual void pause() = 0;   // the cue-type decides how to pause its media
     virtual void resume() = 0;
     virtual void fade_to(const std::string& param, double value, const Curve& curve, Ms duration) = 0;
+    // Per-tick heartbeat on the engine thread; engine passes engine time
+    // (frozen by global pause). Instances drive fade ramps and progress here.
+    virtual void update(Ms engine_now) {}
     // Effective duration (rate, play count, slices applied) reported by the
     // cue-type; nullopt = indefinite / unknown (spec §1).
     virtual std::optional<Ms> duration() const = 0;

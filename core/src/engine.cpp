@@ -20,6 +20,11 @@ Engine::Engine(Clock& clock, CueTypeRegistry& registry, EventBus& bus)
 
 void Engine::tick() {
     timeline_.tick();
+    Ms t = timeline_.now();
+    for (auto& l : live_) {
+        if (l->media && !l->paused && l->state != CueState::done)
+            l->media->update(t);
+    }
     reap();
 }
 
