@@ -75,9 +75,10 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Plan 2 escrito: host OBS + audio cue (slice vertical) — `docs/superpowers/plans/2026-07-05-spectra-host-audio.md`; revisado y con huecos corregidos. Pendiente de ejecutar inline en sesión siguiente
 - [x] Ejecutar plan 2 inline (executing-plans), directo en master — 10 tareas, 11 commits. Pendiente solo el smoke-test manual del plugin (`docs/smoke-test-audio.md`)
 - [x] Smoke-test del audio cue: plugin construido, instalado y validado en OBS 32.1.1 vía botones del dock. Resultados en `docs/smoke-test-audio.md`. Slice de audio cerrado
-- [ ] Plan 2b: cue-types de vídeo e imagen (escena privada, geometría, opacidad)
+- [~] Plan 2b: cue-types de vídeo e imagen — spec (`docs/superpowers/specs/2026-07-05-spectra-video-image-design.md`) y plan (`docs/superpowers/plans/2026-07-05-spectra-video-image.md`) escritos, revisados y con huecos corregidos. Pendiente de ejecutar inline en sesión siguiente
 - [ ] Plan 3: bridge + UI web
 - [ ] Plan 4: control externo (triggers, cues de integración)
+- [ ] Refinamiento posible (audio + video): un cue sin matriz de niveles queda con track_mask 0 (sin routing a tracks) aunque el volumen maestro sea 1.0. Heredado del slice de audio; decidir si el default debe rutear a algún track
 
 ## History
 
@@ -298,3 +299,45 @@ arranque, retrigger/restart, pausa global (congela/reanuda) y panic con fade. La
 prueba se cambió a `loop.wav` (sostenido) para poder oír fade y pausa. Suite de tests sin
 OBS sigue verde (core 393, host 60). Pendientes del checklist que requieren la UI del plan 3:
 duración mostrada (probe_duration) y pool-exhausted en vivo (ya cubierto por unit test).
+
+### 2026-07-05 — Sesión 9: Plan 2b (vídeo + imagen) diseñado y planificado
+
+Brainstorming acotado a las semánticas de geometría (el resto de params ya estaba en
+`docs/diseno.md` §1b). Cuatro decisiones del usuario (AskUserQuestion): fade del vídeo acopla
+opacidad + audio en la misma rampa; imagen con auto-fin + next action al agotar su duración;
+set completo de geometría en 2b; y —recomendación pedida— extraer la maquinaria compartida
+del audio cue en vez de duplicar. Se resolvió no separar imagen y vídeo: comparten la
+geometría (escena privada + `color_filter_v2`), que es el grueso nuevo; el corte limpio cae
+entre "media+geometría" y lo ya hecho, no entre imagen y vídeo.
+
+Spec escrito → `docs/superpowers/specs/2026-07-05-spectra-video-image-design.md`, cerrado tras
+tres pasadas de huecos: inline, revisor en contexto separado (10 hallazgos, todos verificados
+contra el código antes de plegarlos), y consistencia con el proyecto. Decisión de diseño
+clave, corrigiendo al revisor tras verificar el engine: la duración de la imagen se guarda como
+`duration_override` del cue y el engine conduce el fin (`engine.cpp:168-176`, consciente de
+pausa global y por-cue vía `timeline_.suspend`), así la instancia no lleva timer y no puede
+fugar tiempo en pausa. Otras decisiones: fill mode `fit` por defecto, anchor de 9 puntos,
+transform/fill delegados a los `bounds_type` nativos de OBS (no reimplementados), `GeometryParams`
+(struct puro) junto a `obs_backend.h` para no arrastrar `cue.h` a la costura. `duration_override`
+se serializa (`show_io.cpp`), la duración de imagen persiste.
+
+Plan escrito con superpowers:writing-plans → `docs/superpowers/plans/2026-07-05-spectra-video-image.md`:
+10 tareas TDD (8 con tests automáticos contra `FakeObsBackend`, 2 de libobs a smoke-test).
+Estructura: extraer `FadeRamp` (valor puro) + `MediaPlayback` (canal+source+volumen, arranque
+partido en create/attach para inyectar geometría antes del canal) del audio cue sin regresión;
+`GeometryParams` + parser; 3 virtuales nuevas en `ObsBackend` (`create_image_source`,
+`set_geometry`, `set_opacity`) con handle uniforme = source interno y wrapper privado en el
+backend; `VideoCueType` (fade acoplado opacidad+volumen, `volume` solo-audio como alternativa);
+`ImageCueType` (sin media, fin por el engine); `RealObsBackend` libobs; registro; fixture del
+show con un vídeo y una imagen (media en subdirs `video/`/`image/` por `is_path_like`); checklist
+de smoke-test cuyo primer ítem verifica la asunción no probada (audio del vídeo ruteado a través
+de la escena privada — la PoC probó geometría y ruteo por separado, nunca juntos).
+
+Revisor de plan (pre-autorizado) verificó cada aserción contra el código real y confirmó
+no-regresión del audio; 3 arreglos aplicados: forward-declare `struct obs_scene_item` (el tag
+`obs_sceneitem` no casaba con el retorno de `obs_scene_add`), guard de progreso en pausa en
+audio/vídeo (paridad con el original), y limpieza del comando de test de la Task 1. Trazado
+directo posterior del `Engine::tick` (`engine.cpp:21-29`) confirmó que `update()` se llama en
+instancias con `media && !paused && state != done`, lo que conduce fades y opacidad.
+
+Decisión: plan 2b se ejecuta inline (executing-plans) en la sesión siguiente.
