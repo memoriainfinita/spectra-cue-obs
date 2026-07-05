@@ -18,10 +18,12 @@ add_executable(spectra-host-tests
     src/channel_pool.cpp
     src/app_settings.cpp
     src/audio_params.cpp
+    src/audio_cue.cpp
     tests/test_scaffold.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
     tests/test_audio_params.cpp
+    tests/test_audio_cue.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
