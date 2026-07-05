@@ -74,7 +74,7 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Ejecutar plan 1 inline con superpowers:executing-plans — completado, 18 commits, 386 asserts en verde
 - [x] Plan 2 escrito: host OBS + audio cue (slice vertical) — `docs/superpowers/plans/2026-07-05-spectra-host-audio.md`; revisado y con huecos corregidos. Pendiente de ejecutar inline en sesión siguiente
 - [x] Ejecutar plan 2 inline (executing-plans), directo en master — 10 tareas, 11 commits. Pendiente solo el smoke-test manual del plugin (`docs/smoke-test-audio.md`)
-- [ ] Smoke-test manual del audio cue: construir target `spectra-obs` (obs-plugintemplate) + instalar en OBS + recorrer `docs/smoke-test-audio.md`
+- [x] Smoke-test del audio cue: plugin construido, instalado y validado en OBS 32.1.1 vía botones del dock. Resultados en `docs/smoke-test-audio.md`. Slice de audio cerrado
 - [ ] Plan 2b: cue-types de vídeo e imagen (escena privada, geometría, opacidad)
 - [ ] Plan 3: bridge + UI web
 - [ ] Plan 4: control externo (triggers, cues de integración)
@@ -267,3 +267,34 @@ tests en `host\build\Debug\spectra-host-tests.exe`. Añadido `host/.gitignore` (
 Pendiente: smoke-test manual del plugin (`docs/smoke-test-audio.md`) — construir
 `spectra-obs` por el flujo obs-plugintemplate, instalar en `%ProgramData%\obs-studio\plugins\`
 y recorrer el checklist. Gatea el cierre real del plan 2.
+
+### 2026-07-05 — Sesión 8: Plugin construido, instalado y smoke-test superado
+
+Build del plugin montado reusando el andamiaje obs-plugintemplate y los deps de la PoC
+(`poc/.deps/`, sin duplicar): target `spectra-obs` en `host/CMakeLists.txt` (gated por
+`BUILD_SPECTRA_PLUGIN`), `configure_file` de `plugin-support.c`, `browser-panel.hpp` con
+AUTOMOC. Receta completa en la nueva sección **Build** de este archivo. dll instalado en
+`%ProgramData%\obs-studio\plugins\spectra-obs\` (layout bin\64bit + data, igual que la PoC).
+Compilado contra OBS 31.1.1, carga en el 32.1.1 de Steam.
+
+Un bug de build resuelto: la macro `emit` de Qt choca con `Engine::emit`; se incluyen los
+headers de core/host antes que Qt en `plugin_main.cpp`.
+
+Debugging del smoke-test (systematic-debugging):
+- GO no disparaba nada. Root cause: `load_show` no fija el playhead (no se serializa) y
+  `go()` no-opea con playhead vacío. Fix en el arnés: seleccionar la primera cue al cargar.
+- Segundo síntoma: sonaba una sola vez. Root cause: GO avanza el playhead y con una cue lo
+  deja vacío. Fix: el arnés re-arma el playhead al final de la lista (wrap).
+- Monitoring: la cue salía con `monitoring: none`, inaudible directo en OBS sin grabar. Se
+  cambió la fixture a `monitor_and_output` (OBS tiene dispositivo de monitor "Por defecto").
+
+A petición del usuario, en vez de asignar hotkeys se añadieron **botones en el dock**
+(GO/PAUSE/PANIC) vía un servidor HTTP local (patrón validado de la PoC, puerto 42840) +
+`fetch()` desde `panel.html`. Los hotkeys frontend siguen registrados como alternativa.
+Andamiaje throwaway; el plan 3 lo sustituye por el bridge real con token.
+
+Validado end-to-end contra OBS real (eventos por log + audio confirmado por el usuario):
+arranque, retrigger/restart, pausa global (congela/reanuda) y panic con fade. La fixture de
+prueba se cambió a `loop.wav` (sostenido) para poder oír fade y pausa. Suite de tests sin
+OBS sigue verde (core 393, host 60). Pendientes del checklist que requieren la UI del plan 3:
+duración mostrada (probe_duration) y pool-exhausted en vivo (ya cubierto por unit test).

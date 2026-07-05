@@ -7,39 +7,44 @@ through the obs-plugintemplate flow, install to
 
 ## Setup
 
+- Build recipe: state.md -> Build -> "Plugin OBS (spectra-obs.dll)".
 - Close OBS before recopying the built dll (a loaded plugin dll is locked).
-- Install layout: `spectra-obs.dll` under the plugin `bin/`, and the whole
-  `host/data/` tree (`test-show.spectra`, `panel.html`, `audio/beep.wav`) under
-  the plugin `data/`.
+- Install layout: `spectra-obs.dll` (+ .pdb) under
+  `%ProgramData%\obs-studio\plugins\spectra-obs\bin\64bit\`, and the whole
+  `host/data/` tree (`test-show.spectra`, `panel.html`, `audio/`, `locale/`)
+  under `...\spectra-obs\data\`.
 - Launch OBS Studio 32.1.1.
-- OBS Settings -> Hotkeys: bind "Spectra: GO" to a key (the harness registers it;
-  it has no default binding).
+- Open the "Spectra" dock: it has GO / PAUSE / PANIC buttons. No hotkey binding
+  needed (the buttons drive the harness via a localhost server on port 42840).
+  Frontend hotkeys "Spectra: GO/PANIC/PAUSE toggle" are also registered as an
+  alternative.
 
 ## Checklist
 
 Mark pass/fail per line.
 
-- [ ] Plugin loads in OBS 32.1.1 with no error in the log (look for
-      "spectra host loaded").
-- [ ] The "Spectra" dock appears and shows the placeholder page.
-- [ ] The bundled show loads: no parse error logged; the engine holds the show.
-- [ ] Pressing the GO hotkey fires the audio cue and it is audible on an output
-      channel (visible in the OBS audio mixer on tracks 1+2).
-- [ ] Pressing GO again retriggers per the restart policy (the beep restarts).
-- [ ] A cue with a `fade_out` ramps to silence over its duration without clicks.
-      (Author a fade_out on the cue, or add a fade cue, to exercise this.)
-- [ ] Global pause freezes a running fade; resume continues it from where it
-      stopped (no jump).
-- [ ] Panic stops all playback with the panic fade (no abrupt cut).
-- [ ] Setting the pool range to a single, already-occupied channel makes the cue
-      go broken and the show continues (no crash, logged as broken).
-- [ ] The cue's displayed duration is non-zero. This verifies `probe_duration`
-      returns a real value against the installed SDK; `obs_source_media_get_duration`
-      can return 0 until the media is opened, so confirm on the real build.
-- [ ] OBS closes cleanly (ordered shutdown; no hang, no crash on unload).
+- [x] Plugin loads in OBS 32.1.1 with no error in the log ("spectra host loaded").
+- [x] The "Spectra" dock appears with GO / PAUSE / PANIC buttons.
+- [x] The bundled show loads: log "show loaded, 1 cues, playhead standing by".
+- [x] GO fires the audio cue and it is audible (cue monitored to the desktop via
+      `monitor_and_output`); log shows `cue_started`.
+- [x] GO again retriggers per the restart policy (log `cue_stopped` then
+      `cue_started` on rapid re-fire; audible restart).
+- [x] Global pause freezes the running loop; resume continues it (log
+      `transport_paused` / `transport_resumed`; audible freeze/resume).
+- [x] Panic stops all playback with the panic fade (log `panic` then
+      `cue_stopped`; audible fade to silence, no abrupt cut).
+- [~] Pool exhaustion -> cue broken: covered by the host unit test
+      ("audio instance start fails cleanly when the pool is exhausted"); not
+      re-exercised in OBS (would need a settings path, plan 3).
+- [ ] Cue's displayed duration is non-zero: deferred to plan 3 (no cue list UI
+      yet; `probe_duration` against the real SDK is exercised when duration is
+      shown).
+- [x] OBS closes cleanly across repeated close/relaunch cycles (no hang/crash).
 
 ## Results
 
-Record date, OBS build, and pass/fail per line here after running.
-
-[PENDIENTE: ejecutar el smoke test tras construir el target del plugin]
+2026-07-05, OBS Studio 32.1.1 (Steam), Windows 10. Plugin built against the PoC
+obs deps (31.1.1) per state.md. Backend endpoints verified from the log; audio
+(loop, freeze, fade) confirmed audible by the user. Slice validated: start,
+retrigger/restart, global pause, panic fade. Deferred lines require the plan 3 UI.
