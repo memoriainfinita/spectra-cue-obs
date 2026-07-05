@@ -27,10 +27,17 @@ Todas testeables sin OBS contra `FakeObsBackend`, salvo la impl real (smoke-test
 - `MediaPlayback` (host): canal, ciclo de vida del source, volumen + mixers + monitoring,
   pausa/resume con reseat, progreso vía `media_time`, supresión de `on_ended` en loop,
   rampa de volumen por `update`. Lo usan audio y video. Extraído de `AudioCueInstance`.
-- `geometry_params.{h,cpp}`: `GeometryParams` (pos, escala, rotación, anchor, opacidad,
-  fill mode) + `geometry_params_from_cue(cue)`. Parseo testeable.
+  Fase de arranque partida en dos: `create/configure` (crear source, mixers, monitoring,
+  volumen) y `attach_to_channel` (asignar el canal). Entre ambas, el video inyecta
+  `set_geometry` — el `set_output_channel` monolítico del audio actual violaría el contrato
+  de orden geometría→canal (ver Costura).
+- `GeometryParams` (struct puro) definido junto a `obs_backend.h`, como `MediaSettings`, para
+  que la costura no arrastre `spectra/cue.h`. El parser `geometry_params_from_cue(cue)` va
+  aparte en `geometry_params.{h,cpp}` (ese sí incluye `cue.h`). Parseo testeable.
 - `VideoCueType` / `VideoCueInstance`: `MediaPlayback` + geometría.
-- `ImageCueType` / `ImageCueInstance`: sin media; timer de duración propia + opacidad.
+- `ImageCueType` / `ImageCueInstance`: sin media; solo render + rampa de opacidad por
+  `update`. La duración NO la lleva la instancia: se apoya en `duration_override` del cue y
+  el engine conduce el fin (ver Semánticas).
 - `AudioCueType` refactorizado a `FadeRamp` + `MediaPlayback`. Sus tests siguen verdes.
 
 ## Costura de geometría en `ObsBackend`
@@ -71,9 +78,15 @@ alignment sin math extra.
 - Video fade/panic: `default_fade_param = "opacity"`; la instancia acopla el volumen a la
   misma rampa (opacidad y audio se van juntos). Decisión del usuario. El `fade_in` inicial
   también acopla ambos: rampa opacidad y volumen desde 0 al arrancar.
-- Image: `duration()` = duración propia (parámetro del cue). Al agotarse, `update` dispara
-  `on_finished` una vez (auto-fin + next action); duración 0/infinita = queda hasta
-  parar/panic. Fade de opacidad por rampa. Decisión del usuario.
+- Image: la duración se guarda como `duration_override` del cue, no como param propio ni
+  timer en la instancia. El engine ya agenda `stop()` + fin (auto-fin + next action) vía
+  `timeline_.schedule_in(..., serial)` (`engine.cpp:168-176`), consciente de pausa global
+  (reloj del timeline) y de pausa por-cue (`pause_live` → `timeline_.suspend(serial)`,
+  `engine.cpp:293`). Así la instancia no lleva timer de duración y no puede fugar tiempo en
+  pausa. Sin `duration_override` (0/infinita) = queda hasta parar/panic. Conducta observable
+  = la aprobada (auto-fin + next action). El fade de opacidad sí va por rampa en la instancia.
+- Video `fade_to`: `"opacity"` → acoplado (opacidad + volumen en la misma rampa);
+  `"volume"` → solo audio. Se soportan ambos param; la maquinaria de volumen ya existe.
 - Z-order: por número de canal (canal más bajo = más al fondo); el pool asigna el canal
   libre más bajo, así el orden de disparo determina el z-order **hasta que hay
   liberaciones** (un visual que para libera su canal y uno nuevo lo reusa por debajo de
@@ -84,7 +97,25 @@ alignment sin math extra.
 
 - Video: file, geometría completa, opacidad, audio embebido (misma matriz de niveles que
   audio: levels, monitoring, volumen maestro), play_count, rate, preserve_pitch, fade_in.
-- Image: file, geometría completa, opacidad, duración propia, fade_in.
+- Image: file, geometría completa, opacidad, duración (`duration_override`), fade_in.
+
+Limitación heredada del audio (no es trabajo nuevo de 2b): `preserve_pitch` no se cablea
+en `RealObsBackend` (`real_obs_backend.cpp:20-27` solo pone `local_file`/`looping`/
+`speed_percent`) y `play_count` finito >1 está diferido (`audio_cue.cpp:16-19`). El video
+los parsea igual que el audio pero arrastra la misma limitación; documentado para no
+confundirlo con conducta nueva.
+
+## Wiring (registro y build)
+
+- `obs_module_post_load` (`plugin_main.cpp:139-140`) registra también `VideoCueType` y
+  `ImageCueType` (el video toma `default_monitoring` como el audio).
+- `ObsBackend` gana 4 virtuales (`create_image_source`, `set_geometry`, `set_opacity`, y el
+  ajuste de `set_output_channel`/`release_source`); `FakeObsBackend` las implementa,
+  registra geometría y opacidad por handle, y afirma el orden geometría→canal.
+- CMake (`host/CMakeLists.txt`): cada `.cpp` nuevo (`geometry_params`, `video_cue`,
+  `image_cue`, y `media_playback`/`fade_ramp` si no son header-only) va en **las dos** listas
+  de fuentes (target de tests y target `spectra-obs`); los tests nuevos, en
+  `spectra-host-tests`. `SPECTRA_HOST_DATA_DIR` ya existe; la media nueva va bajo `host/data/`.
 
 ## Asunción a verificar antes de codificar el video instance
 
@@ -99,8 +130,12 @@ primer ítem del smoke-test, antes de dar por buena la instancia.
 
 - Automático (sin OBS, contra `FakeObsBackend`): `FadeRamp`, `MediaPlayback`, parseo de
   `GeometryParams` (incluidos defaults), `VideoCueInstance` y `ImageCueInstance` (start/stop/
-  pausa/fade acoplado/progreso/auto-fin/geometría y opacidad pasadas al backend, orden
-  geometría-antes-de-canal), no regresión del audio cue.
+  pausa/fade acoplado/progreso/geometría y opacidad pasadas al backend, orden
+  geometría-antes-de-canal), no regresión del audio cue. El auto-fin de la imagen se cubre
+  en el core (el engine y su `duration_override`), no en la instancia.
+- `test_bundled_show.cpp` (`test_bundled_show.cpp:23-27`) hoy afirma 1 cue tipo audio; al
+  ampliar la fixture hay que actualizarlo a 3 cues y verificar que el video y la imagen
+  resuelven su media.
 - Manual (smoke-test, libobs), en orden: (1) video con sonido + geometría + opacidad —
   audio a tracks/monitor a través de la escena (asunción de arriba); (2) fade acoplado
   (opacidad+audio) y fade_in; (3) pausa que congela el video, panic; (4) image con opacidad
