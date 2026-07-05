@@ -24,6 +24,7 @@ add_executable(spectra-host-tests
     tests/test_app_settings.cpp
     tests/test_audio_params.cpp
     tests/test_audio_cue.cpp
+    tests/test_fade_ramp.cpp
     tests/test_bundled_show.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
