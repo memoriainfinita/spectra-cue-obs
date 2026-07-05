@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -90,6 +91,14 @@ public:
     bool is_broken(const std::string& cue_id) const { return broken_.count(cue_id) > 0; }
     void validate_all();
     void set_logger(Logger* logger) { logger_ = logger; }
+
+    // Cue-type callbacks may fire on any thread (a media source ends on an
+    // OBS thread). The marshaler hops the callback body onto the engine
+    // thread; default runs inline for single-threaded tests (spec §5).
+    void set_marshaler(std::function<void(std::function<void()>)> marshal) {
+        marshal_ = std::move(marshal);
+    }
+
     EngineSnapshot snapshot() const;
 
 private:
@@ -145,6 +154,8 @@ private:
     Ms panic_until_{0};
     std::set<std::string> broken_;
     Logger* logger_{nullptr};
+    std::function<void(std::function<void()>)> marshal_{
+        [](std::function<void()> w) { w(); }};
     UndoStack undo_stack_;
 };
 

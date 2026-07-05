@@ -121,21 +121,27 @@ void Engine::begin(const LivePtr& live) {
         if (CueType* type = registry_.find(cue.type)) {
             CueTypeCallbacks cb;
             cb.on_finished = [this, serial] {
-                if (auto l = by_serial(serial)) handle_finished(l);
+                marshal_([this, serial] {
+                    if (auto l = by_serial(serial)) handle_finished(l);
+                });
             };
             cb.on_progress = [this, serial](double p, Ms position) {
-                if (auto l = by_serial(serial)) {
-                    Event e;
-                    e.type = EventType::cue_progress;
-                    e.cue_id = l->cue_id;
-                    e.progress = p;
-                    e.position = position;
-                    e.time = timeline_.now();
-                    bus_.emit(e);
-                }
+                marshal_([this, serial, p, position] {
+                    if (auto l = by_serial(serial)) {
+                        Event e;
+                        e.type = EventType::cue_progress;
+                        e.cue_id = l->cue_id;
+                        e.progress = p;
+                        e.position = position;
+                        e.time = timeline_.now();
+                        bus_.emit(e);
+                    }
+                });
             };
             cb.on_error = [this, serial](const std::string& m) {
-                if (auto l = by_serial(serial)) emit(EventType::cue_error, l->cue_id, m);
+                marshal_([this, serial, m] {
+                    if (auto l = by_serial(serial)) emit(EventType::cue_error, l->cue_id, m);
+                });
             };
             // The show never stops because of an error (spec §5): a cue-type
             // throwing or failing to start marks the cue broken; its waits and

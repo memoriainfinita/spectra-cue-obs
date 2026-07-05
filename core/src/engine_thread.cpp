@@ -4,7 +4,13 @@
 namespace spectra {
 
 EngineThread::EngineThread(CueTypeRegistry& registry, EventBus& bus)
-    : engine_(clock_, registry, bus), thread_([this] { run(); }) {}
+    : engine_(clock_, registry, bus) {
+    // Callbacks (may fire on an OBS thread) hop onto this thread's queue.
+    engine_.set_marshaler([this](std::function<void()> w) {
+        post([w = std::move(w)](Engine&) { w(); });
+    });
+    thread_ = std::thread([this] { run(); });
+}
 
 EngineThread::~EngineThread() { stop(); }
 
