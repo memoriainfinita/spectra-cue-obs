@@ -48,6 +48,9 @@ public:
     virtual void set_audio_mixers(SourceHandle, std::uint32_t track_mask) = 0;
     virtual void set_monitoring(SourceHandle, MonitoringType) = 0;
 
+    virtual void pause_backing(SourceHandle) = 0;   // pause the underlying media
+    virtual void resume_backing(SourceHandle) = 0;
+
     virtual std::optional<Ms> media_time(SourceHandle) = 0;              // current playhead
     virtual std::optional<Ms> probe_duration(const std::string& file) = 0;  // without playing
 };

@@ -43,6 +43,8 @@ public:
     void set_volume(SourceHandle h, float v) override { if (h) rec(h)->volume = v; }
     void set_audio_mixers(SourceHandle h, std::uint32_t m) override { if (h) rec(h)->track_mask = m; }
     void set_monitoring(SourceHandle h, MonitoringType t) override { if (h) rec(h)->monitoring = t; }
+    void pause_backing(SourceHandle h) override { if (h) rec(h)->paused = true; }
+    void resume_backing(SourceHandle h) override { if (h) rec(h)->paused = false; }
     std::optional<Ms> media_time(SourceHandle h) override {
         return h ? std::optional<Ms>(rec(h)->time) : std::nullopt;
     }

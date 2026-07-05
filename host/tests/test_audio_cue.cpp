@@ -71,3 +71,61 @@ TEST_CASE("audio instance start fails cleanly when the pool is exhausted") {
     auto inst = type.create_instance(make_audio("a.wav"), CueTypeCallbacks{});
     REQUIRE_FALSE(inst->start());  // engine marks the cue broken; show continues
 }
+
+TEST_CASE("audio instance ramps volume across update ticks and freezes on pause") {
+    FakeObsBackend obs; ChannelPool pool(50, 55);
+    AudioCueType type(obs, pool, MonitoringType::none);
+    auto inst = type.create_instance(make_audio("a.wav"), CueTypeCallbacks{});
+    REQUIRE(inst->start());
+    auto h = obs.channels[50];
+    obs.rec(h)->volume = 1.0f;
+
+    inst->fade_to("volume", 0.0, spectra::Curve{}, std::chrono::milliseconds{100});
+
+    inst->update(std::chrono::milliseconds{0});     // t=0
+    REQUIRE(obs.rec(h)->volume == Catch::Approx(1.0f));
+    inst->update(std::chrono::milliseconds{50});     // t=0.5 linear
+    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.5f).margin(0.01));
+
+    inst->pause();
+    inst->update(std::chrono::milliseconds{80});      // ignored: paused
+    inst->resume();
+    inst->update(std::chrono::milliseconds{130});      // reseat tick: no advance, t stays 0.5
+    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.5f).margin(0.01));
+    inst->update(std::chrono::milliseconds{180});      // +50 active -> t=1.0
+    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.0f).margin(0.01));
+}
+
+TEST_CASE("audio cue with fade_in ramps up from silence on start") {
+    FakeObsBackend obs; ChannelPool pool(50, 55);
+    AudioCueType type(obs, pool, MonitoringType::none);
+    Cue c = make_audio("a.wav");                 // master volume = 1.0 (0 dB crosspoint)
+    c.fade_in = spectra::FadeSpec{std::chrono::milliseconds{100}, spectra::Curve{}};
+    auto inst = type.create_instance(c, CueTypeCallbacks{});
+    REQUIRE(inst->start());
+    auto h = obs.channels[50];
+    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.0f));   // starts silent
+
+    inst->update(std::chrono::milliseconds{0});
+    inst->update(std::chrono::milliseconds{50});           // t=0.5 -> 0.5
+    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.5f).margin(0.01));
+    inst->update(std::chrono::milliseconds{100});          // t=1.0 -> master 1.0
+    REQUIRE(obs.rec(h)->volume == Catch::Approx(1.0f).margin(0.01));
+}
+
+TEST_CASE("audio instance reports progress from media time") {
+    FakeObsBackend obs; ChannelPool pool(50, 55);
+    AudioCueType type(obs, pool, MonitoringType::none);
+    CueTypeCallbacks cb;
+    double last_progress = -1; Ms last_pos{0};
+    cb.on_progress = [&](double p, Ms pos) { last_progress = p; last_pos = pos; };
+    // Probe table so effective duration is known (1000 ms).
+    obs.probe_table["a.wav"] = std::chrono::milliseconds{1000};
+    auto inst = type.create_instance(make_audio("a.wav"), std::move(cb));
+    REQUIRE(inst->start());
+    auto h = obs.channels[50];
+    obs.set_time(h, std::chrono::milliseconds{250});
+    inst->update(std::chrono::milliseconds{10});
+    REQUIRE(last_pos == std::chrono::milliseconds{250});
+    REQUIRE(last_progress == Catch::Approx(0.25).margin(0.01));
+}
