@@ -33,7 +33,9 @@ last_updated: 2026-07-05
 - [x] Diseñar el plugin y sus capacidades (brainstorming) — `docs/diseno.md`
 - [x] Plan de implementación a partir del diseño — plan 1 (spectra-core) en `docs/superpowers/plans/2026-07-04-spectra-core.md`
 - [x] Ejecutar plan 1 inline con superpowers:executing-plans — completado, 18 commits, 386 asserts en verde
-- [ ] Plan 2: host OBS + cue-types de media (tras completar plan 1)
+- [x] Plan 2 escrito: host OBS + audio cue (slice vertical) — `docs/superpowers/plans/2026-07-05-spectra-host-audio.md`; revisado y con huecos corregidos. Pendiente de ejecutar inline en sesión siguiente
+- [ ] Ejecutar plan 2 inline (executing-plans), directo en master
+- [ ] Plan 2b: cue-types de vídeo e imagen (escena privada, geometría, opacidad)
 - [ ] Plan 3: bridge + UI web
 - [ ] Plan 4: control externo (triggers, cues de integración)
 
@@ -151,3 +153,37 @@ excluyó el tipo `"fade"`.
 
 Siguiente: plan 2 (host OBS + cue-types de media) se escribirá en sesión posterior con
 el core real delante, según lo decidido.
+
+### 2026-07-05 — Sesión 6: Plan 2 (host OBS + audio cue) escrito
+
+Repaso enfocado del contrato del core antes de planificar (CueType/CueInstance, API
+del Engine, callbacks plugin→core, EngineThread). Hallazgo bloqueante: los callbacks
+(`on_finished`/`on_progress`/`on_error`) se ejecutaban en el hilo de quien los dispara
+(en OBS, el hilo del source al terminar la media), mutando el estado del Engine fuera de
+su hilo. Además `tick()` no tiqueaba las instancias, necesario para conducir fades y
+progreso con el reloj (que congela en pausa).
+
+Dos decisiones del usuario (AskUserQuestion): (1) costura `ObsBackend` — los cue-types
+dependen de una interfaz abstracta, así la lógica se testea contra un backend falso sin
+OBS, como el core; solo una impl fina real toca libobs y va a smoke-test manual. (2)
+Slice vertical: plan 2 = host + audio cue; vídeo e imagen a un plan 2b.
+
+Plan escrito con superpowers:writing-plans → `docs/superpowers/plans/2026-07-05-spectra-host-audio.md`:
+10 tareas TDD (8 con tests automáticos sin OBS, 2 de smoke-test manual). Dos toques al
+core: `Engine::set_marshaler` (marshaling de callbacks a la cola del EngineThread) y
+`CueInstance::update(now)` (heartbeat por tick). Host nuevo en `host/`: interfaz
+`ObsBackend` + `FakeObsBackend`, `ChannelPool`, `AppSettings`, mapeo de matriz de niveles
+a máscara de tracks, `AudioCueType`/`AudioCueInstance` (start/stop con canal, fade ramp,
+progreso), `RealObsBackend` (libobs) y entry del plugin con arnés temporal de smoke-test
+(show empaquetado + hotkey GO, sin bridge hasta plan 3).
+
+Revisor de plan (pre-autorizado): 5 blockers técnicos corregidos, el más grave que el
+marshaler no se cableaba en producción. A petición del usuario, segunda caza de huecos:
+corregidos T1 (`play_count` inflaba la duración sin reproducirse — semántica 0=loop / otro=una vez),
+T2 (`validate` no comprobaba existencia del archivo — ahora sí, con `std::filesystem::exists`),
+T3 (cue en loop disparaba `next_action` en cada vuelta vía `media_ended` — no se cablea
+`on_ended` en loops), D1 (fade_in va en la instancia, no en el core: su destino es el
+volumen maestro del cue-type), D2 (retrigger recrea el source — aceptado y documentado),
+y CMake enlaza el target `spectra-core` en vez de re-listar sus fuentes.
+
+Decisión: plan 2 se ejecuta inline (executing-plans) en la sesión siguiente.
