@@ -10,11 +10,11 @@
         {
           "id": "cue-smoke-1",
           "number": "1",
-          "name": "Beep",
+          "name": "Loop",
           "notes": "",
           "color": 0,
           "type": "audio",
-          "target": "audio/beep.wav",
+          "target": "audio/loop.wav",
           "pre_wait_ms": 0,
           "post_wait_ms": 0,
           "next_action": "do_nothing",
@@ -24,10 +24,10 @@
           "children": [],
           "params": {
             "levels": [[0.0, 0.0]],
-            "play_count": 1,
+            "play_count": 0,
             "rate": 1.0,
             "preserve_pitch": true,
-            "monitoring": "none"
+            "monitoring": "monitor_and_output"
           }
         }
       ],

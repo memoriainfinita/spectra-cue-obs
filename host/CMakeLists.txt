@@ -37,7 +37,7 @@ option(BUILD_SPECTRA_PLUGIN "Build the OBS plugin target" OFF)
 if(BUILD_SPECTRA_PLUGIN)
     find_package(libobs REQUIRED)
     find_package(obs-frontend-api REQUIRED)
-    find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui Network)
 
     # PLUGIN_NAME / PLUGIN_VERSION for obs_log and the locale, generated from the
     # obs-plugintemplate plugin-support.c.in (extern const char*, not macros).
@@ -56,6 +56,6 @@ if(BUILD_SPECTRA_PLUGIN)
     )
     # spectra-core comes from the add_subdirectory at the top of this file.
     target_include_directories(spectra-obs PRIVATE include src)
-    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui)
+    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network)
     set_target_properties(spectra-obs PROPERTIES AUTOMOC ON)
 endif()
