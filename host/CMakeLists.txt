@@ -16,8 +16,10 @@ add_subdirectory(${CORE_DIR} ${CMAKE_BINARY_DIR}/core-build)
 add_executable(spectra-host-tests
     ${CORE_DIR}/third_party/catch2/catch_amalgamated.cpp
     src/channel_pool.cpp
+    src/app_settings.cpp
     tests/test_scaffold.cpp
     tests/test_channel_pool.cpp
+    tests/test_app_settings.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
