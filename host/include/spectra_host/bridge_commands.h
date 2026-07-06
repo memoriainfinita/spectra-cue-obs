@@ -21,7 +21,7 @@ struct CommandResult {
 CommandResult apply_command(spectra::Engine& engine, const nlohmann::json& body);
 
 // Load + Engine::load_show + playhead to the first cue of the active list
-// (user decision: QLab behavior). Runs on the engine thread.
+// (user decision). Runs on the engine thread.
 CommandResult open_show_on_engine(spectra::Engine& engine, const std::filesystem::path& path);
 
 nlohmann::json result_json(const CommandResult& r);

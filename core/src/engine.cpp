@@ -483,9 +483,9 @@ void Engine::panic() {
     if (any_fading) panic_until_ = timeline_.now() + panic_fade_;
 }
 
-// QLab semantics: pause-all pauses the cues that are running (per-owner
-// suspend freezes each one's waits and fades); the transport clock keeps
-// running, so a GO fired while paused starts a new cue that runs normally.
+// Pause-all pauses the cues that are running (per-owner suspend freezes each
+// one's waits and fades); the transport clock keeps running, so a GO fired
+// while paused starts a new cue that runs normally.
 void Engine::pause_all() {
     transport_paused_ = true;
     for (auto& live : live_)

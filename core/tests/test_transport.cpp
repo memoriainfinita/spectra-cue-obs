@@ -103,7 +103,7 @@ TEST_CASE("pause and resume emit transport events", "[transport]") {
                                             EventType::transport_resumed});
 }
 
-// QLab semantics (user decision, session 12): pause-all pauses the cues that
+// Pause-all semantics (user decision, session 12): it pauses the cues that
 // are running; it does not lock the transport. A GO fired afterwards starts a
 // new cue that runs normally alongside the paused ones.
 TEST_CASE("GO during global pause starts the new cue running", "[transport]") {

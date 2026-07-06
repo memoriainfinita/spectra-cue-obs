@@ -220,7 +220,7 @@ static QByteArray poc_video(void)
 
 /* Round 3: geometry via private scene wrapping a media source on an output
    channel. Validates: position, scale, rotation (scene item transform) and
-   opacity (color filter), i.e. QLab-style video geometry over the program. */
+   opacity (color filter), i.e. cue-style video geometry over the program. */
 static QByteArray poc_geom(void)
 {
 	if (geom_visible) {

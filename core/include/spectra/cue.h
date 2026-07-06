@@ -15,7 +15,7 @@
 
 namespace spectra {
 
-// Next action, 5 values from LiSP; replaces QLab auto-continue/follow (spec §1).
+// Next action, 5 values; subsumes the classic auto-continue/follow pair (spec §1).
 enum class NextAction {
     do_nothing,
     trigger_after_postwait,
@@ -31,7 +31,7 @@ enum class RetriggerPolicy { restart, new_instance, ignore };
 // instance state: it is a per-cue validation flag owned by the Engine.
 enum class CueState { idle, pre_waiting, running, post_waiting, done };
 
-// QLab v5 group modes; timeline is a first-class requirement (spec §1).
+// Group modes; timeline is a first-class requirement (spec §1).
 enum class GroupMode { none, timeline, start_first_enter, start_first_exit, playlist };
 
 struct FadeSpec {
