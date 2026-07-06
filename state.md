@@ -79,10 +79,10 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Plan 3a ejecutado inline (10 tareas, 16 commits): bridge HTTP+SSE con token + UI
   de ejecución Preact servida por el plugin. Smoke-test superado (API por curl + manual
   del usuario), resultados en `docs/smoke-test-bridge-ui.md`
-  - [ ] 3b: edición — inspector por descriptores, alta/baja/orden, undo/redo, open/save/new, AppSettings desde config dir
+  - [ ] 3b: edición + buses de audio — spec cerrado (`docs/superpowers/specs/2026-07-06-spectra-editing-buses-design.md`) y gate PoC superado (source-bus custom). Pendiente: escribir el plan (writing-plans) y ejecutarlo
   - [ ] 3c: editor timeline + cart + relink de media
 - [ ] Plan 4: control externo (triggers, cues de integración)
-- [ ] Refinamiento posible (audio + video): un cue sin matriz de niveles queda con track_mask 0 (sin routing a tracks) aunque el volumen maestro sea 1.0. Heredado del slice de audio; decidir si el default debe rutear a algún track
+- [x] Refinamiento posible (audio + video): cue sin matriz → track_mask 0. Resuelto por diseño en el spec de 3b: el routing deja la cue y pasa a los buses; la matriz de niveles desaparece de los params
 - [ ] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Decidir en plan 3+ si la UI restringe el rango o se busca otra vía (filtro/plugin de audio)
 
 ## History
@@ -475,3 +475,36 @@ Tres fixes reales salieron del smoke:
   mantienen).
 
 Siguiente: plan 3b (edición).
+
+### 2026-07-06 — Sesión 13: Diseño de 3b (edición + buses de audio) y gate PoC
+
+Brainstorming de 3b. Requisito nuevo del usuario que redefine el audio: buses
+persistentes — hoy cada sonido ocupa un canal OBS efímero (20 sonidos = 20 entradas
+fugaces, inoperable); un bus agrupa varias cues en una entrada estable que el operador
+mutea/rutea, con los volúmenes por cue (y fades) controlados por la app aparte.
+Decisiones (AskUserQuestion): buses dentro de 3b (no slice aparte); audio de vídeo
+también por bus; visibilidad en mixer a decidir con PoC.
+
+Spec escrito → `docs/superpowers/specs/2026-07-06-spectra-editing-buses-design.md`.
+Revisor en contexto separado: 15 hallazgos verificados contra código, plegados (serios:
+costura de bus inexistente en `ObsBackend`, reconciliación show↔OBS por `BusManager`,
+migración v1→v2 sin hook en el core —los parsers de cue-type aceptan el formato legacy—,
+dirty posicional + flag pegajoso, reutilizar `show_edited`, `CommandResult` con payload,
+ruta del show en estado de sesión del host, guard force/dirty en open/new). Segunda caza
+a petición del usuario: 10 más (pick_file para el inspector, monitoring/tracks dejan de
+ser params de cue, bus Main no borrable, recovery nace dirty, número duplicado rechazado,
+tipo inmutable por edit_cue).
+
+Gate PoC de la escena-bus (endpoints `/bus`, `/buspulse`, `/busscenevol` en la PoC,
+conducidos por curl contra OBS vivo, checks a oído del usuario con música + tono):
+**FALLO del check 2** — el volumen de una escena no escala la mezcla de sus hijos, y la
+escena no sale en el mixer (audio fantasma, rechazado). Rediseño verificado en la misma
+sesión (`/busx`): **source de audio custom registrada por el plugin** como bus — entrada
+real y única del mixer (miembros privados invisibles), mezcla interna por
+audio-capture-callbacks + `obs_source_output_audio`, volumen por miembro en la mezcla,
+fader/mute/tracks/monitoring nativos de OBS. Todos los checks superados. Decisión del
+usuario: máster del bus = fader nativo de OBS (espejado en spectra; las automatizaciones
+del show no lo tocan). Spec reescrito al mecanismo verificado: audio cues sin canal de
+pool, un solo mecanismo de bus para audio y vídeo.
+
+Siguiente: escribir el plan de 3b con writing-plans en sesión nueva y ejecutarlo.
