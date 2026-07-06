@@ -31,6 +31,10 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "browser-panel.hpp"
 
+#include <deque>
+#include <mutex>
+#include <vector>
+
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 
@@ -47,6 +51,8 @@ OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 #define POC_VIDEO_CHANNEL 56
 #define POC_GEOM_CHANNEL 55
 #define POC_MIX_CHANNEL 54
+#define POC_BUS_CHANNEL 53
+#define POC_BUSX_CHANNEL 52
 #define POC_HTTP_PORT 42839
 
 static QCef *cef = nullptr;
@@ -58,6 +64,230 @@ static obs_source_t *video_source = nullptr;
 static obs_scene_t *geom_scene = nullptr;
 static obs_source_t *geom_video = nullptr;
 static obs_source_t *mix_source = nullptr;
+static obs_scene_t *bus_scene = nullptr;
+static obs_source_t *bus_src_a = nullptr;
+static obs_source_t *bus_src_b = nullptr;
+static obs_sceneitem_t *bus_item_b = nullptr;
+static int bus_state = -1;
+static QTimer *bus_pulse_timer = nullptr;
+static QTimer *bus_scenevol_timer = nullptr;
+
+/* --- Custom bus source (busx): a real public audio source in the mixer
+   that internally mixes the audio of private member sources. Members are
+   activated as active children of the bus, their direct output silenced
+   (mixers 0, monitoring none); their audio reaches the bus via
+   audio-capture callbacks and gets re-pushed with obs_source_output_audio.
+   Member volume is applied manually in the mix (what spectra will do per
+   cue); the bus fader/mute/tracks/monitoring are native OBS since the bus
+   is an ordinary leaf audio source. */
+static obs_source_t *busx_source = nullptr; /* the bus itself (public) */
+static obs_source_t *busx_a = nullptr;      /* member: music (private) */
+static obs_source_t *busx_b = nullptr;      /* member: tone (private) */
+static int busx_state = -1;
+static QTimer *busx_pulse_timer = nullptr;
+static std::mutex busx_mx;
+static std::deque<float> busx_b_buf[MAX_AUDIO_CHANNELS];
+static size_t busx_channels = 2;
+static uint32_t busx_rate = 48000;
+
+static const char *busx_get_name(void *)
+{
+	return "Spectra PoC Bus";
+}
+static void *busx_create(obs_data_t *, obs_source_t *)
+{
+	return bzalloc(1);
+}
+static void busx_destroy(void *data)
+{
+	bfree(data);
+}
+static struct obs_source_info busx_info;
+
+static void busx_register_source(void)
+{
+	busx_info.id = "spectra_poc_bus";
+	busx_info.type = OBS_SOURCE_TYPE_INPUT;
+	busx_info.output_flags = OBS_SOURCE_AUDIO;
+	busx_info.get_name = busx_get_name;
+	busx_info.create = busx_create;
+	busx_info.destroy = busx_destroy;
+	obs_register_source(&busx_info);
+	obs_log(LOG_INFO, "PoC: custom bus source type registered");
+}
+
+/* member B (tone): buffer its samples, volume applied */
+static void busx_capture_b(void *, obs_source_t *source, const struct audio_data *ad, bool muted)
+{
+	if (!ad->frames)
+		return;
+	float vol = muted ? 0.0f : obs_source_get_volume(source);
+	std::lock_guard<std::mutex> lk(busx_mx);
+	for (size_t ch = 0; ch < busx_channels; ch++) {
+		const float *in = (const float *)ad->data[ch];
+		if (!in)
+			continue;
+		for (uint32_t i = 0; i < ad->frames; i++)
+			busx_b_buf[ch].push_back(in[i] * vol);
+		/* cap at ~1s to bound memory if A stalls */
+		while (busx_b_buf[ch].size() > busx_rate)
+			busx_b_buf[ch].pop_front();
+	}
+}
+
+/* member A (music) is the clock master: mix pending B samples into A's
+   frames and push the result into the bus source */
+static void busx_capture_a(void *, obs_source_t *source, const struct audio_data *ad, bool muted)
+{
+	if (!busx_source || !ad->frames)
+		return;
+	float vol = muted ? 0.0f : obs_source_get_volume(source);
+	static std::vector<float> mix[MAX_AUDIO_CHANNELS];
+	for (size_t ch = 0; ch < busx_channels; ch++) {
+		mix[ch].resize(ad->frames);
+		const float *in = (const float *)ad->data[ch];
+		for (uint32_t i = 0; i < ad->frames; i++)
+			mix[ch][i] = in ? in[i] * vol : 0.0f;
+	}
+	{
+		std::lock_guard<std::mutex> lk(busx_mx);
+		for (size_t ch = 0; ch < busx_channels; ch++) {
+			size_t n = busx_b_buf[ch].size();
+			if (n > ad->frames)
+				n = ad->frames;
+			for (size_t i = 0; i < n; i++) {
+				mix[ch][i] += busx_b_buf[ch].front();
+				busx_b_buf[ch].pop_front();
+			}
+		}
+	}
+	struct obs_source_audio out = {};
+	for (size_t ch = 0; ch < busx_channels; ch++)
+		out.data[ch] = (const uint8_t *)mix[ch].data();
+	out.frames = ad->frames;
+	out.format = AUDIO_FORMAT_FLOAT_PLANAR;
+	out.samples_per_sec = busx_rate;
+	out.speakers = (enum speaker_layout)busx_channels;
+	out.timestamp = ad->timestamp;
+	obs_source_output_audio(busx_source, &out);
+}
+
+static obs_source_t *busx_make_member(const char *label, const char *abs_or_data, bool absolute)
+{
+	obs_data_t *settings = obs_data_create();
+	if (absolute) {
+		obs_data_set_string(settings, "local_file", abs_or_data);
+	} else {
+		char *path = obs_module_file(abs_or_data);
+		if (!path) {
+			obs_data_release(settings);
+			obs_log(LOG_ERROR, "PoC: %s not found in module data", abs_or_data);
+			return nullptr;
+		}
+		obs_data_set_string(settings, "local_file", path);
+		bfree(path);
+	}
+	obs_data_set_bool(settings, "looping", true);
+	obs_source_t *src = obs_source_create_private("ffmpeg_source", label, settings);
+	obs_data_release(settings);
+	/* silence the member's direct path: its audio only reaches OBS
+	   through the bus mix */
+	obs_source_set_audio_mixers(src, 0);
+	obs_source_set_monitoring_type(src, OBS_MONITORING_TYPE_NONE);
+	return src;
+}
+
+static QByteArray poc_busx(void)
+{
+	busx_state = (busx_state + 1) % 4;
+	QByteArray desc;
+	switch (busx_state) {
+	case 0: {
+		struct obs_audio_info oai;
+		if (obs_get_audio_info(&oai)) {
+			busx_rate = oai.samples_per_sec;
+			busx_channels = get_audio_channels(oai.speakers);
+		}
+		busx_source = obs_source_create("spectra_poc_bus", "Spectra Bus: Musica", nullptr, nullptr);
+		obs_source_set_monitoring_type(busx_source, OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+		obs_set_output_source(POC_BUSX_CHANNEL, busx_source);
+
+		busx_a = busx_make_member(
+			"Spectra PoC BusX A",
+			"C:\\Users\\mykl\\OneDrive\\Scriptorium\\DOCS\\CODING GIT\\LULLABABY_MP3 a 320 kbps de alta calidad.mp3",
+			true);
+		obs_source_add_audio_capture_callback(busx_a, busx_capture_a, nullptr);
+		obs_source_add_active_child(busx_source, busx_a);
+		obs_source_media_restart(busx_a);
+		desc = "bus-source creada (canal 52) + musica dentro (check: entrada 'Spectra Bus: Musica' en el mixer, musica sonando)";
+		break;
+	}
+	case 1:
+		busx_b = busx_make_member("Spectra PoC BusX B", "tone_e.wav", false);
+		obs_source_add_audio_capture_callback(busx_b, busx_capture_b, nullptr);
+		obs_source_add_active_child(busx_source, busx_b);
+		obs_source_media_restart(busx_b);
+		desc = "tono anadido al bus en caliente (check: musica + tono, una sola entrada en el mixer)";
+		break;
+	case 2:
+		obs_source_set_volume(busx_b, 0.15f);
+		desc = "miembro B al 15% via mezcla interna (check: tono baja, musica intacta, fader del mixer no se ha movido)";
+		break;
+	case 3:
+		if (busx_pulse_timer)
+			busx_pulse_timer->stop();
+		obs_set_output_source(POC_BUSX_CHANNEL, nullptr);
+		if (busx_a) {
+			obs_source_remove_audio_capture_callback(busx_a, busx_capture_a, nullptr);
+			obs_source_remove_active_child(busx_source, busx_a);
+			obs_source_release(busx_a);
+			busx_a = nullptr;
+		}
+		if (busx_b) {
+			obs_source_remove_audio_capture_callback(busx_b, busx_capture_b, nullptr);
+			obs_source_remove_active_child(busx_source, busx_b);
+			obs_source_release(busx_b);
+			busx_b = nullptr;
+		}
+		obs_source_release(busx_source);
+		busx_source = nullptr;
+		{
+			std::lock_guard<std::mutex> lk(busx_mx);
+			for (size_t ch = 0; ch < MAX_AUDIO_CHANNELS; ch++)
+				busx_b_buf[ch].clear();
+		}
+		desc = "bus-source desmontada (check: la entrada desaparece del mixer)";
+		break;
+	}
+	obs_log(LOG_INFO, "PoC: busx state %d (%s)", busx_state, desc.constData());
+	return "{\"ok\":true,\"busx\":\"" + desc + "\"}";
+}
+
+/* pulses member B volume (mixed internally) over the constant music */
+static QByteArray poc_busx_pulse(void)
+{
+	if (!busx_source || !busx_b)
+		return "{\"ok\":false,\"pulse\":\"monta el busx con musica+tono primero (/busx x2)\"}";
+	if (!busx_pulse_timer) {
+		busx_pulse_timer = new QTimer();
+		busx_pulse_timer->setInterval(700);
+		QObject::connect(busx_pulse_timer, &QTimer::timeout, []() {
+			if (!busx_b)
+				return;
+			float v = obs_source_get_volume(busx_b);
+			obs_source_set_volume(busx_b, v < 0.5f ? 1.0f : 0.0f);
+		});
+	}
+	if (busx_pulse_timer->isActive()) {
+		busx_pulse_timer->stop();
+		obs_source_set_volume(busx_b, 1.0f);
+		obs_log(LOG_INFO, "PoC: busx pulse stopped");
+		return "{\"ok\":true,\"pulse\":\"parado, tono fijo al 100%\"}";
+	}
+	busx_pulse_timer->start();
+	obs_log(LOG_INFO, "PoC: busx pulse started");
+	return "{\"ok\":true,\"pulse\":\"tono alternando cada 700ms sobre la musica, misma entrada de mixer\"}";
+}
 static bool image_visible = false;
 static bool fade_playing = false;
 static bool video_visible = false;
@@ -316,6 +546,149 @@ static QByteArray poc_audiomix(void)
 	return "{\"ok\":true,\"mix\":\"" + desc + "\"}";
 }
 
+/* Bus-scene verification (plan 3b gate): a persistent private scene on one
+   output channel acting as an audio bus for several member media sources.
+   Each call advances one state; the response says what to listen for.
+   Checks: (1) mix of simultaneous sources, (2) scene volume scales the mix,
+   (3) per-source volume still works, (4) tracks/monitoring set on the scene
+   apply, (5) hot add/remove of items, (6) what the OBS mixer shows. */
+static QByteArray poc_bus(void)
+{
+	bus_state = (bus_state + 1) % 8;
+	QByteArray desc;
+	switch (bus_state) {
+	case 0: {
+		if (!bus_src_a) {
+			/* real music file (absolute path) so the constant layer is
+			   unmistakable next to the pulsed tone */
+			obs_data_t *asettings = obs_data_create();
+			obs_data_set_string(
+				asettings, "local_file",
+				"C:\\Users\\mykl\\OneDrive\\Scriptorium\\DOCS\\CODING GIT\\LULLABABY_MP3 a 320 kbps de alta calidad.mp3");
+			obs_data_set_bool(asettings, "looping", true);
+			bus_src_a = obs_source_create("ffmpeg_source", "Spectra PoC Bus A", asettings, nullptr);
+			obs_data_release(asettings);
+			obs_source_set_hidden(bus_src_a, true);
+		}
+		if (!bus_src_a) {
+			bus_state = -1;
+			return "{\"ok\":false}";
+		}
+		bus_scene = obs_scene_create_private("Spectra PoC Bus Scene");
+		obs_scene_add(bus_scene, bus_src_a);
+		obs_source_t *scene_src = obs_scene_get_source(bus_scene);
+		obs_source_set_audio_mixers(scene_src, 0x3); /* tracks 1+2 */
+		obs_source_set_monitoring_type(scene_src, OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+		obs_set_output_source(POC_BUS_CHANNEL, scene_src);
+		obs_source_media_restart(bus_src_a);
+		desc = "escena-bus creada, loop A sonando (check: se oye A; mixer: que aparece?)";
+		break;
+	}
+	case 1:
+		if (!bus_src_b)
+			bus_src_b = poc_create_media_source("tone_e.wav", "Spectra PoC Bus B", true);
+		bus_item_b = obs_scene_add(bus_scene, bus_src_b);
+		obs_source_media_restart(bus_src_b);
+		desc = "item B anadido en caliente (check 1+5: mezcla A+B, A no se corta)";
+		break;
+	case 2:
+		obs_source_set_volume(obs_scene_get_source(bus_scene), 0.2f);
+		desc = "volumen de escena 20% (check 2: la mezcla entera baja)";
+		break;
+	case 3:
+		obs_source_set_volume(obs_scene_get_source(bus_scene), 1.0f);
+		obs_source_set_volume(bus_src_a, 0.1f);
+		desc = "escena 100%, source A al 10% (check 3: A baja, B intacta)";
+		break;
+	case 4:
+		obs_source_set_volume(bus_src_a, 1.0f);
+		obs_sceneitem_remove(bus_item_b);
+		bus_item_b = nullptr;
+		desc = "item B quitado en caliente (check 5: solo A, sin corte)";
+		break;
+	case 5:
+		obs_source_set_monitoring_type(obs_scene_get_source(bus_scene), OBS_MONITORING_TYPE_NONE);
+		desc = "monitoring de escena a none (check 4: silencio en monitor)";
+		break;
+	case 6:
+		obs_source_set_monitoring_type(obs_scene_get_source(bus_scene),
+					       OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+		desc = "monitoring de vuelta (check 4: A vuelve a oirse)";
+		break;
+	case 7:
+		obs_set_output_source(POC_BUS_CHANNEL, nullptr);
+		obs_scene_release(bus_scene);
+		bus_scene = nullptr;
+		obs_source_release(bus_src_a);
+		bus_src_a = nullptr;
+		if (bus_src_b) {
+			obs_source_release(bus_src_b);
+			bus_src_b = nullptr;
+		}
+		desc = "bus desmontado";
+		break;
+	}
+	obs_log(LOG_INFO, "PoC: bus state %d (%s)", bus_state, desc.constData());
+	return "{\"ok\":true,\"bus\":\"" + desc + "\"}";
+}
+
+/* Pulses member source B (volume 0 <-> 1 every 700 ms) so two sounds
+   sharing one bus scene are unmistakable by ear. */
+static QByteArray poc_bus_pulse(void)
+{
+	if (!bus_scene || !bus_src_b)
+		return "{\"ok\":false,\"pulse\":\"monta el bus con A+B primero (/bus x2)\"}";
+	if (!bus_pulse_timer) {
+		bus_pulse_timer = new QTimer();
+		bus_pulse_timer->setInterval(700);
+		QObject::connect(bus_pulse_timer, &QTimer::timeout, []() {
+			if (!bus_src_b)
+				return;
+			float v = obs_source_get_volume(bus_src_b);
+			obs_source_set_volume(bus_src_b, v < 0.5f ? 1.0f : 0.0f);
+		});
+	}
+	if (bus_pulse_timer->isActive()) {
+		bus_pulse_timer->stop();
+		obs_source_set_volume(bus_src_b, 1.0f);
+		obs_log(LOG_INFO, "PoC: bus pulse stopped");
+		return "{\"ok\":true,\"pulse\":\"parado, B fija al 100%\"}";
+	}
+	bus_pulse_timer->start();
+	obs_log(LOG_INFO, "PoC: bus pulse started (B alterna 0/100%% cada 700ms)");
+	return "{\"ok\":true,\"pulse\":\"B alternando cada 700ms sobre A continua\"}";
+}
+
+/* Pulses the SCENE volume (1.0 <-> 0.1 every second): if scene volume
+   scales the composited mix, the whole chord pumps audibly. */
+static QByteArray poc_bus_scenevol(void)
+{
+	if (!bus_scene)
+		return "{\"ok\":false,\"scenevol\":\"monta el bus primero (/bus)\"}";
+	if (!bus_scenevol_timer) {
+		bus_scenevol_timer = new QTimer();
+		bus_scenevol_timer->setInterval(1000);
+		QObject::connect(bus_scenevol_timer, &QTimer::timeout, []() {
+			if (!bus_scene)
+				return;
+			obs_source_t *s = obs_scene_get_source(bus_scene);
+			float v = obs_source_get_volume(s);
+			float next = v > 0.5f ? 0.1f : 1.0f;
+			obs_source_set_volume(s, next);
+			obs_log(LOG_INFO, "PoC: scene volume -> %.0f%%", next * 100.0f);
+		});
+	}
+	if (bus_scenevol_timer->isActive()) {
+		bus_scenevol_timer->stop();
+		obs_source_set_volume(obs_scene_get_source(bus_scene), 1.0f);
+		obs_log(LOG_INFO, "PoC: scene-volume pulse stopped");
+		return "{\"ok\":true,\"scenevol\":\"parado, escena al 100%\"}";
+	}
+	bus_scenevol_timer->start();
+	obs_log(LOG_INFO, "PoC: scene-volume pulse started (100%%/10%% cada 1s)");
+	return "{\"ok\":true,\"scenevol\":\"volumen de escena alternando 100/10 cada 1s\"}";
+}
+
 static void poc_start_http_server(void)
 {
 	http_server = new QTcpServer();
@@ -343,6 +716,16 @@ static void poc_start_http_server(void)
 					body = poc_geom();
 				} else if (req.startsWith("GET /audiomix")) {
 					body = poc_audiomix();
+				} else if (req.startsWith("GET /buspulse")) {
+					body = poc_bus_pulse();
+				} else if (req.startsWith("GET /busscenevol")) {
+					body = poc_bus_scenevol();
+				} else if (req.startsWith("GET /busxpulse")) {
+					body = poc_busx_pulse();
+				} else if (req.startsWith("GET /busx")) {
+					body = poc_busx();
+				} else if (req.startsWith("GET /bus")) {
+					body = poc_bus();
 				}
 				QByteArray resp = "HTTP/1.1 200 OK\r\n"
 						  "Content-Type: application/json\r\n"
@@ -397,6 +780,7 @@ static bool poc_create_dock(void)
 bool obs_module_load(void)
 {
 	obs_log(LOG_INFO, "plugin loaded successfully (version %s)", PLUGIN_VERSION);
+	busx_register_source();
 	return true;
 }
 
@@ -453,6 +837,49 @@ void obs_module_unload(void)
 		obs_set_output_source(POC_MIX_CHANNEL, nullptr);
 		obs_source_release(mix_source);
 		mix_source = nullptr;
+	}
+	if (bus_pulse_timer) {
+		bus_pulse_timer->stop();
+		delete bus_pulse_timer;
+		bus_pulse_timer = nullptr;
+	}
+	if (bus_scenevol_timer) {
+		bus_scenevol_timer->stop();
+		delete bus_scenevol_timer;
+		bus_scenevol_timer = nullptr;
+	}
+	if (busx_pulse_timer) {
+		busx_pulse_timer->stop();
+		delete busx_pulse_timer;
+		busx_pulse_timer = nullptr;
+	}
+	if (busx_source) {
+		obs_set_output_source(POC_BUSX_CHANNEL, nullptr);
+		if (busx_a) {
+			obs_source_remove_audio_capture_callback(busx_a, busx_capture_a, nullptr);
+			obs_source_release(busx_a);
+			busx_a = nullptr;
+		}
+		if (busx_b) {
+			obs_source_remove_audio_capture_callback(busx_b, busx_capture_b, nullptr);
+			obs_source_release(busx_b);
+			busx_b = nullptr;
+		}
+		obs_source_release(busx_source);
+		busx_source = nullptr;
+	}
+	if (bus_scene) {
+		obs_set_output_source(POC_BUS_CHANNEL, nullptr);
+		obs_scene_release(bus_scene);
+		bus_scene = nullptr;
+	}
+	if (bus_src_a) {
+		obs_source_release(bus_src_a);
+		bus_src_a = nullptr;
+	}
+	if (bus_src_b) {
+		obs_source_release(bus_src_b);
+		bus_src_b = nullptr;
 	}
 	if (http_server) {
 		http_server->close();

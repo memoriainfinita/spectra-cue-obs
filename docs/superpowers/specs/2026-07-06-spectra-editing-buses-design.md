@@ -43,77 +43,84 @@ sus propios volúmenes por cue aparte de los controles de OBS.
   `audio_cue.cpp:91`, `video_cue.cpp:112`); son propiedad del bus. Al migrar, el
   `monitoring` legacy de la cue se ignora; el bus Main nace con el
   `default_monitoring` de AppSettings y tracks 1-6 activados.
-- Jerarquía de niveles: volumen de cue (app, fades incluidos) → bus (control en spectra)
-  → tracks/monitoring de OBS.
+- Jerarquía de niveles: volumen de cue (app, fades incluidos, dentro de la mezcla del
+  bus) → máster del bus (fader nativo de OBS, espejado en spectra) → tracks/monitoring
+  de OBS por bus.
 
-### Mecanismo OBS
+### Mecanismo OBS (verificado en PoC, sesión 13)
 
-- **Audio cue:** el bus es una escena privada persistente en un canal fijo (adquirido del
-  pool al cargar el show, liberado al cerrarlo). Las sources de las cues se añaden como
-  items de esa escena en vez de ocupar canal propio: N sonidos = 1 canal. Volumen/mute del
-  bus = volumen de la escena; tracks/monitoring se fijan en la escena. El volumen por cue
-  (con sus fades) sigue en la source miembro (verificado: `MediaPlayback` conserva
-  `handle_` tras el attach, `media_playback.h:34-41`; OBS aplica volumen por source).
-- **Vídeo cue (bus lógico):** conserva su escena/canal propio (z-order, diseño §2).
-  Spectra le aplica el estado del bus: volumen efectivo = volumen de cue × ganancia del
-  bus (×0 si mute); tracks/monitoring copiados del bus a su escena. Mismo comportamiento
-  para el operador, mecanismo distinto por debajo.
+El bus es una **source de audio propia** (`spectra_bus`, registrada por el plugin vía
+`obs_register_source`, `OBS_SOURCE_AUDIO`), pública, una por bus del show, en un canal
+del pool. Al ser una source de audio normal es **una entrada real del mixer de OBS**:
+fader, mute, tracks 1-6 y monitoring los aplica OBS nativamente, sin código nuestro.
 
-### Costura y componentes host (hallazgos del revisor)
+- **Miembros:** las sources de las cues se crean privadas (invisibles en el mixer), no
+  ocupan canal de salida, y se cuelgan del bus como active children
+  (`obs_source_add_active_child`, necesario para que la media decodifique). Su audio
+  llega al bus por `obs_source_add_audio_capture_callback` y se re-emite mezclado con
+  `obs_source_output_audio`; su salida directa se silencia (`audio_mixers 0` +
+  monitoring none). El volumen por cue (con sus fades) se aplica dentro de la mezcla:
+  spectra multiplica el volumen de la source miembro al mezclar.
+- **Vídeo cue:** conserva su escena/canal propio solo para la imagen (z-order, diseño
+  §2); su audio entra al bus por la misma captura que el audio normal (se captura de su
+  media source y se silencia la vía directa). Un único mecanismo para todos los
+  cue-types con audio: el "bus lógico" queda descartado.
+- **Mezcla:** la implementa `RealObsBackend` (buffer por miembro, un miembro como reloj
+  o bomba propia; detalle en el plan). La PoC validó el pipeline completo
+  captura→mezcla→output con 2 miembros (música mp3 + tono).
 
-- **`ObsBackend` gana la costura de bus:** `create_bus_scene` / `destroy_bus_scene` /
-  `add_to_bus` / `remove_from_bus` + volumen/tracks/monitoring sobre el handle de bus.
-  Hoy no existe API de escena en la costura (`obs_backend.h:53-84`). El `FakeObsBackend`
-  graba items, volumen de escena y orden de operaciones.
-- **`MediaPlayback` gana modo bus** junto al modo canal actual: attach a escena-bus sin
+**Mecanismo descartado:** escena privada como bus. La PoC demostró que el volumen de una
+escena NO escala la mezcla de sus hijos (check 2 fallido) y que la escena no aparece en
+el mixer — audio "fantasma" inoperable desde OBS, rechazado por el usuario.
+
+Resultados de la verificación (PoC `/busx`, OBS 32.1.1): entrada única visible en el
+mixer por bus con miembros invisibles; mezcla de dos audios; alta de miembro en
+caliente sin corte; volumen por miembro en la mezcla interna sin mover el fader; fader
+y mute nativos operan sobre la mezcla entera; monitoring nativo; teardown limpio (la
+entrada desaparece).
+
+### Costura y componentes host
+
+- **`ObsBackend` gana la costura de bus:** `create_bus` / `destroy_bus` (source-bus en
+  canal) / `attach_to_bus` / `detach_from_bus` (miembro: active child + captura +
+  silencio de la vía directa) / `set_member_gain` (volumen del miembro dentro de la
+  mezcla) / volumen-mute nativos del bus (get/set, para espejo y restauración). Hoy no
+  existe nada de esto en la costura (`obs_backend.h:53-84`). El `FakeObsBackend` graba
+  membresías, ganancias y estado nativo por bus.
+- **`MediaPlayback` gana modo bus** junto al modo canal actual: attach a bus sin
   `pool_.acquire()` (hoy `create` adquiere canal incondicionalmente,
-  `media_playback.cpp:16-20`). Vídeo/imagen conservan el modo canal.
-- **Composición de volumen:** `MediaPlayback` guarda `cue_volume` (lo que rampan los
-  fades) y lo escribe multiplicado por la ganancia del bus. Hoy los fades escriben
-  volumen absoluto (`media_playback.h:41-56`); pasa a `set_volume(cue_volume)` →
-  `escribe(cue_volume × bus_gain × !mute)`.
-- **`BusManager` (host, hilo del engine):** posee un `BusState` compartido por bus
-  (volumen, mute, tracks, monitoring). Las instancias vivas reciben un
-  `shared_ptr<const BusState>` al crearse y **leen la ganancia en cada `update()`**
-  (pull en el tick, sin push a instancias): un cambio de fader muta el `BusState` y el
-  siguiente tick lo aplica, tanto a items de escena-bus (audio: además el volumen de la
-  escena) como a buses lógicos (vídeo). `BusManager` reconcilia show ↔ OBS: se suscribe
-  al `EventBus` (los listeners corren en el hilo del engine, `events.h:61-64`) y en
-  `show_loaded`/`show_edited` **diffea** la lista de buses del show contra sus escenas
-  vivas (N pequeño) — necesario porque los comandos solo tocan `Show&`
-  (`commands.h:17-18`) y no pueden tocar el backend. Crea/destruye escenas,
-  adquiere/libera canales y re-aplica niveles; cubre también undo/redo de comandos de bus.
+  `media_playback.cpp:16-20`). Los fades pasan a rampear la ganancia del miembro en la
+  mezcla (`set_member_gain`) en vez del volumen de source (`media_playback.h:41-56`).
+  Vídeo/imagen conservan el modo canal para lo visual; el audio del vídeo se adjunta al
+  bus con la misma costura.
+- **`BusManager` (host, hilo del engine):** reconcilia show ↔ OBS. Se suscribe al
+  `EventBus` (los listeners corren en el hilo del engine, `events.h:61-64`) y en
+  `show_loaded`/`show_edited` **diffea** la lista de buses del show contra las
+  source-bus vivas (N pequeño) — necesario porque los comandos solo tocan `Show&`
+  (`commands.h:17-18`) y no pueden tocar el backend. Crea/destruye source-buses,
+  adquiere/libera sus canales y aplica el estado persistido (volumen, mute, tracks,
+  monitoring) al crearlas; cubre también undo/redo de comandos de bus.
 - **Pool agotado al crear un bus** (show con más buses que canales libres): el bus queda
-  sin escena, warning en el log, y las audio cues que arranquen por él fallan a `broken`
-  por la vía existente de exhaustión (plan 2). El show sigue (diseño §5). Los buses
-  lógicos (vídeo) no consumen canal de bus y no se ven afectados.
+  sin source, warning en el log, y las cues que arranquen por él fallan a `broken`
+  por la vía existente de exhaustión (plan 2). El show sigue (diseño §5).
 - **Borrar un bus (o su redo) con cues sonando por él: para esas instancias primero**,
   regla existente "borrar una cue detiene sus instancias primero" (diseño §1). El undo
   restaura el bus, no la reproducción (el transporte no se deshace).
 
-### Control
+### Control (decisión del usuario, sesión 13)
 
-- Fader, mute y routing por bus en la UI de spectra (panel de buses). Decisión del
-  usuario: control desde spectra; visibilidad en el mixer nativo de OBS pendiente de lo
-  que muestre la verificación técnica.
-- Cambios de fader en vivo: comandos del bridge, aplican al momento también sobre lo que
-  suena (a diferencia de los parámetros de cue, que aplican al próximo start, diseño §1).
-- Ediciones estructurales de bus (crear, renombrar, borrar, routing) = comandos
-  undoables. El movimiento de fader no entra en el historial de undo (como el
-  transporte), pero sí se guarda con el show y marca dirty.
-
-### Verificación técnica previa (gate del plan, estilo PoC ronda 3)
-
-Escena privada persistente en canal con 2+ media sources dentro. Comprobar:
-
-1. Mezcla audible de varias sources simultáneas.
-2. Volumen de la escena escala la mezcla.
-3. Volumen por source miembro sigue operativo (fades).
-4. Tracks/monitoring fijados en la escena aplican a la mezcla.
-5. Alta/baja de items con otras sources sonando no interrumpe.
-6. Qué ve el mixer de OBS con este montaje (informa la decisión de visibilidad).
-
-Si algo falla, se rediseña el mecanismo antes de escribir el plan.
+- **Máster del bus = fader nativo del mixer de OBS.** El operador lo maneja en OBS como
+  cualquier entrada (y decide tracks/monitoring para rutear a distintas salidas). Las
+  automatizaciones del show (fades, panic) nunca conducen el máster: trabajan por cue
+  dentro de la mezcla.
+- **El panel de buses de spectra espeja el máster** (señal de volumen/mute de la source
+  → evento `bus_level`; mover el fader en spectra escribe el volumen nativo). Ambas
+  superficies quedan sincronizadas las mueva quien las mueva.
+- Ediciones estructurales de bus (crear, renombrar, borrar) = comandos undoables. El
+  movimiento de fader no entra en el historial de undo (como el transporte), pero sí se
+  persiste: **al guardar, el estado nativo de cada source-bus (volumen, mute, tracks,
+  monitoring) se lee y se escribe en el show**; al cargar, se re-aplica. Un cambio
+  nativo hecho en OBS marca dirty vía el espejo (`set_external_dirty`).
 
 ### Consecuencias sobre lo existente
 
@@ -129,7 +136,10 @@ Si algo falla, se rediseña el mecanismo antes de escribir el plan.
   legacy `levels` (deriva volumen maestro como hoy, `audio_params.cpp:29-43`) y asigna
   bus Main; al primer `edit_cue` se reescriben en formato nuevo.
 - `ChannelPool` sin cambios de API: los buses adquieren canales persistentes del mismo
-  pool (vía `BusManager`); vídeo/imagen siguen con canal efímero por cue.
+  pool (vía `BusManager`); vídeo/imagen siguen con canal efímero por cue para lo
+  visual. **Las audio cues dejan de consumir canales del pool**: sus sources son
+  miembros privados del bus, sin canal. La presión sobre el pool baja drásticamente
+  (20 sonidos simultáneos = 0 canales extra).
 
 ## B. Flag de modificado y protocolo de edición
 
@@ -162,10 +172,11 @@ Todos construyen el comando en el hilo del engine, como en 3a.
 | `save_show` | path opcional | sin path y show sin ruta → diálogo nativo Save As (patrón open_show de 3a) |
 | `new_show` | force opcional | show vacío (1 lista + bus Main); rechazado con cambios sin guardar salvo `force` (la UI confirma antes) |
 
-- **Flujo de `set_bus_level`** (no es un `Command`): el handler, en el hilo del engine,
-  muta el bus en `show()`, muta el `BusState` del `BusManager`, marca
-  `set_external_dirty()` y emite `bus_level`. Así el nivel queda listo para el save y
-  aplicado en vivo en el mismo paso.
+- **Flujo de `set_bus_level`** (no es un `Command`): el handler escribe el volumen/mute
+  **nativo** de la source-bus vía backend. La señal de volumen de OBS dispara el espejo
+  (una sola vía para spectra y para el fader del mixer): emite `bus_level` y marca
+  `set_external_dirty()`. El show no se muta en vivo: al guardar se lee el estado
+  nativo de cada bus (sección A, Control).
 - **Defaults y numeración de `add_cue`:** `CueType` gana `virtual nlohmann::json
   default_params()` (hoy no existe mecanismo, `cue_type.h:63-74`, y `Cue::make` deja
   `params` vacío). Número auto = mayor número de la lista (a cualquier nivel de
@@ -287,10 +298,12 @@ autosalva; el indicador de modificado cubre el riesgo.
 - **Core:** dirty flag (marcador con undo/redo cruzando el punto de guardado), comandos
   de bus, migración format_version 1→2, con reloj falso.
 - **Host sin OBS/Qt:** protocolo nuevo completo contra Engine real + `FakeObsBackend`
-  extendido con buses (escena-bus grabada: items añadidos/quitados, volumen de escena,
-  orden de operaciones); bus lógico de vídeo (volumen efectivo, copia de routing).
+  extendido con buses (membresías attach/detach, ganancias por miembro, estado nativo
+  por bus, orden de operaciones); audio de vídeo adjunto al bus.
 - **UI:** validación en navegador contra `host/tools/dev_server.py` extendido con el
   protocolo nuevo.
-- **Smoke-test OBS:** checklist con la verificación técnica de la escena-bus (sección A)
-  como primer ítem bloqueante; después edición end-to-end, save/reload, autosave,
-  recovery, migración de un show v1 real (test-show.spectra).
+- **Smoke-test OBS:** el pipeline de la source-bus ya quedó validado en PoC (sección A);
+  el checklist cubre la impl real: bus visible en mixer con miembros invisibles, mezcla
+  con fades por cue, espejo fader OBS ↔ panel spectra, edición end-to-end, save/reload
+  (estado nativo del bus persiste), autosave, recovery, migración de un show v1 real
+  (test-show.spectra).
