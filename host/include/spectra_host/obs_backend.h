@@ -81,6 +81,30 @@ public:
     virtual SourceHandle create_image_source(const std::string& name, const std::string& file) = 0;
     virtual void set_geometry(SourceHandle, const GeometryParams&) = 0;
     virtual void set_opacity(SourceHandle, double) = 0;
+
+    // Bus seam (spec 3b §A, PoC-validated): a bus is a public audio source in a
+    // pool channel; members are private sources whose audio reaches the bus via
+    // capture callbacks. on_level fires when the bus's native volume or mute
+    // changes (any thread; also fires synchronously for programmatic changes).
+    virtual SourceHandle create_bus(const std::string& name,
+                                    std::function<void(float volume, bool mute)> on_level) = 0;
+    virtual void destroy_bus(SourceHandle) = 0;
+    // Attach: active child + audio capture + silence the direct path
+    // (audio_mixers 0, monitoring none). Detach reverses it.
+    virtual void attach_to_bus(SourceHandle bus, SourceHandle member) = 0;
+    virtual void detach_from_bus(SourceHandle bus, SourceHandle member) = 0;
+    // Per-cue volume inside the mix (the member source's own volume, read by the
+    // capture callback). Fades ramp this, never the bus fader.
+    virtual void set_member_gain(SourceHandle member, float gain) = 0;
+    // Native bus state, for the mirror and for save/restore.
+    virtual float bus_volume(SourceHandle) = 0;
+    virtual void set_bus_volume(SourceHandle, float linear) = 0;
+    virtual bool bus_mute(SourceHandle) = 0;
+    virtual void set_bus_mute(SourceHandle, bool) = 0;
+    virtual std::uint32_t audio_mixers(SourceHandle) = 0;    // read-back at save
+    virtual MonitoringType monitoring(SourceHandle) = 0;     // read-back at save
+    // Renaming a bus must rename its mixer entry (the source name is set at creation).
+    virtual void set_source_name(SourceHandle, const std::string& name) = 0;
 };
 
 }  // namespace spectra::host

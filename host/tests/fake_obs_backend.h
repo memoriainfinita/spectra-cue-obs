@@ -26,6 +26,12 @@ public:
         GeometryParams geometry{};
         double opacity{1.0};
         bool channel_assigned{false};
+        bool is_bus{false};
+        std::function<void(float, bool)> on_level;
+        bool muted{false};
+        SourceHandle bus{};          // member: the bus it is attached to
+        float member_gain{1.0f};
+        bool destroyed{false};       // bus: destroy_bus called
     };
 
     std::map<int, SourceHandle> channels;                 // channel -> handle (or null)
@@ -74,6 +80,48 @@ public:
         rec(h)->geometry_set = true; rec(h)->geometry = g; rec(h)->opacity = g.opacity;
     }
     void set_opacity(SourceHandle h, double o) override { if (h) rec(h)->opacity = o; }
+
+    SourceHandle create_bus(const std::string& name,
+                            std::function<void(float, bool)> on_level) override {
+        auto r = std::make_unique<SourceRec>();
+        r->name = name; r->is_bus = true; r->on_level = std::move(on_level);
+        r->track_mask = 0x3F;   // native default: all tracks on
+        SourceHandle h{r.get()};
+        sources.push_back(std::move(r));
+        return h;
+    }
+    void destroy_bus(SourceHandle h) override { if (h) { rec(h)->destroyed = true; rec(h)->released = true; } }
+    void attach_to_bus(SourceHandle bus, SourceHandle member) override {
+        if (!member) return;
+        rec(member)->bus = bus;
+        rec(member)->track_mask = 0;
+        rec(member)->monitoring = MonitoringType::none;
+    }
+    void detach_from_bus(SourceHandle, SourceHandle member) override {
+        if (member) rec(member)->bus = SourceHandle{};
+    }
+    void set_member_gain(SourceHandle member, float g) override {
+        if (member) rec(member)->member_gain = g;
+    }
+    float bus_volume(SourceHandle h) override { return h ? rec(h)->volume : 0.f; }
+    void set_bus_volume(SourceHandle h, float v) override {
+        if (!h) return;
+        rec(h)->volume = v;
+        if (rec(h)->on_level) rec(h)->on_level(v, rec(h)->muted);  // native signal fires inline
+    }
+    bool bus_mute(SourceHandle h) override { return h && rec(h)->muted; }
+    void set_bus_mute(SourceHandle h, bool m) override {
+        if (!h) return;
+        rec(h)->muted = m;
+        if (rec(h)->on_level) rec(h)->on_level(rec(h)->volume, m);
+    }
+    std::uint32_t audio_mixers(SourceHandle h) override { return h ? rec(h)->track_mask : 0; }
+    MonitoringType monitoring(SourceHandle h) override {
+        return h ? rec(h)->monitoring : MonitoringType::none;
+    }
+    void set_source_name(SourceHandle h, const std::string& n) override {
+        if (h) rec(h)->name = n;
+    }
 
     // Test helpers.
     void set_time(SourceHandle h, Ms t) { if (h) rec(h)->time = t; }

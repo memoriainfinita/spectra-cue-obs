@@ -25,12 +25,27 @@ bool MediaPlayback::create(const std::string& name, const MediaSettings& s, floa
     return true;
 }
 
+bool MediaPlayback::create_for_bus(const std::string& name, const MediaSettings& s,
+                                   std::function<void()> on_ended) {
+    handle_ = obs_.create_media_source(name, s, std::move(on_ended));
+    return static_cast<bool>(handle_);
+}
+
+void MediaPlayback::attach_to_bus(SourceHandle bus, float gain) {
+    if (!handle_ || !bus) return;
+    bus_ = bus;
+    obs_.attach_to_bus(bus, handle_);
+    obs_.set_member_gain(handle_, gain);
+    last_volume_ = gain;
+}
+
 void MediaPlayback::stop() {
     if (channel_ >= 0) {
         obs_.set_output_channel(channel_, SourceHandle{});
         pool_.release(channel_);
         channel_ = -1;
     }
+    if (handle_ && bus_) { obs_.detach_from_bus(bus_, handle_); bus_ = SourceHandle{}; }
     if (handle_) { obs_.release_source(handle_); handle_ = SourceHandle{}; }
 }
 

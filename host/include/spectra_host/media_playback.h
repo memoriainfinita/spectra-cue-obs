@@ -31,6 +31,10 @@ public:
     bool create(const std::string& name, const MediaSettings& settings, float master_volume,
                 std::uint32_t track_mask, MonitoringType monitoring,
                 std::function<void()> on_ended);
+    // Bus mode (spec 3b §A): the source is a private bus member, no channel.
+    bool create_for_bus(const std::string& name, const MediaSettings& settings,
+                        std::function<void()> on_ended);
+    void attach_to_bus(SourceHandle bus, float gain);
     SourceHandle handle() const { return handle_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
 
@@ -38,7 +42,11 @@ public:
     void pause() { paused_ = true; if (handle_) obs_.pause_backing(handle_); }
     void resume() { paused_ = false; vol_.reseat(); if (handle_) obs_.resume_backing(handle_); }
 
-    void set_volume(float v) { if (handle_) { obs_.set_volume(handle_, v); last_volume_ = v; } }
+    void set_volume(float v) {
+        if (!handle_) return;
+        if (bus_) obs_.set_member_gain(handle_, v); else obs_.set_volume(handle_, v);
+        last_volume_ = v;
+    }
     float volume() const { return static_cast<float>(last_volume_); }
     void arm_volume_fade(float from, float to, const spectra::Curve& c, spectra::Ms d) {
         vol_.arm(from, to, c, d);
@@ -51,7 +59,8 @@ public:
     void update(spectra::Ms engine_now) {
         if (paused_ || !handle_ || !vol_.active()) return;
         double v = vol_.advance(engine_now);
-        obs_.set_volume(handle_, static_cast<float>(v));
+        if (bus_) obs_.set_member_gain(handle_, static_cast<float>(v));
+        else obs_.set_volume(handle_, static_cast<float>(v));
         last_volume_ = v;
     }
 
@@ -60,6 +69,7 @@ private:
     ChannelPool& pool_;
     int channel_{-1};
     SourceHandle handle_{};
+    SourceHandle bus_{};
     bool paused_{false};
     double last_volume_{1.0};
     FadeRamp vol_;
