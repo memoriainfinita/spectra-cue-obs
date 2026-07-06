@@ -175,6 +175,78 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             r.data = undo_labels(engine);
             return r;
         }
+        if (cmd == "new_show") {
+            if (engine.show_modified() && !body.value("force", false))
+                return {false, "unsaved_changes"};
+            spectra::Show s;
+            s.name = "Untitled";
+            spectra::CueList l;
+            l.id = spectra::new_id();
+            l.name = "Main";
+            s.lists.push_back(std::move(l));
+            s.active_list_id = s.lists.front().id;
+            s.buses.push_back(spectra::Bus::main());
+            engine.load_show(std::move(s));
+            if (ctx.session) ctx.session->show_path.clear();
+            return {true, {}};
+        }
+        if (cmd == "save_show") {
+            std::optional<std::filesystem::path> p;
+            if (body.contains("path")) p = body["path"].get<std::string>();
+            return save_show_on_engine(ctx, p);
+        }
+        if (cmd == "add_bus") {
+            spectra::Bus b;
+            b.id = spectra::new_id();
+            b.name = body.value("name", std::string("Bus"));
+            std::string id = b.id;
+            engine.execute_command(std::make_unique<spectra::AddBusCommand>(std::move(b)));
+            CommandResult r{true, {}};
+            r.data = {{"bus_id", id}};
+            return r;
+        }
+        if (cmd == "edit_bus") {
+            if (!body.contains("bus") || !body["bus"].is_object())
+                return {false, "missing bus"};
+            const auto& jb = body["bus"];
+            spectra::Bus* current = engine.show().find_bus(jb.value("id", std::string()));
+            if (!current) return {false, "no such bus"};
+            spectra::Bus after = *current;   // volume/mute stay native-owned while live
+            after.name = jb.value("name", after.name);
+            if (jb.contains("routing")) after.routing = jb["routing"];
+            engine.execute_command(
+                std::make_unique<spectra::EditBusCommand>(*current, std::move(after)));
+            return {true, {}};
+        }
+        if (cmd == "remove_bus") {
+            std::string id = body.value("bus_id", std::string());
+            if (id.empty()) return {false, "missing bus_id"};
+            if (id == spectra::kMainBusId) return {false, "the default bus cannot be removed"};
+            if (!engine.show().find_bus(id)) return {false, "no such bus"};
+            std::vector<std::string> affected;
+            std::function<void(const std::vector<spectra::Cue>&)> walk =
+                [&](const std::vector<spectra::Cue>& cues) {
+                    for (const auto& c : cues) {
+                        if (c.params.contains("bus") && c.params["bus"] == id)
+                            affected.push_back(c.id);
+                        walk(c.children);
+                    }
+                };
+            for (const auto& l : engine.show().lists) walk(l.cues);
+            engine.execute_command(
+                std::make_unique<spectra::RemoveBusCommand>(id, std::move(affected)));
+            return {true, {}};
+        }
+        if (cmd == "set_bus_level") {
+            if (!ctx.buses) return {false, "no bus manager"};
+            std::string id = body.value("bus_id", std::string());
+            std::optional<double> vol;
+            std::optional<bool> mute;
+            if (body.contains("volume")) vol = body["volume"].get<double>();
+            if (body.contains("mute")) mute = body["mute"].get<bool>();
+            if (!ctx.buses->set_level(id, vol, mute)) return {false, "no such bus"};
+            return {true, {}};
+        }
         return {false, "unknown command"};
     } catch (const std::exception& ex) {
         return {false, ex.what()};   // no exception escapes the protocol layer (spec §5)
@@ -185,14 +257,39 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
 
 CommandResult open_show_on_engine(BridgeContext& ctx, const std::filesystem::path& path,
                                   bool force, bool from_autosave) {
-    (void)force; (void)from_autosave;   // guards land with the file-cycle commands
-    auto res = spectra::load_show(path);
+    if (ctx.engine.show_modified() && !force) return {false, "unsaved_changes"};
+    auto res = spectra::load_show(from_autosave ? spectra::autosave_path(path) : path);
     if (!res.ok) return {false, res.error.empty() ? "load failed" : res.error};
     ctx.engine.load_show(std::move(res.show));
-    if (ctx.session) ctx.session->show_path = path;
+    if (ctx.session) ctx.session->show_path = path;   // the real path, not the autosave
+    if (from_autosave) ctx.engine.mark_external_dirty();   // differs from the saved file
     if (auto* list = ctx.engine.show().active_list())
         if (!list->cues.empty()) ctx.engine.select(list->cues.front().id);
     return {true, {}};
+}
+
+CommandResult save_show_on_engine(BridgeContext& ctx,
+                                  std::optional<std::filesystem::path> path) {
+    std::filesystem::path target;
+    if (path && !path->empty()) target = *path;
+    else if (ctx.session && !ctx.session->show_path.empty()) target = ctx.session->show_path;
+    else return {false, "need_path"};
+    // Bus faders live natively in OBS; the show learns them at save time (spec 3b §A).
+    if (ctx.buses) ctx.buses->sync_native_to_show(ctx.engine.show());
+    if (!spectra::save_show(ctx.engine.show(), target))
+        return {false, "save failed: " + target.string()};
+    if (ctx.session) ctx.session->show_path = target;
+    ctx.engine.mark_show_saved();
+    CommandResult r{true, {}};
+    r.data = {{"path", target.string()}};
+    return r;
+}
+
+void autosave_on_engine(BridgeContext& ctx) {
+    if (!ctx.session || ctx.session->show_path.empty()) return;
+    if (!ctx.engine.show_modified()) return;
+    if (ctx.buses) ctx.buses->sync_native_to_show(ctx.engine.show());
+    spectra::autosave_show(ctx.engine.show(), ctx.session->show_path);
 }
 
 nlohmann::json result_json(const CommandResult& r) {

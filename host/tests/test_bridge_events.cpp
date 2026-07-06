@@ -33,3 +33,32 @@ TEST_CASE("progress throttles to 10 Hz per cue, independent per cue") {
     Event started; started.type = EventType::cue_started; started.cue_id = "a";
     REQUIRE(th.allow(started));             // non-progress always passes
 }
+
+TEST_CASE("bus_level frames carry bus fields") {
+    Event e;
+    e.type = EventType::bus_level;
+    e.bus_id = "main";
+    e.volume = 0.5;
+    e.mute = true;
+    e.time = Ms{7};
+    auto frame = sse_frame(e, 3);
+    REQUIRE(frame.find("\"type\":\"bus_level\"") != std::string::npos);
+    REQUIRE(frame.find("\"bus_id\":\"main\"") != std::string::npos);
+    REQUIRE(frame.find("\"mute\":true") != std::string::npos);
+}
+
+TEST_CASE("bus_level throttles per bus like cue progress") {
+    ProgressThrottle t;
+    Event e;
+    e.type = EventType::bus_level;
+    e.bus_id = "main";
+    e.time = Ms{0};
+    REQUIRE(t.allow(e));
+    e.time = Ms{50};
+    REQUIRE_FALSE(t.allow(e));
+    e.bus_id = "other";               // different bus: own key
+    REQUIRE(t.allow(e));
+    e.bus_id = "main";
+    e.time = Ms{150};
+    REQUIRE(t.allow(e));
+}

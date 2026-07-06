@@ -12,8 +12,9 @@ namespace spectra::host {
 // Last-Event-ID is ignored, reconnection always resyncs via snapshot (spec).
 std::string sse_frame(const spectra::Event& e, std::uint64_t id);
 
-// cue_progress at most every 100 ms per cue (Event.time is engine time);
-// everything else passes. Owned by the transport, used on the server thread.
+// cue_progress and bus_level at most every 100 ms per key (cue id / bus id;
+// Event.time is engine time); everything else passes. Owned by the transport,
+// used on the server thread.
 class ProgressThrottle {
 public:
     bool allow(const spectra::Event& e);

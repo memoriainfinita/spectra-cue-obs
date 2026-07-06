@@ -3,6 +3,8 @@
 #include <spectra/engine.h>
 #include <spectra/show_io.h>
 #include <spectra_host/bridge_commands.h>
+#include <spectra_host/bus_manager.h>
+#include "fake_obs_backend.h"
 
 #include <filesystem>
 
@@ -194,4 +196,156 @@ TEST_CASE("undo and redo answer the next labels") {
     REQUIRE(r2.ok);
     REQUIRE(r2.data["undo_label"].get<std::string>().rfind("Add cue", 0) == 0);
     REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "redo"}}).ok);   // nothing to redo
+}
+
+namespace {
+std::filesystem::path scratch_dir() {
+    auto d = std::filesystem::temp_directory_path() / "spectra-3b-tests";
+    std::filesystem::create_directories(d);
+    return d;
+}
+}  // namespace
+
+TEST_CASE("new_show guards unsaved changes and force overrides") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    f.session.show_path = "somewhere.spectra";
+    apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "audio"}});   // dirty now
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "new_show"}}).ok);
+    auto r = apply_command(f.ctx, {{"cmd", "new_show"}, {"force", true}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().lists.size() == 1);
+    REQUIRE(f.engine.show().lists[0].cues.empty());
+    REQUIRE(f.engine.show().find_bus(kMainBusId) != nullptr);
+    REQUIRE(f.session.show_path.empty());
+    REQUIRE_FALSE(f.engine.show_modified());
+}
+
+TEST_CASE("save_show without any path answers need_path") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    auto r = apply_command(f.ctx, {{"cmd", "save_show"}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "need_path");
+}
+
+TEST_CASE("save_show writes, records the session path and cleans modified") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "audio"}});
+    auto path = scratch_dir() / "saved.spectra";
+    auto r = apply_command(f.ctx, {{"cmd", "save_show"}, {"path", path.string()}});
+    REQUIRE(r.ok);
+    REQUIRE(std::filesystem::exists(path));
+    REQUIRE(f.session.show_path == path);
+    REQUIRE_FALSE(f.engine.show_modified());
+    // Second save reuses the session path.
+    apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "audio"}});
+    REQUIRE(apply_command(f.ctx, {{"cmd", "save_show"}}).ok);
+    REQUIRE_FALSE(f.engine.show_modified());
+}
+
+TEST_CASE("save_show persists native bus state through the BusManager") {
+    EngineFixture f;
+    FakeObsBackend obs;
+    ChannelPool pool(50, 55);
+    BusManager buses(obs, pool, f.bus, MonitoringType::none);
+    buses.set_poster([&f](std::function<void(Engine&)> fn) { fn(f.engine); });
+    f.ctx.buses = &buses;
+    f.engine.load_show(two_cue_show());
+    buses.set_level("main", 0.33, std::nullopt);
+    auto path = scratch_dir() / "levels.spectra";
+    REQUIRE(apply_command(f.ctx, {{"cmd", "save_show"}, {"path", path.string()}}).ok);
+    auto loaded = spectra::load_show(path);
+    REQUIRE(loaded.ok);
+    REQUIRE(loaded.show.find_bus("main")->volume == Catch::Approx(0.33));
+}
+
+TEST_CASE("open_show guards dirty and force overrides") {
+    EngineFixture f;
+    auto path = scratch_dir() / "reopen.spectra";
+    f.engine.load_show(two_cue_show());
+    REQUIRE(apply_command(f.ctx, {{"cmd", "save_show"}, {"path", path.string()}}).ok);
+    apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "audio"}});   // dirty
+    auto blocked = open_show_on_engine(f.ctx, path, /*force=*/false, /*from_autosave=*/false);
+    REQUIRE_FALSE(blocked.ok);
+    REQUIRE(blocked.error == "unsaved_changes");
+    REQUIRE(open_show_on_engine(f.ctx, path, true, false).ok);
+    REQUIRE(f.session.show_path == path);
+    REQUIRE_FALSE(f.engine.show_modified());
+}
+
+TEST_CASE("a show restored from autosave opens dirty") {
+    EngineFixture f;
+    auto path = scratch_dir() / "recover.spectra";
+    f.engine.load_show(two_cue_show());
+    REQUIRE(apply_command(f.ctx, {{"cmd", "save_show"}, {"path", path.string()}}).ok);
+    apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "audio"}});
+    autosave_on_engine(f.ctx);                                    // writes .autosave
+    REQUIRE(spectra::has_newer_autosave(path));
+    auto r = open_show_on_engine(f.ctx, path, true, /*from_autosave=*/true);
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().active_list()->cues.size() == 3);    // recovered edit
+    REQUIRE(f.engine.show_modified());                            // born dirty
+    REQUIRE(f.session.show_path == path);
+}
+
+TEST_CASE("autosave_on_engine is a no-op when clean or pathless") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    autosave_on_engine(f.ctx);                       // clean: nothing to check, no crash
+    apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "audio"}});
+    autosave_on_engine(f.ctx);                       // dirty but no path: no file
+    REQUIRE(f.session.show_path.empty());
+}
+
+TEST_CASE("bus commands: add, edit, remove; main is protected") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    auto r = apply_command(f.ctx, {{"cmd", "add_bus"}, {"name", "FX"}});
+    REQUIRE(r.ok);
+    std::string id = r.data["bus_id"];
+    REQUIRE(f.engine.show().find_bus(id) != nullptr);
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "edit_bus"},
+                                  {"bus", {{"id", id}, {"name", "FX 2"},
+                                           {"routing", {{"tracks", 5}}}}}}).ok);
+    REQUIRE(f.engine.show().find_bus(id)->name == "FX 2");
+    REQUIRE(f.engine.show().find_bus(id)->routing["tracks"] == 5);
+
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "remove_bus"}, {"bus_id", "main"}}).ok);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "remove_bus"}, {"bus_id", id}}).ok);
+    REQUIRE(f.engine.show().find_bus(id) == nullptr);
+    f.engine.undo();
+    REQUIRE(f.engine.show().find_bus(id) != nullptr);
+}
+
+TEST_CASE("remove_bus reassigns routed cues and stops their instances") {
+    EngineFixture f;
+    Show s = two_cue_show();
+    Bus fx; fx.id = "bus-fx"; fx.name = "FX";
+    s.buses.push_back(fx);
+    s.lists[0].cues[0].params["bus"] = "bus-fx";
+    f.engine.load_show(std::move(s));
+    f.engine.trigger("c1");                                   // playing through the bus
+    REQUIRE(apply_command(f.ctx, {{"cmd", "remove_bus"}, {"bus_id", "bus-fx"}}).ok);
+    f.engine.tick();                                          // reap the stopped instance
+    REQUIRE(f.engine.live_count("c1") == 0);                  // stopped first
+    REQUIRE(f.engine.show().find_cue("c1")->params["bus"] == std::string(kMainBusId));
+}
+
+TEST_CASE("set_bus_level goes through the BusManager and is not undoable") {
+    EngineFixture f;
+    FakeObsBackend obs;
+    ChannelPool pool(50, 55);
+    BusManager buses(obs, pool, f.bus, MonitoringType::none);
+    buses.set_poster([&f](std::function<void(Engine&)> fn) { fn(f.engine); });
+    f.ctx.buses = &buses;
+    f.engine.load_show(two_cue_show());
+    REQUIRE(apply_command(f.ctx, {{"cmd", "set_bus_level"}, {"bus_id", "main"},
+                                  {"volume", 0.5}}).ok);
+    REQUIRE(obs.rec(buses.resolve("main"))->volume == Catch::Approx(0.5f));
+    REQUIRE_FALSE(f.engine.undo_stack().can_undo());          // live control, no history
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "set_bus_level"},
+                                        {"bus_id", "ghost"}, {"volume", 1.0}}).ok);
 }

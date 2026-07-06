@@ -22,6 +22,8 @@ Route route_request(const HttpRequest& r, const std::string& token) {
         return header_token_ok(r, token) ? Route::api_cmd : Route::forbidden;
     if (r.path == "/api/snapshot" && r.method == "GET")
         return header_token_ok(r, token) ? Route::api_snapshot : Route::forbidden;
+    if (r.path == "/api/descriptors" && r.method == "GET")
+        return header_token_ok(r, token) ? Route::api_descriptors : Route::forbidden;
     if (r.path == "/api/events" && r.method == "GET") {
         auto it = r.query.find("token");
         return (it != r.query.end() && it->second == token) ? Route::api_events

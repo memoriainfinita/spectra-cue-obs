@@ -13,16 +13,23 @@ std::string sse_frame(const spectra::Event& e, std::uint64_t id) {
         {"message", e.message},
         {"progress", e.progress},
         {"position", e.position.count()},
+        {"bus_id", e.bus_id},
+        {"volume", e.volume},
+        {"mute", e.mute},
+        {"modified", e.modified},
         {"time", e.time.count()},
     };
     return "id: " + std::to_string(id) + "\ndata: " + j.dump() + "\n\n";
 }
 
 bool ProgressThrottle::allow(const spectra::Event& e) {
-    if (e.type != spectra::EventType::cue_progress) return true;
-    auto it = last_.find(e.cue_id);
+    std::string key;
+    if (e.type == spectra::EventType::cue_progress) key = "c:" + e.cue_id;
+    else if (e.type == spectra::EventType::bus_level) key = "b:" + e.bus_id;
+    else return true;
+    auto it = last_.find(key);
     if (it != last_.end() && e.time - it->second < spectra::Ms{100}) return false;
-    last_[e.cue_id] = e.time;
+    last_[key] = e.time;
     return true;
 }
 

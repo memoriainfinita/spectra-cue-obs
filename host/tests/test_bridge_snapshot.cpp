@@ -72,3 +72,42 @@ TEST_CASE("running instance appears in live with its state") {
             found = true;
     REQUIRE(found);
 }
+
+TEST_CASE("snapshot carries modified, undo labels and buses") {
+    Fixture f;
+    Show s;
+    CueList l; l.id = "L";
+    Cue a = Cue::make("1", "audio"); a.id = "c1"; a.target = "a.wav";
+    l.cues = {a};
+    s.lists = {l}; s.active_list_id = "L";
+    f.engine.load_show(std::move(s));
+
+    auto j = snapshot_json(f.engine);
+    REQUIRE(j["modified"] == false);
+    REQUIRE(j["undo_label"].is_null());
+    REQUIRE(j["show"]["buses"].size() == 1);   // load_show guarantees the main bus
+
+    f.engine.execute_command(std::make_unique<AddCueCommand>(
+        CueLocation{"L", "", 0}, Cue::make("9", "audio")));
+    j = snapshot_json(f.engine);
+    REQUIRE(j["modified"] == true);
+    REQUIRE(j["undo_label"].get<std::string>().rfind("Add cue", 0) == 0);
+    REQUIRE(j["redo_label"].is_null());
+}
+
+TEST_CASE("descriptors_json lists every registered type") {
+    CueTypeRegistry reg;
+    FakeObsBackend obs;
+    ChannelPool pool(50, 55);
+    EventBus events;
+    BusManager buses(obs, pool, events, MonitoringType::none);
+    reg.register_type(std::make_shared<AudioCueType>(obs, buses));
+    auto j = descriptors_json(reg);
+    REQUIRE(j.contains("audio"));
+    REQUIRE(j["audio"]["schema_version"] == 1);
+    REQUIRE(j["audio"]["default_fade_param"] == "volume");
+    bool has_bus_kind = false;
+    for (auto& p : j["audio"]["properties"])
+        if (p["kind"] == "bus") has_bus_kind = true;
+    REQUIRE(has_bus_kind);
+}

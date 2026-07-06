@@ -77,3 +77,9 @@ TEST_CASE("http_response builds a complete response") {
     REQUIRE(r.find("Content-Length: 2\r\n") != std::string::npos);
     REQUIRE(r.find("\r\n\r\n{}") != std::string::npos);
 }
+
+TEST_CASE("descriptors route requires the header token") {
+    REQUIRE(route_request(req("GET", "/api/descriptors"), "T") == Route::forbidden);
+    REQUIRE(route_request(req("GET", "/api/descriptors", {{"x-spectra-token", "T"}}), "T") ==
+            Route::api_descriptors);
+}

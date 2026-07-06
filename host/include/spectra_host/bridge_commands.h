@@ -42,6 +42,14 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body);
 CommandResult open_show_on_engine(BridgeContext& ctx, const std::filesystem::path& path,
                                   bool force, bool from_autosave);
 
+// Path resolution: explicit arg > session path > {false,"need_path"} (the
+// transport opens Save As and re-posts). Writes from the engine thread —
+// accepted: autosave already does, and shows are small documents.
+CommandResult save_show_on_engine(BridgeContext& ctx,
+                                  std::optional<std::filesystem::path> path);
+// Timer tick body: autosave when modified and a session path exists.
+void autosave_on_engine(BridgeContext& ctx);
+
 nlohmann::json result_json(const CommandResult& r);
 
 }  // namespace spectra::host
