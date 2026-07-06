@@ -27,11 +27,22 @@ sus propios volúmenes por cue aparte de los controles de OBS.
 
 ### Modelo
 
-- El show define una lista de buses: id, nombre, volumen, mute, tracks 1-6, monitoring.
-  Se persisten en el show file (contenido artístico, no settings de app).
-- Todo show tiene al menos un bus por defecto ("Main"); un show nuevo nace con él.
+- El show define una lista de buses. **Dónde vive:** en el `Show` del core (los comandos
+  de bus son undoables y `Command::apply/revert` solo ve `Show&`), pero con el routing
+  opaco: el core conoce id, nombre, volumen y mute; tracks/monitoring van en un campo
+  `routing` JSON que el core no interpreta (mismo trato que `params` de cue, `cue.h:79` —
+  el core sigue sin saber qué es OBS).
+- Se persisten en el show file (contenido artístico, no settings de app).
+- Todo show tiene al menos un bus por defecto (id fijo `main`, nombre editable "Main");
+  un show nuevo nace con él. **El bus por defecto no se puede borrar** (el protocolo
+  rechaza `remove_bus` sobre él): es el destino de las reasignaciones y del fallback.
 - Toda cue con audio (audio y vídeo) lleva campo `bus`. Bus inexistente al cargar → cae
   al bus por defecto con warning en el log; nunca `broken` por esto (diseño §5).
+- **El routing por cue desaparece del todo:** `monitoring` y la máscara de tracks dejan
+  de ser parámetros de cue (hoy en los descriptores de audio y vídeo,
+  `audio_cue.cpp:91`, `video_cue.cpp:112`); son propiedad del bus. Al migrar, el
+  `monitoring` legacy de la cue se ignora; el bus Main nace con el
+  `default_monitoring` de AppSettings y tracks 1-6 activados.
 - Jerarquía de niveles: volumen de cue (app, fades incluidos) → bus (control en spectra)
   → tracks/monitoring de OBS.
 
@@ -66,10 +77,16 @@ sus propios volúmenes por cue aparte de los controles de OBS.
   `shared_ptr<const BusState>` al crearse y **leen la ganancia en cada `update()`**
   (pull en el tick, sin push a instancias): un cambio de fader muta el `BusState` y el
   siguiente tick lo aplica, tanto a items de escena-bus (audio: además el volumen de la
-  escena) como a buses lógicos (vídeo). `BusManager` reconcilia show ↔ OBS: observa
-  `show_loaded` y las mutaciones de show (los comandos solo tocan `Show&`,
-  `commands.h:17-18`, no pueden tocar el backend) y crea/destruye escenas, adquiere/libera
-  canales y re-aplica niveles.
+  escena) como a buses lógicos (vídeo). `BusManager` reconcilia show ↔ OBS: se suscribe
+  al `EventBus` (los listeners corren en el hilo del engine, `events.h:61-64`) y en
+  `show_loaded`/`show_edited` **diffea** la lista de buses del show contra sus escenas
+  vivas (N pequeño) — necesario porque los comandos solo tocan `Show&`
+  (`commands.h:17-18`) y no pueden tocar el backend. Crea/destruye escenas,
+  adquiere/libera canales y re-aplica niveles; cubre también undo/redo de comandos de bus.
+- **Pool agotado al crear un bus** (show con más buses que canales libres): el bus queda
+  sin escena, warning en el log, y las audio cues que arranquen por él fallan a `broken`
+  por la vía existente de exhaustión (plan 2). El show sigue (diseño §5). Los buses
+  lógicos (vídeo) no consumen canal de bus y no se ven afectados.
 - **Borrar un bus (o su redo) con cues sonando por él: para esas instancias primero**,
   regla existente "borrar una cue detiene sus instancias primero" (diseño §1). El undo
   restaura el bus, no la reproducción (el transporte no se deshace).
@@ -141,14 +158,23 @@ Todos construyen el comando en el hilo del engine, como en 3a.
 | `undo` / `redo` | — | responde los labels siguientes de undo/redo para tooltip |
 | `add_bus` / `edit_bus` / `remove_bus` | bus | estructurales, undoables |
 | `set_bus_level` | bus_id, volume, mute | en vivo, no undoable |
+| `pick_file` | filters | diálogo nativo de archivo en el hilo Qt; responde la ruta en `data` (o cancelled). Lo usa el kind `file` del inspector |
 | `save_show` | path opcional | sin path y show sin ruta → diálogo nativo Save As (patrón open_show de 3a) |
 | `new_show` | force opcional | show vacío (1 lista + bus Main); rechazado con cambios sin guardar salvo `force` (la UI confirma antes) |
 
+- **Flujo de `set_bus_level`** (no es un `Command`): el handler, en el hilo del engine,
+  muta el bus en `show()`, muta el `BusState` del `BusManager`, marca
+  `set_external_dirty()` y emite `bus_level`. Así el nivel queda listo para el save y
+  aplicado en vivo en el mismo paso.
 - **Defaults y numeración de `add_cue`:** `CueType` gana `virtual nlohmann::json
   default_params()` (hoy no existe mecanismo, `cue_type.h:63-74`, y `Cue::make` deja
-  `params` vacío). Número auto = mayor número top-level de la lista + 1. Una cue nueva
-  sin target queda `broken` hasta que el usuario le asigne archivo: correcto, el
-  inspector es el paso siguiente natural.
+  `params` vacío). Número auto = mayor número de la lista (a cualquier nivel de
+  anidamiento; el número es único por show) + 1. Una cue nueva sin target queda `broken`
+  hasta que el usuario le asigne archivo: correcto, el inspector es el paso siguiente
+  natural.
+- **Validación de `edit_cue`:** número duplicado → `{"ok": false}` (detección con
+  `Show::duplicate_numbers`, `show.h:53`); el tipo de la cue es inmutable por `edit_cue`
+  (cambiar de tipo = borrar y crear).
 - **`remove_bus` undoable de verdad:** el comando captura en `apply` el mapa
   cue_id→bus de las cues reasignadas al default y lo restaura en `revert` (patrón
   `RemoveCueCommand`, `commands.h:42-47`).
@@ -204,7 +230,7 @@ Panel sobre la cue seleccionada, dos zonas:
   muestra como JSON de solo lectura; el inspector nunca rompe.
 
 Commit por campo (blur/enter → `edit_cue` con la cue completa). La UI repinta cuando
-vuelve `show_changed`, no al postear (single source of truth = core, 3a).
+vuelve `show_edited`, no al postear (single source of truth = core, 3a).
 
 ### Cue list
 
@@ -228,6 +254,8 @@ añadir/borrar. El fader postea `set_bus_level` con throttle en el envío.
   cancelar.
 - Al abrir, si `has_newer_autosave` (show_io.h, ya implementado) → diálogo de recovery:
   restaurar autosave o abrir el guardado (diseño §3; mecanismo sin UI hasta ahora).
+  **Un show restaurado del autosave nace dirty** (`set_external_dirty()`: difiere del
+  archivo guardado; el indicador de modificado y el Save lo reflejan).
 
 ### Ruta del show abierto
 
