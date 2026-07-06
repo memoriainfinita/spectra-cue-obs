@@ -1,0 +1,21 @@
+{
+  "app_title": "Spectra",
+  "go": "GO",
+  "panic": "PANIC",
+  "pause": "Pause",
+  "resume": "Resume",
+  "open_show": "Open",
+  "no_show": "No show loaded",
+  "reconnecting": "Reconnecting…",
+  "col_number": "#",
+  "col_name": "Name",
+  "col_target": "Target",
+  "col_prewait": "Pre",
+  "col_duration": "Duration",
+  "col_postwait": "Post",
+  "col_next": "Next",
+  "badge_broken": "broken",
+  "badge_disarmed": "disarmed",
+  "preview": "Preview",
+  "stop": "Stop"
+}

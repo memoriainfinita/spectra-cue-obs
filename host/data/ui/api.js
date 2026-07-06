@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0
+const TOKEN = window.SPECTRA_TOKEN;
+
+export async function postCmd(cmd, args = {}) {
+  try {
+    const res = await fetch("/api/cmd", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Spectra-Token": TOKEN },
+      body: JSON.stringify({ cmd, ...args }),
+    });
+    return await res.json();
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+export async function fetchSnapshot() {
+  const res = await fetch("/api/snapshot", { headers: { "X-Spectra-Token": TOKEN } });
+  if (!res.ok) throw new Error("snapshot " + res.status);
+  return res.json();
+}
+
+// Order matters (spec): connect SSE FIRST, then snapshot, then apply buffered
+// events. Events are absolute states, so replay over the snapshot is idempotent.
+export function connectEvents(onEvent, onOpen, onError) {
+  const es = new EventSource("/api/events?token=" + encodeURIComponent(TOKEN));
+  es.onmessage = (m) => onEvent(JSON.parse(m.data));
+  es.onopen = onOpen;
+  es.onerror = onError;   // EventSource auto-reconnects; onopen fires again
+  return es;
+}
+
+export async function loadStrings() {
+  const res = await fetch("/strings.json");
+  return res.json();
+}
