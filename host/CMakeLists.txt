@@ -27,6 +27,7 @@ add_executable(spectra-host-tests
     src/bridge_routes.cpp
     src/bridge_commands.cpp
     src/bridge_events.cpp
+    src/bridge_snapshot.cpp
     tests/test_scaffold.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
@@ -42,6 +43,7 @@ add_executable(spectra-host-tests
     tests/test_bridge_routes.cpp
     tests/test_bridge_commands.cpp
     tests/test_bridge_events.cpp
+    tests/test_bridge_snapshot.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
@@ -78,6 +80,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/bridge_routes.cpp
         src/bridge_commands.cpp
         src/bridge_events.cpp
+        src/bridge_snapshot.cpp
     )
     # spectra-core comes from the add_subdirectory at the top of this file.
     target_include_directories(spectra-obs PRIVATE include src)
