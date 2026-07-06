@@ -74,52 +74,19 @@ FadeSpec fade_from_json(const nlohmann::json& j) {
     return f;
 }
 
-nlohmann::json cue_to_json(const Cue& c) {
-    nlohmann::json j;
-    j["id"] = c.id;
-    j["number"] = c.number.str();
-    j["name"] = c.name;
-    j["notes"] = c.notes;
-    j["color"] = c.color;
-    j["type"] = c.type;
-    j["target"] = c.target;
-    j["pre_wait_ms"] = c.pre_wait.count();
-    if (c.duration_override) j["duration_ms"] = c.duration_override->count();
-    j["post_wait_ms"] = c.post_wait.count();
-    j["next_action"] = next_action_name(c.next_action);
-    j["retrigger"] = retrigger_name(c.retrigger);
-    j["armed"] = c.armed;
-    if (c.fade_in) j["fade_in"] = fade_to_json(*c.fade_in);
-    if (c.fade_out) j["fade_out"] = fade_to_json(*c.fade_out);
-    j["group_mode"] = group_mode_name(c.group_mode);
-    j["children"] = nlohmann::json::array();
-    for (const Cue& child : c.children) j["children"].push_back(cue_to_json(child));
-    j["params"] = c.params;
-    return j;
+nlohmann::json bus_to_json(const Bus& b) {
+    return {{"id", b.id}, {"name", b.name}, {"volume", b.volume},
+            {"mute", b.mute}, {"routing", b.routing}};
 }
 
-Cue cue_from_json(const nlohmann::json& j) {
-    Cue c;
-    c.id = j.value("id", new_id());
-    if (auto n = CueNumber::parse(j.value("number", "0"))) c.number = *n;
-    c.name = j.value("name", "");
-    c.notes = j.value("notes", "");
-    c.color = j.value("color", 0u);
-    c.type = j.value("type", "");
-    c.target = j.value("target", "");
-    c.pre_wait = Ms{j.value("pre_wait_ms", 0)};
-    if (j.contains("duration_ms")) c.duration_override = Ms{j["duration_ms"].get<int64_t>()};
-    c.post_wait = Ms{j.value("post_wait_ms", 0)};
-    c.next_action = next_action_from(j.value("next_action", "do_nothing"));
-    c.retrigger = retrigger_from(j.value("retrigger", "restart"));
-    c.armed = j.value("armed", true);
-    if (j.contains("fade_in")) c.fade_in = fade_from_json(j["fade_in"]);
-    if (j.contains("fade_out")) c.fade_out = fade_from_json(j["fade_out"]);
-    c.group_mode = group_mode_from(j.value("group_mode", "none"));
-    for (const auto& child : j.value("children", nlohmann::json::array()))
-        c.children.push_back(cue_from_json(child));
-    c.params = j.value("params", nlohmann::json::object());
-    return c;
+Bus bus_from_json(const nlohmann::json& j) {
+    Bus b;
+    b.id = j.value("id", new_id());
+    b.name = j.value("name", "");
+    b.volume = j.value("volume", 1.0);
+    b.mute = j.value("mute", false);
+    b.routing = j.value("routing", nlohmann::json::object());
+    return b;
 }
 
 nlohmann::json migrate(nlohmann::json j) {
@@ -128,7 +95,12 @@ nlohmann::json migrate(nlohmann::json j) {
         throw std::runtime_error("show file format_version " + std::to_string(v) +
                                  " is newer than this build supports (" +
                                  std::to_string(kShowFormatVersion) + ")");
-    // Future migrations chain here: while (v < kShowFormatVersion) { ...; ++v; }
+    if (v < 2) {
+        // v1 -> v2: buses arrive. Structural only: cue params migrate lazily
+        // in each cue-type's parser (the core never interprets params).
+        if (!j.contains("buses")) j["buses"] = nlohmann::json::array({bus_to_json(Bus::main())});
+        v = 2;
+    }
     j["format_version"] = kShowFormatVersion;
     return j;
 }
@@ -187,11 +159,61 @@ bool write_atomic(const nlohmann::json& j, const fs::path& path) {
 
 }  // namespace
 
+nlohmann::json cue_to_json(const Cue& c) {
+    nlohmann::json j;
+    j["id"] = c.id;
+    j["number"] = c.number.str();
+    j["name"] = c.name;
+    j["notes"] = c.notes;
+    j["color"] = c.color;
+    j["type"] = c.type;
+    j["target"] = c.target;
+    j["pre_wait_ms"] = c.pre_wait.count();
+    if (c.duration_override) j["duration_ms"] = c.duration_override->count();
+    j["post_wait_ms"] = c.post_wait.count();
+    j["next_action"] = next_action_name(c.next_action);
+    j["retrigger"] = retrigger_name(c.retrigger);
+    j["armed"] = c.armed;
+    if (c.fade_in) j["fade_in"] = fade_to_json(*c.fade_in);
+    if (c.fade_out) j["fade_out"] = fade_to_json(*c.fade_out);
+    j["group_mode"] = group_mode_name(c.group_mode);
+    j["children"] = nlohmann::json::array();
+    for (const Cue& child : c.children) j["children"].push_back(cue_to_json(child));
+    j["params"] = c.params;
+    return j;
+}
+
+Cue cue_from_json(const nlohmann::json& j) {
+    Cue c;
+    c.id = j.value("id", new_id());
+    if (auto n = CueNumber::parse(j.value("number", "0"))) c.number = *n;
+    c.name = j.value("name", "");
+    c.notes = j.value("notes", "");
+    c.color = j.value("color", 0u);
+    c.type = j.value("type", "");
+    c.target = j.value("target", "");
+    c.pre_wait = Ms{j.value("pre_wait_ms", 0)};
+    if (j.contains("duration_ms")) c.duration_override = Ms{j["duration_ms"].get<int64_t>()};
+    c.post_wait = Ms{j.value("post_wait_ms", 0)};
+    c.next_action = next_action_from(j.value("next_action", "do_nothing"));
+    c.retrigger = retrigger_from(j.value("retrigger", "restart"));
+    c.armed = j.value("armed", true);
+    if (j.contains("fade_in")) c.fade_in = fade_from_json(j["fade_in"]);
+    if (j.contains("fade_out")) c.fade_out = fade_from_json(j["fade_out"]);
+    c.group_mode = group_mode_from(j.value("group_mode", "none"));
+    for (const auto& child : j.value("children", nlohmann::json::array()))
+        c.children.push_back(cue_from_json(child));
+    c.params = j.value("params", nlohmann::json::object());
+    return c;
+}
+
 nlohmann::json show_to_json(const Show& show) {
     nlohmann::json j;
     j["format_version"] = kShowFormatVersion;
     j["name"] = show.name;
     j["active_list_id"] = show.active_list_id;
+    j["buses"] = nlohmann::json::array();
+    for (const Bus& b : show.buses) j["buses"].push_back(bus_to_json(b));
     j["lists"] = nlohmann::json::array();
     for (const CueList& l : show.lists) {
         nlohmann::json jl;
@@ -228,6 +250,9 @@ ShowParseResult show_from_json(nlohmann::json j) {
                                          js.value("col", 0), js.value("cue_id", "")});
             s.lists.push_back(std::move(l));
         }
+        for (const auto& jb : j.value("buses", nlohmann::json::array()))
+            s.buses.push_back(bus_from_json(jb));
+        if (s.buses.empty()) s.buses.push_back(Bus::main());  // every show has a default bus
         result.show = std::move(s);
         result.ok = true;
     } catch (const std::exception& ex) {

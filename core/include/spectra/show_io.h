@@ -8,7 +8,7 @@
 
 namespace spectra {
 
-constexpr int kShowFormatVersion = 1;
+constexpr int kShowFormatVersion = 2;
 
 struct ShowParseResult {
     bool ok{false};
@@ -20,6 +20,10 @@ struct ShowParseResult {
 // a show always opens cold (spec §3).
 nlohmann::json show_to_json(const Show& show);
 ShowParseResult show_from_json(nlohmann::json j);  // migrates old versions forward
+
+// Cue converters use the show-file schema; the bridge's edit_cue reuses them.
+nlohmann::json cue_to_json(const Cue& c);
+Cue cue_from_json(const nlohmann::json& j);
 
 struct LoadResult {
     bool ok{false};
