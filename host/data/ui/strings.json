@@ -40,5 +40,17 @@
   "f_next": "Next action",
   "f_retrigger": "Retrigger",
   "f_armed": "Armed",
-  "f_group_mode": "Group mode"
+  "f_group_mode": "Group mode",
+  "add_cue": "Add…",
+  "delete_cue": "Delete",
+  "renumber": "Renumber",
+  "renumber_start": "Start",
+  "renumber_step": "Step",
+  "undo": "Undo",
+  "redo": "Redo",
+  "indent": "Into group",
+  "outdent": "Out of group",
+  "buses": "Buses",
+  "add_bus": "Add bus",
+  "confirm_delete_playing": "The cue is playing. Delete it?"
 }

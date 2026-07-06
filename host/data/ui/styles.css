@@ -83,3 +83,29 @@ td.actions button:hover { color: var(--text); }
   border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 3px 8px; }
 .ro-json { background: var(--row); color: var(--dim); font-family: monospace;
   font-size: 11px; padding: 4px 6px; margin: 0; }
+
+.toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  background: var(--panel); border-bottom: 1px solid var(--border); }
+.toolbar button, .toolbar select { background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; padding: 3px 8px; cursor: pointer; }
+.toolbar button:disabled { opacity: 0.4; cursor: default; }
+.toolbar .spacer { flex: 1; }
+.bus-panel { border-top: 1px solid var(--border); background: var(--panel);
+  padding: 6px 10px; max-height: 220px; overflow-y: auto; }
+.bus-panel-header { display: flex; align-items: center; gap: 10px; color: var(--dim);
+  margin-bottom: 6px; }
+.bus-panel-header button { background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 2px 8px; }
+.bus-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.bus-row input[type="range"] { flex: 1; max-width: 220px; }
+.bus-name { width: 120px; background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
+.bus-db { width: 64px; font-family: monospace; color: var(--dim); text-align: right; }
+.bus-row .mute { border: 1px solid var(--border); background: var(--row);
+  color: var(--text); border-radius: 3px; cursor: pointer; padding: 2px 8px; }
+.bus-row .mute.on { background: var(--accent); color: #101010; border-color: var(--accent); }
+.bus-tracks { display: inline-flex; gap: 4px; }
+.bus-tracks .track { font-size: 11px; color: var(--dim); display: inline-flex;
+  align-items: center; gap: 1px; }
+.bus-row select { background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; padding: 2px 4px; }

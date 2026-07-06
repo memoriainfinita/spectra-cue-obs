@@ -4,10 +4,112 @@ import htm from "/vendor/htm.mjs";
 import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors } from "/api.js";
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
+import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 
 const html = htm.bind(h);
 const store = createStore();
 let S = {};   // strings
+const uiState = { renumberOpen: false };
+function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
+
+// Locate a cue in the show tree: returns { listId, parentId, index, siblings }.
+function locate(show, id) {
+  for (const l of show.lists) {
+    const walk = (cues, parentId) => {
+      for (let i = 0; i < cues.length; i++) {
+        if (cues[i].id === id) return { listId: l.id, parentId, index: i, siblings: cues };
+        const hit = walk(cues[i].children || [], cues[i].id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const hit = walk(l.cues, "");
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function moveTo(id, listId, parentId, index) {
+  postCmd("move_cue", { cue_id: id, location: { list_id: listId, parent_id: parentId, index } });
+}
+
+// Shared by the toolbar button and the Delete key: a playing cue asks first.
+function deleteCue(st, id) {
+  if (st.live[id]) {
+    store.setConfirm({ message: S.confirm_delete_playing, saveButton: false,
+                       action: () => postCmd("remove_cue", { cue_id: id }) });
+  } else {
+    postCmd("remove_cue", { cue_id: id });
+  }
+}
+
+function Toolbar({ st }) {
+  const cueId = st.playheads[st.activeListId];
+  const loc = cueId && st.show ? locate(st.show, cueId) : null;
+  const cue = loc ? loc.siblings[loc.index] : null;
+  const types = Object.keys(st.descriptors);
+  const groupModes = ["timeline", "start_first_enter", "start_first_exit", "playlist"];
+  const add = (type, mode) => {
+    const location = loc
+      ? { list_id: loc.listId, parent_id: loc.parentId, index: loc.index + 1 }
+      : undefined;
+    postCmd("add_cue", { type, ...(mode ? { mode } : {}), ...(location ? { location } : {}) });
+  };
+  const del = () => cue && deleteCue(st, cue.id);
+  const up = () => loc && loc.index > 0 &&
+      moveTo(cue.id, loc.listId, loc.parentId, loc.index - 1);
+  const down = () => loc && loc.index < loc.siblings.length - 1 &&
+      moveTo(cue.id, loc.listId, loc.parentId, loc.index + 1);
+  const indent = () => {   // into the previous sibling when it is a group
+    if (!loc || loc.index === 0) return;
+    const prev = loc.siblings[loc.index - 1];
+    if (prev.group_mode && prev.group_mode !== "none")
+      moveTo(cue.id, loc.listId, prev.id, (prev.children || []).length);
+  };
+  const outdent = () => {  // after its parent, one level up
+    if (!loc || !loc.parentId) return;
+    const parentLoc = locate(st.show, loc.parentId);
+    if (parentLoc) moveTo(cue.id, parentLoc.listId, parentLoc.parentId, parentLoc.index + 1);
+  };
+  return html`<div class="toolbar">
+    <select class="add-select" value="" onChange=${(e) => {
+        const v = e.target.value; e.target.value = "";
+        if (!v) return;
+        if (v.startsWith("group:")) add("group", v.slice(6)); else add(v);
+      }}>
+      <option value="" disabled selected>${S.add_cue}</option>
+      ${types.map((t) => html`<option value=${t}>${t}</option>`)}
+      ${groupModes.map((m) => html`<option value=${"group:" + m}>group · ${m.replaceAll("_", " ")}</option>`)}
+    </select>
+    <button onClick=${del} disabled=${!cue}>${S.delete_cue}</button>
+    <button onClick=${up} disabled=${!cue}>↑</button>
+    <button onClick=${down} disabled=${!cue}>↓</button>
+    <button onClick=${indent} disabled=${!cue} title=${S.indent}>→</button>
+    <button onClick=${outdent} disabled=${!cue} title=${S.outdent}>←</button>
+    <button onClick=${() => setRenumberOpen(true)}>${S.renumber}</button>
+    <span class="spacer"></span>
+    <button title=${st.undoLabel || ""} disabled=${!st.undoLabel}
+      onClick=${() => postCmd("undo")}>${S.undo}</button>
+    <button title=${st.redoLabel || ""} disabled=${!st.redoLabel}
+      onClick=${() => postCmd("redo")}>${S.redo}</button>
+  </div>`;
+}
+
+function RenumberModal() {
+  if (!uiState.renumberOpen) return null;
+  let start = 1, step = 1;
+  return html`<div class="modal-backdrop"><div class="modal">
+    <p>${S.renumber}</p>
+    <label>${S.renumber_start}<input type="number" defaultValue="1"
+      onChange=${(e) => (start = parseInt(e.target.value, 10) || 1)} /></label>
+    <label>${S.renumber_step}<input type="number" defaultValue="1"
+      onChange=${(e) => (step = parseInt(e.target.value, 10) || 1)} /></label>
+    <div class="modal-buttons">
+      <button onClick=${() => { setRenumberOpen(false); postCmd("renumber", { start, step }); }}>OK</button>
+      <button onClick=${() => setRenumberOpen(false)}>${S.cancel}</button>
+    </div>
+  </div></div>`;
+}
 
 function fmtMs(ms) {
   if (ms == null) return "";
@@ -111,11 +213,13 @@ function CueRow({ cue, st, depth }) {
 
 function CueList({ st }) {
   const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
-  if (!list) return html`<div class="empty">
+  if (!list) return html`<div class="cuelist">
+    <${Toolbar} st=${st} />
+    <div class="empty">
       <div>${S.no_show}</div>
       <button onClick=${() => postCmd("open_show")}>${S.open_show}</button>
-    </div>`;
-  return html`<div class="cuelist"><table>
+    </div></div>`;
+  return html`<div class="cuelist"><${Toolbar} st=${st} /><table>
     <thead><tr>
       <th>${S.col_number}</th><th>${S.col_name}</th><th>${S.col_target}</th>
       <th>${S.col_prewait}</th><th>${S.col_duration}</th>
@@ -132,7 +236,9 @@ function App({ st }) {
       <${CueList} st=${st} />
       <${Inspector} st=${st} />
     </div>
+    <${BusPanel} st=${st} />
     <${ConfirmModal} st=${st} />
+    <${RenumberModal} />
   </div>`;
 }
 
@@ -151,7 +257,20 @@ function currentFlatCues(st) {
 }
 
 document.addEventListener("keydown", (e) => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
   if (e.repeat) return;
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") {
+    e.preventDefault();
+    postCmd(e.shiftKey ? "redo" : "undo");
+    return;
+  }
+  if (e.code === "Delete") {
+    const st = store.getState();
+    const id = st.playheads[st.activeListId];
+    if (id) deleteCue(st, id);   // same confirm-if-playing path as the toolbar
+    return;
+  }
   if (e.code === "Space") { e.preventDefault(); postCmd("go"); }
   else if (e.code === "Escape") { postCmd("panic"); }
   else if (e.code === "ArrowDown" || e.code === "ArrowUp") {
@@ -193,6 +312,7 @@ function onEvent(ev) {
 async function boot() {
   S = await loadStrings();
   setInspectorStrings(S);
+  setBusStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   store.subscribe(draw);
   draw(store.getState());
