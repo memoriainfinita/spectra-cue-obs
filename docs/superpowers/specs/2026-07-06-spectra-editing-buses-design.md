@@ -16,7 +16,10 @@ Extiende `docs/diseno.md` §1 (edición), §3 (persistencia), §4 (inspector) y 
 - Open/save/save-as/new con indicador de modificado, autosave y recovery.
 - AppSettings cargados desde el config dir de OBS.
 - Fuera de alcance: timeline, cart, relink (3c); control externo (plan 4); UI de settings
-  (TODO futuro); drag&drop en la lista (3c, con el timeline).
+  (TODO futuro); drag&drop en la lista (3c, con el timeline); autoría de cues de fade
+  desde la UI (3c) — "fade" no es un cue-type del registry (caso especial del engine) y
+  no tiene descriptor: no aparece en el menú Add ni en `/api/descriptors`; una cue fade
+  existente muestra solo las pestañas básicas en el inspector.
 
 ## A. Buses de audio persistentes
 
@@ -84,9 +87,11 @@ entrada desaparece).
 - **`ObsBackend` gana la costura de bus:** `create_bus` / `destroy_bus` (source-bus en
   canal) / `attach_to_bus` / `detach_from_bus` (miembro: active child + captura +
   silencio de la vía directa) / `set_member_gain` (volumen del miembro dentro de la
-  mezcla) / volumen-mute nativos del bus (get/set, para espejo y restauración). Hoy no
-  existe nada de esto en la costura (`obs_backend.h:53-84`). El `FakeObsBackend` graba
-  membresías, ganancias y estado nativo por bus.
+  mezcla) / volumen-mute nativos del bus (get/set, para espejo y restauración) /
+  `set_source_name` (renombrar un bus renombra su entrada del mixer: el nombre de la
+  source se fija al crearla y hay que re-aplicarlo en la reconciliación cuando cambia).
+  Hoy no existe nada de esto en la costura (`obs_backend.h:53-84`). El `FakeObsBackend`
+  graba membresías, ganancias y estado nativo por bus.
 - **`MediaPlayback` gana modo bus** junto al modo canal actual: attach a bus sin
   `pool_.acquire()` (hoy `create` adquiere canal incondicionalmente,
   `media_playback.cpp:16-20`). Los fades pasan a rampear la ganancia del miembro en la
@@ -160,7 +165,7 @@ Todos construyen el comando en el hilo del engine, como en 3a.
 
 | Comando | Args | Efecto |
 |---------|------|--------|
-| `add_cue` | type, location | cue con defaults del cue-type, número auto, queda seleccionada |
+| `add_cue` | type, location | cue con defaults del cue-type, número auto, queda seleccionada. Rechaza `"fade"` (sin cue-type registrado; autoría en 3c) |
 | `remove_cue` | cue_id | para instancias y borra (undoable, `RemoveCueCommand`) |
 | `edit_cue` | cue JSON completa | `EditCueCommand` before/after; aplica al próximo start |
 | `move_cue` | cue_id, location | reordenar / meter-sacar de groups (`CueLocation` anidada) |
@@ -179,8 +184,9 @@ Todos construyen el comando en el hilo del engine, como en 3a.
   nativo de cada bus (sección A, Control).
 - **Defaults y numeración de `add_cue`:** `CueType` gana `virtual nlohmann::json
   default_params()` (hoy no existe mecanismo, `cue_type.h:63-74`, y `Cue::make` deja
-  `params` vacío). Número auto = mayor número de la lista (a cualquier nivel de
-  anidamiento; el número es único por show) + 1. Una cue nueva sin target queda `broken`
+  `params` vacío). Número auto = mayor número del SHOW entero (a cualquier
+  nivel de anidamiento y en todas las listas: el número es único por show, calcularlo
+  por lista podría colisionar entre listas) + 1. Una cue nueva sin target queda `broken`
   hasta que el usuario le asigne archivo: correcto, el inspector es el paso siguiente
   natural.
 - **Validación de `edit_cue`:** número duplicado → `{"ok": false}` (detección con
@@ -223,7 +229,12 @@ serialización `PropertyDescriptor`→JSON y ruta nueva en `route_request`
 - `show` incluye la sección `buses` (via `show_to_json`, `show_io.cpp:190-210`).
 - Campos nuevos: `modified`, labels iniciales de undo/redo (existen
   `next_undo()/next_redo()`, `commands.h:118-119`; sin esto los tooltips están vacíos
-  hasta el primer comando).
+  hasta el primer comando), `show_path` (ruta de sesión; el transporte deriva de ella
+  el nombre mostrado).
+- `bus_levels`: niveles nativos ACTUALES (volumen/mute) por bus, leídos del backend al
+  componer el snapshot. El `volume` persistido en `show.buses` es el del último
+  load/save: si el operador movió el fader en OBS, una UI que (re)conecta pintaría el
+  valor viejo hasta el siguiente `bus_level`. La UI arranca su espejo de `bus_levels`.
 
 ## C. UI de edición
 
@@ -233,7 +244,8 @@ Panel sobre la cue seleccionada, dos zonas:
 
 - **Pestañas básicas** (fijas, toda cue): identidad (número, nombre, notas, color),
   tiempos (pre-wait, duration override, post-wait), next action, política de retrigger,
-  armed.
+  armed; en cues grupo, además el selector de modo de grupo (mutable tras crear, vía
+  `edit_cue` como cualquier campo).
 - **Pestañas del cue-type**, generadas del descriptor. Widget por `kind`: `number`
   (input con min/max del `extra`), `bool` (checkbox), `string`, `enum` (select), `file`
   (ruta + botón de diálogo nativo vía bridge, como open_show), `bus` (kind nuevo: select
@@ -253,7 +265,9 @@ vuelve `show_edited`, no al postear (single source of truth = core, 3a).
 ### Panel de buses
 
 Lista de buses: fader (dB), mute, checkboxes tracks 1-6, monitoring, renombrar,
-añadir/borrar. El fader postea `set_bus_level` con throttle en el envío.
+añadir/borrar. El fader postea `set_bus_level` con throttle en el envío. **Mapping del
+fader: cúbico, el mismo que usa el mixer de OBS** (posición = raíz cúbica del volumen
+lineal): así la posición del fader coincide en ambas superficies, no solo el valor.
 
 ## D. Ciclo de archivo, autosave y AppSettings
 
@@ -274,7 +288,9 @@ Hoy no existe en ninguna capa: `Show` no tiene path (`show.h:35-40`), `Engine` t
 y `open_show_on_engine` descarta la ruta tras cargar (`bridge_commands.cpp:47-54`).
 Se introduce un **estado de sesión del host** (ruta actual, propiedad del hilo del
 engine, mutado solo por posts de los handlers de open/save/save-as/new). El nombre de
-show del transporte (3a) pasa a derivarse de él.
+show del transporte (3a) pasa a derivarse de él. El campo `name` del show file queda
+como dato derivado sin editor propio (se conserva al serializar; ninguna superficie lo
+edita en 3b).
 
 ### Autosave
 
@@ -307,3 +323,6 @@ autosalva; el indicador de modificado cubre el riesgo.
   con fades por cue, espejo fader OBS ↔ panel spectra, edición end-to-end, save/reload
   (estado nativo del bus persiste), autosave, recovery, migración de un show v1 real
   (test-show.spectra).
+- Limitación conocida: cambiar sample rate/canales en la config de audio de OBS con
+  buses vivos deja obsoleta la tasa capturada por la mezcla; OBS pide reinicio para ese
+  cambio en la práctica. Documentada, sin código en 3b.

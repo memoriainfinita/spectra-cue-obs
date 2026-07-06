@@ -79,7 +79,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Plan 3a ejecutado inline (10 tareas, 16 commits): bridge HTTP+SSE con token + UI
   de ejecución Preact servida por el plugin. Smoke-test superado (API por curl + manual
   del usuario), resultados en `docs/smoke-test-bridge-ui.md`
-  - [ ] 3b: edición + buses de audio — spec cerrado (`docs/superpowers/specs/2026-07-06-spectra-editing-buses-design.md`) y gate PoC superado (source-bus custom). Pendiente: escribir el plan (writing-plans) y ejecutarlo
+  - [ ] 3b: edición + buses de audio — spec cerrado y plan escrito y revisado
+    (`docs/superpowers/plans/2026-07-06-spectra-editing-buses.md`, 15 tareas TDD).
+    Pendiente: ejecutar inline (executing-plans) en sesión nueva
   - [ ] 3c: editor timeline + cart + relink de media
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [x] Refinamiento posible (audio + video): cue sin matriz → track_mask 0. Resuelto por diseño en el spec de 3b: el routing deja la cue y pasa a los buses; la matriz de niveles desaparece de los params
@@ -508,3 +510,43 @@ del show no lo tocan). Spec reescrito al mecanismo verificado: audio cues sin ca
 pool, un solo mecanismo de bus para audio y vídeo.
 
 Siguiente: escribir el plan de 3b con writing-plans en sesión nueva y ejecutarlo.
+
+### 2026-07-06 — Sesión 14: Plan 3b escrito y revisado
+
+Plan escrito con superpowers:writing-plans, anclado leyendo el código real →
+`docs/superpowers/plans/2026-07-06-spectra-editing-buses.md`: 15 tareas TDD con commit
+por tarea. Core (T1-T4): dirty tracking en UndoStack (marcador posicional + flag
+pegajoso), modelo Bus + comandos undoables (RemoveBus reasigna `params.bus` a main y lo
+restaura en revert), show file v2 con migración v1→v2, transiciones
+`show_modified_changed` + evento `bus_level` + `CueType::default_params` + iteración del
+registry. Host (T5-T9): costura de bus en ObsBackend/Fake (11 virtuales nuevas), modo
+bus en MediaPlayback, BusManager (reconciliación por diff en show_loaded/show_edited,
+espejo del fader con supresión durante restore, live_levels para el snapshot), audio y
+vídeo por bus (params v2 con migración legacy de `levels`, audio sin canal de pool),
+protocolo de edición completo + ciclo de archivo con guards + descriptors + snapshot con
+modified/labels/show_path/bus_levels. UI (T10-T12): ciclo de archivo con modal, inspector
+por descriptores (commit por campo, inputs no controlados que sobreviven repaints),
+toolbar + atajos + panel de buses con fader cúbico. Plugin (T13-T14): source
+`spectra_bus` real (mezcla por capture-callbacks + hilo bomba propio; fallback documentado
+al clock-member de la PoC), settings del config dir, autosave QTimer, diálogos nativos.
+T15: checklist de smoke-test.
+
+Revisor de plan (pre-autorizado, verificó contra código): 3 blockers corregidos — el más
+serio, inversión de locks en RealObsBackend (llamadas libobs bajo `bus_mx_` vs el
+audio_cb_mutex de los capture callbacks: deadlock al parar una cue sonando; ahora
+ninguna llamada libobs corre bajo el lock); fixture de test_bridge_snapshot con el ctor
+viejo de AudioCueType (rompía la suite a mitad de plan); includes de libobs en el header
+del backend. Más 4 recomendaciones plegadas (show_path en snapshot, deleteCue compartido
+por botón y tecla, etc.).
+
+Segunda caza de huecos a petición del usuario (spec vs plan vs código), 8 hallazgos
+plegados en ambos documentos: autoría de cues de fade diferida a 3c (sin cue-type
+registrado ni descriptor — add_cue la rechazaba de todos modos); `bus_levels` nativos en
+el snapshot (los persistidos caducan al mover el fader; una UI que reconecta veía el
+valor viejo); renombrar un bus renombra la entrada del mixer (costura `set_source_name`);
+group_mode editable en basics del inspector; fader del panel con mapping cúbico de OBS
+(posiciones coinciden entre superficies); `show.name` documentado como derivado sin
+editor; número auto sobre el show entero (por lista colisionaba entre listas);
+limitación de cambio de sample rate con buses vivos documentada.
+
+Decisión: plan 3b se ejecuta inline (executing-plans) en la sesión siguiente.
