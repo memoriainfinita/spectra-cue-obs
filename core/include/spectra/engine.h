@@ -152,6 +152,7 @@ private:
     std::uint64_t next_serial_{1};
     Ms panic_fade_{500};
     Ms panic_until_{0};
+    bool transport_paused_{false};
     std::set<std::string> broken_;
     Logger* logger_{nullptr};
     std::function<void(std::function<void()>)> marshal_{

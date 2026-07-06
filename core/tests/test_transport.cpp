@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/engine.h>
+
+#include <algorithm>
+
 #include "fake_cue_type.h"
 #include "simulated_clock.h"
 
@@ -98,6 +101,84 @@ TEST_CASE("pause and resume emit transport events", "[transport]") {
     f.engine.resume_all();
     REQUIRE(types == std::vector<EventType>{EventType::transport_paused,
                                             EventType::transport_resumed});
+}
+
+// QLab semantics (user decision, session 12): pause-all pauses the cues that
+// are running; it does not lock the transport. A GO fired afterwards starts a
+// new cue that runs normally alongside the paused ones.
+TEST_CASE("GO during global pause starts the new cue running", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& b = f.add_cue("2");
+    f.engine.trigger(a.id);
+    f.engine.pause_all();
+
+    f.engine.select(b.id);
+    f.engine.go();
+    REQUIRE(f.engine.live_count(b.id) == 1);
+    REQUIRE_FALSE(f.engine.is_paused(b.id));
+    REQUIRE(f.fake->created[1]->pauses == 0);           // new cue is NOT paused
+    REQUIRE(f.engine.is_paused(a.id));                  // old one stays paused
+    REQUIRE(f.engine.snapshot().transport_paused);      // transport still reads paused
+}
+
+TEST_CASE("new cue's waits run normally during global pause", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& b = f.add_cue("2");
+    b.pre_wait = 100ms;
+    f.engine.trigger(a.id);
+    f.engine.pause_all();
+
+    f.engine.trigger(b.id);
+    REQUIRE(f.fake->created.size() == 1);               // b still pre-waiting
+    f.step(100ms);
+    REQUIRE(f.fake->created.size() == 2);               // b's pre-wait was NOT frozen
+}
+
+// Panic always works (user decision, session 12): paused cues hard-cut (their
+// media is silent and their timers are suspended); running cues keep the fade.
+TEST_CASE("panic during global pause hard-cuts paused cues", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    f.engine.set_panic_fade(250ms);
+    f.engine.trigger(a.id);
+    f.engine.pause_all();
+
+    f.engine.panic();
+    REQUIRE(f.fake->created[0]->stops == 1);            // immediate, no fade wait
+    f.step(0ms);                                        // tick reaps the stopped instance
+    REQUIRE(f.engine.live_count(a.id) == 0);
+}
+
+TEST_CASE("panic fades running cues and hard-cuts paused ones together", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& b = f.add_cue("2");
+    f.engine.set_panic_fade(250ms);
+    f.engine.trigger(a.id);
+    f.engine.pause_all();
+    f.engine.trigger(b.id);                             // fired during pause: running
+
+    f.engine.panic();
+    REQUIRE(f.fake->created[0]->stops == 1);            // paused: hard cut
+    REQUIRE(f.fake->created[1]->stops == 0);            // running: fading
+    REQUIRE(f.fake->created[1]->fades.size() == 1);
+    f.step(250ms);
+    REQUIRE(f.fake->created[1]->stops == 1);            // fade completed
+}
+
+TEST_CASE("panic clears the transport pause state", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    f.engine.trigger(a.id);
+    f.engine.pause_all();
+
+    std::vector<EventType> types;
+    f.bus.subscribe([&](const Event& e) { types.push_back(e.type); });
+    f.engine.panic();
+    REQUIRE_FALSE(f.engine.snapshot().transport_paused);
+    REQUIRE(std::find(types.begin(), types.end(), EventType::transport_resumed) != types.end());
 }
 
 TEST_CASE("direct trigger (cart) fires no next action, keeps retrigger policy", "[transport]") {

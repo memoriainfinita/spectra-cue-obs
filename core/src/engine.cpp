@@ -446,6 +446,12 @@ void Engine::resume(const std::string& cue_id) {
 
 void Engine::panic() {
     emit(EventType::panic, "");
+    // Nothing survives a panic paused; leaving the transport in pause mode
+    // would strand the UI's pause button with nothing to resume.
+    if (transport_paused_) {
+        transport_paused_ = false;
+        emit(EventType::transport_resumed, "");
+    }
     if (timeline_.now() < panic_until_) {
         // Second panic while the first is still fading: hard cut.
         panic_until_ = Ms{0};
@@ -459,8 +465,10 @@ void Engine::panic() {
     for (auto& live : snapshot) {
         if (live->state == CueState::done) continue;
         std::string param = default_fade_param_of(live->cue_id);
+        // Paused cues hard-cut: their media is silent (nothing to fade) and
+        // their timers are suspended (a scheduled stop would never fire).
         if (panic_fade_ > Ms{0} && live->media && !param.empty() &&
-            live->state == CueState::running) {
+            live->state == CueState::running && !live->paused) {
             live->fading_out = true;
             live->media->fade_to(param, 0.0, Curve{}, panic_fade_);
             any_fading = true;
@@ -475,17 +483,20 @@ void Engine::panic() {
     if (any_fading) panic_until_ = timeline_.now() + panic_fade_;
 }
 
+// QLab semantics: pause-all pauses the cues that are running (per-owner
+// suspend freezes each one's waits and fades); the transport clock keeps
+// running, so a GO fired while paused starts a new cue that runs normally.
 void Engine::pause_all() {
-    timeline_.pause();
+    transport_paused_ = true;
     for (auto& live : live_)
         if (live->parent_serial == 0) pause_live(live);
     emit(EventType::transport_paused, "");
 }
 
 void Engine::resume_all() {
+    transport_paused_ = false;
     for (auto& live : live_)
         if (live->parent_serial == 0) resume_live(live);
-    timeline_.resume();
     emit(EventType::transport_resumed, "");
 }
 
@@ -654,7 +665,7 @@ EngineSnapshot Engine::snapshot() const {
         snap.playheads.emplace_back(list.id, list.playhead_cue_id);
     snap.active_list_id = show_.active_list_id;
     snap.broken.assign(broken_.begin(), broken_.end());
-    snap.transport_paused = timeline_.paused();
+    snap.transport_paused = transport_paused_;
     return snap;
 }
 
