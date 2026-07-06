@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-05
+last_updated: 2026-07-06
 ---
 
 # plugin spectra v0 — State
@@ -76,10 +76,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Ejecutar plan 2 inline (executing-plans), directo en master — 10 tareas, 11 commits. Pendiente solo el smoke-test manual del plugin (`docs/smoke-test-audio.md`)
 - [x] Smoke-test del audio cue: plugin construido, instalado y validado en OBS 32.1.1 vía botones del dock. Resultados en `docs/smoke-test-audio.md`. Slice de audio cerrado
 - [x] Plan 2b: cue-types de vídeo e imagen — ejecutado inline (10 tareas, 11 commits), suites en verde (host 154, core 393) y smoke-test en OBS validado por log + vista/oído. Resultados en `docs/smoke-test-video-image.md`
-- [ ] Plan 3: bridge + UI web — troceado en 3a/3b/3c (decisión del usuario). Spec 3a en
-  `docs/superpowers/specs/2026-07-06-spectra-bridge-ui-design.md`; plan 3a en
-  `docs/superpowers/plans/2026-07-06-spectra-bridge-ui.md`, revisado. Pendiente de
-  ejecutar inline (executing-plans) en sesión nueva
+- [x] Plan 3a ejecutado inline (10 tareas, 16 commits): bridge HTTP+SSE con token + UI
+  de ejecución Preact servida por el plugin. Smoke-test superado (API por curl + manual
+  del usuario), resultados en `docs/smoke-test-bridge-ui.md`
   - [ ] 3b: edición — inspector por descriptores, alta/baja/orden, undo/redo, open/save/new, AppSettings desde config dir
   - [ ] 3c: editor timeline + cart + relink de media
 - [ ] Plan 4: control externo (triggers, cues de integración)
@@ -441,3 +440,38 @@ UI de stop_cue/preview_cue (botones por fila), y contrato de vida del BridgeServ
 el unload (shutdown → join del engine → delete).
 
 Decisión: plan 3a se ejecuta inline (executing-plans) en la sesión siguiente.
+
+### 2026-07-06 — Sesión 12: Plan 3a ejecutado (bridge + UI de ejecución)
+
+Plan 3a ejecutado inline con superpowers:executing-plans, directo en master, un commit
+por tarea (16 commits en total). Las 5 tareas de protocolo puro en verde por TDD
+(parser HTTP incremental, router/token/estáticos confinados, comandos sobre Engine,
+frames SSE + throttle 10 Hz por cue, snapshot compuesto); suite host 154→228. UI shell
++ app Preact verificadas renderizando en Chrome headless contra `host/tools/dev_server.py`
+(SSE infinito bloquea `--dump-dom`; se usó una variante desechable con SSE finito en
+scratchpad). `BridgeServer` Qt compilado solo en el plugin; `plugin_main` recableado
+(arnés del 42840 y `panel.html` fuera; hotkeys ahora comandos puros del engine; dock CEF
+apunta a la URL del bridge con token inyectado).
+
+Smoke-test (checklist en `docs/smoke-test-bridge-ui.md`): la parte API conducida por
+curl contra el OBS vivo (403 sin token, 404 traversal, arranque en frío, open_show con
+playhead a la primera cue, GO/pause/resume/panic/select/preview/stop, SSE completo);
+la parte visual validada por el usuario ("funciona todo ok").
+
+Tres fixes reales salieron del smoke:
+- Probe de duración: `obs_source_media_get_duration` sobre una source privada recién
+  creada siempre lee 0 (ffmpeg_source no abre el archivo hasta activarse). Sustituido
+  por `avformat_open_input` directo (mismo FFmpeg que OBS carga; `avformat.lib` de los
+  deps prebuilt), con cache por archivo. El síntoma también destapó que ambos cues de
+  media de la fixture eran loops (sin duración finita por diseño); el vídeo del show de
+  prueba ahora reproduce una vez.
+- Panic en pausa no hacía nada (el fade-stop vivía en timers suspendidos por la pausa
+  global) y GO en pausa arrancaba la cue sonando con el transporte en pausa. Adoptada
+  la semántica de QLab (verificada en su documentación, decisión del usuario):
+  `pause_all` pausa por-cue sin congelar el reloj del transporte; GO durante pausa
+  arranca normal; panic corta en seco las pausadas, funde las corrientes y limpia el
+  estado de pausa. Core 393→408 aserciones.
+- A petición del usuario: sin menciones a QLab en comentarios de código (los docs las
+  mantienen).
+
+Siguiente: plan 3b (edición).
