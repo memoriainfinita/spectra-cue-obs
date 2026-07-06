@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <spectra_host/bridge_routes.h>
+
+#include <filesystem>
+#include <fstream>
+
+using namespace spectra::host;
+
+static HttpRequest req(std::string method, std::string path,
+                       std::map<std::string, std::string> headers = {},
+                       std::map<std::string, std::string> query = {}) {
+    HttpRequest r;
+    r.method = std::move(method); r.path = std::move(path);
+    r.headers = std::move(headers); r.query = std::move(query);
+    r.headers.emplace("host", "127.0.0.1:1");
+    return r;
+}
+
+TEST_CASE("routes and enforces the token") {
+    const std::string tok = "T";
+    REQUIRE(route_request(req("GET", "/"), tok) == Route::ui_static);
+    REQUIRE(route_request(req("GET", "/app.js"), tok) == Route::ui_static);
+    REQUIRE(route_request(req("POST", "/api/cmd", {{"x-spectra-token", "T"}}), tok) == Route::api_cmd);
+    REQUIRE(route_request(req("POST", "/api/cmd", {{"x-spectra-token", "BAD"}}), tok) == Route::forbidden);
+    REQUIRE(route_request(req("POST", "/api/cmd"), tok) == Route::forbidden);
+    REQUIRE(route_request(req("GET", "/api/snapshot", {{"x-spectra-token", "T"}}), tok) == Route::api_snapshot);
+    REQUIRE(route_request(req("GET", "/api/events", {}, {{"token", "T"}}), tok) == Route::api_events);
+    REQUIRE(route_request(req("GET", "/api/events", {}, {{"token", "no"}}), tok) == Route::forbidden);
+    REQUIRE(route_request(req("GET", "/api/nope", {{"x-spectra-token", "T"}}), tok) == Route::not_found);
+}
+
+TEST_CASE("rejects a non-local Host header (DNS rebinding)") {
+    HttpRequest r = req("GET", "/");
+    r.headers["host"] = "evil.example:80";
+    REQUIRE(route_request(r, "T") == Route::forbidden);
+}
+
+TEST_CASE("static resolution confines to the ui root") {
+    auto root = std::filesystem::temp_directory_path() / "spectra_ui_root";
+    std::filesystem::create_directories(root / "vendor");
+    { std::ofstream(root / "index.html") << "<html>"; }
+    { std::ofstream(root / "vendor" / "preact.mjs") << "x"; }
+
+    // Compare filenames, not full paths: weakly_canonical may expand the temp
+    // dir differently (8.3 names) than the raw concatenation.
+    REQUIRE(resolve_static(root, "/").value().filename() == "index.html");
+    REQUIRE(resolve_static(root, "/vendor/preact.mjs").value().filename() == "preact.mjs");
+    REQUIRE_FALSE(resolve_static(root, "/../secret.txt").has_value());
+    REQUIRE_FALSE(resolve_static(root, "/vendor/../../secret.txt").has_value());
+    REQUIRE_FALSE(resolve_static(root, "/missing.js").has_value());
+
+    // Sibling dir whose name extends the root's must not pass the prefix check.
+    auto sibling = std::filesystem::temp_directory_path() / "spectra_ui_root2";
+    std::filesystem::create_directories(sibling);
+    { std::ofstream(sibling / "leak.txt") << "x"; }
+    REQUIRE_FALSE(resolve_static(root, "/../spectra_ui_root2/leak.txt").has_value());
+    std::filesystem::remove_all(sibling);
+    std::filesystem::remove_all(root);
+}
+
+TEST_CASE("mime types cover the ui file set") {
+    REQUIRE(mime_for("index.html") == "text/html; charset=utf-8");
+    REQUIRE(mime_for("app.js") == "text/javascript");
+    REQUIRE(mime_for("vendor/preact.mjs") == "text/javascript");
+    REQUIRE(mime_for("styles.css") == "text/css");
+    REQUIRE(mime_for("strings.json") == "application/json");
+}
+
+TEST_CASE("inject_token replaces the placeholder") {
+    REQUIRE(inject_token("t=\"__SPECTRA_TOKEN__\";", "abc") == "t=\"abc\";");
+}
+
+TEST_CASE("http_response builds a complete response") {
+    std::string r = http_response(403, "application/json", "{}");
+    REQUIRE(r.find("HTTP/1.1 403") == 0);
+    REQUIRE(r.find("Content-Length: 2\r\n") != std::string::npos);
+    REQUIRE(r.find("\r\n\r\n{}") != std::string::npos);
+}

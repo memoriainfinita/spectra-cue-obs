@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include <filesystem>
+#include <optional>
+#include <string>
+
+#include <spectra_host/bridge_http.h>
+
+namespace spectra::host {
+
+enum class Route { ui_static, api_cmd, api_snapshot, api_events, forbidden, not_found };
+
+// Token: POST /api/cmd and GET /api/snapshot use the X-Spectra-Token header;
+// GET /api/events uses ?token= (EventSource cannot set headers). Host header
+// must be 127.0.0.1[:port] (anti DNS-rebinding). Static files need no token
+// (the page carries the token; it is same-origin anyway).
+Route route_request(const HttpRequest& r, const std::string& token);
+
+// Normalized, confined to ui_root; nullopt if it escapes or does not exist.
+// "/" resolves to index.html.
+std::optional<std::filesystem::path> resolve_static(const std::filesystem::path& ui_root,
+                                                    const std::string& url_path);
+std::string mime_for(const std::filesystem::path& p);
+std::string inject_token(std::string html, const std::string& token);  // __SPECTRA_TOKEN__
+std::string http_response(int status, const std::string& content_type, const std::string& body);
+
+}  // namespace spectra::host
