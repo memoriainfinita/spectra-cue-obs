@@ -23,6 +23,7 @@ add_executable(spectra-host-tests
     src/geometry_params.cpp
     src/video_cue.cpp
     src/image_cue.cpp
+    src/bus_manager.cpp
     src/bridge_http.cpp
     src/bridge_routes.cpp
     src/bridge_commands.cpp
@@ -38,6 +39,7 @@ add_executable(spectra-host-tests
     tests/test_geometry_params.cpp
     tests/test_video_cue.cpp
     tests/test_image_cue.cpp
+    tests/test_bus_manager.cpp
     tests/test_bundled_show.cpp
     tests/test_bridge_http.cpp
     tests/test_bridge_routes.cpp
@@ -77,6 +79,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/geometry_params.cpp
         src/video_cue.cpp
         src/image_cue.cpp
+        src/bus_manager.cpp
         src/app_settings.cpp
         src/bridge_http.cpp
         src/bridge_routes.cpp
