@@ -25,6 +25,7 @@ add_executable(spectra-host-tests
     src/image_cue.cpp
     src/bridge_http.cpp
     src/bridge_routes.cpp
+    src/bridge_commands.cpp
     tests/test_scaffold.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
@@ -38,6 +39,7 @@ add_executable(spectra-host-tests
     tests/test_bundled_show.cpp
     tests/test_bridge_http.cpp
     tests/test_bridge_routes.cpp
+    tests/test_bridge_commands.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
@@ -72,6 +74,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/app_settings.cpp
         src/bridge_http.cpp
         src/bridge_routes.cpp
+        src/bridge_commands.cpp
     )
     # spectra-core comes from the add_subdirectory at the top of this file.
     target_include_directories(spectra-obs PRIVATE include src)
