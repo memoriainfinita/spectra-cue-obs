@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-3.0
+import { h } from "/vendor/preact.mjs";
+import htm from "/vendor/htm.mjs";
+import { postCmd } from "/api.js";
+
+const html = htm.bind(h);
+let S = {};
+export function setStrings(s) { S = s; }
+
+function findCue(cues, id) {
+  for (const c of cues) {
+    if (c.id === id) return c;
+    const hit = findCue(c.children || [], id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function commit(cue, patch) {
+  postCmd("edit_cue", { cue: { ...cue, ...patch } });
+}
+function commitParam(cue, key, value) {
+  commit(cue, { params: { ...cue.params, [key]: value } });
+}
+
+// Uncontrolled input that survives repaints while typing but remounts when
+// the store value changes underneath (undo, external edit).
+function Field({ id, value, onCommit, type = "text", extra = {} }) {
+  return html`<input key=${id + ":" + String(value)} type=${type}
+    defaultValue=${value == null ? "" : value}
+    min=${extra.min} max=${extra.max} step="any"
+    onBlur=${(e) => onCommit(e.target.value)}
+    onKeyDown=${(e) => { if (e.key === "Enter") e.target.blur(); }} />`;
+}
+
+function num(v, fallback) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function BasicsTab({ cue }) {
+  return html`<div class="insp-fields">
+    <label>${S.f_number}<${Field} id=${cue.id + ":number"} value=${cue.number}
+      onCommit=${(v) => commit(cue, { number: v })} /></label>
+    <label>${S.f_name}<${Field} id=${cue.id + ":name"} value=${cue.name}
+      onCommit=${(v) => commit(cue, { name: v })} /></label>
+    <label>${S.f_notes}<${Field} id=${cue.id + ":notes"} value=${cue.notes}
+      onCommit=${(v) => commit(cue, { notes: v })} /></label>
+    <label>${S.f_color}<input type="color" key=${cue.id + ":color:" + cue.color}
+      value=${"#" + (cue.color || 0).toString(16).padStart(6, "0")}
+      onChange=${(e) => commit(cue, { color: parseInt(e.target.value.slice(1), 16) })} /></label>
+    <label>${S.f_prewait}<${Field} id=${cue.id + ":pre"} type="number"
+      value=${cue.pre_wait_ms} onCommit=${(v) => commit(cue, { pre_wait_ms: num(v, 0) })} /></label>
+    <label>${S.f_duration}<${Field} id=${cue.id + ":dur"} type="number"
+      value=${cue.duration_ms}
+      onCommit=${(v) => {
+        const patch = { ...cue };
+        const n = parseFloat(v);
+        if (Number.isFinite(n)) patch.duration_ms = n; else delete patch.duration_ms;
+        postCmd("edit_cue", { cue: patch });
+      }} /></label>
+    <label>${S.f_postwait}<${Field} id=${cue.id + ":post"} type="number"
+      value=${cue.post_wait_ms} onCommit=${(v) => commit(cue, { post_wait_ms: num(v, 0) })} /></label>
+    <label>${S.f_next}<select value=${cue.next_action}
+      onChange=${(e) => commit(cue, { next_action: e.target.value })}>
+      ${["do_nothing", "trigger_after_postwait", "trigger_after_end",
+         "select_after_postwait", "select_after_end"].map((v) =>
+        html`<option value=${v}>${v.replaceAll("_", " ")}</option>`)}
+    </select></label>
+    <label>${S.f_retrigger}<select value=${cue.retrigger}
+      onChange=${(e) => commit(cue, { retrigger: e.target.value })}>
+      ${["restart", "new_instance", "ignore"].map((v) => html`<option value=${v}>${v}</option>`)}
+    </select></label>
+    <label>${S.f_armed}<input type="checkbox" checked=${cue.armed !== false}
+      onChange=${(e) => commit(cue, { armed: e.target.checked })} /></label>
+    ${cue.group_mode && cue.group_mode !== "none" ? html`<label>${S.f_group_mode}
+      <select value=${cue.group_mode}
+        onChange=${(e) => commit(cue, { group_mode: e.target.value })}>
+        ${["timeline", "start_first_enter", "start_first_exit", "playlist"].map((v) =>
+          html`<option value=${v}>${v.replaceAll("_", " ")}</option>`)}
+      </select></label>` : null}
+  </div>`;
+}
+
+function TypeField({ cue, prop, buses }) {
+  const isTarget = prop.key === "file";           // convention: file -> cue.target
+  const value = isTarget ? cue.target : (cue.params || {})[prop.key];
+  const set = (v) => isTarget ? commit(cue, { target: v }) : commitParam(cue, prop.key, v);
+  switch (prop.kind) {
+    case "number":
+      return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key} type="number"
+        value=${value} extra=${prop.extra} onCommit=${(v) => set(num(v, value))} /></label>`;
+    case "bool":
+      return html`<label>${prop.label}<input type="checkbox" checked=${!!value}
+        onChange=${(e) => set(e.target.checked)} /></label>`;
+    case "string":
+      return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key}
+        value=${value} onCommit=${set} /></label>`;
+    case "enum":
+      return html`<label>${prop.label}<select value=${value || ""}
+        onChange=${(e) => set(e.target.value)}>
+        ${(prop.extra.values || []).map((v) => html`<option value=${v}>${v}</option>`)}
+      </select></label>`;
+    case "file":
+      return html`<label>${prop.label}
+        <span class="file-field">
+          <${Field} id=${cue.id + ":" + prop.key} value=${value} onCommit=${set} />
+          <button onClick=${async () => {
+            const r = await postCmd("pick_file", { filters: prop.extra.filters || "" });
+            if (r.ok && r.data && r.data.path) set(r.data.path);
+          }}>${S.browse}</button>
+        </span></label>`;
+    case "bus":
+      return html`<label>${prop.label}<select value=${value || "main"}
+        onChange=${(e) => set(e.target.value)}>
+        ${buses.map((b) => html`<option value=${b.id}>${b.name}</option>`)}
+      </select></label>`;
+    default:
+      // Unknown kind (third-party cue-type): show, never break (spec 3b §C).
+      return html`<label>${prop.label}<pre class="ro-json">${JSON.stringify(value, null, 1)}</pre></label>`;
+  }
+}
+
+export function Inspector({ st }) {
+  const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
+  const cue = list && findCue(list.cues, st.playheads[st.activeListId]);
+  if (!cue) return html`<div class="inspector empty">${S.no_selection}</div>`;
+  const desc = st.descriptors[cue.type];
+  const isGroup = cue.group_mode && cue.group_mode !== "none";
+  return html`<div class="inspector">
+    <div class="insp-header">${cue.number} · ${cue.name || cue.type}</div>
+    <details open><summary>${S.tab_basics}</summary>
+      <${BasicsTab} cue=${cue} /></details>
+    ${!isGroup && desc ? html`<details open><summary>${cue.type}</summary>
+      <div class="insp-fields">
+        ${desc.properties.map((p) =>
+          html`<${TypeField} cue=${cue} prop=${p} buses=${st.show.buses || []} />`)}
+      </div></details>` : null}
+  </div>`;
+}

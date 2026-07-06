@@ -3,6 +3,7 @@ import { h, render } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors } from "/api.js";
 import { createStore } from "/store.js";
+import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -127,7 +128,10 @@ function CueList({ st }) {
 function App({ st }) {
   return html`<div class="app">
     <${Transport} st=${st} />
-    <${CueList} st=${st} />
+    <div class="main-row">
+      <${CueList} st=${st} />
+      <${Inspector} st=${st} />
+    </div>
     <${ConfirmModal} st=${st} />
   </div>`;
 }
@@ -188,6 +192,7 @@ function onEvent(ev) {
 
 async function boot() {
   S = await loadStrings();
+  setInspectorStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   store.subscribe(draw);
   draw(store.getState());

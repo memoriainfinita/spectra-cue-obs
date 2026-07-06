@@ -26,5 +26,19 @@
   "discard": "Discard",
   "cancel": "Cancel",
   "confirm_new": "The show has unsaved changes. Start a new show?",
-  "confirm_open": "The show has unsaved changes. Open another show?"
+  "confirm_open": "The show has unsaved changes. Open another show?",
+  "tab_basics": "Cue",
+  "no_selection": "No cue selected",
+  "browse": "Browse…",
+  "f_number": "Number",
+  "f_name": "Name",
+  "f_notes": "Notes",
+  "f_color": "Color",
+  "f_prewait": "Pre-wait (ms)",
+  "f_duration": "Duration (ms)",
+  "f_postwait": "Post-wait (ms)",
+  "f_next": "Next action",
+  "f_retrigger": "Retrigger",
+  "f_armed": "Armed",
+  "f_group_mode": "Group mode"
 }
