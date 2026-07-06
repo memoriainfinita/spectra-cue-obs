@@ -79,9 +79,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Plan 3a ejecutado inline (10 tareas, 16 commits): bridge HTTP+SSE con token + UI
   de ejecución Preact servida por el plugin. Smoke-test superado (API por curl + manual
   del usuario), resultados en `docs/smoke-test-bridge-ui.md`
-  - [ ] 3b: edición + buses de audio — spec cerrado y plan escrito y revisado
-    (`docs/superpowers/plans/2026-07-06-spectra-editing-buses.md`, 15 tareas TDD).
-    Pendiente: ejecutar inline (executing-plans) en sesión nueva
+  - [x] 3b: edición + buses de audio — plan de 15 tareas ejecutado inline (14 de código,
+    16 commits, suites en verde core 486 / host 396, plugin compilado e instalado).
+    Pendiente solo el smoke-test manual en OBS (`docs/smoke-test-editing-buses.md`)
   - [ ] 3c: editor timeline + cart + relink de media
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [x] Refinamiento posible (audio + video): cue sin matriz → track_mask 0. Resuelto por diseño en el spec de 3b: el routing deja la cue y pasa a los buses; la matriz de niveles desaparece de los params
@@ -550,3 +550,63 @@ editor; número auto sobre el show entero (por lista colisionaba entre listas);
 limitación de cambio de sample rate con buses vivos documentada.
 
 Decisión: plan 3b se ejecuta inline (executing-plans) en la sesión siguiente.
+
+### 2026-07-06 — Sesión 15: Plan 3b ejecutado (edición + buses)
+
+Plan 3b ejecutado inline con superpowers:executing-plans, directo en master, un commit
+por tarea (16 commits: 14 de código + checklist + esta doc). Las 14 tareas de código en
+verde; T15 (smoke) es manual y queda pendiente. Suites finales: core 486 aserciones (140
+casos), host 396 (94 casos).
+
+Core (T1-T4): dirty tracking en UndoStack (marcador posicional `saved_depth_` + flag
+`external_dirty_` pegajoso, con `kUnreachable` cuando un edit mata la rama del redo que
+tenía el punto guardado); modelo `Bus` en `Show` + `Add/Edit/RemoveBusCommand` (remove
+reasigna `params.bus` a main y restaura en revert, guarda índice original); show file v2
+con migración v1→v2 (añade `buses:[main]`, params intactos —migran lazy en los parsers),
+conversores de cue expuestos en `show_io.h`; eventos `show_modified_changed`/`bus_level`,
+API de modified en el Engine (`show_modified`/`mark_show_saved`/`mark_external_dirty`,
+transiciones emitidas en execute/undo/redo/update_cue/remove_cue/load_show),
+`CueType::default_params` + `CueTypeRegistry::all()`, main bus en el show por defecto.
+
+Host (T5-T9): costura de bus en `ObsBackend` (11 virtuales) + `FakeObsBackend`; modo bus
+en `MediaPlayback` (`create_for_bus`/`attach_to_bus`, pool a puntero para el ctor bus-only,
+`set_volume`/`update` rutean a `set_member_gain` cuando hay bus); `BusManager` (reconcilia
+show↔OBS por diff en show_loaded/show_edited vía poster al EngineThread, espejo del fader
+con supresión durante restore, `live_levels`, fallback a main con warning); audio y vídeo
+por bus (params v2 con migración legacy de `levels`→volumen máster, descriptors con
+`bus`/`volume` en vez de matriz/monitoring, audio sin canal de pool); protocolo de edición
+(`add/remove/edit/move_cue`, `renumber`, `undo/redo` con `CommandResult.data`), ciclo de
+archivo (`new/save/open_show` con guards force/dirty, `save_show_on_engine`,
+`autosave_on_engine`), ruta `/api/descriptors`, snapshot con `modified`/labels/`show_path`/
+`bus_levels`, `sse_frame` con campos de bus, throttle por bus.
+
+UI (T10-T12, validada en Chrome headless contra `dev_server.py` con SSE finito): store/api
+con modified/undoLabel/redoLabel/busLevels/descriptors/confirm; transport con New/Open/Save/
+Save As, punto de modificado y modal de confirmación; inspector por descriptores (commit
+por campo, inputs no controlados keyed por id+valor que sobreviven repaints, widgets
+number/bool/string/enum/file/bus, kind desconocido → JSON read-only); toolbar (add por
+tipo/grupo, delete con confirm-si-suena compartido con tecla Delete, move up/down/indent/
+outdent, renumber modal, undo/redo con tooltips), atajos Ctrl+Z/Ctrl+Shift+Z/Delete
+guardando inputs, panel de buses (fader cúbico espejo de OBS, dB, mute, 6 tracks,
+monitoring, rename, remove).
+
+Plugin (T13-T14, compilado contra libobs 31.1.1, dll instalado en `%ProgramData%`): source
+`spectra_bus` real (registro `obs_register_source`, mezcla por audio-capture-callbacks con
+gain por miembro = volumen de la source, hilo bomba propio a 10 ms drenando rings a
+`obs_source_output_audio`; regla de lock: ninguna llamada libobs bajo `bus_mx_`); espejo
+del fader por signals `volume`/`mute`; `plugin_main` recableado (settings desde el config
+dir con escritura de defaults, `BusManager` con poster al EngineThread, panic fade desde
+settings, `BridgeServer` con registry/session/buses, autosave QTimer, orden de unload con
+timer primero y buses tras el join del engine); `BridgeServer` con diálogos nativos
+(open con recovery QMessageBox, save/save-as, pick_file), contexto `BridgeContext` en cada
+apply_command, ruta de descriptors.
+
+Dos correcciones durante la ejecución, ambas huecos del plan verificados contra el código:
+(1) T9 `remove_bus` — el test esperaba `live_count==0` sin tick, pero `stop` marca la
+instancia `done` swithout reap; se añadió `engine.tick()` antes del assert (el reap real
+ocurre en el loop del EngineThread). (2) T14 build del plugin — `has_newer_autosave` sin
+resolver en `bridge_server.cpp`; faltaba `#include <spectra/show_io.h>`.
+
+Pendiente: smoke-test manual en OBS (`docs/smoke-test-editing-buses.md`, plugin ya
+instalado). Gatea el cierre real del plan 3b. Siguiente tras el smoke: plan 3c (timeline +
+cart + relink).
