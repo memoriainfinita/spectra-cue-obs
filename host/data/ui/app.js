@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { h, render } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
-import { postCmd, fetchSnapshot, connectEvents, loadStrings } from "/api.js";
+import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors } from "/api.js";
 import { createStore } from "/store.js";
 
 const html = htm.bind(h);
@@ -15,6 +15,40 @@ function fmtMs(ms) {
                  : s.toFixed(1) + "s";
 }
 
+function showDisplayName(st) {
+  if (st.showPath) {
+    const base = st.showPath.split(/[\\/]/).pop();
+    return base.replace(/\.spectra$/, "");
+  }
+  return st.show ? st.show.name : S.no_show;
+}
+
+// New/Open must not silently drop unsaved changes: confirm, optionally saving
+// first. The engine re-guards server-side (force flag), the modal is UX only.
+function guarded(message, run) {
+  if (!store.getState().modified) { run(false); return; }
+  store.setConfirm({ message, action: run });
+}
+
+function ConfirmModal({ st }) {
+  if (!st.confirm) return null;
+  const { message, action, saveButton } = st.confirm;   // saveButton: false hides Save
+  const close = () => store.setConfirm(null);
+  return html`<div class="modal-backdrop">
+    <div class="modal">
+      <p>${message}</p>
+      <div class="modal-buttons">
+        ${saveButton !== false ? html`<button onClick=${async () => {
+          const r = await postCmd("save_show");
+          if (r.ok) { close(); action(false); }
+        }}>${S.save_and_continue}</button>` : null}
+        <button onClick=${() => { close(); action(true); }}>${S.discard}</button>
+        <button onClick=${close}>${S.cancel}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 function Transport({ st }) {
   const paused = st.transportPaused;
   return html`<div class="transport">
@@ -23,8 +57,15 @@ function Transport({ st }) {
     <button class=${paused ? "paused-on" : ""}
       onClick=${() => postCmd(paused ? "resume" : "pause")}>
       ${paused ? S.resume : S.pause}</button>
-    <button onClick=${() => postCmd("open_show")}>${S.open_show}</button>
-    <span class="show-name">${st.show ? st.show.name : S.no_show}</span>
+    <span class="file-group">
+      <button onClick=${() => guarded(S.confirm_new, (force) => postCmd("new_show", force ? { force: true } : {}))}>${S.new_show}</button>
+      <button onClick=${() => guarded(S.confirm_open, (force) => postCmd("open_show", force ? { force: true } : {}))}>${S.open_show}</button>
+      <button onClick=${() => postCmd("save_show")}>${S.save_show}</button>
+      <button onClick=${() => postCmd("save_show", { save_as: true })}>${S.save_as}</button>
+    </span>
+    <span class="show-name">${showDisplayName(st)}
+      ${st.modified ? html`<span class="modified-dot" title=${S.unsaved}>●</span>` : null}
+    </span>
     ${st.connected ? null : html`<span class="conn">${S.reconnecting}</span>`}
   </div>`;
 }
@@ -84,7 +125,11 @@ function CueList({ st }) {
 }
 
 function App({ st }) {
-  return html`<div class="app"><${Transport} st=${st} /><${CueList} st=${st} /></div>`;
+  return html`<div class="app">
+    <${Transport} st=${st} />
+    <${CueList} st=${st} />
+    <${ConfirmModal} st=${st} />
+  </div>`;
 }
 
 function draw(st) { render(html`<${App} st=${st} />`, document.getElementById("root")); }
@@ -136,13 +181,14 @@ async function resync() {
 }
 
 function onEvent(ev) {
-  if (ev.type === "show_loaded") { resync(); return; }
+  if (ev.type === "show_loaded" || ev.type === "show_edited") { resync(); return; }
   if (pendingEvents) { pendingEvents.push(ev); return; }
   store.applyEvent(ev);
 }
 
 async function boot() {
   S = await loadStrings();
+  try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   store.subscribe(draw);
   draw(store.getState());
   connectEvents(

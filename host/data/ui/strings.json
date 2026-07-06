@@ -17,5 +17,14 @@
   "badge_broken": "broken",
   "badge_disarmed": "disarmed",
   "preview": "Preview",
-  "stop": "Stop"
+  "stop": "Stop",
+  "new_show": "New",
+  "save_show": "Save",
+  "save_as": "Save As",
+  "unsaved": "Unsaved changes",
+  "save_and_continue": "Save and continue",
+  "discard": "Discard",
+  "cancel": "Cancel",
+  "confirm_new": "The show has unsaved changes. Start a new show?",
+  "confirm_open": "The show has unsaved changes. Open another show?"
 }

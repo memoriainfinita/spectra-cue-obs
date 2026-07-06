@@ -7,18 +7,68 @@ import http.server, json, os, time
 UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
 TOKEN = "devtoken"
 SNAPSHOT = {
-    "show": {"format_version": 1, "name": "Dev Show", "active_list_id": "L",
+    "show": {"format_version": 2, "name": "Dev Show", "active_list_id": "L",
+             "buses": [
+                 {"id": "main", "name": "Main", "volume": 1.0, "mute": False,
+                  "routing": {"tracks": 63, "monitoring": "none"}},
+                 {"id": "bus-fx", "name": "FX", "volume": 0.5, "mute": False,
+                  "routing": {"tracks": 3, "monitoring": "none"}}],
              "lists": [{"id": "L", "name": "Main", "cart_layout": [], "cues": [
                  {"id": "c1", "number": "1", "name": "Intro music", "type": "audio",
                   "target": "audio/loop.wav", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
-                  "children": [], "params": {}},
+                  "children": [], "params": {"bus": "main", "volume": 1.0}},
                  {"id": "c2", "number": "2", "name": "Titles", "type": "video",
                   "target": "video/clip.mp4", "pre_wait_ms": 500, "post_wait_ms": 0,
                   "next_action": "trigger_after_end", "armed": True, "group_mode": "none",
-                  "children": [], "params": {}}]}]},
+                  "children": [], "params": {"bus": "main", "volume": 1.0}}]}]},
     "live": [], "playheads": {"L": "c1"}, "active_list_id": "L",
     "broken": ["c2"], "transport_paused": False, "durations": {"c1": 4000},
+    "modified": True, "undo_label": "Add cue 3", "redo_label": None,
+    "show_path": "C:/shows/demo.spectra",
+    # bus-fx native volume (0.3) deliberately differs from persisted (0.5): native wins.
+    "bus_levels": {"main": {"volume": 1.0, "mute": False},
+                   "bus-fx": {"volume": 0.3, "mute": False}},
+}
+
+DESCRIPTORS = {
+    "audio": {"schema_version": 1, "default_fade_param": "volume", "properties": [
+        {"key": "file", "label": "Audio file", "kind": "file",
+         "extra": {"filters": "*.wav *.mp3 *.flac *.ogg *.m4a"}},
+        {"key": "bus", "label": "Audio bus", "kind": "bus", "extra": {}},
+        {"key": "volume", "label": "Volume", "kind": "number", "extra": {"min": 0.0, "max": 1.0}},
+        {"key": "play_count", "label": "Play count", "kind": "number", "extra": {"min": 0}},
+        {"key": "rate", "label": "Rate", "kind": "number", "extra": {"min": 0.03, "max": 33.0}},
+        {"key": "preserve_pitch", "label": "Preserve pitch", "kind": "bool", "extra": {}}]},
+    "video": {"schema_version": 1, "default_fade_param": "opacity", "properties": [
+        {"key": "file", "label": "Video file", "kind": "file",
+         "extra": {"filters": "*.mp4 *.mkv *.mov *.webm"}},
+        {"key": "bus", "label": "Audio bus", "kind": "bus", "extra": {}},
+        {"key": "volume", "label": "Volume", "kind": "number", "extra": {"min": 0.0, "max": 1.0}},
+        {"key": "play_count", "label": "Play count", "kind": "number", "extra": {"min": 0}},
+        {"key": "rate", "label": "Rate", "kind": "number", "extra": {"min": 0.03, "max": 33.0}},
+        {"key": "preserve_pitch", "label": "Preserve pitch", "kind": "bool", "extra": {}},
+        {"key": "x", "label": "X", "kind": "number", "extra": {}},
+        {"key": "y", "label": "Y", "kind": "number", "extra": {}},
+        {"key": "scale", "label": "Scale", "kind": "number", "extra": {"min": 0.0}},
+        {"key": "rotation", "label": "Rotation", "kind": "number", "extra": {}},
+        {"key": "opacity", "label": "Opacity", "kind": "number", "extra": {"min": 0.0, "max": 1.0}},
+        {"key": "anchor", "label": "Anchor", "kind": "enum",
+         "extra": {"values": ["top_left", "center", "bottom_right"]}},
+        {"key": "fill", "label": "Fill mode", "kind": "enum",
+         "extra": {"values": ["fit", "fill", "stretch"]}}]},
+    "image": {"schema_version": 1, "default_fade_param": "opacity", "properties": [
+        {"key": "file", "label": "Image file", "kind": "file",
+         "extra": {"filters": "*.png *.jpg *.jpeg *.bmp *.gif *.webp"}},
+        {"key": "x", "label": "X", "kind": "number", "extra": {}},
+        {"key": "y", "label": "Y", "kind": "number", "extra": {}},
+        {"key": "scale", "label": "Scale", "kind": "number", "extra": {"min": 0.0}},
+        {"key": "rotation", "label": "Rotation", "kind": "number", "extra": {}},
+        {"key": "opacity", "label": "Opacity", "kind": "number", "extra": {"min": 0.0, "max": 1.0}},
+        {"key": "anchor", "label": "Anchor", "kind": "enum",
+         "extra": {"values": ["top_left", "center", "bottom_right"]}},
+        {"key": "fill", "label": "Fill mode", "kind": "enum",
+         "extra": {"values": ["fit", "fill", "stretch"]}}]},
 }
 
 class H(http.server.SimpleHTTPRequestHandler):
@@ -31,14 +81,19 @@ class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=UI, **kw)
 
+    def _json(self, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         if self.path.startswith("/api/snapshot"):
-            body = json.dumps(SNAPSHOT).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._json(SNAPSHOT)
+        elif self.path.startswith("/api/descriptors"):
+            self._json(DESCRIPTORS)
         elif self.path.startswith("/api/events"):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -66,13 +121,18 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
-        print("cmd:", self.rfile.read(n).decode())
-        body = b'{"ok":true}'
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        cmd = json.loads(self.rfile.read(n).decode() or "{}")
+        print("cmd:", cmd)
+        resp = {"ok": True}
+        if cmd.get("cmd") == "undo":
+            resp["data"] = {"undo_label": None, "redo_label": "Add cue 3"}
+        elif cmd.get("cmd") == "redo":
+            resp["data"] = {"undo_label": "Add cue 3", "redo_label": None}
+        elif cmd.get("cmd") == "pick_file":
+            resp["data"] = {"path": "C:/media/example.wav"}
+        elif cmd.get("cmd") == "add_cue":
+            resp["data"] = {"cue_id": "c1"}
+        self._json(resp)
 
 if __name__ == "__main__":
     http.server.ThreadingHTTPServer(("127.0.0.1", 8765), H).serve_forever()

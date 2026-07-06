@@ -12,6 +12,13 @@ export function createStore() {
     transportPaused: false,
     durations: {},            // cue_id -> ms
     collapsed: new Set(),     // UI-only: collapsed group ids
+    modified: false,
+    showPath: "",             // session path; transport derives the show name from it
+    undoLabel: null,
+    redoLabel: null,
+    busLevels: {},            // bus_id -> { volume, mute } (live mirror)
+    descriptors: {},          // type_id -> descriptor (fetched once at boot)
+    confirm: null,            // { message, action, saveButton? } for guarded commands
   };
   const subs = new Set();
   const notify = () => subs.forEach((fn) => fn(state));
@@ -20,6 +27,8 @@ export function createStore() {
     getState: () => state,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     setConnected(c) { state = { ...state, connected: c }; notify(); },
+    setDescriptors(d) { state = { ...state, descriptors: d }; notify(); },
+    setConfirm(c) { state = { ...state, confirm: c }; notify(); },
     toggleCollapsed(id) {
       const collapsed = new Set(state.collapsed);
       collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
@@ -37,6 +46,11 @@ export function createStore() {
         broken: new Set(snap.broken),
         transportPaused: snap.transport_paused,
         durations: snap.durations,
+        modified: snap.modified,
+        showPath: snap.show_path || "",
+        undoLabel: snap.undo_label,
+        redoLabel: snap.redo_label,
+        busLevels: snap.bus_levels || {},   // current NATIVE levels (persisted ones go stale)
       };
       notify();
     },
@@ -75,8 +89,16 @@ export function createStore() {
         case "transport_resumed": state = { ...state, transportPaused: false }; notify(); return;
         case "panic": return;   // cues keep fading; each cue_stopped clears its row
 
+        case "show_modified_changed":
+          state = { ...state, modified: ev.modified }; notify(); return;
+        case "bus_level": {
+          const busLevels = { ...state.busLevels,
+                              [ev.bus_id]: { volume: ev.volume, mute: ev.mute } };
+          state = { ...state, busLevels }; notify(); return;
+        }
+
         case "show_loaded": return;   // caller refetches the snapshot
-        default: return;              // show_edited etc.: 3b
+        default: return;              // show_edited handled by the app via resync
       }
       state = { ...state, live }; notify();
     },

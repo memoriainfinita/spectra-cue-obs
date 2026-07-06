@@ -30,6 +30,12 @@ export function connectEvents(onEvent, onOpen, onError) {
   return es;
 }
 
+export async function getDescriptors() {
+  const res = await fetch("/api/descriptors", { headers: { "X-Spectra-Token": TOKEN } });
+  if (!res.ok) throw new Error("descriptors " + res.status);
+  return res.json();
+}
+
 export async function loadStrings() {
   const res = await fetch("/strings.json");
   return res.json();
