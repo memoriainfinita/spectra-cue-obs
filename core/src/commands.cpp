@@ -1,9 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra/commands.h>
 
+#include <functional>
+
 #include <spectra/cue_number.h>
 
 namespace spectra {
+
+namespace {
+void for_each_cue(std::vector<Cue>& cues, const std::function<void(Cue&)>& fn) {
+    for (Cue& c : cues) {
+        fn(c);
+        for_each_cue(c.children, fn);
+    }
+}
+}  // namespace
+
+void RemoveBusCommand::apply(Show& show) {
+    reassigned_.clear();
+    for (auto& list : show.lists)
+        for_each_cue(list.cues, [this](Cue& c) {
+            if (c.params.contains("bus") && c.params["bus"] == bus_id_) {
+                c.params["bus"] = kMainBusId;
+                reassigned_.push_back(c.id);
+            }
+        });
+    for (std::size_t i = 0; i < show.buses.size(); ++i) {
+        if (show.buses[i].id == bus_id_) {
+            index_ = i;
+            removed_ = show.buses[i];
+            show.buses.erase(show.buses.begin() + static_cast<std::ptrdiff_t>(i));
+            break;
+        }
+    }
+}
+
+void RemoveBusCommand::revert(Show& show) {
+    if (removed_) {
+        std::size_t at = std::min(index_, show.buses.size());
+        show.buses.insert(show.buses.begin() + static_cast<std::ptrdiff_t>(at), *removed_);
+    }
+    for (const std::string& id : reassigned_)
+        if (Cue* c = show.find_cue(id)) c->params["bus"] = bus_id_;
+}
 
 void RenumberCommand::apply(Show& show) {
     CueList* list = show.find_list(list_id_);

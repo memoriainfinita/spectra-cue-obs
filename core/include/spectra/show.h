@@ -4,9 +4,32 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
 #include <spectra/cue.h>
 
 namespace spectra {
+
+// The default bus every show carries. It cannot be removed (the protocol
+// rejects remove_bus on it): it is the reassignment and fallback target.
+inline constexpr const char* kMainBusId = "main";
+
+// Persistent audio bus (spec 3b §A). The core knows id, name, volume and
+// mute; `routing` is an opaque JSON blob the host interprets (same contract
+// as Cue::params — the core never learns what OBS is).
+struct Bus {
+    std::string id;
+    std::string name;
+    double volume{1.0};
+    bool mute{false};
+    nlohmann::json routing = nlohmann::json::object();
+
+    static Bus main() {
+        Bus b;
+        b.id = kMainBusId;
+        b.name = "Main";
+        return b;
+    }
+};
 
 struct CueLocation {
     std::string list_id;
@@ -37,8 +60,10 @@ struct Show {
     std::string name;
     std::vector<CueList> lists;
     std::string active_list_id;
+    std::vector<Bus> buses;
 
     Cue* find_cue(const std::string& id);
+    Bus* find_bus(const std::string& id);
     const Cue* find_cue(const std::string& id) const;
     bool erase_cue(const std::string& cue_id);
     CueList* find_list(const std::string& id);

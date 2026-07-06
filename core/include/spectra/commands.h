@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -106,6 +107,57 @@ private:
     std::string list_id_;
     std::int64_t start_, step_;
     std::vector<CueNumber> old_numbers_;
+};
+
+class AddBusCommand : public Command {
+public:
+    explicit AddBusCommand(Bus bus) : bus_(std::move(bus)) {}
+    void apply(Show& show) override { show.buses.push_back(bus_); }
+    void revert(Show& show) override {
+        show.buses.erase(std::remove_if(show.buses.begin(), show.buses.end(),
+                                        [this](const Bus& b) { return b.id == bus_.id; }),
+                         show.buses.end());
+    }
+    std::string label() const override { return "Add bus " + bus_.name; }
+
+private:
+    Bus bus_;
+};
+
+class EditBusCommand : public Command {
+public:
+    EditBusCommand(Bus before, Bus after)
+        : before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override {
+        if (Bus* b = show.find_bus(after_.id)) *b = after_;
+    }
+    void revert(Show& show) override {
+        if (Bus* b = show.find_bus(before_.id)) *b = before_;
+    }
+    std::string label() const override { return "Edit bus " + after_.name; }
+
+private:
+    Bus before_, after_;
+};
+
+// Removing a bus reassigns its cues to the default bus. The affected cue ids
+// are captured by the caller (who sees the Show) so the Engine can stop their
+// instances first, and apply() records the reassignments for revert().
+class RemoveBusCommand : public Command {
+public:
+    RemoveBusCommand(std::string bus_id, std::vector<std::string> affected_cue_ids)
+        : bus_id_(std::move(bus_id)), affected_(std::move(affected_cue_ids)) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Remove bus"; }
+    std::vector<std::string> cues_removed_on_apply() const override { return affected_; }
+
+private:
+    std::string bus_id_;
+    std::vector<std::string> affected_;
+    std::optional<Bus> removed_;
+    std::size_t index_{0};
+    std::vector<std::string> reassigned_;  // cue ids whose params.bus was rewritten
 };
 
 class UndoStack {

@@ -52,6 +52,12 @@ const Cue* Show::find_cue(const std::string& id) const {
     return const_cast<Show*>(this)->find_cue(id);
 }
 
+Bus* Show::find_bus(const std::string& id) {
+    for (Bus& b : buses)
+        if (b.id == id) return &b;
+    return nullptr;
+}
+
 bool Show::erase_cue(const std::string& cue_id) {
     for (auto& l : lists)
         if (erase_in(l.cues, cue_id)) return true;
