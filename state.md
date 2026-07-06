@@ -76,7 +76,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Ejecutar plan 2 inline (executing-plans), directo en master — 10 tareas, 11 commits. Pendiente solo el smoke-test manual del plugin (`docs/smoke-test-audio.md`)
 - [x] Smoke-test del audio cue: plugin construido, instalado y validado en OBS 32.1.1 vía botones del dock. Resultados en `docs/smoke-test-audio.md`. Slice de audio cerrado
 - [x] Plan 2b: cue-types de vídeo e imagen — ejecutado inline (10 tareas, 11 commits), suites en verde (host 154, core 393) y smoke-test en OBS validado por log + vista/oído. Resultados en `docs/smoke-test-video-image.md`
-- [ ] Plan 3: bridge + UI web
+- [ ] Plan 3: bridge + UI web — troceado en 3a/3b/3c (decisión del usuario). Spec 3a en
+  `docs/superpowers/specs/2026-07-06-spectra-bridge-ui-design.md`; plan 3a en
+  `docs/superpowers/plans/2026-07-06-spectra-bridge-ui.md`, revisado. Pendiente de
+  ejecutar inline (executing-plans) en sesión nueva
+  - [ ] 3b: edición — inspector por descriptores, alta/baja/orden, undo/redo, open/save/new, AppSettings desde config dir
+  - [ ] 3c: editor timeline + cart + relink de media
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [ ] Refinamiento posible (audio + video): un cue sin matriz de niveles queda con track_mask 0 (sin routing a tracks) aunque el volumen maestro sea 1.0. Heredado del slice de audio; decidir si el default debe rutear a algún track
 - [ ] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Decidir en plan 3+ si la UI restringe el rango o se busca otra vía (filtro/plugin de audio)
@@ -403,3 +408,36 @@ Arreglos aplicados (suites en verde, plugin recompilado e instalado):
 Notado sin cambio: `media_restart` sin llamadores (retrigger recrea la source, D2); el
 `panic()` posteado en `obs_module_unload` puede descartarse al parar el hilo (limpieza
 real por destructores).
+
+### 2026-07-06 — Sesión 11 (cont.): Plan 3a diseñado y planificado
+
+Plan 3 troceado en 3 slices verticales (decisión del usuario): 3a bridge + UI de
+ejecución, 3b edición, 3c timeline + cart + relink. Decisiones del brainstorming
+(AskUserQuestion): transporte HTTP + SSE sobre el QTcpServer del patrón PoC (sin
+Qt6WebSockets en los deps prebuilt, verificado); UI Preact + htm vendorizados sin build
+step (MIT, compatible GPL-3.0), servida por el propio bridge (mismo origen, sin CORS,
+módulos ES no cargan por file://); protocolo expone solo lo que 3a consume; playhead a
+la primera cue tras open_show (conducta QLab).
+
+Spec escrito → `docs/superpowers/specs/2026-07-06-spectra-bridge-ui-design.md`, cerrado
+tras revisor en contexto separado (10 hallazgos plegados; los serios: mecanismo de
+respuesta a través del EngineThread —post es fire-and-forget—, SSE nunca escribe desde
+el hilo del engine, vendor bajo data/ui/ porque el despliegue solo copia data\) y
+segunda caza de huecos a petición del usuario (8 más; serios: cache de probe_duration
+—cada snapshot creaba N sources ffmpeg síncronas en el hilo del engine—, orden
+SSE→snapshot→replay con eventos idempotentes, path traversal en estáticos). Decisión de
+la caza: arranque en frío real, sin auto-load del show empaquetado.
+
+Plan escrito con superpowers:writing-plans → `docs/superpowers/plans/2026-07-06-spectra-bridge-ui.md`:
+10 tareas TDD — 5 de capa de protocolo en C++ puro con tests (parser HTTP incremental,
+router/token/estáticos confinados, comandos sobre Engine real, frames SSE + throttle,
+snapshot compuesto), 2 de UI (shell + app Preact) validadas en navegador contra
+`host/tools/dev_server.py`, transporte Qt `BridgeServer` (a smoke-test), recableado de
+plugin_main (arnés fuera, hotkeys a comandos puros del engine) y checklist de smoke.
+Revisor de plan: sin blockers; corregido el buffer de eventos del resync (el paso 3 del
+contrato no estaba implementado; cue_progress ahora auto-repara filas), MIME del dev
+server en Windows, frontera de separador en el confinamiento de estáticos, consumidores
+UI de stop_cue/preview_cue (botones por fila), y contrato de vida del BridgeServer en
+el unload (shutdown → join del engine → delete).
+
+Decisión: plan 3a se ejecuta inline (executing-plans) en la sesión siguiente.
