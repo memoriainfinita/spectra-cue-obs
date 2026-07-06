@@ -23,6 +23,10 @@ void RenumberCommand::revert(Show& show) {
 
 void UndoStack::execute(std::unique_ptr<Command> cmd, Show& show) {
     cmd->apply(show);
+    // Executing after undoing past the saved point kills the redo branch that
+    // held the saved state: that depth can never be reached again.
+    if (saved_depth_ != kUnreachable && saved_depth_ > done_.size())
+        saved_depth_ = kUnreachable;
     done_.push_back(std::move(cmd));
     undone_.clear();  // a new edit kills the redo branch
 }

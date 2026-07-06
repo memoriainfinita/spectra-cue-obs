@@ -118,9 +118,19 @@ public:
     Command* next_undo() const { return done_.empty() ? nullptr : done_.back().get(); }
     Command* next_redo() const { return undone_.empty() ? nullptr : undone_.back().get(); }
 
+    // Modified flag (spec 3b §B): positional marker against the history plus a
+    // sticky flag for mutations outside it (bus faders). Asymmetry is by design:
+    // after an external mutation, undoing back to the saved point stays dirty.
+    void mark_saved() { saved_depth_ = done_.size(); external_dirty_ = false; }
+    void set_external_dirty() { external_dirty_ = true; }
+    bool is_dirty() const { return external_dirty_ || done_.size() != saved_depth_; }
+
 private:
+    static constexpr std::size_t kUnreachable = static_cast<std::size_t>(-1);
     std::vector<std::unique_ptr<Command>> done_;
     std::vector<std::unique_ptr<Command>> undone_;
+    std::size_t saved_depth_{0};
+    bool external_dirty_{false};
 };
 
 }  // namespace spectra
