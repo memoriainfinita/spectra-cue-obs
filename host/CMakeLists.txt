@@ -84,8 +84,14 @@ if(BUILD_SPECTRA_PLUGIN)
         src/bridge_events.cpp
         src/bridge_snapshot.cpp
     )
+    # FFmpeg avformat (from the prebuilt obs-deps; OBS loads the same DLLs
+    # in-process): probe_duration reads media duration directly, because an
+    # ffmpeg_source does not open its file until activated.
+    find_path(FFMPEG_INCLUDE_DIR libavformat/avformat.h REQUIRED)
+    find_library(AVFORMAT_LIBRARY avformat REQUIRED)
+
     # spectra-core comes from the add_subdirectory at the top of this file.
-    target_include_directories(spectra-obs PRIVATE include src)
-    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network)
+    target_include_directories(spectra-obs PRIVATE include src ${FFMPEG_INCLUDE_DIR})
+    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${AVFORMAT_LIBRARY})
     set_target_properties(spectra-obs PROPERTIES AUTOMOC ON)
 endif()

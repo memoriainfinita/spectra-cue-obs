@@ -6,6 +6,10 @@
 
 #include <obs.h>
 
+extern "C" {
+#include <libavformat/avformat.h>
+}
+
 namespace spectra::host {
 
 namespace {
@@ -131,18 +135,18 @@ std::optional<Ms> RealObsBackend::media_time(SourceHandle h) {
 }
 std::optional<Ms> RealObsBackend::probe_duration(const std::string& file) {
     if (auto it = probe_cache_.find(file); it != probe_cache_.end()) return it->second;
-    obs_data_t* settings = obs_data_create();
-    obs_data_set_string(settings, "local_file", file.c_str());
-    obs_source_t* tmp = obs_source_create_private("ffmpeg_source", "spectra_probe", settings);
-    obs_data_release(settings);
+    // Direct FFmpeg probe: an ffmpeg_source only opens its file on activation,
+    // so obs_source_media_get_duration reads 0 on a freshly created source.
+    // avformat is the same FFmpeg OBS already loads in-process.
     std::optional<Ms> result;
-    if (tmp) {
-        int64_t dur = obs_source_media_get_duration(tmp);
-        obs_source_release(tmp);
-        if (dur > 0) result = Ms{dur};
+    AVFormatContext* ctx = nullptr;
+    if (avformat_open_input(&ctx, file.c_str(), nullptr, nullptr) == 0) {
+        if (avformat_find_stream_info(ctx, nullptr) >= 0 && ctx->duration > 0)
+            result = Ms{ctx->duration / (AV_TIME_BASE / 1000)};
+        avformat_close_input(&ctx);
     }
-    // Negative results are NOT cached: a probe can fail transiently before the
-    // source backend is warm, and durations matter for the snapshot.
+    // Negative results are NOT cached: a probe can fail transiently (file
+    // being copied, transient IO), and durations matter for the snapshot.
     if (result) probe_cache_[file] = result;
     return result;
 }

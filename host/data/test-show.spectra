@@ -47,7 +47,7 @@
           "children": [],
           "params": {
             "levels": [[0.0, 0.0]],
-            "play_count": 0,
+            "play_count": 1,
             "rate": 1.0,
             "preserve_pitch": true,
             "monitoring": "monitor_and_output",
