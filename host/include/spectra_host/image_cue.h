@@ -14,6 +14,7 @@ public:
     std::string id() const override { return "image"; }
     spectra::PropertyDescriptor descriptor() const override;
     bool validate(const spectra::Cue& cue) const override;
+    nlohmann::json default_params() const override;
     std::unique_ptr<spectra::CueInstance> create_instance(
         const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) override;
 

@@ -13,9 +13,10 @@ using spectra::Ms;
 namespace {
 class AudioCueInstance : public spectra::CueInstance {
 public:
-    AudioCueInstance(ObsBackend& obs, ChannelPool& pool, AudioParams params,
+    AudioCueInstance(ObsBackend& obs, BusManager& buses, AudioParams params,
                      std::optional<Ms> duration, spectra::CueTypeCallbacks cb)
-        : mp_(obs, pool), params_(std::move(params)), duration_(duration), cb_(std::move(cb)) {}
+        : mp_(obs), buses_(buses), params_(std::move(params)), duration_(duration),
+          cb_(std::move(cb)) {}
 
     ~AudioCueInstance() override { mp_.stop(); }
 
@@ -32,16 +33,15 @@ public:
         std::function<void()> on_ended =
             s.looping ? std::function<void()>{}
                       : std::function<void()>([cb] { if (cb.on_finished) cb.on_finished(); });
-        float master = master_volume_from_levels(params_.levels);
-        if (!mp_.create("spectra_audio", s, master, track_mask_from_levels(params_.levels),
-                        params_.monitoring, std::move(on_ended)))
+        if (!mp_.create_for_bus("spectra_audio", s, std::move(on_ended)))
             return false;
-        mp_.attach_to_channel();
-        // fade_in ramps from silence to the cue-type master volume (design 1b).
-        if (params_.fade_in && params_.fade_in->duration > Ms{0}) {
-            mp_.set_volume(0.0f);
-            mp_.arm_volume_fade(0.0f, master, params_.fade_in->curve, params_.fade_in->duration);
-        }
+        SourceHandle bus = buses_.resolve(params_.bus);
+        if (!bus) return false;   // no main bus either -> start fails, cue broken
+        bool fading = params_.fade_in && params_.fade_in->duration > Ms{0};
+        mp_.attach_to_bus(bus, fading ? 0.0f : params_.volume);
+        if (fading)
+            mp_.arm_volume_fade(0.0f, params_.volume, params_.fade_in->curve,
+                                params_.fade_in->duration);
         return true;
     }
 
@@ -72,6 +72,7 @@ public:
 
 private:
     MediaPlayback mp_;
+    BusManager& buses_;
     AudioParams params_;
     std::optional<Ms> duration_;
     spectra::CueTypeCallbacks cb_;
@@ -84,14 +85,18 @@ spectra::PropertyDescriptor AudioCueType::descriptor() const {
     d.default_fade_param = "volume";
     d.properties = {
         {"file", "Audio file", "file", {{"filters", "*.wav *.mp3 *.flac *.ogg *.m4a"}}},
-        {"levels", "Level matrix", "matrix", {}},
+        {"bus", "Audio bus", "bus", {}},
+        {"volume", "Volume", "number", {{"min", 0.0}, {"max", 1.0}}},
         {"play_count", "Play count", "number", {{"min", 0}}},
         {"rate", "Rate", "number", {{"min", 0.03}, {"max", 33.0}}},
         {"preserve_pitch", "Preserve pitch", "bool", {}},
-        {"monitoring", "Monitoring", "enum",
-         {{"values", {"none", "monitor_only", "monitor_and_output"}}}},
     };
     return d;
+}
+
+nlohmann::json AudioCueType::default_params() const {
+    return {{"play_count", 1}, {"rate", 1.0}, {"preserve_pitch", true},
+            {"bus", spectra::kMainBusId}, {"volume", 1.0}};
 }
 
 bool AudioCueType::validate(const spectra::Cue& cue) const {
@@ -101,15 +106,15 @@ bool AudioCueType::validate(const spectra::Cue& cue) const {
 }
 
 std::optional<Ms> AudioCueType::duration_of(const spectra::Cue& cue) const {
-    AudioParams p = audio_params_from_cue(cue, default_monitoring_);
+    AudioParams p = audio_params_from_cue(cue);
     return effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count);
 }
 
 std::unique_ptr<spectra::CueInstance> AudioCueType::create_instance(
     const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) {
-    AudioParams p = audio_params_from_cue(cue, default_monitoring_);
+    AudioParams p = audio_params_from_cue(cue);
     auto dur = effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count);
-    return std::make_unique<AudioCueInstance>(obs_, pool_, std::move(p), dur, std::move(callbacks));
+    return std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur, std::move(callbacks));
 }
 
 }  // namespace spectra::host

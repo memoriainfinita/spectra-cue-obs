@@ -6,23 +6,30 @@
 #include <vector>
 
 #include <spectra/cue.h>
+#include <spectra/show.h>   // kMainBusId
 #include <spectra_host/obs_backend.h>
 
 namespace spectra::host {
 
 constexpr double kMinusInfDb = -96.0;
 
+// Routing left the cue (spec 3b §A): monitoring and the level matrix are bus
+// properties now. A cue carries its bus and its master volume inside the mix.
 struct AudioParams {
     std::string file;
-    int play_count{1};        // 0 = infinite loop; otherwise plays once (finite N>1 deferred)
+    int play_count{1};        // 0 = infinite loop; otherwise plays once
     double rate{1.0};
     bool preserve_pitch{true};
-    std::vector<std::vector<double>> levels;  // rows=file channels, cols=output tracks
-    MonitoringType monitoring{MonitoringType::none};
-    std::optional<spectra::FadeSpec> fade_in;  // ramp 0 -> master over start (design §1b)
+    std::string bus{spectra::kMainBusId};
+    float volume{1.0f};
+    std::optional<spectra::FadeSpec> fade_in;
 };
 
-AudioParams audio_params_from_cue(const spectra::Cue& cue, MonitoringType default_monitoring);
+AudioParams audio_params_from_cue(const spectra::Cue& cue);
+
+// Legacy v1 helpers: params written before buses carried a level matrix.
+// The parser derives the master volume from it; the mask helper stays for
+// its tests only.
 std::uint32_t track_mask_from_levels(const std::vector<std::vector<double>>& levels);
 float master_volume_from_levels(const std::vector<std::vector<double>>& levels);
 

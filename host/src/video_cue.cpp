@@ -15,9 +15,9 @@ using spectra::Ms;
 namespace {
 class VideoCueInstance : public spectra::CueInstance {
 public:
-    VideoCueInstance(ObsBackend& obs, ChannelPool& pool, AudioParams aparams,
+    VideoCueInstance(ObsBackend& obs, ChannelPool& pool, BusManager& buses, AudioParams aparams,
                      GeometryParams geom, std::optional<Ms> duration, spectra::CueTypeCallbacks cb)
-        : obs_(obs), mp_(obs, pool), aparams_(std::move(aparams)), geom_(geom),
+        : obs_(obs), mp_(obs, pool), buses_(buses), aparams_(std::move(aparams)), geom_(geom),
           duration_(duration), cb_(std::move(cb)), last_opacity_(geom.opacity) {}
 
     ~VideoCueInstance() override { mp_.stop(); }
@@ -33,9 +33,8 @@ public:
         std::function<void()> on_ended =
             s.looping ? std::function<void()>{}
                       : std::function<void()>([cb] { if (cb.on_finished) cb.on_finished(); });
-        master_ = master_volume_from_levels(aparams_.levels);
-        if (!mp_.create("spectra_video", s, master_, track_mask_from_levels(aparams_.levels),
-                        aparams_.monitoring, std::move(on_ended)))
+        master_ = aparams_.volume;
+        if (!mp_.create("spectra_video", s, std::move(on_ended)))
             return false;
         // Geometry BEFORE the channel (ordering contract): the backend wraps the
         // source in a private scene that must exist when the channel is assigned.
@@ -43,9 +42,13 @@ public:
         obs_.set_opacity(mp_.handle(), geom_.opacity);
         last_opacity_ = geom_.opacity;
         mp_.attach_to_channel();
+        // Audio through the bus: the direct path is silenced by the attach.
+        SourceHandle bus = buses_.resolve(aparams_.bus);
+        if (!bus) return false;
+        bool fading = aparams_.fade_in && aparams_.fade_in->duration > Ms{0};
+        mp_.attach_to_bus(bus, fading ? 0.0f : master_);
         // fade_in couples opacity + volume from 0 (design 1b, user decision).
-        if (aparams_.fade_in && aparams_.fade_in->duration > Ms{0}) {
-            mp_.set_volume(0.0f);
+        if (fading) {
             obs_.set_opacity(mp_.handle(), 0.0);
             last_opacity_ = 0.0;
             mp_.arm_volume_fade(0.0f, master_, aparams_.fade_in->curve, aparams_.fade_in->duration);
@@ -92,6 +95,7 @@ public:
 private:
     ObsBackend& obs_;
     MediaPlayback mp_;
+    BusManager& buses_;
     AudioParams aparams_;
     GeometryParams geom_;
     std::optional<Ms> duration_;
@@ -108,9 +112,8 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
     d.default_fade_param = "opacity";
     d.properties = {
         {"file", "Video file", "file", {{"filters", "*.mp4 *.mkv *.mov *.webm"}}},
-        {"levels", "Level matrix", "matrix", {}},
-        {"monitoring", "Monitoring", "enum",
-         {{"values", {"none", "monitor_only", "monitor_and_output"}}}},
+        {"bus", "Audio bus", "bus", {}},
+        {"volume", "Volume", "number", {{"min", 0.0}, {"max", 1.0}}},
         {"play_count", "Play count", "number", {{"min", 0}}},
         {"rate", "Rate", "number", {{"min", 0.03}, {"max", 33.0}}},
         {"preserve_pitch", "Preserve pitch", "bool", {}},
@@ -127,6 +130,13 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
     return d;
 }
 
+nlohmann::json VideoCueType::default_params() const {
+    return {{"play_count", 1}, {"rate", 1.0}, {"preserve_pitch", true},
+            {"bus", spectra::kMainBusId}, {"volume", 1.0},
+            {"x", 0.0}, {"y", 0.0}, {"scale", 1.0}, {"rotation", 0.0},
+            {"opacity", 1.0}, {"anchor", "center"}, {"fill", "fit"}};
+}
+
 bool VideoCueType::validate(const spectra::Cue& cue) const {
     if (cue.target.empty()) return false;
     std::error_code ec;
@@ -134,16 +144,16 @@ bool VideoCueType::validate(const spectra::Cue& cue) const {
 }
 
 std::optional<Ms> VideoCueType::duration_of(const spectra::Cue& cue) const {
-    AudioParams p = audio_params_from_cue(cue, default_monitoring_);
+    AudioParams p = audio_params_from_cue(cue);
     return effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count);
 }
 
 std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
     const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) {
-    AudioParams p = audio_params_from_cue(cue, default_monitoring_);
+    AudioParams p = audio_params_from_cue(cue);
     GeometryParams g = geometry_params_from_cue(cue);
     auto dur = effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count);
-    return std::make_unique<VideoCueInstance>(obs_, pool_, std::move(p), g, dur,
+    return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur,
                                               std::move(callbacks));
 }
 

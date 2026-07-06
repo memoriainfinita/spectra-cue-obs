@@ -23,13 +23,13 @@ std::optional<spectra::Ms> effective_media_duration(std::optional<spectra::Ms> b
 // then attach_to_channel().
 class MediaPlayback {
 public:
-    MediaPlayback(ObsBackend& obs, ChannelPool& pool) : obs_(obs), pool_(pool) {}
+    MediaPlayback(ObsBackend& obs, ChannelPool& pool) : obs_(obs), pool_(&pool) {}
+    explicit MediaPlayback(ObsBackend& obs) : obs_(obs) {}   // bus mode only, no channel
     ~MediaPlayback() { stop(); }
     MediaPlayback(const MediaPlayback&) = delete;
     MediaPlayback& operator=(const MediaPlayback&) = delete;
 
-    bool create(const std::string& name, const MediaSettings& settings, float master_volume,
-                std::uint32_t track_mask, MonitoringType monitoring,
+    bool create(const std::string& name, const MediaSettings& settings,
                 std::function<void()> on_ended);
     // Bus mode (spec 3b §A): the source is a private bus member, no channel.
     bool create_for_bus(const std::string& name, const MediaSettings& settings,
@@ -66,7 +66,7 @@ public:
 
 private:
     ObsBackend& obs_;
-    ChannelPool& pool_;
+    ChannelPool* pool_{nullptr};
     int channel_{-1};
     SourceHandle handle_{};
     SourceHandle bus_{};

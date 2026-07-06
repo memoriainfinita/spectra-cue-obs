@@ -2,6 +2,7 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/engine.h>
 #include <spectra_host/audio_cue.h>
+#include <spectra_host/bus_manager.h>
 #include <spectra_host/bridge_snapshot.h>
 #include "fake_obs_backend.h"
 
@@ -19,8 +20,10 @@ struct Fixture {
     EventBus bus;
     FakeObsBackend obs;
     ChannelPool pool{50, 55};
+    BusManager buses{obs, pool, bus, MonitoringType::none};
     Fixture() {
-        registry.register_type(std::make_shared<AudioCueType>(obs, pool, MonitoringType::none));
+        Show bs; bs.buses.push_back(Bus::main()); buses.reconcile(bs);
+        registry.register_type(std::make_shared<AudioCueType>(obs, buses));
     }
     Engine engine{clock, registry, bus};
 };

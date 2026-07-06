@@ -6,22 +6,22 @@
 
 namespace spectra::host {
 
-static MonitoringType mon_parse(const std::string& s, MonitoringType fallback) {
-    if (s == "none") return MonitoringType::none;
-    if (s == "monitor_only") return MonitoringType::monitor_only;
-    if (s == "monitor_and_output") return MonitoringType::monitor_and_output;
-    return fallback;
-}
-
-AudioParams audio_params_from_cue(const spectra::Cue& cue, MonitoringType default_monitoring) {
+AudioParams audio_params_from_cue(const spectra::Cue& cue) {
     AudioParams p;
     p.file = cue.target;
     const auto& j = cue.params;
     p.play_count = j.value("play_count", 1);
     p.rate = j.value("rate", 1.0);
     p.preserve_pitch = j.value("preserve_pitch", true);
-    if (j.contains("levels")) p.levels = j["levels"].get<std::vector<std::vector<double>>>();
-    p.monitoring = mon_parse(j.value("monitoring", std::string()), default_monitoring);
+    p.bus = j.value("bus", std::string(spectra::kMainBusId));
+    if (j.contains("volume")) {
+        p.volume = static_cast<float>(j["volume"].get<double>());
+    } else if (j.contains("levels")) {
+        // Legacy v1 matrix: derive the master volume; routing now lives in
+        // the bus, so the mask is dropped and legacy monitoring is ignored.
+        p.volume = master_volume_from_levels(
+            j["levels"].get<std::vector<std::vector<double>>>());
+    }
     p.fade_in = cue.fade_in;  // FadeSpec lives on the Cue, not in params
     return p;
 }

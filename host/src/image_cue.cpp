@@ -103,6 +103,11 @@ spectra::PropertyDescriptor ImageCueType::descriptor() const {
     return d;
 }
 
+nlohmann::json ImageCueType::default_params() const {
+    return {{"x", 0.0}, {"y", 0.0}, {"scale", 1.0}, {"rotation", 0.0},
+            {"opacity", 1.0}, {"anchor", "center"}, {"fill", "fit"}};
+}
+
 bool ImageCueType::validate(const spectra::Cue& cue) const {
     if (cue.target.empty()) return false;
     std::error_code ec;

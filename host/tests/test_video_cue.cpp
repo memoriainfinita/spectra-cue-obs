@@ -1,69 +1,98 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra_host/video_cue.h>
+#include <spectra_host/bus_manager.h>
 #include "fake_obs_backend.h"
 
 using namespace spectra;
 using namespace spectra::host;
 
-static Cue make_video(const std::string& file) {
+namespace {
+struct BusFixture {
+    FakeObsBackend obs;
+    ChannelPool pool{50, 55};
+    spectra::EventBus events;
+    BusManager buses{obs, pool, events, MonitoringType::none};
+    BusFixture() {
+        spectra::Show s;
+        s.buses.push_back(spectra::Bus::main());
+        spectra::Bus fx; fx.id = "bus-fx"; fx.name = "FX";
+        s.buses.push_back(fx);
+        buses.reconcile(s);
+    }
+    FakeObsBackend::SourceRec* member() { return obs.sources.back().get(); }
+};
+
+Cue make_video(const std::string& file) {
     Cue c = Cue::make("1", "video");
     c.target = file;
-    c.params = {{"levels", {{0.0, 0.0}}}, {"opacity", 0.8}, {"rotation", 15.0}};
+    c.params = {{"opacity", 0.8}, {"rotation", 15.0}};
     return c;
 }
+}  // namespace
 
 TEST_CASE("video cue type identity and descriptor") {
-    FakeObsBackend obs; ChannelPool pool(50, 55);
-    VideoCueType type(obs, pool, MonitoringType::none);
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
     REQUIRE(type.id() == "video");
     REQUIRE(type.descriptor().default_fade_param == std::string("opacity"));
 }
 
-TEST_CASE("video start sets geometry before the channel and configures audio") {
-    FakeObsBackend obs; ChannelPool pool(50, 55);
-    VideoCueType type(obs, pool, MonitoringType::monitor_and_output);
-    auto inst = type.create_instance(make_video("v.mp4"), CueTypeCallbacks{});
+TEST_CASE("a video cue keeps its visual channel and sends audio to the bus") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "video");
+    c.target = "v.mp4";
+    c.params = {{"bus", "bus-fx"}, {"volume", 0.5}, {"scale", 0.5}};
+    auto inst = type.create_instance(c, {});
     REQUIRE(inst->start());
-    REQUIRE_FALSE(obs.bad_geometry_order);
-    auto h = obs.channels[50];
-    REQUIRE(h);
-    REQUIRE(obs.rec(h)->geometry_set);
-    REQUIRE(obs.rec(h)->geometry.rotation == Catch::Approx(15.0));
-    REQUIRE(obs.rec(h)->opacity == Catch::Approx(0.8));
-    REQUIRE(obs.rec(h)->track_mask == 0x3);       // one file channel routed to tracks 1+2
-    REQUIRE(obs.rec(h)->monitoring == MonitoringType::monitor_and_output);
+    auto* member = f.member();
+    REQUIRE(member->channel_assigned);              // visual path unchanged
+    REQUIRE(member->geometry_set);
+    REQUIRE(member->bus == f.buses.resolve("bus-fx"));
+    REQUIRE(member->member_gain == Catch::Approx(0.5f));
 }
 
-TEST_CASE("video fade_to opacity couples opacity and volume to the same ramp") {
-    FakeObsBackend obs; ChannelPool pool(50, 55);
-    VideoCueType type(obs, pool, MonitoringType::none);
-    Cue c = make_video("v.mp4");
-    c.params["opacity"] = 1.0;                    // start fully opaque, master vol 1.0
-    auto inst = type.create_instance(c, CueTypeCallbacks{});
+TEST_CASE("video start sets geometry before the channel") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    auto inst = type.create_instance(make_video("v.mp4"), CueTypeCallbacks{});
     REQUIRE(inst->start());
-    auto h = obs.channels[50];
-    inst->fade_to("opacity", 0.0, Curve{}, std::chrono::milliseconds{100});
-    inst->update(std::chrono::milliseconds{0});
-    inst->update(std::chrono::milliseconds{50});
-    REQUIRE(obs.rec(h)->opacity == Catch::Approx(0.5).margin(0.01));
-    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.5f).margin(0.01));
-    inst->update(std::chrono::milliseconds{100});
-    REQUIRE(obs.rec(h)->opacity == Catch::Approx(0.0).margin(0.01));
-    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.0f).margin(0.01));
+    REQUIRE_FALSE(f.obs.bad_geometry_order);
+    auto* member = f.member();
+    REQUIRE(member->geometry_set);
+    REQUIRE(member->geometry.rotation == Catch::Approx(15.0));
+    REQUIRE(member->opacity == Catch::Approx(0.8));
+}
+
+TEST_CASE("coupled opacity fade ramps opacity and member gain together") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "video");
+    c.target = "v.mp4";
+    c.params = {{"volume", 1.0}, {"opacity", 1.0}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    inst->fade_to("opacity", 0.0, spectra::Curve{}, spectra::Ms{100});
+    inst->update(spectra::Ms{0});
+    inst->update(spectra::Ms{100});
+    auto* member = f.member();
+    REQUIRE(member->opacity == Catch::Approx(0.0));
+    REQUIRE(member->member_gain == Catch::Approx(0.0f));
 }
 
 TEST_CASE("video fade_to volume leaves opacity untouched") {
-    FakeObsBackend obs; ChannelPool pool(50, 55);
-    VideoCueType type(obs, pool, MonitoringType::none);
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
     Cue c = make_video("v.mp4");
     c.params["opacity"] = 0.8;
+    c.params["volume"] = 1.0;
     auto inst = type.create_instance(c, CueTypeCallbacks{});
     REQUIRE(inst->start());
-    auto h = obs.channels[50];
+    auto* member = f.member();
     inst->fade_to("volume", 0.0, Curve{}, std::chrono::milliseconds{100});
     inst->update(std::chrono::milliseconds{0});
     inst->update(std::chrono::milliseconds{100});
-    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.0f).margin(0.01));
-    REQUIRE(obs.rec(h)->opacity == Catch::Approx(0.8).margin(0.01));   // unchanged
+    REQUIRE(member->member_gain == Catch::Approx(0.0f).margin(0.01));
+    REQUIRE(member->opacity == Catch::Approx(0.8).margin(0.01));   // unchanged
 }

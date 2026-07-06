@@ -18,15 +18,13 @@ TEST_CASE("media playback: create acquires a channel and configures, attach assi
     FakeObsBackend obs; ChannelPool pool(50, 55);
     MediaPlayback mp(obs, pool);
     MediaSettings s; s.file = "a.wav";
-    REQUIRE(mp.create("spectra_audio", s, 0.5f, 0x5, MonitoringType::monitor_only, {}));
+    REQUIRE(mp.create("spectra_audio", s, {}));
     REQUIRE(pool.in_use(50));
     REQUIRE_FALSE(obs.channels[50]);            // not attached yet
     mp.attach_to_channel();
     auto h = obs.channels[50];
     REQUIRE(h);
-    REQUIRE(obs.rec(h)->track_mask == 0x5);
-    REQUIRE(obs.rec(h)->monitoring == MonitoringType::monitor_only);
-    REQUIRE(obs.rec(h)->volume == Catch::Approx(0.5f));
+    REQUIRE(obs.rec(h)->settings.file == "a.wav");
     mp.stop();
     REQUIRE_FALSE(pool.in_use(50));
     REQUIRE(obs.rec(h)->released);
@@ -36,13 +34,13 @@ TEST_CASE("media playback: create fails cleanly when the pool is exhausted") {
     FakeObsBackend obs; ChannelPool pool(50, 50);
     (void)pool.acquire();
     MediaPlayback mp(obs, pool);
-    REQUIRE_FALSE(mp.create("spectra_audio", MediaSettings{}, 1.0f, 0, MonitoringType::none, {}));
+    REQUIRE_FALSE(mp.create("spectra_audio", MediaSettings{}, {}));
 }
 
 TEST_CASE("media playback: volume fade advances and freezes on pause") {
     FakeObsBackend obs; ChannelPool pool(50, 55);
     MediaPlayback mp(obs, pool);
-    REQUIRE(mp.create("spectra_audio", MediaSettings{}, 1.0f, 0, MonitoringType::none, {}));
+    REQUIRE(mp.create("spectra_audio", MediaSettings{}, {}));
     mp.attach_to_channel();
     auto h = obs.channels[50];
     mp.arm_volume_fade(1.0f, 0.0f, Curve{}, std::chrono::milliseconds{100});
@@ -120,7 +118,7 @@ TEST_CASE("channel mode and bus attach coexist (video pattern)") {
     SourceHandle bus = obs.create_bus("Bus", {});
     MediaPlayback mp(obs, pool);
     MediaSettings s; s.file = "v.mp4";
-    REQUIRE(mp.create("v", s, 1.0f, 0x3F, MonitoringType::none, {}));
+    REQUIRE(mp.create("v", s, {}));
     mp.attach_to_channel();
     mp.attach_to_bus(bus, 1.0f);
     auto* rec = obs.rec(mp.handle());
