@@ -26,6 +26,8 @@ enum class EventType {
     panic,
     show_edited,
     show_loaded,
+    show_modified_changed,
+    bus_level,
 };
 
 inline const char* event_type_name(EventType t) {
@@ -44,6 +46,8 @@ inline const char* event_type_name(EventType t) {
     case EventType::panic: return "panic";
     case EventType::show_edited: return "show_edited";
     case EventType::show_loaded: return "show_loaded";
+    case EventType::show_modified_changed: return "show_modified_changed";
+    case EventType::bus_level: return "bus_level";
     }
     return "unknown";
 }
@@ -55,6 +59,10 @@ struct Event {
     double progress{0.0};
     Ms position{0};  // media position for cue_progress
     std::string message;
+    std::string bus_id;      // bus_level
+    double volume{1.0};      // bus_level
+    bool mute{false};        // bus_level
+    bool modified{false};    // show_modified_changed
     Ms time{0};
 };
 

@@ -20,7 +20,7 @@ class Cue;  // defined in spectra/cue.h (task 6)
 struct PropertySpec {
     std::string key;
     std::string label;
-    std::string kind;  // "number" | "bool" | "string" | "enum" | "file" | "matrix"
+    std::string kind;  // "number" | "bool" | "string" | "enum" | "file" | "bus"
     nlohmann::json extra;  // kind-specific: min/max, enum values, file filters...
 };
 
@@ -70,6 +70,8 @@ public:
     // Effective duration for display (rate, play count, slices applied),
     // computed without loading media. nullopt = unknown / indefinite.
     virtual std::optional<Ms> duration_of(const Cue& cue) const { return std::nullopt; }
+    // Params a freshly added cue starts with (spec 3b: add_cue defaults).
+    virtual nlohmann::json default_params() const { return nlohmann::json::object(); }
     virtual std::unique_ptr<CueInstance> create_instance(const Cue& cue, CueTypeCallbacks callbacks) = 0;
 };
 
@@ -84,6 +86,12 @@ public:
     CueType* find(const std::string& id) const {
         auto it = types_.find(id);
         return it == types_.end() ? nullptr : it->second.get();
+    }
+    std::vector<CueType*> all() const {
+        std::vector<CueType*> out;
+        out.reserve(types_.size());
+        for (auto& [id, t] : types_) out.push_back(t.get());
+        return out;
     }
 
 private:

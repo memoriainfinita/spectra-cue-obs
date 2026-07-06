@@ -37,6 +37,7 @@ struct EngineSnapshot {
     std::string active_list_id;
     std::vector<std::string> broken;
     bool transport_paused{false};
+    bool modified{false};
 };
 
 class Engine {
@@ -78,6 +79,13 @@ public:
     bool undo();
     bool redo();
     UndoStack& undo_stack() { return undo_stack_; }
+
+    // Modified flag (spec 3b §B): history position + sticky external flag.
+    bool show_modified() const { return undo_stack_.is_dirty(); }
+    void mark_show_saved();       // after a successful save
+    void mark_external_dirty();   // mutations outside the history (bus fader)
+
+    CueTypeRegistry& registry() { return registry_; }
 
     std::size_t live_count(const std::string& cue_id) const;
     std::vector<CueState> live_states(const std::string& cue_id) const;
@@ -140,6 +148,7 @@ private:
     LivePtr by_serial(std::uint64_t serial) const;
     std::vector<LivePtr> live_of(const std::string& cue_id) const;
     void emit(EventType type, const std::string& cue_id, const std::string& msg = "");
+    void emit_modified_if_changed(bool was_dirty);
     void mark_broken(const std::string& cue_id, const std::string& reason);
     void reap();
 

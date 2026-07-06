@@ -48,6 +48,7 @@ add_executable(spectra-core-tests
   tests/test_dirty.cpp
   tests/test_bus_commands.cpp
   tests/test_show_v2.cpp
+  tests/test_modified.cpp
 )
 target_link_libraries(spectra-core-tests PRIVATE spectra-core)
 target_include_directories(spectra-core-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)

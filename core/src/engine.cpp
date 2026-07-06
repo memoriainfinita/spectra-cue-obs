@@ -16,6 +16,7 @@ Engine::Engine(Clock& clock, CueTypeRegistry& registry, EventBus& bus)
     main.name = "Main";
     show_.lists.push_back(main);
     show_.active_list_id = show_.lists.front().id;
+    show_.buses.push_back(Bus::main());
 }
 
 void Engine::tick() {
@@ -550,7 +551,30 @@ void Engine::emit(EventType type, const std::string& cue_id, const std::string& 
     }
 }
 
+void Engine::emit_modified_if_changed(bool was_dirty) {
+    bool now = undo_stack_.is_dirty();
+    if (now == was_dirty) return;
+    Event e;
+    e.type = EventType::show_modified_changed;
+    e.modified = now;
+    e.time = timeline_.now();
+    bus_.emit(e);
+}
+
+void Engine::mark_show_saved() {
+    bool before = undo_stack_.is_dirty();
+    undo_stack_.mark_saved();
+    emit_modified_if_changed(before);
+}
+
+void Engine::mark_external_dirty() {
+    bool before = undo_stack_.is_dirty();
+    undo_stack_.set_external_dirty();
+    emit_modified_if_changed(before);
+}
+
 void Engine::load_show(Show show) {
+    bool before = undo_stack_.is_dirty();
     // Hard stop, no fades: the old document ends here.
     auto snapshot = live_;
     for (auto& live : snapshot) stop_now(live);
@@ -559,7 +583,9 @@ void Engine::load_show(Show show) {
     if (!show_.find_list(show_.active_list_id) && !show_.lists.empty())
         show_.active_list_id = show_.lists.front().id;
     undo_stack_ = UndoStack{};
+    if (show_.buses.empty()) show_.buses.push_back(Bus::main());
     validate_all();
+    emit_modified_if_changed(before);
     emit(EventType::show_loaded, "");
 }
 
@@ -568,6 +594,9 @@ void Engine::update_cue(const Cue& edited) {
     if (!cue) return;
     *cue = edited;  // live snapshots are copies: next start picks this up
     emit(EventType::show_edited, edited.id);
+    bool before = undo_stack_.is_dirty();
+    undo_stack_.set_external_dirty();
+    emit_modified_if_changed(before);
 }
 
 void Engine::remove_cue(const std::string& cue_id) {
@@ -579,10 +608,14 @@ void Engine::remove_cue(const std::string& cue_id) {
     }
     show_.erase_cue(cue_id);
     emit(EventType::show_edited, cue_id);
+    bool before = undo_stack_.is_dirty();
+    undo_stack_.set_external_dirty();
+    emit_modified_if_changed(before);
 }
 
 void Engine::execute_command(std::unique_ptr<Command> cmd) {
     if (!cmd) return;
+    bool before = undo_stack_.is_dirty();
     for (const auto& id : cmd->cues_removed_on_apply()) {
         stop(id);
         if (CueList* list = show_.list_of(id))
@@ -591,9 +624,11 @@ void Engine::execute_command(std::unique_ptr<Command> cmd) {
     }
     undo_stack_.execute(std::move(cmd), show_);
     emit(EventType::show_edited, "");
+    emit_modified_if_changed(before);
 }
 
 bool Engine::undo() {
+    bool before = undo_stack_.is_dirty();
     if (Command* cmd = undo_stack_.next_undo())
         for (const auto& id : cmd->cues_removed_on_revert()) {
             stop(id);
@@ -602,11 +637,15 @@ bool Engine::undo() {
                     list->playhead_cue_id = next_in_sequence(*list, id);
         }
     bool ok = undo_stack_.undo(show_);
-    if (ok) emit(EventType::show_edited, "");
+    if (ok) {
+        emit(EventType::show_edited, "");
+        emit_modified_if_changed(before);
+    }
     return ok;
 }
 
 bool Engine::redo() {
+    bool before = undo_stack_.is_dirty();
     if (Command* cmd = undo_stack_.next_redo())
         for (const auto& id : cmd->cues_removed_on_apply()) {
             stop(id);
@@ -615,7 +654,10 @@ bool Engine::redo() {
                     list->playhead_cue_id = next_in_sequence(*list, id);
         }
     bool ok = undo_stack_.redo(show_);
-    if (ok) emit(EventType::show_edited, "");
+    if (ok) {
+        emit(EventType::show_edited, "");
+        emit_modified_if_changed(before);
+    }
     return ok;
 }
 
@@ -666,6 +708,7 @@ EngineSnapshot Engine::snapshot() const {
     snap.active_list_id = show_.active_list_id;
     snap.broken.assign(broken_.begin(), broken_.end());
     snap.transport_paused = transport_paused_;
+    snap.modified = undo_stack_.is_dirty();
     return snap;
 }
 
