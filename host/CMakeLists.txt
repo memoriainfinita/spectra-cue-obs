@@ -65,6 +65,8 @@ if(BUILD_SPECTRA_PLUGIN)
 
     add_library(spectra-obs MODULE
         src/plugin_main.cpp
+        src/bridge_server.cpp
+        src/bridge_server.h                         # Q_OBJECT: needs AUTOMOC
         src/browser-panel.hpp                       # Q_OBJECT: needs AUTOMOC
         ${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c
         src/real_obs_backend.cpp

@@ -130,15 +130,21 @@ std::optional<Ms> RealObsBackend::media_time(SourceHandle h) {
     return Ms{obs_source_media_get_time(src(h))};
 }
 std::optional<Ms> RealObsBackend::probe_duration(const std::string& file) {
+    if (auto it = probe_cache_.find(file); it != probe_cache_.end()) return it->second;
     obs_data_t* settings = obs_data_create();
     obs_data_set_string(settings, "local_file", file.c_str());
     obs_source_t* tmp = obs_source_create_private("ffmpeg_source", "spectra_probe", settings);
     obs_data_release(settings);
-    if (!tmp) return std::nullopt;
-    int64_t dur = obs_source_media_get_duration(tmp);
-    obs_source_release(tmp);
-    if (dur <= 0) return std::nullopt;
-    return Ms{dur};
+    std::optional<Ms> result;
+    if (tmp) {
+        int64_t dur = obs_source_media_get_duration(tmp);
+        obs_source_release(tmp);
+        if (dur > 0) result = Ms{dur};
+    }
+    // Negative results are NOT cached: a probe can fail transiently before the
+    // source backend is warm, and durations matter for the snapshot.
+    if (result) probe_cache_[file] = result;
+    return result;
 }
 
 void RealObsBackend::set_geometry(SourceHandle h, const GeometryParams& g) {

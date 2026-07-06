@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+// Core/host headers BEFORE Qt (Engine::emit vs Qt's emit macro; see plugin_main.cpp).
+#include <spectra/engine_thread.h>
+#include <spectra_host/bridge_events.h>
+#include <spectra_host/bridge_http.h>
+
+#include <cstdint>
+#include <map>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QTcpServer>
+#include <QTcpSocket>
+
+namespace spectra::host {
+
+// Thin Qt transport for the bridge (spec: Capa de transporte). All protocol
+// decisions live in bridge_* pure modules; this class only moves bytes and
+// hops threads. Owned by the OBS main (Qt) thread.
+//
+// Lifetime contract: engine-posted lambdas capture `this`, so the object must
+// outlive the EngineThread. Unload order: shutdown() -> engine teardown ->
+// delete (queued invocations pending on a destroyed QObject are dropped by Qt).
+class BridgeServer : public QObject {
+    Q_OBJECT
+public:
+    BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
+                 QObject* parent = nullptr);
+    ~BridgeServer() override;   // calls shutdown()
+
+    bool start();               // listen on 127.0.0.1, ephemeral port
+    void shutdown();            // unsubscribe from the bus, close server + sockets; idempotent
+    quint16 port() const { return server_ ? server_->serverPort() : 0; }
+    QString url() const { return QStringLiteral("http://127.0.0.1:%1/").arg(port()); }
+
+private:
+    void on_new_connection();
+    void on_ready_read(QTcpSocket* sock);
+    void handle(QTcpSocket* sock, const HttpRequest& req);
+    void serve_static(QTcpSocket* sock, const HttpRequest& req);
+    void begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
+    void deliver_event(const spectra::Event& e);   // runs on the Qt thread
+
+    spectra::EngineThread& engine_;
+    spectra::EventBus& bus_;
+    QTcpServer* server_{nullptr};
+    std::string token_;
+    std::map<QTcpSocket*, HttpRequestBuffer> buffers_;
+    std::vector<QPointer<QTcpSocket>> sse_clients_;
+    ProgressThrottle throttle_;
+    std::uint64_t next_event_id_{0};
+    std::uint64_t bus_subscription_{0};
+};
+
+}  // namespace spectra::host

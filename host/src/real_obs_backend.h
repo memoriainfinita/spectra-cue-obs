@@ -37,6 +37,7 @@ private:
     // lives on the inner source's filter list).
     struct Visual { obs_scene* scene{nullptr}; obs_scene_item* item{nullptr}; obs_source* filter{nullptr}; };
     std::map<obs_source*, Visual> visuals_;
+    std::map<std::string, std::optional<Ms>> probe_cache_;  // file -> duration; spec: snapshot must not re-probe
 };
 
 }  // namespace spectra::host
