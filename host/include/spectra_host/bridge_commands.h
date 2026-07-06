@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <filesystem>
+#include <optional>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -9,20 +10,37 @@ namespace spectra { class Engine; }
 
 namespace spectra::host {
 
+class BusManager;
+
+// Per-session host state owned by the engine thread (spec 3b §D).
+struct SessionState {
+    std::filesystem::path show_path;   // empty = never saved
+};
+
 struct CommandResult {
     bool ok{false};
     std::string error;
+    nlohmann::json data;               // optional payload, merged by result_json
+};
+
+// Everything a command may reach. `buses`/`session` are null in pure command
+// tests; Task 9's file/bus commands require them.
+struct BridgeContext {
+    spectra::Engine& engine;
+    BusManager* buses{nullptr};
+    SessionState* session{nullptr};
 };
 
 // Runs ON THE ENGINE THREAD (the transport posts it). ok=true means accepted
 // and executed against the engine's queue semantics; outcomes still travel as
-// events (spec: the UI never assumes success). open_show is transport-only
-// (needs the Qt file dialog) and is rejected here.
-CommandResult apply_command(spectra::Engine& engine, const nlohmann::json& body);
+// events (spec: the UI never assumes success). open_show/pick_file are
+// transport-only for their dialog halves.
+CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body);
 
 // Load + Engine::load_show + playhead to the first cue of the active list
-// (user decision). Runs on the engine thread.
-CommandResult open_show_on_engine(spectra::Engine& engine, const std::filesystem::path& path);
+// (user decision). Runs on the engine thread. Guards land in Task 9.
+CommandResult open_show_on_engine(BridgeContext& ctx, const std::filesystem::path& path,
+                                  bool force, bool from_autosave);
 
 nlohmann::json result_json(const CommandResult& r);
 
