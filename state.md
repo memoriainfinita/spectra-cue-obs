@@ -607,6 +607,18 @@ instancia `done` swithout reap; se añadió `engine.tick()` antes del assert (el
 ocurre en el loop del EngineThread). (2) T14 build del plugin — `has_newer_autosave` sin
 resolver en `bridge_server.cpp`; faltaba `#include <spectra/show_io.h>`.
 
-Pendiente: smoke-test manual en OBS (`docs/smoke-test-editing-buses.md`, plugin ya
-instalado). Gatea el cierre real del plan 3b. Siguiente tras el smoke: plan 3c (timeline +
-cart + relink).
+Smoke-test parcial (misma sesión, plugin instalado y OBS lanzado): la parte funcional
+conducida por API contra OBS vivo pasó (migración v1→v2, buses, edición, ciclo de archivo,
+autosave+recovery), con **audio confirmado a oído por el usuario** a través del bus. Dos
+bugs abiertos, documentados en `docs/debug-notes-3b-smoke.md`:
+1. **Audio (Task 13):** el hilo bomba desincroniza — OBS loguea buffering creciente (hasta
+   533 ms) para el bus/source. Fallback pre-autorizado: esquema clock-member de la PoC.
+2. **UI al dar GO:** el usuario ve campos duplicándose + "reconnecting". No se reproduce en
+   Chrome estándar con la secuencia exacta de eventos; root cause sin encontrar. La caza en
+   vivo del CEF se contaminó con el QMessageBox de recovery (modal → bloquea el hilo Qt →
+   0 frames SSE). Retomar con setup limpio (borrar el `.autosave` colgado, CEF debugging en
+   :9222 —ya probado—, GO sin diálogos abiertos).
+
+Handoff recomendado al 55% de contexto. Pendiente: cerrar los dos bugs y completar el
+checklist manual antes de dar 3b por cerrado; luego plan 3c (timeline + cart + relink).
+Limpieza pendiente: desinstalar `spectra-poc.dll` (carga en paralelo, requiere OBS cerrado).
