@@ -2,9 +2,13 @@
 #include "real_obs_backend.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include <obs.h>
+#include <obs-module.h>
+#include <media-io/audio-io.h>
+#include <util/platform.h>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -191,6 +195,268 @@ void RealObsBackend::set_opacity(SourceHandle h, double o) {
     obs_data_set_double(s, "opacity", o);
     obs_source_update(it->second.filter, s);
     obs_data_release(s);
+}
+
+namespace {
+const char* bus_get_name(void*) { return "Spectra Bus"; }
+void* bus_create(obs_data_t*, obs_source_t*) { return bzalloc(1); }
+void bus_destroy(void* data) { bfree(data); }
+struct obs_source_info g_bus_info;
+}  // namespace
+
+void register_bus_source() {
+    g_bus_info.id = "spectra_bus";
+    g_bus_info.type = OBS_SOURCE_TYPE_INPUT;
+    g_bus_info.output_flags = OBS_SOURCE_AUDIO;
+    g_bus_info.get_name = bus_get_name;
+    g_bus_info.create = bus_create;
+    g_bus_info.destroy = bus_destroy;
+    obs_register_source(&g_bus_info);
+}
+
+RealObsBackend::~RealObsBackend() {
+    pump_running_ = false;
+    if (pump_.joinable()) pump_.join();
+}
+
+RealObsBackend::BusState* RealObsBackend::bus_state(SourceHandle h) {
+    auto it = buses_.find(static_cast<obs_source*>(h.ptr));
+    return it == buses_.end() ? nullptr : it->second.get();
+}
+
+void RealObsBackend::on_bus_volume(void* data, calldata_t* cd) {
+    auto* bus = static_cast<BusState*>(data);
+    (void)cd;
+    if (bus->on_level)
+        bus->on_level(obs_source_get_volume(bus->source),
+                      obs_source_muted(bus->source));
+}
+
+void RealObsBackend::on_bus_mute(void* data, calldata_t* cd) { on_bus_volume(data, cd); }
+
+SourceHandle RealObsBackend::create_bus(const std::string& name,
+                                        std::function<void(float, bool)> on_level) {
+    struct obs_audio_info oai;
+    if (obs_get_audio_info(&oai)) {
+        mix_rate_ = oai.samples_per_sec;
+        mix_channels_ = get_audio_channels(oai.speakers);
+    }
+    obs_source_t* source = obs_source_create("spectra_bus", name.c_str(), nullptr, nullptr);
+    if (!source) return SourceHandle{};
+    auto bus = std::make_unique<BusState>();
+    bus->source = source;
+    bus->on_level = std::move(on_level);
+    signal_handler_t* sh = obs_source_get_signal_handler(source);
+    signal_handler_connect(sh, "volume", on_bus_volume, bus.get());
+    signal_handler_connect(sh, "mute", on_bus_mute, bus.get());
+    SourceHandle h{source};
+    {
+        std::lock_guard<std::mutex> lk(bus_mx_);
+        buses_[source] = std::move(bus);
+    }
+    start_pump_if_needed();
+    return h;
+}
+
+// LOCK ORDER RULE: never call into libobs while holding bus_mx_. The capture
+// callback runs under libobs' internal audio_cb_mutex and takes bus_mx_; a
+// libobs call under bus_mx_ that also takes audio_cb_mutex (add/remove capture
+// callback) would deadlock the engine thread against the audio thread. So:
+// mutate the maps under bus_mx_, do libobs calls outside it, and keep the
+// extracted Member/CaptureCtx alive (locals) until the callback is removed.
+
+void RealObsBackend::destroy_bus(SourceHandle h) {
+    auto* source = static_cast<obs_source*>(h.ptr);
+    if (!source) return;
+    std::unique_ptr<BusState> bus;
+    std::vector<std::unique_ptr<CaptureCtx>> ctxs;   // keep alive past the removals
+    {
+        std::lock_guard<std::mutex> lk(bus_mx_);
+        auto it = buses_.find(source);
+        if (it == buses_.end()) return;
+        bus = std::move(it->second);
+        buses_.erase(it);
+        for (auto& m : bus->members) {
+            auto cit = capture_ctx_.find(m->source);
+            if (cit != capture_ctx_.end()) {
+                ctxs.push_back(std::move(cit->second));
+                capture_ctx_.erase(cit);
+            }
+        }
+    }
+    // Members still hanging (instances should have detached already).
+    for (auto& ctx : ctxs) {
+        obs_source_remove_audio_capture_callback(ctx->member->source, on_member_audio,
+                                                 ctx.get());
+        obs_source_remove_active_child(source, ctx->member->source);
+    }
+    signal_handler_t* sh = obs_source_get_signal_handler(source);
+    signal_handler_disconnect(sh, "volume", on_bus_volume, bus.get());
+    signal_handler_disconnect(sh, "mute", on_bus_mute, bus.get());
+    obs_source_release(source);
+    stop_pump_if_idle();
+}
+
+void RealObsBackend::attach_to_bus(SourceHandle bus_h, SourceHandle member_h) {
+    auto* bus_src = static_cast<obs_source*>(bus_h.ptr);
+    auto* member = static_cast<obs_source*>(member_h.ptr);
+    if (!bus_src || !member) return;
+    auto m = std::make_unique<Member>();
+    m->source = member;
+    auto ctx = std::make_unique<CaptureCtx>();
+    CaptureCtx* ctx_raw = ctx.get();
+    {
+        std::lock_guard<std::mutex> lk(bus_mx_);
+        auto it = buses_.find(bus_src);
+        if (it == buses_.end()) return;
+        *ctx = {this, it->second.get(), m.get()};
+        it->second->members.push_back(std::move(m));
+        capture_ctx_[member] = std::move(ctx);
+    }
+    // Active child so the media decodes; capture feeds the mix; direct path
+    // silenced — the member's audio reaches OBS only through the bus.
+    obs_source_add_active_child(bus_src, member);
+    obs_source_add_audio_capture_callback(member, on_member_audio, ctx_raw);
+    obs_source_set_audio_mixers(member, 0);
+    obs_source_set_monitoring_type(member, OBS_MONITORING_TYPE_NONE);
+}
+
+void RealObsBackend::detach_from_bus(SourceHandle bus_h, SourceHandle member_h) {
+    auto* bus_src = static_cast<obs_source*>(bus_h.ptr);
+    auto* member = static_cast<obs_source*>(member_h.ptr);
+    if (!bus_src || !member) return;
+    std::unique_ptr<CaptureCtx> ctx;   // stays alive until the callback is removed
+    std::unique_ptr<Member> m;
+    {
+        std::lock_guard<std::mutex> lk(bus_mx_);
+        auto cit = capture_ctx_.find(member);
+        if (cit != capture_ctx_.end()) {
+            ctx = std::move(cit->second);
+            capture_ctx_.erase(cit);
+        }
+        auto it = buses_.find(bus_src);
+        if (it != buses_.end()) {
+            auto& ms = it->second->members;
+            for (auto mit = ms.begin(); mit != ms.end(); ++mit) {
+                if ((*mit)->source == member) {
+                    m = std::move(*mit);
+                    ms.erase(mit);
+                    break;
+                }
+            }
+        }
+    }
+    if (ctx) obs_source_remove_audio_capture_callback(member, on_member_audio, ctx.get());
+    obs_source_remove_active_child(bus_src, member);
+}
+
+void RealObsBackend::set_member_gain(SourceHandle member, float gain) {
+    if (member) obs_source_set_volume(static_cast<obs_source*>(member.ptr), gain);
+}
+
+float RealObsBackend::bus_volume(SourceHandle h) {
+    return h ? obs_source_get_volume(static_cast<obs_source*>(h.ptr)) : 0.f;
+}
+void RealObsBackend::set_bus_volume(SourceHandle h, float v) {
+    if (h) obs_source_set_volume(static_cast<obs_source*>(h.ptr), v);
+}
+bool RealObsBackend::bus_mute(SourceHandle h) {
+    return h && obs_source_muted(static_cast<obs_source*>(h.ptr));
+}
+void RealObsBackend::set_bus_mute(SourceHandle h, bool m) {
+    if (h) obs_source_set_muted(static_cast<obs_source*>(h.ptr), m);
+}
+std::uint32_t RealObsBackend::audio_mixers(SourceHandle h) {
+    return h ? obs_source_get_audio_mixers(static_cast<obs_source*>(h.ptr)) : 0;
+}
+MonitoringType RealObsBackend::monitoring(SourceHandle h) {
+    if (!h) return MonitoringType::none;
+    switch (obs_source_get_monitoring_type(static_cast<obs_source*>(h.ptr))) {
+    case OBS_MONITORING_TYPE_MONITOR_ONLY: return MonitoringType::monitor_only;
+    case OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT: return MonitoringType::monitor_and_output;
+    default: return MonitoringType::none;
+    }
+}
+void RealObsBackend::set_source_name(SourceHandle h, const std::string& n) {
+    if (h) obs_source_set_name(static_cast<obs_source*>(h.ptr), n.c_str());
+}
+
+// Capture thread: buffer this member's samples with its gain applied.
+// The pump thread drains the rings on a wall clock.
+void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
+                                     const struct audio_data* audio, bool muted) {
+    auto* ctx = static_cast<CaptureCtx*>(param);
+    if (!audio->frames) return;
+    float gain = muted ? 0.0f : obs_source_get_volume(source);
+    std::lock_guard<std::mutex> lk(ctx->self->bus_mx_);
+    for (std::size_t ch = 0; ch < ctx->self->mix_channels_; ++ch) {
+        const float* in = reinterpret_cast<const float*>(audio->data[ch]);
+        if (!in) continue;
+        auto& ring = ctx->member->ring[ch];
+        for (std::uint32_t i = 0; i < audio->frames; ++i)
+            ring.push_back(in[i] * gain);
+        while (ring.size() > ctx->self->mix_rate_)   // cap ~1 s
+            ring.pop_front();
+    }
+}
+
+void RealObsBackend::start_pump_if_needed() {
+    if (pump_running_.exchange(true)) return;
+    if (pump_.joinable()) pump_.join();
+    pump_ = std::thread([this] { pump_loop(); });
+}
+
+void RealObsBackend::stop_pump_if_idle() {
+    std::size_t count;
+    {
+        std::lock_guard<std::mutex> lk(bus_mx_);
+        count = buses_.size();
+    }
+    if (count == 0) {
+        pump_running_ = false;
+        if (pump_.joinable()) pump_.join();
+    }
+}
+
+void RealObsBackend::pump_loop() {
+    using namespace std::chrono;
+    auto last = steady_clock::now();
+    std::vector<float> mix[MAX_AUDIO_CHANNELS];
+    while (pump_running_) {
+        std::this_thread::sleep_for(milliseconds(10));
+        auto now = steady_clock::now();
+        auto elapsed = duration_cast<microseconds>(now - last).count();
+        last = now;
+        if (elapsed > 100000) elapsed = 100000;   // cap a stalled tick at 100 ms
+        std::uint32_t frames =
+            static_cast<std::uint32_t>((static_cast<std::uint64_t>(elapsed) * mix_rate_) / 1000000);
+        if (frames == 0) continue;
+        std::lock_guard<std::mutex> lk(bus_mx_);
+        for (auto& [source, bus] : buses_) {
+            if (bus->members.empty()) continue;
+            for (std::size_t ch = 0; ch < mix_channels_; ++ch)
+                mix[ch].assign(frames, 0.0f);
+            for (auto& m : bus->members) {
+                for (std::size_t ch = 0; ch < mix_channels_; ++ch) {
+                    auto& ring = m->ring[ch];
+                    std::size_t n = std::min<std::size_t>(frames, ring.size());
+                    for (std::size_t i = 0; i < n; ++i) {
+                        mix[ch][i] += ring.front();
+                        ring.pop_front();
+                    }
+                }
+            }
+            struct obs_source_audio out = {};
+            for (std::size_t ch = 0; ch < mix_channels_; ++ch)
+                out.data[ch] = reinterpret_cast<const std::uint8_t*>(mix[ch].data());
+            out.frames = frames;
+            out.format = AUDIO_FORMAT_FLOAT_PLANAR;
+            out.samples_per_sec = mix_rate_;
+            out.speakers = static_cast<enum speaker_layout>(mix_channels_);
+            out.timestamp = os_gettime_ns();
+            obs_source_output_audio(source, &out);
+        }
+    }
 }
 
 }  // namespace spectra::host

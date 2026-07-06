@@ -1,14 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+// This header is plugin-only (never in the test target), so unlike the seam it
+// MAY include libobs directly — the bus mix needs obs_source_t, audio_data,
+// calldata_t and MAX_AUDIO_CHANNELS for real.
+#include <obs.h>
+#include <media-io/audio-io.h>
+
+#include <atomic>
+#include <cstdint>
+#include <deque>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 #include <spectra_host/obs_backend.h>
 
-struct obs_scene;
-struct obs_scene_item;   // libobs tag; obs_sceneitem_t = struct obs_scene_item
-struct obs_source;
-
 namespace spectra::host {
+
+// Registers the "spectra_bus" source type (OBS_SOURCE_AUDIO input). Call once
+// from obs_module_load, before any bus is created.
+void register_bus_source();
 
 // The only libobs-touching component. Mechanisms validated in the PoC
 // (docs/poc-resultados.md): ffmpeg_source on an output channel, volume ramp,
@@ -16,6 +29,7 @@ namespace spectra::host {
 // color_filter_v2 opacity for the visual cue-types.
 class RealObsBackend : public ObsBackend {
 public:
+    ~RealObsBackend() override;
     SourceHandle create_media_source(const std::string& name, const MediaSettings&,
                                      std::function<void()> on_ended) override;
     SourceHandle create_image_source(const std::string& name, const std::string& file) override;
@@ -31,6 +45,19 @@ public:
     std::optional<Ms> probe_duration(const std::string& file) override;
     void set_geometry(SourceHandle, const GeometryParams&) override;
     void set_opacity(SourceHandle, double) override;
+    SourceHandle create_bus(const std::string& name,
+                            std::function<void(float, bool)> on_level) override;
+    void destroy_bus(SourceHandle) override;
+    void attach_to_bus(SourceHandle bus, SourceHandle member) override;
+    void detach_from_bus(SourceHandle bus, SourceHandle member) override;
+    void set_member_gain(SourceHandle member, float gain) override;
+    float bus_volume(SourceHandle) override;
+    void set_bus_volume(SourceHandle, float) override;
+    bool bus_mute(SourceHandle) override;
+    void set_bus_mute(SourceHandle, bool) override;
+    std::uint32_t audio_mixers(SourceHandle) override;
+    MonitoringType monitoring(SourceHandle) override;
+    void set_source_name(SourceHandle, const std::string&) override;
 
 private:
     // inner source -> its private-scene wrapper (scene owns the item; the filter
@@ -38,6 +65,34 @@ private:
     struct Visual { obs_scene* scene{nullptr}; obs_scene_item* item{nullptr}; obs_source* filter{nullptr}; };
     std::map<obs_source*, Visual> visuals_;
     std::map<std::string, std::optional<Ms>> probe_cache_;  // file -> duration; spec: snapshot must not re-probe
+
+    struct Member {
+        obs_source* source{nullptr};
+        std::deque<float> ring[MAX_AUDIO_CHANNELS];   // gain applied at capture
+    };
+    struct BusState {
+        obs_source* source{nullptr};
+        std::function<void(float, bool)> on_level;
+        std::vector<std::unique_ptr<Member>> members;
+    };
+    struct CaptureCtx { RealObsBackend* self; BusState* bus; Member* member; };
+
+    static void on_member_audio(void* param, obs_source_t* source,
+                                const struct audio_data* audio, bool muted);
+    static void on_bus_volume(void* data, calldata_t* cd);
+    static void on_bus_mute(void* data, calldata_t* cd);
+    void pump_loop();
+    void start_pump_if_needed();
+    void stop_pump_if_idle();
+    BusState* bus_state(SourceHandle h);
+
+    std::mutex bus_mx_;                 // guards buses_/members/rings (audio threads)
+    std::map<obs_source*, std::unique_ptr<BusState>> buses_;
+    std::map<obs_source*, std::unique_ptr<CaptureCtx>> capture_ctx_;   // member -> ctx
+    std::thread pump_;
+    std::atomic<bool> pump_running_{false};
+    std::size_t mix_channels_{2};
+    std::uint32_t mix_rate_{48000};
 };
 
 }  // namespace spectra::host
