@@ -2,8 +2,10 @@
 #pragma once
 // Core/host headers BEFORE Qt (Engine::emit vs Qt's emit macro; see plugin_main.cpp).
 #include <spectra/engine_thread.h>
+#include <spectra_host/bridge_commands.h>
 #include <spectra_host/bridge_events.h>
 #include <spectra_host/bridge_http.h>
+#include <spectra_host/bus_manager.h>
 
 #include <cstdint>
 #include <map>
@@ -30,7 +32,8 @@ class BridgeServer : public QObject {
     Q_OBJECT
 public:
     BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
-                 QObject* parent = nullptr);
+                 spectra::CueTypeRegistry& registry, SessionState* session,
+                 BusManager* buses, QObject* parent = nullptr);
     ~BridgeServer() override;   // calls shutdown()
 
     bool start();               // listen on 127.0.0.1, ephemeral port
@@ -44,10 +47,16 @@ private:
     void handle(QTcpSocket* sock, const HttpRequest& req);
     void serve_static(QTcpSocket* sock, const HttpRequest& req);
     void begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
+    void begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
+    void begin_pick_file(QPointer<QTcpSocket> sock, const nlohmann::json& body);
+    void respond(QPointer<QTcpSocket> sock, const CommandResult& r);
     void deliver_event(const spectra::Event& e);   // runs on the Qt thread
 
     spectra::EngineThread& engine_;
     spectra::EventBus& bus_;
+    spectra::CueTypeRegistry& registry_;
+    SessionState* session_;
+    BusManager* buses_;
     QTcpServer* server_{nullptr};
     std::string token_;
     std::map<QTcpSocket*, HttpRequestBuffer> buffers_;

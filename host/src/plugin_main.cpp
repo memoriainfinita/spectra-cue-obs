@@ -2,6 +2,7 @@
 // Core and host headers FIRST: the core has a private Engine::emit method, and
 // Qt defines `emit` as a keyword macro. Parsing the core headers before any Qt
 // header (include guards keep them parsed once) avoids that macro collision.
+#include <fstream>
 #include <memory>
 #include <string>
 
@@ -10,6 +11,8 @@
 #include <spectra_host/audio_cue.h>
 #include <spectra_host/image_cue.h>
 #include <spectra_host/video_cue.h>
+#include <spectra_host/bridge_commands.h>
+#include <spectra_host/bus_manager.h>
 #include <spectra_host/channel_pool.h>
 #include "real_obs_backend.h"
 #include "bridge_server.h"   // self-includes core first, then Qt
@@ -18,7 +21,9 @@
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <plugin-support.h>
+#include <util/platform.h>
 
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -35,7 +40,11 @@ CueTypeRegistry g_registry;
 EventBus g_bus;
 RealObsBackend g_backend;
 std::unique_ptr<ChannelPool> g_pool;
+std::unique_ptr<BusManager> g_buses;
 std::unique_ptr<EngineThread> g_engine;
+AppSettings g_settings;
+SessionState g_session;
+QTimer* g_autosave_timer = nullptr;
 QCef* g_cef = nullptr;
 spectra::host::BridgeServer* g_bridge = nullptr;
 obs_hotkey_id g_go_hotkey = OBS_INVALID_HOTKEY_ID;
@@ -72,20 +81,50 @@ static void on_pause_hotkey(void*, obs_hotkey_id, obs_hotkey_t*, bool pressed) {
 }
 
 bool obs_module_load(void) {
+    register_bus_source();   // before any bus source can be created
     obs_log(LOG_INFO, "spectra host loaded (version %s)", PLUGIN_VERSION);
     return true;
 }
 
 void obs_module_post_load(void) {
-    AppSettings settings;  // TODO(plan 3b): load from OBS config dir
-    g_pool = std::make_unique<ChannelPool>(settings.pool_lo, settings.pool_hi);
+    // Settings from the config dir (absent -> write defaults, self-documenting).
+    char* cfg = obs_module_config_path("settings.json");
+    std::filesystem::path cfg_path = cfg ? cfg : "";
+    if (cfg) bfree(cfg);
+    if (!cfg_path.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(cfg_path.parent_path(), ec);
+        std::ifstream in(cfg_path);
+        if (in) {
+            nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+            if (!j.is_discarded()) g_settings = app_settings_from_json(j);
+            else obs_log(LOG_WARNING, "spectra: settings.json invalid, using defaults");
+        } else {
+            std::ofstream out(cfg_path);
+            out << app_settings_to_json(g_settings).dump(2);
+            obs_log(LOG_INFO, "spectra: wrote default settings to %s",
+                    cfg_path.string().c_str());
+        }
+    }
+    g_pool = std::make_unique<ChannelPool>(g_settings.pool_lo, g_settings.pool_hi);
+    g_buses = std::make_unique<BusManager>(g_backend, *g_pool, g_bus,
+                                           g_settings.default_monitoring);
+    g_buses->set_warn([](const std::string& w) {
+        obs_log(LOG_WARNING, "spectra: %s", w.c_str());
+    });
+    g_registry.register_type(std::make_shared<AudioCueType>(g_backend, *g_buses));
     g_registry.register_type(
-        std::make_shared<AudioCueType>(g_backend, *g_pool, settings.default_monitoring));
-    g_registry.register_type(
-        std::make_shared<VideoCueType>(g_backend, *g_pool, settings.default_monitoring));
+        std::make_shared<VideoCueType>(g_backend, *g_pool, *g_buses));
     g_registry.register_type(std::make_shared<ImageCueType>(g_backend, *g_pool));
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
+    g_buses->set_poster([](std::function<void(Engine&)> fn) {
+        if (g_engine) g_engine->post(std::move(fn));
+    });
+    {
+        Ms fade = g_settings.panic_fade;
+        g_engine->post([fade](Engine& e) { e.set_panic_fade(fade); });
+    }
 
     // Telemetry: log engine events (skip the per-tick progress spam).
     g_bus.subscribe([](const Event& e) {
@@ -98,7 +137,8 @@ void obs_module_post_load(void) {
                     e.cue_id.c_str());
     });
 
-    g_bridge = new spectra::host::BridgeServer(*g_engine, g_bus);
+    g_bridge = new spectra::host::BridgeServer(*g_engine, g_bus, g_registry,
+                                               &g_session, g_buses.get());
     if (g_bridge->start())
         obs_log(LOG_INFO, "spectra: bridge on %s", g_bridge->url().toUtf8().constData());
     else
@@ -121,19 +161,33 @@ void obs_module_post_load(void) {
         layout->addWidget(g_cef->create_widget(container, g_bridge->url().toStdString(), nullptr));
         obs_frontend_add_dock_by_id("spectra_dock", "Spectra", container);
     }
+
+    // Autosave on the Qt thread; the tick body runs on the engine thread.
+    g_autosave_timer = new QTimer();
+    g_autosave_timer->setInterval(static_cast<int>(g_settings.autosave_interval.count()));
+    QObject::connect(g_autosave_timer, &QTimer::timeout, [] {
+        if (!g_engine) return;
+        g_engine->post([](Engine& e) {
+            BridgeContext ctx{e, g_buses.get(), &g_session};
+            autosave_on_engine(ctx);
+        });
+    });
+    g_autosave_timer->start();
 }
 
 void obs_module_unload(void) {
+    if (g_autosave_timer) { g_autosave_timer->stop(); delete g_autosave_timer; g_autosave_timer = nullptr; }
     if (g_go_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_go_hotkey);
     if (g_panic_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_panic_hotkey);
     if (g_pause_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_pause_hotkey);
     // Order matters (spec: shutdown order + BridgeServer lifetime contract):
     // sockets and bus subscription down first, then the engine joins (a lambda
-    // mid-run that captured the bridge still finds it alive), then delete —
+    // mid-run that captured the bridge/buses still finds them alive), then delete —
     // Qt drops queued invocations pending on a destroyed QObject.
     if (g_bridge) g_bridge->shutdown();          // sockets + bus subscription down
-    if (g_engine) g_engine.reset();              // join; in-flight posts see a live bridge
+    if (g_engine) g_engine.reset();              // join; in-flight posts see live bridge + buses
     if (g_bridge) { delete g_bridge; g_bridge = nullptr; }
+    g_buses.reset();                             // destroys remaining source-buses
     g_pool.reset();
     obs_log(LOG_INFO, "spectra host unloaded");
 }

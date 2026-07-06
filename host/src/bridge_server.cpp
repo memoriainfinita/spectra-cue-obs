@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "bridge_server.h"
 
+#include <spectra/show_io.h>
 #include <spectra_host/bridge_commands.h>
 #include <spectra_host/bridge_routes.h>
 #include <spectra_host/bridge_snapshot.h>
@@ -13,6 +14,7 @@
 
 #include <QFileDialog>
 #include <QFile>
+#include <QMessageBox>
 #include <QMetaObject>
 #include <QRandomGenerator>
 #include <QWidget>
@@ -32,8 +34,10 @@ std::string random_token() {
 }  // namespace
 
 BridgeServer::BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
-                           QObject* parent)
-    : QObject(parent), engine_(engine), bus_(bus), token_(random_token()) {}
+                           spectra::CueTypeRegistry& registry, SessionState* session,
+                           BusManager* buses, QObject* parent)
+    : QObject(parent), engine_(engine), bus_(bus), registry_(registry),
+      session_(session), buses_(buses), token_(random_token()) {}
 
 BridgeServer::~BridgeServer() { shutdown(); }
 
@@ -112,10 +116,15 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         sse_clients_.push_back(sock);
         return;   // held open; cleaned up via disconnected/QPointer
     }
+    case Route::api_descriptors:
+        sock->write(QByteArray::fromStdString(http_response(
+            200, "application/json", descriptors_json(registry_).dump())));
+        sock->disconnectFromHost();
+        return;
     case Route::api_snapshot: {
         QPointer<QTcpSocket> guard(sock);
         engine_.post([this, guard](spectra::Engine& e) {
-            nlohmann::json snap = snapshot_json(e);   // engine thread
+            nlohmann::json snap = snapshot_json(e, session_, buses_);   // engine thread
             QMetaObject::invokeMethod(this, [guard, snap = std::move(snap)] {
                 if (!guard) return;                    // client left meanwhile
                 guard->write(QByteArray::fromStdString(
@@ -133,21 +142,16 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
             sock->disconnectFromHost();
             return;
         }
-        if (body.value("cmd", std::string()) == "open_show") {
-            begin_open_show(QPointer<QTcpSocket>(sock), body);
-            return;
-        }
+        const std::string cmd = body.value("cmd", std::string());
+        if (cmd == "open_show") { begin_open_show(QPointer<QTcpSocket>(sock), body); return; }
+        if (cmd == "save_show") { begin_save_show(QPointer<QTcpSocket>(sock), body); return; }
+        if (cmd == "pick_file") { begin_pick_file(QPointer<QTcpSocket>(sock), body); return; }
         QPointer<QTcpSocket> guard(sock);
         engine_.post([this, guard, body](spectra::Engine& e) {
-            CommandResult r = apply_command(e, body);   // engine thread
-            QMetaObject::invokeMethod(this, [guard, r] {
-                if (!r.ok)   // spec: malformed/unknown -> {"ok":false} + log
-                    obs_log(LOG_WARNING, "spectra: cmd failed: %s", r.error.c_str());
-                if (!guard) return;
-                guard->write(QByteArray::fromStdString(
-                    http_response(200, "application/json", result_json(r).dump())));
-                guard->disconnectFromHost();
-            }, Qt::QueuedConnection);
+            BridgeContext ctx{e, buses_, session_};
+            CommandResult r = apply_command(ctx, body);   // engine thread
+            QMetaObject::invokeMethod(this, [this, guard, r] { respond(guard, r); },
+                                      Qt::QueuedConnection);
         });
         return;
     }
@@ -176,33 +180,80 @@ void BridgeServer::serve_static(QTcpSocket* sock, const HttpRequest& req) {
     sock->disconnectFromHost();
 }
 
+void BridgeServer::respond(QPointer<QTcpSocket> sock, const CommandResult& r) {
+    if (!r.ok)
+        obs_log(LOG_WARNING, "spectra: cmd failed: %s", r.error.c_str());
+    if (!sock) return;
+    sock->write(QByteArray::fromStdString(
+        http_response(200, "application/json", result_json(r).dump())));
+    sock->disconnectFromHost();
+}
+
 void BridgeServer::begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::json& body) {
     // Dialog on the Qt main thread (we are already on it), then load on the
     // engine thread, then answer back on the Qt thread (spec: cruce de hilos).
     std::string path = body.value("path", std::string());
+    bool force = body.value("force", false);
+    QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
     if (path.empty()) {
-        QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
         QString sel = QFileDialog::getOpenFileName(main, "Open show", QString(),
                                                    "Spectra shows (*.spectra)");
-        if (sel.isEmpty()) {
-            if (sock)
-                sock->write(QByteArray::fromStdString(http_response(
-                    200, "application/json",
-                    result_json({false, "cancelled"}).dump())));
-            if (sock) sock->disconnectFromHost();
-            return;
-        }
+        if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
         path = sel.toStdString();
     }
+    bool from_autosave = false;
+    if (spectra::has_newer_autosave(path)) {
+        // Recovery (design §3): a newer autosave exists; offer to restore it.
+        auto btn = QMessageBox::question(
+            main, "Spectra", "A newer autosave of this show exists. Restore it?",
+            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+        if (btn == QMessageBox::Cancel) { respond(sock, {false, "cancelled"}); return; }
+        from_autosave = btn == QMessageBox::Yes;
+    }
+    engine_.post([this, sock, path, force, from_autosave](spectra::Engine& e) {
+        BridgeContext ctx{e, buses_, session_};
+        CommandResult r = open_show_on_engine(ctx, path, force, from_autosave);
+        QMetaObject::invokeMethod(this, [this, sock, r] { respond(sock, r); },
+                                  Qt::QueuedConnection);
+    });
+}
+
+void BridgeServer::begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::json& body) {
+    bool save_as = body.value("save_as", false);
+    std::optional<std::filesystem::path> path;
+    if (body.contains("path")) path = std::filesystem::path(body["path"].get<std::string>());
+    if (save_as && !path) {
+        QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
+        QString sel = QFileDialog::getSaveFileName(main, "Save show", QString(),
+                                                   "Spectra shows (*.spectra)");
+        if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
+        path = std::filesystem::path(sel.toStdString());
+    }
     engine_.post([this, sock, path](spectra::Engine& e) {
-        CommandResult r = open_show_on_engine(e, path);
-        QMetaObject::invokeMethod(this, [sock, r] {
-            if (!sock) return;
-            sock->write(QByteArray::fromStdString(
-                http_response(200, "application/json", result_json(r).dump())));
-            sock->disconnectFromHost();
+        BridgeContext ctx{e, buses_, session_};
+        CommandResult r = save_show_on_engine(ctx, path);
+        QMetaObject::invokeMethod(this, [this, sock, r] {
+            if (!r.ok && r.error == "need_path") {
+                // Plain Save on a never-saved show: fall through to Save As once.
+                nlohmann::json again = {{"cmd", "save_show"}, {"save_as", true}};
+                begin_save_show(sock, again);
+                return;
+            }
+            respond(sock, r);
         }, Qt::QueuedConnection);
     });
+}
+
+void BridgeServer::begin_pick_file(QPointer<QTcpSocket> sock, const nlohmann::json& body) {
+    std::string filters = body.value("filters", std::string());
+    QString qf = filters.empty() ? "All files (*.*)"
+                                 : QString::fromStdString("Files (" + filters + ")");
+    QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
+    QString sel = QFileDialog::getOpenFileName(main, "Choose file", QString(), qf);
+    if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
+    CommandResult r{true, {}};
+    r.data = {{"path", sel.toStdString()}};
+    respond(sock, r);
 }
 
 void BridgeServer::deliver_event(const spectra::Event& e) {
