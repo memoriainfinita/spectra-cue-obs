@@ -41,11 +41,38 @@ sus propios volúmenes por cue aparte de los controles de OBS.
   pool al cargar el show, liberado al cerrarlo). Las sources de las cues se añaden como
   items de esa escena en vez de ocupar canal propio: N sonidos = 1 canal. Volumen/mute del
   bus = volumen de la escena; tracks/monitoring se fijan en la escena. El volumen por cue
-  (con sus fades) sigue en la source miembro.
+  (con sus fades) sigue en la source miembro (verificado: `MediaPlayback` conserva
+  `handle_` tras el attach, `media_playback.h:34-41`; OBS aplica volumen por source).
 - **Vídeo cue (bus lógico):** conserva su escena/canal propio (z-order, diseño §2).
   Spectra le aplica el estado del bus: volumen efectivo = volumen de cue × ganancia del
   bus (×0 si mute); tracks/monitoring copiados del bus a su escena. Mismo comportamiento
   para el operador, mecanismo distinto por debajo.
+
+### Costura y componentes host (hallazgos del revisor)
+
+- **`ObsBackend` gana la costura de bus:** `create_bus_scene` / `destroy_bus_scene` /
+  `add_to_bus` / `remove_from_bus` + volumen/tracks/monitoring sobre el handle de bus.
+  Hoy no existe API de escena en la costura (`obs_backend.h:53-84`). El `FakeObsBackend`
+  graba items, volumen de escena y orden de operaciones.
+- **`MediaPlayback` gana modo bus** junto al modo canal actual: attach a escena-bus sin
+  `pool_.acquire()` (hoy `create` adquiere canal incondicionalmente,
+  `media_playback.cpp:16-20`). Vídeo/imagen conservan el modo canal.
+- **Composición de volumen:** `MediaPlayback` guarda `cue_volume` (lo que rampan los
+  fades) y lo escribe multiplicado por la ganancia del bus. Hoy los fades escriben
+  volumen absoluto (`media_playback.h:41-56`); pasa a `set_volume(cue_volume)` →
+  `escribe(cue_volume × bus_gain × !mute)`.
+- **`BusManager` (host, hilo del engine):** posee un `BusState` compartido por bus
+  (volumen, mute, tracks, monitoring). Las instancias vivas reciben un
+  `shared_ptr<const BusState>` al crearse y **leen la ganancia en cada `update()`**
+  (pull en el tick, sin push a instancias): un cambio de fader muta el `BusState` y el
+  siguiente tick lo aplica, tanto a items de escena-bus (audio: además el volumen de la
+  escena) como a buses lógicos (vídeo). `BusManager` reconcilia show ↔ OBS: observa
+  `show_loaded` y las mutaciones de show (los comandos solo tocan `Show&`,
+  `commands.h:17-18`, no pueden tocar el backend) y crea/destruye escenas, adquiere/libera
+  canales y re-aplica niveles.
+- **Borrar un bus (o su redo) con cues sonando por él: para esas instancias primero**,
+  regla existente "borrar una cue detiene sus instancias primero" (diseño §1). El undo
+  restaura el bus, no la reproducción (el transporte no se deshace).
 
 ### Control
 
@@ -75,22 +102,30 @@ Si algo falla, se rediseña el mecanismo antes de escribir el plan.
 
 - El routing deja de vivir en la cue: los params de audio/vídeo pierden la matriz de
   niveles y ganan `bus` + `volume` (maestro por cue). El kind `matrix` desaparece de los
-  descriptores.
-- Cierra el pendiente del TODO "cue sin matriz queda con track_mask 0".
-- Show file bumpea a `format_version` 2 con migración: matriz vieja → volumen maestro
-  (derivado como hasta ahora) + bus Main.
+  descriptores (`audio_cue.cpp:87`, `video_cue.cpp:111`, comentario en `cue_type.h:23`).
+- Cierra el pendiente del TODO "cue sin matriz queda con track_mask 0": el routing lo da
+  el bus; una cue migrada sin matriz queda con `volume` 1.0 + bus Main.
+- **Migración v1→v2 sin hook en el core** (el core nunca interpreta `params`,
+  `cue.h:79`): la migración estructural del core (`show_io.cpp:125-134`, encadenable)
+  solo bumpea versión y añade la sección `buses` con el bus Main si falta. Los `params`
+  viejos los migran los parsers de cada cue-type: `parse_audio_params` acepta el formato
+  legacy `levels` (deriva volumen maestro como hoy, `audio_params.cpp:29-43`) y asigna
+  bus Main; al primer `edit_cue` se reescriben en formato nuevo.
 - `ChannelPool` sin cambios de API: los buses adquieren canales persistentes del mismo
-  pool; vídeo/imagen siguen con canal efímero por cue.
+  pool (vía `BusManager`); vídeo/imagen siguen con canal efímero por cue.
 
 ## B. Flag de modificado y protocolo de edición
 
 ### Flag de modificado (core)
 
-- `UndoStack` gana marcador de guardado: `mark_saved()` / `is_dirty()`. Dirty = la
-  posición actual del historial no es la marcada (undo hasta el punto de guardado vuelve
-  a "sin modificar").
-- Nuevo evento `show_modified_changed` en el `EventBus` + campo `modified` en el
-  snapshot. Los cambios de fader de bus (fuera del undo) marcan dirty por vía aparte.
+- `UndoStack` gana marcador de guardado posicional (`mark_saved()`) + flag pegajoso
+  `set_external_dirty()` para mutaciones fuera del historial (fader de bus).
+  `is_dirty()` = posicional OR flag; `mark_saved()` limpia ambos. Asimetría asumida:
+  tras mover un fader, deshacer hasta el punto de guardado NO vuelve a "sin modificar"
+  (el nivel de bus no está en el historial).
+- El Engine detecta las transiciones (compara `is_dirty()` antes/después en cada vía:
+  comando, undo/redo, fader, load, new, save) y emite `show_modified_changed`. Load,
+  new y save resetean dirty y emiten el evento. Campo `modified` en el snapshot.
 
 ### Comandos nuevos — `POST /api/cmd` (mismo envelope que 3a)
 
@@ -98,28 +133,60 @@ Todos construyen el comando en el hilo del engine, como en 3a.
 
 | Comando | Args | Efecto |
 |---------|------|--------|
-| `add_cue` | type, location | cue con defaults del cue-type, número auto (siguiente libre), queda seleccionada |
+| `add_cue` | type, location | cue con defaults del cue-type, número auto, queda seleccionada |
 | `remove_cue` | cue_id | para instancias y borra (undoable, `RemoveCueCommand`) |
 | `edit_cue` | cue JSON completa | `EditCueCommand` before/after; aplica al próximo start |
 | `move_cue` | cue_id, location | reordenar / meter-sacar de groups (`CueLocation` anidada) |
 | `renumber` | list_id, start, step | `RenumberCommand` |
-| `undo` / `redo` | — | responde el label del siguiente undo/redo para tooltip |
-| `add_bus` / `edit_bus` / `remove_bus` | bus | estructurales, undoables; borrar bus reasigna sus cues al default |
+| `undo` / `redo` | — | responde los labels siguientes de undo/redo para tooltip |
+| `add_bus` / `edit_bus` / `remove_bus` | bus | estructurales, undoables |
 | `set_bus_level` | bus_id, volume, mute | en vivo, no undoable |
 | `save_show` | path opcional | sin path y show sin ruta → diálogo nativo Save As (patrón open_show de 3a) |
 | `new_show` | force opcional | show vacío (1 lista + bus Main); rechazado con cambios sin guardar salvo `force` (la UI confirma antes) |
+
+- **Defaults y numeración de `add_cue`:** `CueType` gana `virtual nlohmann::json
+  default_params()` (hoy no existe mecanismo, `cue_type.h:63-74`, y `Cue::make` deja
+  `params` vacío). Número auto = mayor número top-level de la lista + 1. Una cue nueva
+  sin target queda `broken` hasta que el usuario le asigne archivo: correcto, el
+  inspector es el paso siguiente natural.
+- **`remove_bus` undoable de verdad:** el comando captura en `apply` el mapa
+  cue_id→bus de las cues reasignadas al default y lo restaura en `revert` (patrón
+  `RemoveCueCommand`, `commands.h:42-47`).
+- **`open_show` gana el mismo guard que `new_show`** (`force` + check de dirty en el
+  engine): el flujo 3a carga incondicionalmente y resetea el undo stack
+  (`engine.cpp:561`); confiar solo en la confirmación de la UI deja el comando sin red.
+- **Respuestas con payload:** `CommandResult` (hoy `{ok, error}`,
+  `bridge_commands.h:12-15`) gana campo opcional `data` mergeado en `result_json`. Los
+  comandos corren en el hilo del engine antes de responder (`bridge_server.cpp:141-151`),
+  así que undo/redo pueden responder sus labels; se actualiza la prosa del contrato de 3a
+  ("ok = aceptado") para reflejar que algunos comandos responden resultado.
 
 ### Descriptores
 
 `GET /api/descriptors` (con token): descriptors de todos los cue-types registrados, con
 su `schema_version` (diseño §2). Se piden una vez por conexión; no van en el snapshot.
+Requiere: iteración en `CueTypeRegistry` (hoy solo `find()`, `cue_type.h:77-91`),
+serialización `PropertyDescriptor`→JSON y ruta nueva en `route_request`
+(`bridge_routes.cpp:19-33`).
 
 ### Eventos
 
-- Mutaciones del show (add/remove/edit/move/renumber/buses) → evento `show_changed`; la
-  UI re-pide el snapshot. Sin deltas incrementales en 3b: el show serializado es pequeño
-  y el patrón resync existe desde 3a.
-- Niveles de bus en vivo → evento propio `bus_level`, con throttle como `cue_progress`.
+- Mutaciones del show → **se reutiliza `show_edited`**, que ya existe y ya se emite en
+  update_cue/remove_cue/execute_command/undo/redo (`events.h:27`,
+  `engine.cpp:570-618`); la UI re-pide el snapshot al recibirlo. Sin deltas
+  incrementales en 3b: el show serializado es pequeño y el patrón resync existe desde 3a.
+- Niveles de bus en vivo → evento nuevo `bus_level`, con throttle como `cue_progress`
+  (extender `ProgressThrottle`, hoy solo trata `cue_progress`, `bridge_events.cpp:21-27`,
+  a clave por bus). `Event` es cue-céntrico (`events.h:51-59`): gana campos para
+  bus_id/volume/mute (añadir `EventType` es seguro: `event_type_name` exhaustivo,
+  `sse_frame` genérico).
+
+### Snapshot (delta sobre 3a)
+
+- `show` incluye la sección `buses` (via `show_to_json`, `show_io.cpp:190-210`).
+- Campos nuevos: `modified`, labels iniciales de undo/redo (existen
+  `next_undo()/next_redo()`, `commands.h:118-119`; sin esto los tooltips están vacíos
+  hasta el primer comando).
 
 ## C. UI de edición
 
@@ -162,16 +229,26 @@ añadir/borrar. El fader postea `set_bus_level` con throttle en el envío.
 - Al abrir, si `has_newer_autosave` (show_io.h, ya implementado) → diálogo de recovery:
   restaurar autosave o abrir el guardado (diseño §3; mecanismo sin UI hasta ahora).
 
+### Ruta del show abierto
+
+Hoy no existe en ninguna capa: `Show` no tiene path (`show.h:35-40`), `Engine` tampoco,
+y `open_show_on_engine` descarta la ruta tras cargar (`bridge_commands.cpp:47-54`).
+Se introduce un **estado de sesión del host** (ruta actual, propiedad del hilo del
+engine, mutado solo por posts de los handlers de open/save/save-as/new). El nombre de
+show del transporte (3a) pasa a derivarse de él.
+
 ### Autosave
 
 QTimer en el host (hilo Qt) con el intervalo de AppSettings; cada tick postea al engine:
-si dirty y hay ruta → `autosave_show`. Show sin ruta no autosalva; el indicador de
-modificado cubre el riesgo.
+si dirty y hay ruta en el estado de sesión → `autosave_show`. Show sin ruta no
+autosalva; el indicador de modificado cubre el riesgo.
 
 ### AppSettings
 
-- Carga en `obs_module_load` desde el config dir del plugin (`obs_module_config_path`),
-  JSON vía `app_settings_from_json` (ya implementado).
+- Carga en `obs_module_post_load` — ahí vive toda la inicialización (pool, cue-types,
+  engine; `plugin_main.cpp:79-86`) — antes de crear el pool. `panic_fade` se aplica con
+  un post al engine (`engine.h:62`). JSON del config dir del plugin
+  (`obs_module_config_path`) vía `app_settings_from_json` (ya implementado).
 - Archivo ausente → defaults actuales y se escribe el archivo con defaults
   (autodocumentado).
 - Aplica: rango del pool, panic fade, intervalo de autosave, monitoring por defecto.
