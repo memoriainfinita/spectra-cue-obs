@@ -200,9 +200,15 @@ function CueRow({ cue, st, depth }) {
       <td>${fmtMs(cue.post_wait_ms)}</td>
       <td>${(cue.next_action || "").replaceAll("_", " ")}</td>
       <td class="actions">
-        <button title=${S.preview}
-          onClick=${(e) => { e.stopPropagation(); postCmd("preview_cue", { cue_id: cue.id }); }}>▶</button>
-        <button title=${S.stop}
+        ${!live
+          ? html`<button title=${S.play}
+              onClick=${(e) => { e.stopPropagation(); postCmd("play_cue", { cue_id: cue.id }); }}>▶</button>`
+          : live.paused
+            ? html`<button class="paused-on" title=${S.resume}
+                onClick=${(e) => { e.stopPropagation(); postCmd("resume_cue", { cue_id: cue.id }); }}>▶</button>`
+            : html`<button title=${S.pause}
+                onClick=${(e) => { e.stopPropagation(); postCmd("pause_cue", { cue_id: cue.id }); }}>❚❚</button>`}
+        <button title=${S.stop} disabled=${!live}
           onClick=${(e) => { e.stopPropagation(); postCmd("stop_cue", { cue_id: cue.id }); }}>■</button>
       </td>
     </tr>

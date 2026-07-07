@@ -94,6 +94,27 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             engine.preview(id);
             return {true, {}};
         }
+        // Per-row transport: play fires the cue directly (respects retrigger, so
+        // it never stacks overlapping copies the way preview does), pause/resume
+        // act on that cue's live instances only, without touching the transport.
+        if (cmd == "play_cue") {
+            std::string id = need_cue();
+            if (id.empty()) return {false, "missing cue_id"};
+            engine.trigger(id, spectra::TriggerMode::direct);
+            return {true, {}};
+        }
+        if (cmd == "pause_cue") {
+            std::string id = need_cue();
+            if (id.empty()) return {false, "missing cue_id"};
+            engine.pause(id);
+            return {true, {}};
+        }
+        if (cmd == "resume_cue") {
+            std::string id = need_cue();
+            if (id.empty()) return {false, "missing cue_id"};
+            engine.resume(id);
+            return {true, {}};
+        }
         if (cmd == "add_cue") {
             std::string type = body.value("type", std::string());
             if (type.empty()) return {false, "missing type"};

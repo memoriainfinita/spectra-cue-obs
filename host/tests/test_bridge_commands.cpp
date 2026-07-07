@@ -27,6 +27,41 @@ public:
 private:
     std::string id_;
 };
+
+// A cue-type whose instance stays live (indefinite duration, never finishes),
+// so per-cue transport (play/pause/resume/stop) has something to act on.
+class HoldInstance : public CueInstance {
+public:
+    bool start() override { return true; }
+    void stop() override {}
+    void pause() override {}
+    void resume() override {}
+    void fade_to(const std::string&, double, const Curve&, Ms) override {}
+    std::optional<Ms> duration() const override { return std::nullopt; }
+};
+class HoldType : public CueType {
+public:
+    std::string id() const override { return "hold"; }
+    PropertyDescriptor descriptor() const override { return {}; }
+    bool validate(const Cue&) const override { return true; }
+    std::unique_ptr<CueInstance> create_instance(const Cue&, CueTypeCallbacks) override {
+        return std::make_unique<HoldInstance>();
+    }
+};
+
+Show hold_cue_show() {
+    Show s;
+    s.name = "P";
+    s.buses.push_back(Bus::main());
+    CueList l;
+    l.id = "L";
+    Cue a = Cue::make("1", "hold"); a.id = "c1";
+    Cue b = Cue::make("2", "hold"); b.id = "c2";
+    l.cues = {a, b};
+    s.lists = {l};
+    s.active_list_id = "L";
+    return s;
+}
 }  // namespace
 
 struct EngineFixture {
@@ -66,6 +101,36 @@ TEST_CASE("select, pause and resume commands reach the engine") {
     REQUIRE(f.engine.snapshot().transport_paused);
     REQUIRE(apply_command(f.ctx, {{"cmd", "resume"}}).ok);
     REQUIRE_FALSE(f.engine.snapshot().transport_paused);
+}
+
+TEST_CASE("play_cue fires a cue directly without stacking duplicates") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<HoldType>());
+    f.engine.load_show(hold_cue_show());   // cues default to retrigger=restart
+    REQUIRE(apply_command(f.ctx, {{"cmd", "play_cue"}, {"cue_id", "c1"}}).ok);
+    REQUIRE(f.engine.live_count("c1") == 1);
+    // A second play restarts in place; it never adds a second overlapping copy
+    // the way audition (preview) does. Restart marks the old instance done; the
+    // engine loop reaps it on the next tick.
+    REQUIRE(apply_command(f.ctx, {{"cmd", "play_cue"}, {"cue_id", "c1"}}).ok);
+    f.engine.tick();
+    REQUIRE(f.engine.live_count("c1") == 1);
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "play_cue"}}).ok);   // missing cue_id
+}
+
+TEST_CASE("pause_cue and resume_cue act on a single live cue") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<HoldType>());
+    f.engine.load_show(hold_cue_show());
+    apply_command(f.ctx, {{"cmd", "play_cue"}, {"cue_id", "c1"}});
+    REQUIRE(f.engine.live_count("c1") == 1);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "pause_cue"}, {"cue_id", "c1"}}).ok);
+    REQUIRE(f.engine.is_paused("c1"));
+    REQUIRE_FALSE(f.engine.snapshot().transport_paused);   // per-cue, not global
+    REQUIRE(apply_command(f.ctx, {{"cmd", "resume_cue"}, {"cue_id", "c1"}}).ok);
+    REQUIRE_FALSE(f.engine.is_paused("c1"));
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "pause_cue"}}).ok);    // missing cue_id
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "resume_cue"}}).ok);   // missing cue_id
 }
 
 TEST_CASE("go and panic are accepted") {

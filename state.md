@@ -85,6 +85,8 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     UX de volumen y rate corregidos (ver History sesión 17); el usuario recorrió el checklist
     manual completo, incluido el ciclo de archivo (new/save/open show), todo OK. **3b cerrado.**
   - [ ] 3c: editor timeline + cart + relink de media
+- [x] Play/pause/stop por fila (mini-transporte por cue): `play_cue`/`pause_cue`/`resume_cue`
+  en el bridge, play = trigger direct (no apila). Sesión 18, validado en OBS
 - [ ] UX: barras de progreso en las cues — hoy no queda claro visualmente que una cue esté
   sonando ni por dónde va. Hay un `<div class="progress">` en `CueRow` (app.js) alimentado
   por `cue_progress`, pero no comunica bien el estado. Rediseñar la señal visual de
@@ -702,3 +704,40 @@ velocidad funcionan.
 Limitación `preserve_pitch` promovida a TODO propio (la casilla no hace nada real en
 ffmpeg_source). El usuario confirmó después el ciclo de archivo (new/save/open) OK: **3b
 cerrado**; siguiente es plan 3c (timeline + cart + relink).
+
+### 2026-07-08 — Sesión 18: play/pause/stop por fila (mini-transporte por cue)
+
+El usuario detectó dos cosas en los controles de fila: el "play" reproducía copias
+infinitas del audio, y pidió añadir pause.
+
+Diagnóstico: el `▶` de la fila era `preview_cue` → `Engine::preview` (`engine.cpp:81`),
+que arranca una instancia fuera de secuencia e **ignora la política de retrigger**, por eso
+apilaba. El GO del transporte (`trigger`) sí respeta `retrigger` (default `restart` = corta y
+reinicia). El pause por cue ya existía en el core (`Engine::pause`/`resume`/`is_paused`,
+`engine.h:67-70`), el snapshot ya reportaba `paused` por instancia (`bridge_snapshot.cpp:59`) y
+el store UI ya aplicaba `cue_paused`/`cue_resumed` (`store.js:74-79`); solo faltaba exponerlo.
+
+Decisiones del usuario: el botón izquierdo de la fila es un mini-transporte de esa cue —
+play cuando está parada, pausa cuando suena, reanuda cuando está pausada; el play arranca en
+modo direct (respeta retrigger, sin next-action ni mover playhead), así el apilado infinito
+desaparece por construcción (el botón se vuelve pausa en cuanto suena).
+
+Cambios (TDD, sin lógica de motor nueva): tres comandos en `bridge_commands.cpp` —
+`play_cue` (`engine.trigger(id, TriggerMode::direct)`), `pause_cue` (`engine.pause`),
+`resume_cue` (`engine.resume`). Tests nuevos en `test_bridge_commands.cpp` con un cue-type
+`HoldType`/`HoldInstance` que mantiene la instancia viva (el `StubType` devuelve `nullptr` y
+la cue termina al instante); el caso de play verifica que un segundo play + `tick` reap deja
+`live_count==1` (no apila). Suite host 396→409. UI: celda de acciones de `CueRow` (`app.js`)
+reescrita al toggle play(▶)/pause(❚❚)/resume(▶) leyendo `live.paused`, con stop(■)
+deshabilitado si no hay instancia viva; string `play` añadido a `strings.json`. Sintaxis JS
+verificada con `node --check`.
+
+Plugin recompilado (RelWithDebInfo, `spectra-obs.dll`), dll anterior archivado
+(`%ProgramData%\...\bin\64bit\spectra-obs.dll.<stamp>.bak`), dll + UI instalados, OBS
+relanzado. Usuario confirma en OBS: play/pause/resume/stop y no-apilado, todo OK.
+
+No estaba en ningún plan: toma la semántica direct del cart (3c) pero aplicada a los
+controles de fila que ya existían. Útil para el smoke-testing manual (arrancar/pausar/parar
+una cue sin tocar el transporte global). La barra de progreso del TODO **ya existe**
+(`app.js` `CueRow`, alimentada por `cue_progress`); el pendiente sigue siendo su rediseño
+visual, no que falte.
