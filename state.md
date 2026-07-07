@@ -81,10 +81,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   del usuario), resultados en `docs/smoke-test-bridge-ui.md`
   - [x] 3b: edición + buses de audio — plan de 15 tareas ejecutado inline (14 de código,
     16 commits, suites en verde core 486 / host 396, plugin compilado e instalado).
-    Dos bugs del smoke cerrados en sesión 16 (UI en GO, audio del bus). Sesión 17: el
-    usuario recorrió el checklist manual y confirmó todo salvo la edición de archivo
-    (new/save/open show), que queda sin probar; bugs de UX de volumen y rate corregidos
-    (ver History sesión 17). Para cierre formal de 3b falta solo validar el ciclo de archivo
+    Dos bugs del smoke cerrados en sesión 16 (UI en GO, audio del bus). Sesión 17: bugs de
+    UX de volumen y rate corregidos (ver History sesión 17); el usuario recorrió el checklist
+    manual completo, incluido el ciclo de archivo (new/save/open show), todo OK. **3b cerrado.**
   - [ ] 3c: editor timeline + cart + relink de media
 - [ ] UX: barras de progreso en las cues — hoy no queda claro visualmente que una cue esté
   sonando ni por dónde va. Hay un `<div class="progress">` en `CueRow` (app.js) alimentado
@@ -701,4 +700,5 @@ UI instalados en `%ProgramData%`, OBS relanzado. El usuario confirmó en OBS que
 velocidad funcionan.
 
 Limitación `preserve_pitch` promovida a TODO propio (la casilla no hace nada real en
-ffmpeg_source). Pendiente de 3b: solo validar el ciclo de archivo (new/save/open).
+ffmpeg_source). El usuario confirmó después el ciclo de archivo (new/save/open) OK: **3b
+cerrado**; siguiente es plan 3c (timeline + cart + relink).
