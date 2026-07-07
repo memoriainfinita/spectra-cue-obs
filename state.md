@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-06
+last_updated: 2026-07-07
 ---
 
 # plugin spectra v0 — State
@@ -81,8 +81,13 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   del usuario), resultados en `docs/smoke-test-bridge-ui.md`
   - [x] 3b: edición + buses de audio — plan de 15 tareas ejecutado inline (14 de código,
     16 commits, suites en verde core 486 / host 396, plugin compilado e instalado).
-    Pendiente solo el smoke-test manual en OBS (`docs/smoke-test-editing-buses.md`)
+    Dos bugs del smoke cerrados en sesión 16 (UI en GO, audio del bus). Pendiente el resto
+    del checklist manual (`docs/smoke-test-editing-buses.md`) para cierre formal de 3b
   - [ ] 3c: editor timeline + cart + relink de media
+- [ ] UX: barras de progreso en las cues — hoy no queda claro visualmente que una cue esté
+  sonando ni por dónde va. Hay un `<div class="progress">` en `CueRow` (app.js) alimentado
+  por `cue_progress`, pero no comunica bien el estado. Rediseñar la señal visual de
+  reproducción/posición
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [x] Refinamiento posible (audio + video): cue sin matriz → track_mask 0. Resuelto por diseño en el spec de 3b: el routing deja la cue y pasa a los buses; la matriz de niveles desaparece de los params
 - [ ] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Decidir en plan 3+ si la UI restringe el rango o se busca otra vía (filtro/plugin de audio)
@@ -622,3 +627,39 @@ bugs abiertos, documentados en `docs/debug-notes-3b-smoke.md`:
 Handoff recomendado al 55% de contexto. Pendiente: cerrar los dos bugs y completar el
 checklist manual antes de dar 3b por cerrado; luego plan 3c (timeline + cart + relink).
 Limpieza pendiente: desinstalar `spectra-poc.dll` (carga en paralelo, requiere OBS cerrado).
+
+### 2026-07-07 — Sesión 16: cerrados los dos bugs del smoke de 3b
+
+Método común: cliente CDP puro en node (node 24, `WebSocket`/`fetch` globales, sin
+Puppeteer) contra el CEF de OBS en `:9222`, tanto para root-cause como para verificación.
+Scripts en scratchpad (`cdp_eval.mjs`, `live_probe.mjs`).
+
+**Bug 2 (UI se rompe al dar GO) — commit 2be25ed.** Root cause hallado instrumentando el
+CEF vivo: `go()` avanza el playhead a la cue de vídeo; el inspector renderiza sus campos
+`number` `x`/`y`/`rotation`, cuyo descriptor del plugin serializa `extra: null`. El `Field`
+(inspector.js) usaba `extra = {}` como default de parámetro, que en JS solo cubre
+`undefined`, no `null` → `extra.min` lanza en pleno diff de preact → corrompe el árbol vdom
+→ cada `cue_progress` cascada en `insertBefore` y acumula nodos (inputs 21→854) → SSE
+colapsa ("reconnecting"). No reproducía offline porque `dev_server.py` daba `extra: {}`. Fix:
+3 guards (`Field` con `extra || {}`, `enum` `prop.extra?.values`, `file` `prop.extra?.filters`),
+alineado con spec 3b §C (descriptor desconocido se muestra, nunca rompe). Verificado en el
+mismo CEF: DOM plano, 0 errores. Hardening secundario anotado (error boundary en `draw()`).
+
+**Bug 1 (audio del bus) — commit 9519e3e.** Resultó ser DOS defectos, descubiertos al probar
+con mp3 reales (el usuario aportó 4, copiados a `data/audio/` como lullaby/guitar/piano/
+violin). (1a) Miembros creados públicos + hidden se colaban en el mixer como canales
+unassigned con exclamación y colisionaban en el registro global ("duplicate name
+spectra_audio"); fix: `obs_source_create_private` (patrón PoC). (1b) El mix corría sobre un
+pump de wall-clock (`os_gettime_ns`) que no sigue el reloj de audio de OBS → buffering
+creciente (533 ms en sesión 15); fix: clock-master (patrón PoC), sin hilo bomba — un miembro
+por bus es el reloj (`Member::is_clock`, elegido en attach, promovido en detach), su callback
+mezcla y emite con `out.timestamp = ad->timestamp`. Regla de lock intacta. Limitación
+documentada: pausar por-cue la cue-reloj silencia el bus hasta promover otra (pausa de
+transporte no afectada). Plugin recompilado (RelWithDebInfo) e instalado. Verificado en vivo
+con 4 mp3 reales simultáneos en el bus main: sin duplicate-name, sin buffering creciente
+(solo transitorio de arranque 85 ms estable); usuario confirma sin unassigned y audio limpio;
+promoción del reloj verificada (parar la cue-reloj deja sonando las demás).
+
+Decisión del usuario: NO desinstalar `spectra-poc.dll` (se mantiene por si hacen falta más
+pruebas). Pendiente para cerrar 3b formalmente: resto del checklist manual
+(`docs/smoke-test-editing-buses.md`). Nuevo TODO de UX: barras de progreso en las cues.

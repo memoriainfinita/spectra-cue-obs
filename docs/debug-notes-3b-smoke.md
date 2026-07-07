@@ -119,6 +119,7 @@ cuenta al testear en vivo: no dejar diálogos abiertos.
 
 ## Limpieza pendiente
 
-- Desinstalar `spectra-poc.dll` (`%ProgramData%\obs-studio\plugins\spectra-poc\`): sigue
-  cargando en paralelo (bridge :42839, su propio dock). Requiere OBS cerrado. Archivar antes
-  de borrar.
+- `spectra-poc.dll` (`%ProgramData%\obs-studio\plugins\spectra-poc\`): sigue cargando en
+  paralelo (bridge :42839, su propio dock). Decisión del usuario (sesión 16): NO desinstalar
+  de momento, se mantiene por si hacen falta más pruebas. Archivar antes de borrar cuando
+  toque.
