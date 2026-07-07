@@ -86,9 +86,9 @@ spectra::PropertyDescriptor AudioCueType::descriptor() const {
     d.properties = {
         {"file", "Audio file", "file", {{"filters", "*.wav *.mp3 *.flac *.ogg *.m4a"}}},
         {"bus", "Audio bus", "bus", {}},
-        {"volume", "Volume", "number", {{"min", 0.0}, {"max", 1.0}}},
+        {"volume", "Volume", "fader", {}},
         {"play_count", "Play count", "number", {{"min", 0}}},
-        {"rate", "Rate", "number", {{"min", 0.03}, {"max", 33.0}}},
+        {"rate", "Speed (1 = normal)", "number", {{"min", 0.1}, {"max", 2.0}}},
         {"preserve_pitch", "Preserve pitch", "bool", {}},
     };
     return d;

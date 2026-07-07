@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { toDb, volToPos, posToVol } from "/fader.js";
 
 const html = htm.bind(h);
 let S = {};
@@ -13,13 +14,6 @@ function postLevel(busId, volume) {
   throttled.set(busId, setTimeout(
     () => postCmd("set_bus_level", { bus_id: busId, volume }), 80));
 }
-
-function toDb(v) { return v <= 0 ? "-inf" : (20 * Math.log10(v)).toFixed(1) + " dB"; }
-
-// Fader mapping: cubic, matching the OBS mixer's default (position^3 = linear
-// volume), so the fader POSITION coincides on both surfaces, not just the value.
-function volToPos(v) { return Math.cbrt(Math.max(0, v)); }
-function posToVol(p) { return p * p * p; }
 
 const MONITORING = ["none", "monitor_only", "monitor_and_output"];
 

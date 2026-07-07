@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { toDb, volToPos, posToVol } from "/fader.js";
 
 const html = htm.bind(h);
 let S = {};
@@ -88,9 +89,30 @@ function TypeField({ cue, prop, buses }) {
   const value = isTarget ? cue.target : (cue.params || {})[prop.key];
   const set = (v) => isTarget ? commit(cue, { target: v }) : commitParam(cue, prop.key, v);
   switch (prop.kind) {
-    case "number":
+    case "number": {
+      const ex = prop.extra || {};
+      const clamp = (n) => {
+        if (ex.min != null && n < ex.min) n = ex.min;
+        if (ex.max != null && n > ex.max) n = ex.max;
+        return n;
+      };
       return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key} type="number"
-        value=${value} extra=${prop.extra} onCommit=${(v) => set(num(v, value))} /></label>`;
+        value=${value} extra=${prop.extra} onCommit=${(v) => set(clamp(num(v, value)))} /></label>`;
+    }
+    case "fader": {
+      // Cubic fader + dB readout, matching the bus panel. Tops out at unity
+      // (0 dB): the slider cannot over-amplify. Commits linear volume on release;
+      // the dB label tracks the drag imperatively (no per-frame edit_cue).
+      const v = value == null ? 1 : value;
+      return html`<label>${prop.label}
+        <span class="fader-field">
+          <input type="range" min="0" max="1" step="0.005" value=${volToPos(v)}
+            onInput=${(e) => { const s = e.target.nextElementSibling;
+              if (s) s.textContent = toDb(posToVol(parseFloat(e.target.value))); }}
+            onChange=${(e) => set(posToVol(parseFloat(e.target.value)))} />
+          <span class="fader-db">${toDb(v)}</span>
+        </span></label>`;
+    }
     case "bool":
       return html`<label>${prop.label}<input type="checkbox" checked=${!!value}
         onChange=${(e) => set(e.target.checked)} /></label>`;

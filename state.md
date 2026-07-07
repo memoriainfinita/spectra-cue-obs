@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-07
+last_updated: 2026-07-08
 ---
 
 # plugin spectra v0 — State
@@ -81,8 +81,10 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   del usuario), resultados en `docs/smoke-test-bridge-ui.md`
   - [x] 3b: edición + buses de audio — plan de 15 tareas ejecutado inline (14 de código,
     16 commits, suites en verde core 486 / host 396, plugin compilado e instalado).
-    Dos bugs del smoke cerrados en sesión 16 (UI en GO, audio del bus). Pendiente el resto
-    del checklist manual (`docs/smoke-test-editing-buses.md`) para cierre formal de 3b
+    Dos bugs del smoke cerrados en sesión 16 (UI en GO, audio del bus). Sesión 17: el
+    usuario recorrió el checklist manual y confirmó todo salvo la edición de archivo
+    (new/save/open show), que queda sin probar; bugs de UX de volumen y rate corregidos
+    (ver History sesión 17). Para cierre formal de 3b falta solo validar el ciclo de archivo
   - [ ] 3c: editor timeline + cart + relink de media
 - [ ] UX: barras de progreso en las cues — hoy no queda claro visualmente que una cue esté
   sonando ni por dónde va. Hay un `<div class="progress">` en `CueRow` (app.js) alimentado
@@ -90,7 +92,8 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   reproducción/posición
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [x] Refinamiento posible (audio + video): cue sin matriz → track_mask 0. Resuelto por diseño en el spec de 3b: el routing deja la cue y pasa a los buses; la matriz de niveles desaparece de los params
-- [ ] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Decidir en plan 3+ si la UI restringe el rango o se busca otra vía (filtro/plugin de audio)
+- [x] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Sesión 17: la UI restringe el rango — descriptor `rate` renombrado "Speed (1 = normal)" con min 0.1 / max 2.0. `preserve_pitch` sigue sin efecto real, anotado como pendiente
+- [ ] `preserve_pitch` no tiene setting real en ffmpeg_source: la casilla del inspector no hace nada. Ocultarla o buscar otra vía (filtro/plugin de audio)
 
 ## History
 
@@ -663,3 +666,39 @@ promoción del reloj verificada (parar la cue-reloj deja sonando las demás).
 Decisión del usuario: NO desinstalar `spectra-poc.dll` (se mantiene por si hacen falta más
 pruebas). Pendiente para cerrar 3b formalmente: resto del checklist manual
 (`docs/smoke-test-editing-buses.md`). Nuevo TODO de UX: barras de progreso en las cues.
+
+### 2026-07-08 — Sesión 17: UX de volumen y velocidad de la cue
+
+El usuario recorrió el checklist manual de 3b: todo funciona salvo el volumen de la cue, y
+no probó la edición de archivo (new/save/open). Dos síntomas del volumen: al teclear un
+número "suena increíblemente alto", y ni el volumen ni el `rate` se entienden.
+
+Debugging (systematic-debugging). Root cause del volumen: es ganancia lineal (`1.0` = unidad,
+`obs_source_set_volume` amplifica por encima). El descriptor declaraba `min 0 / max 1` pero la
+UI nunca recortaba: `num()` es un `parseFloat` puro y el `min`/`max` de `<input type=number>`
+no limita lo tecleado. Teclear `10` → ganancia 10x. Confirmado que el camino modelo→re-GO sí
+aplica (la mezcla del bus aplica gain por miembro vía `obs_source_get_volume`,
+`real_obs_backend.cpp:412`; `set_member_gain` lo escribe). Confirmado también que editar el
+volumen **con la cue sonando no lo cambia en vivo** — por diseño: `update_cue`/`EditCueCommand`
+solo tocan el modelo, la instancia viva es una copia (`engine.cpp:595`); solo `fade_to` cambia
+el volumen en caliente. No se tocó esa semántica.
+
+Decisiones del usuario (AskUserQuestion): volumen = fader tipo buses (slider cúbico + dB, tope
+en 0 dB, sin boost); `rate` renombrado "Speed (1 = normal)" con rango real 0.1–2.0.
+
+Cambios (UI, sin lógica de motor): nuevo módulo compartido `data/ui/fader.js` con `toDb`/
+`volToPos`/`posToVol` (extraídos de `buses.js`, que ahora los importa); `inspector.js` añade el
+kind `"fader"` (slider cúbico, dB en vivo durante el arrastre por DOM, commit del volumen
+lineal al soltar) y clampea el kind `"number"` a `extra.min`/`max`; descriptor `volume` de
+audio y vídeo pasa de `"number"` a `"fader"`, y `rate` a "Speed (1 = normal)" 0.1–2.0
+(`audio_cue.cpp`, `video_cue.cpp`); `dev_server.py` alineado; CSS `.fader-field`/`.fader-db`.
+
+Verificado offline en Chrome headless por CDP (sin extensión de navegador, cliente node puro
+contra `--remote-debugging-port`; el `--dump-dom` cuelga con el SSE infinito): el fader
+renderiza a `0.0 dB` para volumen 1.0, el volumen ya no es un `input[type=number]`, cero
+errores de consola. Plugin recompilado (RelWithDebInfo, solo `audio_cue`/`video_cue`), dll +
+UI instalados en `%ProgramData%`, OBS relanzado. El usuario confirmó en OBS que volumen y
+velocidad funcionan.
+
+Limitación `preserve_pitch` promovida a TODO propio (la casilla no hace nada real en
+ffmpeg_source). Pendiente de 3b: solo validar el ciclo de archivo (new/save/open).

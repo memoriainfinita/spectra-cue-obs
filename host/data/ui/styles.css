@@ -78,6 +78,9 @@ td.actions button:hover { color: var(--text); }
 .insp-fields input, .insp-fields select { background: var(--row); color: var(--text);
   border: 1px solid var(--border); border-radius: 3px; padding: 3px 6px; width: 100%; }
 .insp-fields input[type="checkbox"] { width: auto; }
+.fader-field { display: flex; align-items: center; gap: 8px; }
+.fader-field input[type="range"] { flex: 1; }
+.fader-db { width: 64px; font-family: monospace; color: var(--dim); text-align: right; }
 .file-field { display: flex; gap: 4px; }
 .file-field button { background: var(--row); color: var(--text);
   border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 3px 8px; }
