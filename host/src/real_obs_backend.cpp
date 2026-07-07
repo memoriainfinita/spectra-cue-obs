@@ -54,10 +54,13 @@ SourceHandle RealObsBackend::create_media_source(const std::string& name, const 
     // be honored (speed changes pitch). Both limits recorded in state.md TODO.
     int speed = static_cast<int>(std::lround(s.rate * 100.0));
     obs_data_set_int(settings, "speed_percent", std::clamp(speed, 1, 200));
-    obs_source_t* source = obs_source_create("ffmpeg_source", name.c_str(), settings, nullptr);
+    // Private: bus members must not surface in OBS' audio mixer. A public source
+    // (even hidden) shows there as an unassigned channel with a warning, and
+    // collides in the global name registry. Their audio reaches OBS only through
+    // the bus mix. (PoC pattern: obs_source_create_private for members.)
+    obs_source_t* source = obs_source_create_private("ffmpeg_source", name.c_str(), settings);
     obs_data_release(settings);
     if (!source) return SourceHandle{};
-    obs_source_set_hidden(source, true);
 
     // A null on_ended (looping cues, T3) means no natural end: skip the signal
     // so media_ended cannot fire "trigger after end" on every loop.
@@ -76,10 +79,10 @@ SourceHandle RealObsBackend::create_media_source(const std::string& name, const 
 SourceHandle RealObsBackend::create_image_source(const std::string& name, const std::string& file) {
     obs_data_t* settings = obs_data_create();
     obs_data_set_string(settings, "file", file.c_str());
-    obs_source_t* source = obs_source_create("image_source", name.c_str(), settings, nullptr);
+    // Private for the same reason as media sources (never in the mixer / global list).
+    obs_source_t* source = obs_source_create_private("image_source", name.c_str(), settings);
     obs_data_release(settings);
     if (!source) return SourceHandle{};
-    obs_source_set_hidden(source, true);
     return SourceHandle{source};
 }
 
@@ -214,10 +217,7 @@ void register_bus_source() {
     obs_register_source(&g_bus_info);
 }
 
-RealObsBackend::~RealObsBackend() {
-    pump_running_ = false;
-    if (pump_.joinable()) pump_.join();
-}
+RealObsBackend::~RealObsBackend() = default;
 
 RealObsBackend::BusState* RealObsBackend::bus_state(SourceHandle h) {
     auto it = buses_.find(static_cast<obs_source*>(h.ptr));
@@ -254,7 +254,6 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
         std::lock_guard<std::mutex> lk(bus_mx_);
         buses_[source] = std::move(bus);
     }
-    start_pump_if_needed();
     return h;
 }
 
@@ -294,7 +293,6 @@ void RealObsBackend::destroy_bus(SourceHandle h) {
     signal_handler_disconnect(sh, "volume", on_bus_volume, bus.get());
     signal_handler_disconnect(sh, "mute", on_bus_mute, bus.get());
     obs_source_release(source);
-    stop_pump_if_idle();
 }
 
 void RealObsBackend::attach_to_bus(SourceHandle bus_h, SourceHandle member_h) {
@@ -310,6 +308,10 @@ void RealObsBackend::attach_to_bus(SourceHandle bus_h, SourceHandle member_h) {
         auto it = buses_.find(bus_src);
         if (it == buses_.end()) return;
         *ctx = {this, it->second.get(), m.get()};
+        // First member becomes the bus clock (drives the mix from its callback).
+        bool has_clock = false;
+        for (auto& mem : it->second->members) if (mem->is_clock) { has_clock = true; break; }
+        m->is_clock = !has_clock;
         it->second->members.push_back(std::move(m));
         capture_ctx_[member] = std::move(ctx);
     }
@@ -339,8 +341,15 @@ void RealObsBackend::detach_from_bus(SourceHandle bus_h, SourceHandle member_h) 
             auto& ms = it->second->members;
             for (auto mit = ms.begin(); mit != ms.end(); ++mit) {
                 if ((*mit)->source == member) {
+                    bool was_clock = (*mit)->is_clock;
                     m = std::move(*mit);
                     ms.erase(mit);
+                    // Promote a survivor to clock; clear its backlog so the mix
+                    // resumes without accumulated latency.
+                    if (was_clock && !ms.empty()) {
+                        ms.front()->is_clock = true;
+                        for (auto& ring : ms.front()->ring) ring.clear();
+                    }
                     break;
                 }
             }
@@ -381,63 +390,53 @@ void RealObsBackend::set_source_name(SourceHandle h, const std::string& n) {
     if (h) obs_source_set_name(static_cast<obs_source*>(h.ptr), n.c_str());
 }
 
-// Capture thread: buffer this member's samples with its gain applied.
-// The pump thread drains the rings on a wall clock.
+// Audio-thread callback for every member. Non-clock members buffer their
+// gain-applied samples into a ring. The clock member (elected in attach_to_bus)
+// drives the bus output: it takes its own frames as the mix base, adds up to
+// ad->frames of each other member's buffered samples, and emits the result on
+// OBS' real audio clock (out.timestamp = audio->timestamp). Driving output from
+// the audio clock (not a wall-clock pump) is what stops the growing buffering.
+//
+// LOCK ORDER RULE (unchanged): build the mix and drain rings under bus_mx_, then
+// release it before calling obs_source_output_audio — libobs must never be
+// called while bus_mx_ is held (see the note above destroy_bus).
+//
+// Limitation: if only the clock member's cue is paused per-cue while others play,
+// the bus falls silent until the clock resumes or is replaced (transport pause,
+// which pauses every cue, is unaffected). Acceptable for now; a dedicated silent
+// clock source per bus would remove it.
 void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
                                      const struct audio_data* audio, bool muted) {
     auto* ctx = static_cast<CaptureCtx*>(param);
     if (!audio->frames) return;
     float gain = muted ? 0.0f : obs_source_get_volume(source);
-    std::lock_guard<std::mutex> lk(ctx->self->bus_mx_);
-    for (std::size_t ch = 0; ch < ctx->self->mix_channels_; ++ch) {
-        const float* in = reinterpret_cast<const float*>(audio->data[ch]);
-        if (!in) continue;
-        auto& ring = ctx->member->ring[ch];
-        for (std::uint32_t i = 0; i < audio->frames; ++i)
-            ring.push_back(in[i] * gain);
-        while (ring.size() > ctx->self->mix_rate_)   // cap ~1 s
-            ring.pop_front();
-    }
-}
-
-void RealObsBackend::start_pump_if_needed() {
-    if (pump_running_.exchange(true)) return;
-    if (pump_.joinable()) pump_.join();
-    pump_ = std::thread([this] { pump_loop(); });
-}
-
-void RealObsBackend::stop_pump_if_idle() {
-    std::size_t count;
-    {
-        std::lock_guard<std::mutex> lk(bus_mx_);
-        count = buses_.size();
-    }
-    if (count == 0) {
-        pump_running_ = false;
-        if (pump_.joinable()) pump_.join();
-    }
-}
-
-void RealObsBackend::pump_loop() {
-    using namespace std::chrono;
-    auto last = steady_clock::now();
+    const std::uint32_t frames = audio->frames;
+    const std::size_t chans = ctx->self->mix_channels_;
+    bool is_clock = false;
     std::vector<float> mix[MAX_AUDIO_CHANNELS];
-    while (pump_running_) {
-        std::this_thread::sleep_for(milliseconds(10));
-        auto now = steady_clock::now();
-        auto elapsed = duration_cast<microseconds>(now - last).count();
-        last = now;
-        if (elapsed > 100000) elapsed = 100000;   // cap a stalled tick at 100 ms
-        std::uint32_t frames =
-            static_cast<std::uint32_t>((static_cast<std::uint64_t>(elapsed) * mix_rate_) / 1000000);
-        if (frames == 0) continue;
-        std::lock_guard<std::mutex> lk(bus_mx_);
-        for (auto& [source, bus] : buses_) {
-            if (bus->members.empty()) continue;
-            for (std::size_t ch = 0; ch < mix_channels_; ++ch)
-                mix[ch].assign(frames, 0.0f);
-            for (auto& m : bus->members) {
-                for (std::size_t ch = 0; ch < mix_channels_; ++ch) {
+    {
+        std::lock_guard<std::mutex> lk(ctx->self->bus_mx_);
+        is_clock = ctx->member->is_clock;
+        if (!is_clock) {
+            for (std::size_t ch = 0; ch < chans; ++ch) {
+                const float* in = reinterpret_cast<const float*>(audio->data[ch]);
+                if (!in) continue;
+                auto& ring = ctx->member->ring[ch];
+                for (std::uint32_t i = 0; i < frames; ++i)
+                    ring.push_back(in[i] * gain);
+                while (ring.size() > ctx->self->mix_rate_)   // cap ~1 s
+                    ring.pop_front();
+            }
+        } else {
+            for (std::size_t ch = 0; ch < chans; ++ch) {
+                mix[ch].resize(frames);
+                const float* in = reinterpret_cast<const float*>(audio->data[ch]);
+                for (std::uint32_t i = 0; i < frames; ++i)
+                    mix[ch][i] = in ? in[i] * gain : 0.0f;
+            }
+            for (auto& m : ctx->bus->members) {
+                if (m.get() == ctx->member) continue;   // clock feeds from ad->data, not a ring
+                for (std::size_t ch = 0; ch < chans; ++ch) {
                     auto& ring = m->ring[ch];
                     std::size_t n = std::min<std::size_t>(frames, ring.size());
                     for (std::size_t i = 0; i < n; ++i) {
@@ -446,17 +445,18 @@ void RealObsBackend::pump_loop() {
                     }
                 }
             }
-            struct obs_source_audio out = {};
-            for (std::size_t ch = 0; ch < mix_channels_; ++ch)
-                out.data[ch] = reinterpret_cast<const std::uint8_t*>(mix[ch].data());
-            out.frames = frames;
-            out.format = AUDIO_FORMAT_FLOAT_PLANAR;
-            out.samples_per_sec = mix_rate_;
-            out.speakers = static_cast<enum speaker_layout>(mix_channels_);
-            out.timestamp = os_gettime_ns();
-            obs_source_output_audio(source, &out);
         }
     }
+    if (!is_clock) return;
+    struct obs_source_audio out = {};
+    for (std::size_t ch = 0; ch < chans; ++ch)
+        out.data[ch] = reinterpret_cast<const std::uint8_t*>(mix[ch].data());
+    out.frames = frames;
+    out.format = AUDIO_FORMAT_FLOAT_PLANAR;
+    out.samples_per_sec = ctx->self->mix_rate_;
+    out.speakers = static_cast<enum speaker_layout>(chans);
+    out.timestamp = audio->timestamp;
+    obs_source_output_audio(ctx->bus->source, &out);
 }
 
 }  // namespace spectra::host

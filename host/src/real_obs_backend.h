@@ -69,6 +69,7 @@ private:
     struct Member {
         obs_source* source{nullptr};
         std::deque<float> ring[MAX_AUDIO_CHANNELS];   // gain applied at capture
+        bool is_clock{false};   // the clock member drives the bus mix from its audio callback
     };
     struct BusState {
         obs_source* source{nullptr};
@@ -77,20 +78,18 @@ private:
     };
     struct CaptureCtx { RealObsBackend* self; BusState* bus; Member* member; };
 
+    // The clock member's audio callback drives the mix: it emits the bus output
+    // on OBS' real audio clock (ad->timestamp / ad->frames), so no wall-clock
+    // pump thread is needed and OBS never sees timestamp drift / growing buffering.
     static void on_member_audio(void* param, obs_source_t* source,
                                 const struct audio_data* audio, bool muted);
     static void on_bus_volume(void* data, calldata_t* cd);
     static void on_bus_mute(void* data, calldata_t* cd);
-    void pump_loop();
-    void start_pump_if_needed();
-    void stop_pump_if_idle();
     BusState* bus_state(SourceHandle h);
 
     std::mutex bus_mx_;                 // guards buses_/members/rings (audio threads)
     std::map<obs_source*, std::unique_ptr<BusState>> buses_;
     std::map<obs_source*, std::unique_ptr<CaptureCtx>> capture_ctx_;   // member -> ctx
-    std::thread pump_;
-    std::atomic<bool> pump_running_{false};
     std::size_t mix_channels_{2};
     std::uint32_t mix_rate_{48000};
 };

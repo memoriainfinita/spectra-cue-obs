@@ -20,19 +20,42 @@ Primera sesión de OBS (puerto efímero del bridge, token inyectado en `/`):
 - Autosave y recovery: existe `test-show.spectra.autosave` creado por el QTimer durante
   edición; open_show sobre ese show dispara el QMessageBox de recovery (ambos funcionan).
 
-## Bug 1 — pump-thread desincroniza el audio (Task 13) [ABIERTO]
+## Bug 1 — audio del bus (Task 13) [RESUELTO 2026-07-07]
 
-Evidencia: log de OBS durante reproducción:
-```
-adding 64 ms of audio buffering ... (source: Spectra Bus: Main)
-adding 469 ms of audio buffering, total audio buffering is now 533 ms (source: spectra_audio)
-```
-El hilo bomba (`real_obs_backend.cpp::pump_loop`) entrega audio con timestamps/frames
-basados en wall-clock que OBS interpreta como necesitado de buffering creciente. El plan
-pre-autorizó el fallback: esquema clock-member de la PoC (`poc/src/plugin-main.cpp`), donde
-un miembro actúa de reloj de la mezcla en vez de un pump independiente. Alternativas a
-evaluar: alinear timestamps con el reloj de audio de OBS, o entregar exactamente los frames
-que hay en los rings (no padear con silencio a ritmo de wall-clock).
+Resultó ser DOS defectos distintos del bus, descubiertos al probar con mp3 reales:
+
+### 1a — miembros se cuelan en el mixer (unassigned + exclamación)
+
+Síntoma del usuario: los sources miembro aparecían en el mixer de OBS como canales
+"unassigned" con exclamación en el altavoz, a la vez que sonaba por el bus main.
+
+Root cause: `create_media_source`/`create_image_source` creaban los miembros con
+`obs_source_create` (público) + `set_hidden`. Hidden los quita de la lista de Sources pero
+NO del mixer; con `audio_mixers=0` (attach_to_bus) salen como canal unassigned con aviso, y
+colisionan en el registro global de nombres (log: "duplicate name spectra_audio").
+
+Fix: crearlos con `obs_source_create_private` (patrón validado en la PoC, `busx_make_member`).
+Un source privado no aparece en el mixer ni en el registro global.
+
+### 1b — pump wall-clock genera buffering creciente
+
+Evidencia (sesión 15): `adding 469 ms of audio buffering, total 533 ms`. El hilo bomba
+(`pump_loop`) entregaba audio con frames/timestamp de wall-clock (`os_gettime_ns`,
+sleep 10 ms), que no puede seguir el reloj de audio de OBS → buffering creciente.
+
+Fix: clock-master (fallback pre-autorizado, patrón PoC `busx_capture_a`). Se elimina el hilo
+bomba; un miembro por bus es el reloj (`Member::is_clock`, elegido en `attach_to_bus`,
+promovido en `detach_from_bus`). Su callback de audio toma sus propios frames como base,
+mezcla hasta `ad->frames` de los rings de los demás miembros, y emite con
+`out.timestamp = ad->timestamp` (reloj de audio real de OBS). Regla de lock intacta: la
+mezcla/drenado bajo `bus_mx_`, `obs_source_output_audio` fuera. Limitación documentada en el
+código: pausar por-cue justamente la cue-reloj silencia el bus hasta promover otra (la pausa
+de transporte no se ve afectada).
+
+Verificado en vivo (OBS 32.1.1, plugin recompilado e instalado, 4 mp3 reales simultáneos en
+el bus main): log SIN "duplicate name" y SIN buffering creciente (solo un transitorio de
+arranque de 85 ms que no crece); usuario confirma a vista "ya no salen los unassigned" y a
+oído "suena todo por main" limpio.
 
 ## Bug 2 — UI se rompe al dar GO (reporte del usuario) [RESUELTO 2026-07-07]
 
