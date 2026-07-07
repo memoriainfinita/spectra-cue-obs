@@ -25,10 +25,11 @@ function commitParam(cue, key, value) {
 
 // Uncontrolled input that survives repaints while typing but remounts when
 // the store value changes underneath (undo, external edit).
-function Field({ id, value, onCommit, type = "text", extra = {} }) {
+function Field({ id, value, onCommit, type = "text", extra }) {
+  const ex = extra || {};   // a null extra (descriptor with no constraints) must not throw
   return html`<input key=${id + ":" + String(value)} type=${type}
     defaultValue=${value == null ? "" : value}
-    min=${extra.min} max=${extra.max} step="any"
+    min=${ex.min} max=${ex.max} step="any"
     onBlur=${(e) => onCommit(e.target.value)}
     onKeyDown=${(e) => { if (e.key === "Enter") e.target.blur(); }} />`;
 }
@@ -99,14 +100,14 @@ function TypeField({ cue, prop, buses }) {
     case "enum":
       return html`<label>${prop.label}<select value=${value || ""}
         onChange=${(e) => set(e.target.value)}>
-        ${(prop.extra.values || []).map((v) => html`<option value=${v}>${v}</option>`)}
+        ${(prop.extra?.values || []).map((v) => html`<option value=${v}>${v}</option>`)}
       </select></label>`;
     case "file":
       return html`<label>${prop.label}
         <span class="file-field">
           <${Field} id=${cue.id + ":" + prop.key} value=${value} onCommit=${set} />
           <button onClick=${async () => {
-            const r = await postCmd("pick_file", { filters: prop.extra.filters || "" });
+            const r = await postCmd("pick_file", { filters: prop.extra?.filters || "" });
             if (r.ok && r.data && r.data.path) set(r.data.path);
           }}>${S.browse}</button>
         </span></label>`;

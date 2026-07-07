@@ -34,29 +34,42 @@ un miembro actúa de reloj de la mezcla en vez de un pump independiente. Alterna
 evaluar: alinear timestamps con el reloj de audio de OBS, o entregar exactamente los frames
 que hay en los rings (no padear con silencio a ritmo de wall-clock).
 
-## Bug 2 — UI se rompe al dar GO (reporte del usuario) [ABIERTO, sin root cause]
+## Bug 2 — UI se rompe al dar GO (reporte del usuario) [RESUELTO 2026-07-07]
 
 Síntoma del usuario: al dar GO en el dock, "se empiezan a duplicar los campos de las
 opciones poniendo 2, y clerar, decenas de ellos y círculos de estado, y pone reconnecting".
 
-Investigado:
-- Reproducción headless (Chrome estándar) con la secuencia exacta de GO (cue_started +
-  playhead_moved + 40 cue_progress) vía dev server: DOM LIMPIO, sin duplicación, sin
-  errores de consola. No reproduce.
-- Log de la sesión del usuario: GO emitió `playhead_moved` (avanzó), sin crash, sin
-  reinicios del bridge, unload limpio. Solo 2 warnings de audio buffering (bug 1).
-- Investigación en vivo del CEF (CDP en :9222, ver más abajo) quedó CONTAMINADA: mis
-  open_show dispararon el QMessageBox de recovery, que al ser modal bloquea el hilo Qt de
-  OBS y con él `deliver_event` → 0 frames SSE. No es el bug, es el diálogo.
+Root cause (confirmado por instrumentación CDP del CEF vivo):
+- `go()` avanza el playhead a la cue de vídeo; el inspector renderiza sus campos `number`
+  `x`/`y`/`rotation`, cuyo descriptor del plugin serializa `extra: null` (props sin
+  constraints min/max — verificado en `/api/descriptors`).
+- `Field` (inspector.js) tenía `extra = {}` como default de parámetro, que en JS solo cubre
+  `undefined`, NO `null`. Con `extra: null`, la línea `min=${extra.min}` lanza
+  `TypeError: Cannot read properties of null (reading 'min')` en pleno diff de preact.
+- Una excepción lanzada a mitad del diff corrompe el árbol vdom de preact; cada
+  `cue_progress` siguiente falla con `DOMException: insertBefore ... not a child of this
+  node` y, en vez de reconciliar, ACUMULA nodos → los inputs crecían 21→854 en ~12s
+  (la "duplicación de campos"); el SSE colapsa → "reconnecting".
 
-Pistas / hipótesis sin confirmar:
-- Es específico del CEF de OBS (Chromium 127); no aparece en Chrome estándar.
-- Posible race en `resync()` (app.js): resyncs solapados clobbering `pendingEvents`
-  (`for (const ev of pendingEvents)` con `pendingEvents=null` lanzaría TypeError; se captura
-  en el catch → `console.error("snapshot failed")`). No confirmado como causa de la
-  duplicación visual.
-- "reconnecting" = `setConnected(false)` desde `onError` de EventSource; el SSE cae.
-  Verificar si el SSE cae por sí solo (sin diálogo de por medio) bajo GO en el CEF.
+Por qué no reproducía offline: el `dev_server.py` daba `extra: {}` (no `null`) a esas props,
+enmascarando el bug. Solo el plugin real emite `null`.
+
+Fix (`host/data/ui/inspector.js`, misma clase de bug en 3 sitios, alineado con spec 3b §C
+"descriptor desconocido → mostrar, nunca romper"):
+- `Field`: `const ex = extra || {}` en vez del default de parámetro; usa `ex.min`/`ex.max`.
+- caso `enum`: `prop.extra?.values`.
+- caso `file`: `prop.extra?.filters`.
+
+Verificado en el mismo CEF que reproducía: tras el fix, DOM estable (total 182, inputs 26,
+inspFields 23) durante todo el GO + progreso, 0 errores de consola. Reproducción y
+verificación con un cliente CDP puro en node (`scratchpad/live_probe.mjs`) atacando el dock
+en `:9222`, disparando GO por click sintético en el botón real.
+
+Hardening pendiente (secundario, no bloqueante): una sola excepción en un componente
+corrompe todo el árbol de preact y cascada en duplicación ilimitada. Un error boundary o
+try/catch en `draw()` contendría cualquier throw futuro (principio "el show nunca se
+detiene por un error"). Y opcional por consistencia: que el descriptor C++ emita `{}` en
+vez de `null` para `extra` sin constraints.
 
 ## Confound — diálogo modal bloquea SSE
 
