@@ -133,6 +133,14 @@ function guarded(message, run) {
   store.setConfirm({ message, action: run });
 }
 
+// Saving updates session->show_path on the host but emits no resync-triggering
+// event, so the store must refetch the snapshot to learn the new path (and name).
+async function saveShow(opts) {
+  const r = await postCmd("save_show", opts || {});
+  if (r.ok) resync();
+  return r;
+}
+
 function ConfirmModal({ st }) {
   if (!st.confirm) return null;
   const { message, action, saveButton, discardButton, saveAs } = st.confirm;   // saveButton: false hides Save
@@ -142,7 +150,7 @@ function ConfirmModal({ st }) {
       <p>${message}</p>
       <div class="modal-buttons">
         ${saveButton !== false ? html`<button onClick=${async () => {
-          const r = await postCmd("save_show", saveAs ? { save_as: true } : {});
+          const r = await saveShow(saveAs ? { save_as: true } : {});
           if (r.ok) { close(); action(false); }
         }}>${S.save_and_continue}</button>` : null}
         ${discardButton !== false ? html`<button onClick=${() => { close(); action(true); }}>${S.discard}</button>` : null}
@@ -163,8 +171,8 @@ function Transport({ st }) {
     <span class="file-group">
       <button onClick=${() => guarded(S.confirm_new, (force) => postCmd("new_show", force ? { force: true } : {}))}>${S.new_show}</button>
       <button onClick=${() => guarded(S.confirm_open, (force) => postCmd("open_show", force ? { force: true } : {}))}>${S.open_show}</button>
-      <button onClick=${() => postCmd("save_show")}>${S.save_show}</button>
-      <button onClick=${() => postCmd("save_show", { save_as: true })}>${S.save_as}</button>
+      <button onClick=${() => saveShow()}>${S.save_show}</button>
+      <button onClick=${() => saveShow({ save_as: true })}>${S.save_as}</button>
     </span>
     <span class="show-name">${showDisplayName(st)}
       ${st.modified ? html`<span class="modified-dot" title=${S.unsaved}>●</span>` : null}
