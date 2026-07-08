@@ -85,10 +85,10 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     UX de volumen y rate corregidos (ver History sesión 17); el usuario recorrió el checklist
     manual completo, incluido el ciclo de archivo (new/save/open show), todo OK. **3b cerrado.**
   - [ ] 3c troceado (decisión sesión 19): relink → cart → timeline
-    - [ ] 3c-1 media import (copiar-al-importar): spec + plan escritos, revisados y cazados
-      (`docs/superpowers/specs/2026-07-08-spectra-media-import-design.md`,
-      `docs/superpowers/plans/2026-07-08-spectra-media-import.md`). 7 tareas TDD.
-      **Pendiente: ejecutar inline en sesión siguiente**
+    - [x] 3c-1 media import (copiar-al-importar): 7 tareas TDD ejecutadas inline (sesión 21),
+      10 commits. Smoke-test en OBS superado (`docs/smoke-test-media-import.md`), usuario
+      confirmó todo OK. Dos arreglos surgidos del smoke: resync tras guardar (showPath) y
+      Save As crea carpeta por proyecto. **3c-1 cerrado**
     - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra)
     - [ ] 3c-3 editor timeline (arrastre de offsets para grupos timeline)
 - [x] Play/pause/stop por fila (mini-transporte por cue): `play_cue`/`pause_cue`/`resume_cue`
@@ -828,3 +828,40 @@ TDD: tests de `loop` nuevos y legacy en `test_audio_params.cpp`; `test_audio_cue
 Plugin recompilado (RelWithDebInfo), dll anterior archivado
 (`spectra-obs.dll.20260708-050822.bak`), dll instalado en `%ProgramData%`, OBS (Steam)
 relanzado. Usuario cerró OBS él mismo para la instalación y confirmó OK tras relanzar.
+
+### 2026-07-08 — Sesión 21: Plan 3c-1 ejecutado (media import) + dos arreglos del smoke
+
+Plan 3c-1 ejecutado inline con superpowers:executing-plans, directo en master, un commit
+por tarea. Las 7 tareas: (1) core `Engine::revalidate_cue` (re-chequea una cue tras editar,
+actualiza `broken_` sin emitir); (2) bridge `edit_cue` la llama tras el `EditCueCommand`
+(relink limpia el badge broken vía el resync de `show_edited`); (3) helper puro
+`import_into_show` (copia a `<show>/media/`, colisión con sufijo `-N`, referenciar-en-sitio
+si ya está bajo el show por el idiom `fs::relative`); (4) transporte `begin_import_media`
+(diálogo Qt + copia, registrado en el dispatch); (5) UI notice transitorio + flags
+`discardButton`/`saveAs` del confirm modal; (6) Browse del inspector importa (guard de show
+sin guardar → modal Save-only) + stub en `dev_server.py`; (7) smoke-test. Suites: core 486→489,
+host 415→431. Plugin compilado, instalado en `%ProgramData%`, OBS relanzado.
+
+Smoke-test (`docs/smoke-test-media-import.md`): el usuario recorrió los 7 puntos, todo OK.
+Dos cosas salieron del smoke:
+
+1. **Modal reaparecía tras guardar (bug reportado).** Root cause (systematic-debugging,
+   verificado por backend): `save_show` fija `session->show_path` y llama `mark_show_saved`
+   (emite solo `show_modified_changed`), pero **no emite `show_loaded`/`show_edited`**, los
+   únicos eventos que disparan `resync()` en la UI. Así `store.showPath` nunca se refrescaba y
+   el guard del Browse (`if !st.showPath`) disparaba el modal siempre. El snapshot del backend
+   sí traía `show_path` correcto (confirmado por curl). Fix: `saveShow` en `app.js` llama
+   `resync()` en éxito, enrutando los tres call sites de save. Aislado y verificado en el CEF
+   vivo por CDP (:9222): guardar por curl deja el nombre del transport obsoleto; pulsar el botón
+   Save real lo refresca. Commit aparte.
+2. **Save As crea carpeta por proyecto (petición del usuario).** Decisión (AskUserQuestion):
+   una carpeta por proyecto con el `.spectra` y `media/` dentro (modelo bundle). Helper puro
+   `show_bundle_path` (envuelve el nombre elegido en una carpeta homónima; no re-anida si ya
+   está en su carpeta), test unitario; `begin_save_show` la aplica y crea el directorio en la
+   rama del diálogo. El e2e del diálogo es manual (no drivable por CDP).
+
+Método de verificación por CDP reusado de sesiones 16-17: cliente node puro (node 24,
+`WebSocket`/`fetch` globales) contra el CEF de OBS en `:9222`, lanzado con
+`--remote-debugging-port=9222`. Token extraído de index.html servido por el bridge.
+
+Siguiente: 3c-2 (cart).
