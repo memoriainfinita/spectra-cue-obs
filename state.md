@@ -96,7 +96,8 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [x] Refinamiento posible (audio + video): cue sin matriz → track_mask 0. Resuelto por diseño en el spec de 3b: el routing deja la cue y pasa a los buses; la matriz de niveles desaparece de los params
 - [x] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Sesión 17: la UI restringe el rango — descriptor `rate` renombrado "Speed (1 = normal)" con min 0.1 / max 2.0. `preserve_pitch` sigue sin efecto real, anotado como pendiente
-- [ ] `preserve_pitch` no tiene setting real en ffmpeg_source: la casilla del inspector no hace nada. Ocultarla o buscar otra vía (filtro/plugin de audio)
+- [x] `preserve_pitch` no tiene setting real en ffmpeg_source: la casilla no hacía nada. **Quitada del inspector** (sesión 20). Buscar otra vía (filtro/plugin de audio) queda pendiente si se quiere pitch real
+- [ ] `play_count` finito (N>1): diferido desde plan 2. Hoy la UI solo ofrece Loop (bool); el motor sigue sin "reproducir N veces" (ffmpeg_source no lo soporta). Retomar solo si se necesita repetición finita real
 
 ## History
 
@@ -791,3 +792,39 @@ congela la interfaz en archivos grandes — aceptado y documentado (limitación 
 
 Decisión del usuario: **ejecutar 3c-1 inline en la sesión siguiente** (patrón de todos los
 slices anteriores). Sin código tocado esta sesión; solo specs/plan/docs.
+
+### 2026-07-08 — Sesión 20: auditoría de params del inspector (descriptores que mentían)
+
+El usuario sospechó que había más ajustes rotos o confusos aparte del volumen/velocidad
+(sesiones 17) y el `preserve_pitch` anotado. Auditoría cruzando cada param del descriptor
+contra lo que el backend real aplica.
+
+Hallazgo del "porqué": no se saltó ningún paso del plan ni está mal codificado. Ambos
+problemas son fiel a lo que el plan 2 (`2026-07-05-spectra-host-audio.md`) especificó, pero
+el plan dejó perillas en la UI para capacidades que el motor difirió o que la librería no
+soporta:
+- `play_count` (campo número "Play count"): el plan (líneas 813, 1687) difirió a propósito el
+  "reproducir N veces" —`ffmpeg_source` solo tiene `looping` bool— pero mantuvo el campo
+  numérico. El backend solo mira 0 vs no-0 (`real_obs_backend.cpp:50`); valores 2,3,5...
+  reproducían UNA vez igual que 1, y `effective_media_duration` tampoco multiplicaba.
+- `preserve_pitch`: param asumido en el plan; `ffmpeg_source` no tiene setting de pitch
+  (descubierto sesión 11). UI muerta.
+
+Arreglo en la capa de descriptor (sin tocar el motor):
+- `play_count` (número) → **`loop` (bool "Loop")**. `audio_params_from_cue` mapea
+  `loop? 0:1`, con lectura legacy: si no hay `loop`, deriva de `play_count==0`. Shows viejos
+  cargan igual (`play_count` 0 → Loop, cualquier otro → una vez). Audio y vídeo.
+- `preserve_pitch` quitado del descriptor y de `default_params`. Audio y vídeo. El plumbing
+  interno (`AudioParams.preserve_pitch`, MediaSettings) se deja, inofensivo.
+- Unidades en las etiquetas de geometría (vídeo e imagen): `X (px)`, `Y (px)`, `Scale (x)`,
+  `Rotation (deg)`, `Opacity (0-1)`.
+- `rate`/"Speed" sin cambios (ya capado y etiquetado por límite real, sesión 17).
+
+TDD: tests de `loop` nuevos y legacy en `test_audio_params.cpp`; `test_audio_cue.cpp` verifica
+`default_params` con `loop:false` y sin `preserve_pitch`. Suite host 409→415 asserts (99 casos).
+`dev_server.py` alineado (descriptores para verificación offline). La UI (js) no se tocó: es
+100% dirigida por descriptor, el kind `bool` renderiza "Loop" solo.
+
+Plugin recompilado (RelWithDebInfo), dll anterior archivado
+(`spectra-obs.dll.20260708-050822.bak`), dll instalado en `%ProgramData%`, OBS (Steam)
+relanzado. Usuario cerró OBS él mismo para la instalación y confirmó OK tras relanzar.

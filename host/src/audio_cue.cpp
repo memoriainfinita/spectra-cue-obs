@@ -87,15 +87,14 @@ spectra::PropertyDescriptor AudioCueType::descriptor() const {
         {"file", "Audio file", "file", {{"filters", "*.wav *.mp3 *.flac *.ogg *.m4a"}}},
         {"bus", "Audio bus", "bus", {}},
         {"volume", "Volume", "fader", {}},
-        {"play_count", "Play count", "number", {{"min", 0}}},
+        {"loop", "Loop", "bool", {}},
         {"rate", "Speed (1 = normal)", "number", {{"min", 0.1}, {"max", 2.0}}},
-        {"preserve_pitch", "Preserve pitch", "bool", {}},
     };
     return d;
 }
 
 nlohmann::json AudioCueType::default_params() const {
-    return {{"play_count", 1}, {"rate", 1.0}, {"preserve_pitch", true},
+    return {{"loop", false}, {"rate", 1.0},
             {"bus", spectra::kMainBusId}, {"volume", 1.0}};
 }
 

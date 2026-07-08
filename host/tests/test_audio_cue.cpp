@@ -124,7 +124,8 @@ TEST_CASE("default_params carry bus and volume") {
     auto j = type.default_params();
     REQUIRE(j["bus"] == std::string(spectra::kMainBusId));
     REQUIRE(j["volume"] == 1.0);
-    REQUIRE(j["play_count"] == 1);
+    REQUIRE(j["loop"] == false);
+    REQUIRE_FALSE(j.contains("preserve_pitch"));
 }
 
 TEST_CASE("looping audio cue does not fire on_finished at a loop boundary") {

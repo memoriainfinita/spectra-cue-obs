@@ -10,7 +10,12 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
     AudioParams p;
     p.file = cue.target;
     const auto& j = cue.params;
-    p.play_count = j.value("play_count", 1);
+    // Playback is a bool "loop": ffmpeg_source has no native "play N times"
+    // (finite N deferred), so only loop-vs-once is meaningful. Legacy shows
+    // stored an int play_count where 0 meant loop and anything else meant once.
+    bool loop = j.contains("loop") ? j.value("loop", false)
+                                   : j.value("play_count", 1) == 0;
+    p.play_count = loop ? 0 : 1;
     p.rate = j.value("rate", 1.0);
     p.preserve_pitch = j.value("preserve_pitch", true);
     p.bus = j.value("bus", std::string(spectra::kMainBusId));

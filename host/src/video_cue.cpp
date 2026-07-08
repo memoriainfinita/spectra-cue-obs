@@ -114,14 +114,13 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
         {"file", "Video file", "file", {{"filters", "*.mp4 *.mkv *.mov *.webm"}}},
         {"bus", "Audio bus", "bus", {}},
         {"volume", "Volume", "fader", {}},
-        {"play_count", "Play count", "number", {{"min", 0}}},
+        {"loop", "Loop", "bool", {}},
         {"rate", "Speed (1 = normal)", "number", {{"min", 0.1}, {"max", 2.0}}},
-        {"preserve_pitch", "Preserve pitch", "bool", {}},
-        {"x", "X", "number", {}},
-        {"y", "Y", "number", {}},
-        {"scale", "Scale", "number", {{"min", 0.0}}},
-        {"rotation", "Rotation", "number", {}},
-        {"opacity", "Opacity", "number", {{"min", 0.0}, {"max", 1.0}}},
+        {"x", "X (px)", "number", {}},
+        {"y", "Y (px)", "number", {}},
+        {"scale", "Scale (x)", "number", {{"min", 0.0}}},
+        {"rotation", "Rotation (deg)", "number", {}},
+        {"opacity", "Opacity (0-1)", "number", {{"min", 0.0}, {"max", 1.0}}},
         {"anchor", "Anchor", "enum",
          {{"values", {"top_left", "top_center", "top_right", "center_left", "center",
                       "center_right", "bottom_left", "bottom_center", "bottom_right"}}}},
@@ -131,7 +130,7 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
 }
 
 nlohmann::json VideoCueType::default_params() const {
-    return {{"play_count", 1}, {"rate", 1.0}, {"preserve_pitch", true},
+    return {{"loop", false}, {"rate", 1.0},
             {"bus", spectra::kMainBusId}, {"volume", 1.0},
             {"x", 0.0}, {"y", 0.0}, {"scale", 1.0}, {"rotation", 0.0},
             {"opacity", 1.0}, {"anchor", "center"}, {"fill", "fit"}};

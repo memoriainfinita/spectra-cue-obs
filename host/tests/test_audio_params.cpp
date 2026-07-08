@@ -11,12 +11,33 @@ using namespace spectra::host;
 TEST_CASE("audio params parse from cue with defaults") {
     Cue c = Cue::make("1", "audio");
     c.target = "audio/foo.wav";
-    c.params = {{"play_count", 0}, {"rate", 1.5}, {"preserve_pitch", false}};
+    c.params = {{"loop", true}, {"rate", 1.5}, {"preserve_pitch", false}};
     AudioParams p = audio_params_from_cue(c);
     REQUIRE(p.file == "audio/foo.wav");
     REQUIRE(p.play_count == 0);
     REQUIRE(p.rate == Catch::Approx(1.5));
     REQUIRE(p.preserve_pitch == false);
+}
+
+TEST_CASE("loop param maps to play_count") {
+    Cue c = Cue::make("1", "audio");
+    c.params = {{"loop", true}};
+    REQUIRE(audio_params_from_cue(c).play_count == 0);   // looping
+    c.params = {{"loop", false}};
+    REQUIRE(audio_params_from_cue(c).play_count == 1);    // plays once
+}
+
+TEST_CASE("legacy play_count still maps to loop/once") {
+    Cue c = Cue::make("1", "audio");
+    c.params = {{"play_count", 0}};                       // legacy loop
+    REQUIRE(audio_params_from_cue(c).play_count == 0);
+    c.params = {{"play_count", 5}};                       // legacy N>1 was play-once
+    REQUIRE(audio_params_from_cue(c).play_count == 1);
+}
+
+TEST_CASE("loop defaults to play-once when unset") {
+    Cue c = Cue::make("1", "audio");
+    REQUIRE(audio_params_from_cue(c).play_count == 1);
 }
 
 TEST_CASE("params default to main bus at full volume") {

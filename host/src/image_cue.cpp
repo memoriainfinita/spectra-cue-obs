@@ -90,11 +90,11 @@ spectra::PropertyDescriptor ImageCueType::descriptor() const {
     d.default_fade_param = "opacity";
     d.properties = {
         {"file", "Image file", "file", {{"filters", "*.png *.jpg *.jpeg *.bmp *.gif *.webp"}}},
-        {"x", "X", "number", {}},
-        {"y", "Y", "number", {}},
-        {"scale", "Scale", "number", {{"min", 0.0}}},
-        {"rotation", "Rotation", "number", {}},
-        {"opacity", "Opacity", "number", {{"min", 0.0}, {"max", 1.0}}},
+        {"x", "X (px)", "number", {}},
+        {"y", "Y (px)", "number", {}},
+        {"scale", "Scale (x)", "number", {{"min", 0.0}}},
+        {"rotation", "Rotation (deg)", "number", {}},
+        {"opacity", "Opacity (0-1)", "number", {{"min", 0.0}, {"max", 1.0}}},
         {"anchor", "Anchor", "enum",
          {{"values", {"top_left", "top_center", "top_right", "center_left", "center",
                       "center_right", "bottom_left", "bottom_center", "bottom_right"}}}},
