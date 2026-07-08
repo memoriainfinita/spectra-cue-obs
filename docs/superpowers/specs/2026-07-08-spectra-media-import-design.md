@@ -56,10 +56,24 @@ hace `filesystem::exists` sobre el absoluto). La portabilidad la da la relativiz
 guardar, sin código nuevo.
 
 El badge broken sí requiere un toque en el core: `validate_all()` solo corre al cargar
-(`engine.cpp:587`), y `edit_cue` no revalida, así que relinkar una cue rota la reproduce bien
-pero deja el badge puesto hasta recargar. Fix (decisión del usuario): revalidar la cue afectada
-en `edit_cue`/`update_cue` cuando cambia el `target` — actualiza `broken_` y emite el evento
-correspondiente, el badge se limpia en vivo. Único cambio en el core de este slice.
+(`engine.cpp:587`), y ningún camino de edición revalida, así que relinkar una cue rota la
+reproduce bien pero deja el badge puesto hasta recargar. Fix (decisión del usuario):
+
+- Nuevo método core `Engine::revalidate_cue(const std::string& id)`: re-corre `validate` sobre
+  esa cue y actualiza `broken_` (inserta o borra). No emite eventos.
+- El `edit_cue` del bridge lo llama tras aplicar el comando. Ojo al camino real: el bridge no
+  usa `update_cue`, usa `EditCueCommand` → `execute_command` (`bridge_commands.cpp:166`,
+  `engine.cpp:616`). Así que `revalidate_cue(id)` se invoca desde el handler `edit_cue` del
+  bridge después de `execute_command`, no dentro de `update_cue`.
+- No hace falta evento nuevo: no existe contraparte de `cue_broken`, y no se necesita.
+  `execute_command` ya emite `show_edited` (`engine.cpp:626`), que dispara `resync()` en la UI
+  (`app.js:313,298`); el snapshot re-pedido lleva `broken` (`engine.cpp:709`). Todo corre
+  síncrono en el hilo del engine, así que `revalidate_cue` actualiza `broken_` antes de que la
+  petición posterior de snapshot se sirva.
+- Quirúrgico a propósito (una cue, no todo el show): así una cue de audio recién añadida con
+  target vacío no parpadea "broken" en cada edición.
+
+Único cambio en el core de este slice.
 
 ## Mecanismo (host)
 
@@ -74,10 +88,16 @@ UI en el cuerpo del comando (la tiene en `st.showPath`, `store.js`), y `begin_im
 toca estado del engine ni bloquea su hilo.
 
 1. La UI decide "sin guardar" en cliente (`st.showPath` vacío) y muestra el aviso de guardar
-   sin round-trip; solo llama a `import_media` cuando hay show guardado, pasando su carpeta.
-2. `begin_import_media` recibe `show_dir` en el cuerpo, abre `QFileDialog::getOpenFileName`
-   con los filtros recibidos.
-3. Delega la copia en un helper puro y devuelve `{ok, data:{ target, name, copied }}`.
+   sin round-trip; solo llama a `import_media` cuando hay show guardado, pasando `show_path`
+   (la ruta completa del `.spectra`, no la carpeta partida en JS).
+2. `begin_import_media` deriva la carpeta con `parent_path()` (robusto en Windows), abre
+   `QFileDialog::getOpenFileName` con los filtros recibidos (mismo `extra.filters` del
+   descriptor que ya usa `pick_file`).
+3. Delega la copia en un helper puro y devuelve `{ok, data:{ target, name, copied }}`. Si la
+   copia falla (permisos, disco), devuelve `{false, "copy_failed"}`.
+
+Registrar el comando en la cadena de dispatch (`bridge_server.cpp:146-148`, junto a
+`pick_file`): `if (cmd == "import_media") { begin_import_media(...); return; }`.
 
 Helper puro, testeable sin Qt ni OBS (nuevo módulo host `media_import`):
 
@@ -89,14 +109,15 @@ ImportResult import_into_show(const std::filesystem::path& src,
 
 Reglas del helper:
 
-- Directorio destino: `show_dir / "media"`. Crearlo si no existe.
-- Si `src` ya está bajo `show_dir`: no copiar. `copied=false`, `target = src` absoluto.
-  La detección reusa el mismo idiom que `relativize_media` (`show_io.cpp:120-123`):
-  `rel = fs::relative(src, show_dir, ec)`, dentro si `!ec && !rel.empty() && rel.native()[0] != '.'`.
-  Así la decisión de import y la de relativizar-al-guardar son idénticas por construcción y
-  nunca se contradicen. Limitación compartida heredada: comparación sensible a mayúsculas y
-  sin resolver symlinks (igual que el save actual).
-- Si no: nombre destino anticolisión en `media/` — si el nombre existe, probar
+- Primero comprobar "ya bajo `show_dir`": si `src` ya está dentro, no copiar. `copied=false`,
+  `target = src` absoluto, y no se crea `media/`. La detección reusa el mismo idiom que
+  `relativize_media` (`show_io.cpp:120-123`): `rel = fs::relative(src, show_dir, ec)`, dentro
+  si `!ec && !rel.empty() && rel.native()[0] != '.'`. Así la decisión de import y la de
+  relativizar-al-guardar son idénticas por construcción y nunca se contradicen. Limitación
+  compartida heredada: comparación sensible a mayúsculas y sin resolver symlinks (igual que el
+  save actual).
+- Si hay que copiar: crear `show_dir / "media"` si no existe, y nombre destino anticolisión —
+  si el nombre existe, probar
   `stem-1.ext`, `stem-2.ext`… hasta uno libre. `copy_file` sin sobreescribir. `copied=true`,
   `target = show_dir/media/<nombre_final>` absoluto.
 - Devolver `name` = nombre final del archivo (para el aviso).
@@ -120,6 +141,8 @@ Inspector, campo de archivo de la cue (`TypeField` kind `file`, `isTarget`):
   vuelve a pulsar Browse. Sin auto-reintento. El `ConfirmModal` de 3b siempre pinta un botón
   Discard; para este flujo sobra, así que se extiende con un flag `discardButton:false`
   (simétrico al `saveButton:false` ya existente). Strings nuevos.
+- Respuesta `{false, "copy_failed"}` (o cancelación del diálogo) → aviso de error, sin cambiar
+  el `target`.
 - Escribir la ruta a mano en el campo sigue siendo referencia cruda (no importa): escape para
   relink/sustitución manual apuntando a media ya existente.
 
@@ -134,13 +157,14 @@ render no bloqueante en la app. Strings nuevos en `strings.json`.
   (`std::filesystem`). Casos: crea `media/`; copia archivo externo y devuelve absoluto;
   no duplica archivo ya bajo la carpeta del show (idiom `fs::relative`); colisión de nombre →
   sufijo; no sobreescribe existente.
-- Revalidación en el core: suite core. Cargar un show con una cue rota (target inexistente),
-  `edit_cue` con un `target` existente → la cue sale de `broken_` y se emite el evento; y a la
-  inversa (target válido → inexistente marca broken).
+- `Engine::revalidate_cue`: suite core. Cargar un show con una cue rota (target inexistente),
+  fijar un `target` existente y `revalidate_cue` → la cue sale de `broken_`; y a la inversa
+  (target válido → inexistente la mete en `broken_`).
 - `begin_import_media`, diálogo nativo y flujo "guarda primero": smoke-test manual en OBS
   (no testeable sin Qt), en el checklist del slice.
 - UI: aviso y flujo de import validados en el smoke-test (CEF) y, donde aplique, en el
-  dev server.
+  dev server, que necesita un stub de `import_media` (hoy solo stubbea `pick_file`,
+  `dev_server.py:131`) devolviendo `{target, name, copied}`.
 
 ## Puntos verificados en código
 
@@ -155,6 +179,15 @@ render no bloqueante en la app. Strings nuevos en `strings.json`.
   `discardButton:false` para este flujo.
 - `session_->show_path` es estado del hilo del engine; ningún `begin_*` lo lee en el hilo Qt.
   Por eso la carpeta del show la aporta la UI (`st.showPath`), no `begin_import_media`.
-- `validate_all()` solo se invoca desde `load_show` (`engine.cpp:587`); `edit_cue` no revalida
-  hoy — de ahí el toque de core para limpiar el badge al relinkar.
+- `validate_all()` solo se invoca desde `load_show` (`engine.cpp:587`); ningún camino de
+  edición revalida hoy — de ahí `revalidate_cue` para limpiar el badge al relinkar.
+- El `edit_cue` del bridge aplica un `EditCueCommand` por `execute_command`
+  (`bridge_commands.cpp:166`, `engine.cpp:616`), no `update_cue`; `execute_command` emite
+  `show_edited` (`:626`).
+- No existe evento contrario a `cue_broken` (`events.h`, `store.js:80` solo añade); no hace
+  falta: `show_edited` → `resync()` (`app.js:313,298`) re-pide el snapshot, que lleva `broken`
+  (`engine.cpp:709`).
+- Los tres tipos de media (audio/video/image) exponen un prop `file` con `isTarget`
+  (`dev_server.py:36,44,61`; convención `prop.key === "file"` en `inspector.js:88`): import
+  aplica a los tres.
 - Store sin mecanismo de aviso transitorio previo (`notice` es nuevo); `st.showPath` ya existe.
