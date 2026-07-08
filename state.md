@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-08
+last_updated: 2026-07-09
 ---
 
 # plugin spectra v0 — State
@@ -84,15 +84,22 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     Dos bugs del smoke cerrados en sesión 16 (UI en GO, audio del bus). Sesión 17: bugs de
     UX de volumen y rate corregidos (ver History sesión 17); el usuario recorrió el checklist
     manual completo, incluido el ciclo de archivo (new/save/open show), todo OK. **3b cerrado.**
-  - [ ] 3c troceado (decisión sesión 19): relink → cart → timeline
+  - [ ] 3c troceado (decisión sesión 19): relink → cart → timeline. Reordenado en sesión 22:
+    timeline antes que cart (el cart es capa de UI, no core; "cart como plugin" chocaría con que
+    hoy la extensibilidad solo cubre cue-types, no superficies de UI — verificado en `diseno.md`)
     - [x] 3c-1 media import (copiar-al-importar): 7 tareas TDD ejecutadas inline (sesión 21),
       10 commits. Smoke-test en OBS superado (`docs/smoke-test-media-import.md`), usuario
       confirmó todo OK. Dos arreglos surgidos del smoke: resync tras guardar (showPath) y
       Save As crea carpeta por proyecto. **3c-1 cerrado**
-    - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra)
-    - [ ] 3c-3 editor timeline (arrastre de offsets para grupos timeline)
+    - [ ] 3c-3 editor timeline: spec + plan escritos y revisados (sesión 22). Spec
+      `docs/superpowers/specs/2026-07-08-spectra-timeline-editor-design.md` (5 huecos cerrados),
+      plan `docs/superpowers/plans/2026-07-08-spectra-timeline-editor.md` (7 tareas, revisor
+      pre-autorizado pasado). **Pendiente: ejecutar inline en sesión siguiente**
+    - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra) — como vista web incorporada,
+      no como plugin (decisión sesión 22)
 - [x] Play/pause/stop por fila (mini-transporte por cue): `play_cue`/`pause_cue`/`resume_cue`
   en el bridge, play = trigger direct (no apila). Sesión 18, validado en OBS
+- [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [x] Refinamiento posible (audio + video): cue sin matriz → track_mask 0. Resuelto por diseño en el spec de 3b: el routing deja la cue y pasa a los buses; la matriz de niveles desaparece de los params
 - [x] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Sesión 17: la UI restringe el rango — descriptor `rate` renombrado "Speed (1 = normal)" con min 0.1 / max 2.0. `preserve_pitch` sigue sin efecto real, anotado como pendiente
@@ -865,3 +872,49 @@ Método de verificación por CDP reusado de sesiones 16-17: cliente node puro (n
 `--remote-debugging-port=9222`. Token extraído de index.html servido por el bridge.
 
 Siguiente: 3c-2 (cart).
+
+### 2026-07-09 — Sesión 22: 3c reordenado y 3c-3 (editor timeline) diseñado y planificado
+
+El usuario cuestionó el orden de 3c: el cart (rejilla) parecía candidato a plugin, el timeline
+es lo importante. Verificado contra `diseno.md`: la extensibilidad de spectra hoy es solo de
+cue-types (líneas 110-116), no hay eje de plugins de superficie de UI; cart y timeline son ambos
+vistas de la UI web (§4). El cart casi no toca C++ (dispara cues con `play_cue`→`trigger direct`,
+que ya existe desde sesión 18; su layout ya tiene sitio en el show file, `diseno.md:121`), así que
+es capa de UI, no core; "cart como plugin de verdad" obligaría a inventar el eje UI-plugins, un
+rediseño mayor. El timeline arrastra offsets = `pre_wait` de las hijas, dato del modelo, acoplado
+a edit_cue. **Decisión del usuario: reordenar — timeline (3c-3) antes que cart (3c-2); el cart,
+cuando toque, como vista incorporada, no como plugin.**
+
+Brainstorming del editor timeline (superpowers:brainstorming). Modelo del core confirmado leyendo
+`engine.cpp`: grupo timeline arranca las hijas a la vez, `pre_wait` = offset, duración del grupo =
+máx(`pre_wait`+duración) (`engine.cpp:195-198,318-327`). Decisiones del usuario (AskUserQuestion):
+editor en el panel inferior con pestañas `[Buses] [Timeline]` (modelo QLab), conmutación manual, la
+pestaña Timeline solo aparece con un grupo timeline en contexto; arrastre = mover offset **y**
+acortar (nota del usuario sobre la opción "solo mover"); acortado con restauración hasta el natural
+(media capa al final del archivo, imagen libre); playhead animado incluido.
+
+Spec escrito → `docs/superpowers/specs/2026-07-08-spectra-timeline-editor-design.md`. Caza de huecos
+a petición del usuario (verificada contra el código, no releyendo el doc): 5 cerrados. Los graves:
+H1 — clic en bloque = `select` de la hija ocultaría la pestaña (se pisa con "pestaña solo si el
+seleccionado es grupo timeline"); fix: la pestaña se ancla al **grupo timeline ancestro más cercano
+de la selección, incluyéndose**. H2 — el spec decía "congela vía `timeline_.now()`", falso: `pause_all`
+pausa por-cue y el reloj del transporte sigue corriendo (`engine.cpp:487-495`), y la instancia de
+grupo no se tiquea (media null); fix: acumulador de tiempo gateado por `paused`, total del snapshot
+vivo, el store guarda `progress` (no `position`, `store.js:79`). H3 playhead solo con total finito;
+H4 editar en caliente mueve el bloque, no la reproducción; H5 `natural_durations` solo con override,
+reusa la cache de probe.
+
+Plan escrito con superpowers:writing-plans → `docs/superpowers/plans/2026-07-08-spectra-timeline-editor.md`:
+7 tareas TDD, commit por tarea. Core: `Engine::cue_natural_duration` (duración con el override borrado)
+y emisión de progreso del grupo timeline (acumulador en `tick`, seed en `begin_group`). Host:
+`natural_durations` en el snapshot. UI: módulo puro `timeline_geom.mjs` con tests node (`anchoredGroup`,
+conversiones ms↔px, clamps, snap); panel inferior con pestañas + `TimelinePanel` (regla, pistas,
+bloques, zoom, playhead); arrastre mover/redimensionar (commit al soltar, un undo por gesto). Smoke
+en OBS. Verificación offline por CDP contra `dev_server.py` (fixture de grupo timeline). Revisor de
+plan (pre-autorizado, verificó contra el código real): core y host correctos; un fallo real cerrado —
+el `dev_server` no refleja `select` de vuelta, así que la fixture preselecciona el grupo y los probes
+actúan sobre el timeline ya renderizado. Self-review añadió: subgrupo hijo no redimensionable (su
+duración es derivada; el override de grupo se ignora).
+
+Decisión del usuario: **ejecutar 3c-3 inline en la sesión siguiente** (patrón de todos los slices).
+Sin código tocado esta sesión; solo spec/plan/docs.
