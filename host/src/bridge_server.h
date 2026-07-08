@@ -49,6 +49,7 @@ private:
     void begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
     void begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
     void begin_pick_file(QPointer<QTcpSocket> sock, const nlohmann::json& body);
+    void begin_import_media(QPointer<QTcpSocket> sock, const nlohmann::json& body);
     void respond(QPointer<QTcpSocket> sock, const CommandResult& r);
     void deliver_event(const spectra::Event& e);   // runs on the Qt thread
 

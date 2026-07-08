@@ -5,6 +5,9 @@
 #include <spectra_host/bridge_commands.h>
 #include <spectra_host/bridge_routes.h>
 #include <spectra_host/bridge_snapshot.h>
+#include <spectra_host/media_import.h>
+
+#include <filesystem>
 
 #include <obs-module.h>
 #include <obs-frontend-api.h>
@@ -146,6 +149,7 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         if (cmd == "open_show") { begin_open_show(QPointer<QTcpSocket>(sock), body); return; }
         if (cmd == "save_show") { begin_save_show(QPointer<QTcpSocket>(sock), body); return; }
         if (cmd == "pick_file") { begin_pick_file(QPointer<QTcpSocket>(sock), body); return; }
+        if (cmd == "import_media") { begin_import_media(QPointer<QTcpSocket>(sock), body); return; }
         QPointer<QTcpSocket> guard(sock);
         engine_.post([this, guard, body](spectra::Engine& e) {
             BridgeContext ctx{e, buses_, session_};
@@ -253,6 +257,27 @@ void BridgeServer::begin_pick_file(QPointer<QTcpSocket> sock, const nlohmann::js
     if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
     CommandResult r{true, {}};
     r.data = {{"path", sel.toStdString()}};
+    respond(sock, r);
+}
+
+void BridgeServer::begin_import_media(QPointer<QTcpSocket> sock, const nlohmann::json& body) {
+    std::string show_path = body.value("show_path", std::string());
+    if (show_path.empty()) { respond(sock, {false, "unsaved"}); return; }
+    std::string filters = body.value("filters", std::string());
+    QString qf = filters.empty() ? "All files (*.*)"
+                                 : QString::fromStdString("Files (" + filters + ")");
+    QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
+    QString sel = QFileDialog::getOpenFileName(main, "Import media", QString(), qf);
+    if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
+
+    std::filesystem::path show_dir = std::filesystem::path(show_path).parent_path();
+    ImportResult res = import_into_show(sel.toStdString(), show_dir);
+    if (!res.ok) { respond(sock, {false, "copy_failed"}); return; }
+
+    CommandResult r{true, {}};
+    r.data = {{"target", res.target.string()},
+              {"name", res.name},
+              {"copied", res.copied}};
     respond(sock, r);
 }
 
