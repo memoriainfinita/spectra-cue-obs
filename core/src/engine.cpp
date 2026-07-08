@@ -698,6 +698,23 @@ void Engine::validate_all() {
     }
 }
 
+void Engine::revalidate_cue(const std::string& id) {
+    const Cue* c = show_.find_cue(id);
+    if (!c) return;
+    bool ok = true;   // groups carry no target; treat as valid
+    if (c->group_mode == GroupMode::none) {
+        if (c->type == "fade") {
+            ok = show_.find_cue(c->target) != nullptr;
+        } else if (CueType* type = registry_.find(c->type)) {
+            try { ok = type->validate(*c); } catch (...) { ok = false; }
+        } else {
+            ok = false;
+        }
+    }
+    if (ok) broken_.erase(id);
+    else    broken_.insert(id);
+}
+
 EngineSnapshot Engine::snapshot() const {
     EngineSnapshot snap;
     for (const auto& l : live_)

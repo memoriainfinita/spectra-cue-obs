@@ -98,6 +98,9 @@ public:
     // Robustness (spec §5): broken cues, validation, log, resync snapshot.
     bool is_broken(const std::string& cue_id) const { return broken_.count(cue_id) > 0; }
     void validate_all();
+    // Re-check one cue after an edit (e.g. relink); updates broken_ without
+    // emitting. The badge refreshes via the show_edited resync.
+    void revalidate_cue(const std::string& id);
     void set_logger(Logger* logger) { logger_ = logger; }
 
     // Cue-type callbacks may fire on any thread (a media source ends on an

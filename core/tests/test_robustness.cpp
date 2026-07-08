@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <algorithm>
+#include <memory>
 
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/engine.h>
@@ -27,6 +28,17 @@ struct Fixture {
         return engine.show().active_list()->cues.back();
     }
     void step(Ms d) { clock.advance(d); engine.tick(); }
+};
+
+// A cue-type whose validity depends on target, to exercise revalidate_cue.
+class PathValidatedType : public CueType {
+public:
+    std::string id() const override { return "pathval"; }
+    PropertyDescriptor descriptor() const override { return {}; }
+    bool validate(const Cue& c) const override { return !c.target.empty(); }
+    std::unique_ptr<CueInstance> create_instance(const Cue&, CueTypeCallbacks) override {
+        return nullptr;
+    }
 };
 }  // namespace
 
@@ -121,4 +133,26 @@ TEST_CASE("engine logs timestamped events", "[robustness]") {
     REQUIRE(lines[0].find("[123ms]") == 0);
     REQUIRE(lines[0].find("cue_started") != std::string::npos);
     REQUIRE(lines[0].find(a.id) != std::string::npos);
+}
+
+TEST_CASE("revalidate_cue clears and sets broken on target change", "[robustness]") {
+    SimulatedClock clock;
+    CueTypeRegistry registry;
+    EventBus bus;
+    registry.register_type(std::make_shared<PathValidatedType>());
+    Engine engine{clock, registry, bus};
+
+    Cue c = Cue::make("1", "pathval");
+    c.id = "c1";                                   // empty target -> invalid
+    engine.show().active_list()->cues.push_back(c);
+    engine.validate_all();
+    REQUIRE(engine.is_broken("c1"));
+
+    engine.show().find_cue("c1")->target = "some/file.wav";
+    engine.revalidate_cue("c1");
+    REQUIRE_FALSE(engine.is_broken("c1"));
+
+    engine.show().find_cue("c1")->target = "";
+    engine.revalidate_cue("c1");
+    REQUIRE(engine.is_broken("c1"));
 }
