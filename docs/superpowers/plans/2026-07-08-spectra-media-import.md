@@ -707,6 +707,10 @@ Create `docs/smoke-test-media-import.md` with these items (mark PASS/FAIL with t
 6. Take a cue whose media file is missing (rename the file on disk, reload) so it
    shows the red "broken" badge; Browse and pick a valid file
    -> the badge clears immediately, without reloading the show.
+7. (Known-limitation check) Import a file with a non-ASCII name (e.g. accents/CJK)
+   -> note whether it copies and plays. `QString::toStdString` decodes as the native
+      code page on MSVC (same convention as the existing Browse target), so this may
+      mis-handle non-ASCII names; record the result, no fix in this slice.
 ```
 
 - [ ] **Step 3: Run the checklist and record results**
