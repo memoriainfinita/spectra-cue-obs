@@ -62,6 +62,17 @@ Show hold_cue_show() {
     s.active_list_id = "L";
     return s;
 }
+
+// Validity depends on target, so relinking can flip broken.
+class PathType : public CueType {
+public:
+    std::string id() const override { return "pathtype"; }
+    PropertyDescriptor descriptor() const override { return {}; }
+    bool validate(const Cue& c) const override { return !c.target.empty(); }
+    std::unique_ptr<CueInstance> create_instance(const Cue&, CueTypeCallbacks) override {
+        return nullptr;
+    }
+};
 }  // namespace
 
 struct EngineFixture {
@@ -413,4 +424,24 @@ TEST_CASE("set_bus_level goes through the BusManager and is not undoable") {
     REQUIRE_FALSE(f.engine.undo_stack().can_undo());          // live control, no history
     REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "set_bus_level"},
                                         {"bus_id", "ghost"}, {"volume", 1.0}}).ok);
+}
+
+TEST_CASE("edit_cue revalidates the cue so relinking clears broken") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<PathType>());
+    Show s;
+    s.name = "P";
+    s.buses.push_back(Bus::main());
+    CueList l; l.id = "L";
+    Cue a = Cue::make("1", "pathtype"); a.id = "c1";   // empty target -> broken
+    l.cues = {a};
+    s.lists = {l};
+    s.active_list_id = "L";
+    f.engine.load_show(std::move(s));
+    REQUIRE(f.engine.is_broken("c1"));
+
+    nlohmann::json cue = cue_to_json(*f.engine.show().find_cue("c1"));
+    cue["target"] = "some/file.wav";
+    REQUIRE(apply_command(f.ctx, {{"cmd", "edit_cue"}, {"cue", cue}}).ok);
+    REQUIRE_FALSE(f.engine.is_broken("c1"));
 }

@@ -163,8 +163,10 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 for (const auto& l : engine.show().lists) walk(l.cues);
                 if (taken) return {false, "duplicate cue number"};
             }
+            const std::string cue_id = after.id;
             engine.execute_command(
                 std::make_unique<spectra::EditCueCommand>(*current, std::move(after)));
+            engine.revalidate_cue(cue_id);   // relinking a media target clears broken
             return {true, {}};
         }
         if (cmd == "move_cue") {
