@@ -31,6 +31,7 @@ Entra:
 - Archivo ya dentro de la carpeta del show → referenciar, no duplicar.
 - Colisión de nombre → sufijo único, nunca sobreescribir.
 - Aviso transitorio en la UI tras copiar.
+- El badge broken se limpia al relinkar (revalidación de la cue en el core al cambiar target).
 
 No entra:
 
@@ -50,18 +51,33 @@ Invariante existente que este slice respeta:
   esté bajo la carpeta se guarda relativo (`media/clip.mp4`), lo de fuera queda absoluto.
 
 Consecuencia para import: `import_media` fija el `target` **absoluto** al archivo ya copiado
-(`<show>/media/clip.mp4`), no la ruta relativa. Así la cue valida y reproduce de inmediato,
-sin esperar a un save+reload. La portabilidad la da la relativización al guardar, sin código
-nuevo.
+(`<show>/media/clip.mp4`), no la ruta relativa. Así la cue reproduce de inmediato (el arranque
+hace `filesystem::exists` sobre el absoluto). La portabilidad la da la relativización al
+guardar, sin código nuevo.
+
+El badge broken sí requiere un toque en el core: `validate_all()` solo corre al cargar
+(`engine.cpp:587`), y `edit_cue` no revalida, así que relinkar una cue rota la reproduce bien
+pero deja el badge puesto hasta recargar. Fix (decisión del usuario): revalidar la cue afectada
+en `edit_cue`/`update_cue` cuando cambia el `target` — actualiza `broken_` y emite el evento
+correspondiente, el badge se limpia en vivo. Único cambio en el core de este slice.
 
 ## Mecanismo (host)
 
 Comando `import_media` en el hilo Qt (como `pick_file`), porque abre diálogo nativo. Nuevo
-`BridgeServer::begin_import_media`:
+`BridgeServer::begin_import_media`.
 
-1. Si `session_->show_path` está vacía → responder `{false, "unsaved"}` (sin abrir diálogo).
-2. Abrir `QFileDialog::getOpenFileName` con los filtros recibidos.
-3. Delegar la copia en un helper puro y devolver `{ok, data:{ target, name, copied }}`.
+Restricción de hilos (hallazgo del revisor): `session_->show_path` es propiedad del hilo del
+engine (escrito/leído solo ahí: `bridge_commands.cpp:211,285,296,302`; ningún `begin_*` lo
+toca). Leerlo desde el hilo Qt sería una carrera. Y mover la copia al hilo del engine
+bloquearía el tick de audio en archivos grandes. Solución: la carpeta del show la aporta la
+UI en el cuerpo del comando (la tiene en `st.showPath`, `store.js`), y `begin_import_media` no
+toca estado del engine ni bloquea su hilo.
+
+1. La UI decide "sin guardar" en cliente (`st.showPath` vacío) y muestra el aviso de guardar
+   sin round-trip; solo llama a `import_media` cuando hay show guardado, pasando su carpeta.
+2. `begin_import_media` recibe `show_dir` en el cuerpo, abre `QFileDialog::getOpenFileName`
+   con los filtros recibidos.
+3. Delega la copia en un helper puro y devuelve `{ok, data:{ target, name, copied }}`.
 
 Helper puro, testeable sin Qt ni OBS (nuevo módulo host `media_import`):
 
@@ -74,8 +90,12 @@ ImportResult import_into_show(const std::filesystem::path& src,
 Reglas del helper:
 
 - Directorio destino: `show_dir / "media"`. Crearlo si no existe.
-- Si `src` ya está bajo `show_dir` (comparación por rutas normalizadas): no copiar.
-  `copied=false`, `target = src` normalizado absoluto.
+- Si `src` ya está bajo `show_dir`: no copiar. `copied=false`, `target = src` absoluto.
+  La detección reusa el mismo idiom que `relativize_media` (`show_io.cpp:120-123`):
+  `rel = fs::relative(src, show_dir, ec)`, dentro si `!ec && !rel.empty() && rel.native()[0] != '.'`.
+  Así la decisión de import y la de relativizar-al-guardar son idénticas por construcción y
+  nunca se contradicen. Limitación compartida heredada: comparación sensible a mayúsculas y
+  sin resolver symlinks (igual que el save actual).
 - Si no: nombre destino anticolisión en `media/` — si el nombre existe, probar
   `stem-1.ext`, `stem-2.ext`… hasta uno libre. `copy_file` sin sobreescribir. `copied=true`,
   `target = show_dir/media/<nombre_final>` absoluto.
@@ -85,7 +105,7 @@ El helper no distingue "mismo contenido": nunca sobreescribe, siempre genera nom
 hay colisión de nombre con un archivo distinto. Reimportar exactamente el mismo archivo ya
 presente en `media/` cae en la rama "ya está bajo show_dir" y no duplica.
 
-Toca solo host + UI. El core no cambia.
+Host + UI, más el único toque de core ya descrito (revalidar la cue al cambiar `target`).
 
 ## UI
 
@@ -95,9 +115,11 @@ Inspector, campo de archivo de la cue (`TypeField` kind `file`, `isTarget`):
 - Éxito → fijar `target` al absoluto devuelto (`commit(cue, { target })`) y disparar aviso
   transitorio: "Copied &lt;name&gt; → media/" si `copied`, o "Linked &lt;name&gt;" si ya estaba
   dentro.
-- Respuesta `{false, "unsaved"}` → confirm modal (infra existente de 3b): mensaje "Save the
-  show before importing media" con botón Save que dispara `save_show` (save-as). Tras guardar,
-  el usuario vuelve a pulsar Browse. Sin auto-reintento.
+- Show sin guardar (decidido en cliente por `st.showPath` vacío) → confirm modal con botón
+  Save que dispara `save_show` (save-as), sin round-trip al host. Tras guardar, el usuario
+  vuelve a pulsar Browse. Sin auto-reintento. El `ConfirmModal` de 3b siempre pinta un botón
+  Discard; para este flujo sobra, así que se extiende con un flag `discardButton:false`
+  (simétrico al `saveButton:false` ya existente). Strings nuevos.
 - Escribir la ruta a mano en el campo sigue siendo referencia cruda (no importa): escape para
   relink/sustitución manual apuntando a media ya existente.
 
@@ -110,8 +132,11 @@ render no bloqueante en la app. Strings nuevos en `strings.json`.
 
 - Helper `import_into_show`: suite host sin OBS/Qt con directorios temporales
   (`std::filesystem`). Casos: crea `media/`; copia archivo externo y devuelve absoluto;
-  no duplica archivo ya bajo la carpeta del show; colisión de nombre → sufijo; no
-  sobreescribe existente.
+  no duplica archivo ya bajo la carpeta del show (idiom `fs::relative`); colisión de nombre →
+  sufijo; no sobreescribe existente.
+- Revalidación en el core: suite core. Cargar un show con una cue rota (target inexistente),
+  `edit_cue` con un `target` existente → la cue sale de `broken_` y se emite el evento; y a la
+  inversa (target válido → inexistente marca broken).
 - `begin_import_media`, diálogo nativo y flujo "guarda primero": smoke-test manual en OBS
   (no testeable sin Qt), en el checklist del slice.
 - UI: aviso y flujo de import validados en el smoke-test (CEF) y, donde aplique, en el
@@ -126,4 +151,10 @@ render no bloqueante en la app. Strings nuevos en `strings.json`.
 - `resolve_media`/`relativize_media` mantienen el invariante absoluto-en-memoria /
   relativo-en-disco (`show_io.cpp:115,130`; relativize invocado en save).
 - Confirm modal disponible en la UI desde 3b (`store.setConfirm`, usado en `app.js`
-  `deleteCue`).
+  `deleteCue`), con `saveButton:false`; el `ConfirmModal` pinta Discard siempre → se añade
+  `discardButton:false` para este flujo.
+- `session_->show_path` es estado del hilo del engine; ningún `begin_*` lo lee en el hilo Qt.
+  Por eso la carpeta del show la aporta la UI (`st.showPath`), no `begin_import_media`.
+- `validate_all()` solo se invoca desde `load_show` (`engine.cpp:587`); `edit_cue` no revalida
+  hoy — de ahí el toque de core para limpiar el badge al relinkar.
+- Store sin mecanismo de aviso transitorio previo (`notice` es nuevo); `st.showPath` ya existe.
