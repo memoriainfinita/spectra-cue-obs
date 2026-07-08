@@ -84,7 +84,7 @@ function BasicsTab({ cue }) {
   </div>`;
 }
 
-function TypeField({ cue, prop, buses }) {
+function TypeField({ cue, prop, buses, st, store }) {
   const isTarget = prop.key === "file";           // convention: file -> cue.target
   const value = isTarget ? cue.target : (cue.params || {})[prop.key];
   const set = (v) => isTarget ? commit(cue, { target: v }) : commitParam(cue, prop.key, v);
@@ -129,8 +129,25 @@ function TypeField({ cue, prop, buses }) {
         <span class="file-field">
           <${Field} id=${cue.id + ":" + prop.key} value=${value} onCommit=${set} />
           <button onClick=${async () => {
-            const r = await postCmd("pick_file", { filters: prop.extra?.filters || "" });
-            if (r.ok && r.data && r.data.path) set(r.data.path);
+            if (!isTarget) {                       // non-target file field: plain pick
+              const r = await postCmd("pick_file", { filters: prop.extra?.filters || "" });
+              if (r.ok && r.data && r.data.path) set(r.data.path);
+              return;
+            }
+            if (!st.showPath) {                    // no folder yet: save first (Save As)
+              store.setConfirm({ message: S.confirm_save_before_import,
+                                 discardButton: false, saveAs: true, action: () => {} });
+              return;
+            }
+            const r = await postCmd("import_media",
+              { show_path: st.showPath, filters: prop.extra?.filters || "" });
+            if (r.ok && r.data && r.data.target) {
+              set(r.data.target);
+              store.setNotice((r.data.copied ? S.notice_copied : S.notice_linked)
+                              + " " + r.data.name);
+            } else if (r.error && r.error !== "cancelled") {
+              store.setNotice(S.notice_import_failed);
+            }
           }}>${S.browse}</button>
         </span></label>`;
     case "bus":
@@ -144,7 +161,7 @@ function TypeField({ cue, prop, buses }) {
   }
 }
 
-export function Inspector({ st }) {
+export function Inspector({ st, store }) {
   const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
   const cue = list && findCue(list.cues, st.playheads[st.activeListId]);
   if (!cue) return html`<div class="inspector empty">${S.no_selection}</div>`;
@@ -157,7 +174,8 @@ export function Inspector({ st }) {
     ${!isGroup && desc ? html`<details open><summary>${cue.type}</summary>
       <div class="insp-fields">
         ${desc.properties.map((p) =>
-          html`<${TypeField} cue=${cue} prop=${p} buses=${st.show.buses || []} />`)}
+          html`<${TypeField} cue=${cue} prop=${p} buses=${st.show.buses || []}
+                             st=${st} store=${store} />`)}
       </div></details>` : null}
   </div>`;
 }

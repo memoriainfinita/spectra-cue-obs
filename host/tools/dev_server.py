@@ -128,6 +128,9 @@ class H(http.server.SimpleHTTPRequestHandler):
             resp["data"] = {"undo_label": "Add cue 3", "redo_label": None}
         elif cmd.get("cmd") == "pick_file":
             resp["data"] = {"path": "C:/media/example.wav"}
+        elif cmd.get("cmd") == "import_media":
+            resp["data"] = {"target": "C:/shows/demo/media/example.wav",
+                            "name": "example.wav", "copied": True}
         elif cmd.get("cmd") == "add_cue":
             resp["data"] = {"cue_id": "c1"}
         self._json(resp)

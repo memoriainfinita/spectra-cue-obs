@@ -245,7 +245,7 @@ function App({ st }) {
     <${Transport} st=${st} />
     <div class="main-row">
       <${CueList} st=${st} />
-      <${Inspector} st=${st} />
+      <${Inspector} st=${st} store=${store} />
     </div>
     <${BusPanel} st=${st} />
     <${ConfirmModal} st=${st} />
