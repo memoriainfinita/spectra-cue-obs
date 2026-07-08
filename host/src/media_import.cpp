@@ -44,4 +44,11 @@ ImportResult import_into_show(const fs::path& src, const fs::path& show_dir) {
     return r;
 }
 
+fs::path show_bundle_path(const fs::path& picked) {
+    fs::path stem = picked.stem();
+    fs::path parent = picked.parent_path();
+    if (parent.filename() == stem) return picked;   // already its own folder
+    return parent / stem / picked.filename();
+}
+
 }  // namespace spectra::host

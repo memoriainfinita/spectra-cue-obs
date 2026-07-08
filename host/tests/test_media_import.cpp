@@ -47,6 +47,16 @@ TEST_CASE("import references a file already under the show folder without copyin
     REQUIRE(r.target == fs::absolute(inside));
 }
 
+TEST_CASE("show_bundle_path wraps a picked file in a folder named after the show") {
+    fs::path r = show_bundle_path("C:/shows/gala.spectra");
+    REQUIRE(r == fs::path("C:/shows/gala/gala.spectra"));
+}
+
+TEST_CASE("show_bundle_path leaves an already-bundled file unchanged") {
+    fs::path r = show_bundle_path("C:/shows/gala/gala.spectra");
+    REQUIRE(r == fs::path("C:/shows/gala/gala.spectra"));
+}
+
 TEST_CASE("import gives a colliding name a unique suffix") {
     fs::path show = fresh_dir();
     write_file(show / "media" / "clip.wav", "existing");

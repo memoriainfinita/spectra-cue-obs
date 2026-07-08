@@ -231,7 +231,12 @@ void BridgeServer::begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::js
         QString sel = QFileDialog::getSaveFileName(main, "Save show", QString(),
                                                    "Spectra shows (*.spectra)");
         if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
-        path = std::filesystem::path(sel.toStdString());
+        // Each show owns a folder (holding the .spectra and media/); wrap the
+        // picked name in a folder of its own name and create it.
+        std::filesystem::path bundled = show_bundle_path(sel.toStdString());
+        std::error_code ec;
+        std::filesystem::create_directories(bundled.parent_path(), ec);
+        path = bundled;
     }
     engine_.post([this, sock, path](spectra::Engine& e) {
         BridgeContext ctx{e, buses_, session_};

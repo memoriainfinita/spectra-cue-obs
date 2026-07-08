@@ -20,4 +20,10 @@ struct ImportResult {
 ImportResult import_into_show(const std::filesystem::path& src,
                               const std::filesystem::path& show_dir);
 
+// Given a user-picked .spectra path, return the path inside a per-show bundle
+// folder named after the show, so each show owns its folder (with media/). If
+// the file already sits in a folder of its own name, it is returned unchanged
+// (no double-nesting on re-save).
+std::filesystem::path show_bundle_path(const std::filesystem::path& picked);
+
 }  // namespace spectra::host
