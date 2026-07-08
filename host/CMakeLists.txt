@@ -29,6 +29,7 @@ add_executable(spectra-host-tests
     src/bridge_commands.cpp
     src/bridge_events.cpp
     src/bridge_snapshot.cpp
+    src/media_import.cpp
     tests/test_scaffold.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
@@ -46,6 +47,7 @@ add_executable(spectra-host-tests
     tests/test_bridge_commands.cpp
     tests/test_bridge_events.cpp
     tests/test_bridge_snapshot.cpp
+    tests/test_media_import.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
@@ -86,6 +88,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/bridge_commands.cpp
         src/bridge_events.cpp
         src/bridge_snapshot.cpp
+        src/media_import.cpp
     )
     # FFmpeg avformat (from the prebuilt obs-deps; OBS loads the same DLLs
     # in-process): probe_duration reads media duration directly, because an
