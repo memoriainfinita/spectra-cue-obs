@@ -84,13 +84,15 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     Dos bugs del smoke cerrados en sesión 16 (UI en GO, audio del bus). Sesión 17: bugs de
     UX de volumen y rate corregidos (ver History sesión 17); el usuario recorrió el checklist
     manual completo, incluido el ciclo de archivo (new/save/open show), todo OK. **3b cerrado.**
-  - [ ] 3c: editor timeline + cart + relink de media
+  - [ ] 3c troceado (decisión sesión 19): relink → cart → timeline
+    - [ ] 3c-1 media import (copiar-al-importar): spec + plan escritos, revisados y cazados
+      (`docs/superpowers/specs/2026-07-08-spectra-media-import-design.md`,
+      `docs/superpowers/plans/2026-07-08-spectra-media-import.md`). 7 tareas TDD.
+      **Pendiente: ejecutar inline en sesión siguiente**
+    - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra)
+    - [ ] 3c-3 editor timeline (arrastre de offsets para grupos timeline)
 - [x] Play/pause/stop por fila (mini-transporte por cue): `play_cue`/`pause_cue`/`resume_cue`
   en el bridge, play = trigger direct (no apila). Sesión 18, validado en OBS
-- [ ] UX: barras de progreso en las cues — hoy no queda claro visualmente que una cue esté
-  sonando ni por dónde va. Hay un `<div class="progress">` en `CueRow` (app.js) alimentado
-  por `cue_progress`, pero no comunica bien el estado. Rediseñar la señal visual de
-  reproducción/posición
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [x] Refinamiento posible (audio + video): cue sin matriz → track_mask 0. Resuelto por diseño en el spec de 3b: el routing deja la cue y pasa a los buses; la matriz de niveles desaparece de los params
 - [x] Limitación de ffmpeg_source (revisión 2026-07-05): `speed_percent` es entero 1-200, así que el rate 0.03-33 del diseño degrada a 0.01-2.0 (clampeado en `RealObsBackend`); y no existe setting de preserve_pitch (la velocidad altera el tono). Sesión 17: la UI restringe el rango — descriptor `rate` renombrado "Speed (1 = normal)" con min 0.1 / max 2.0. `preserve_pitch` sigue sin efecto real, anotado como pendiente
@@ -741,3 +743,51 @@ controles de fila que ya existían. Útil para el smoke-testing manual (arrancar
 una cue sin tocar el transporte global). La barra de progreso del TODO **ya existe**
 (`app.js` `CueRow`, alimentada por `cue_progress`); el pendiente sigue siendo su rediseño
 visual, no que falte.
+
+### 2026-07-08 — Sesión 19: 3c troceado y 3c-1 (media import) diseñado y planificado
+
+El usuario pidió ver "el plan 3c". No existía: 3c (timeline + cart + relink) nunca se había
+especificado. También pidió antes explicación de los grupos: verificado contra el código que
+los 4 modos (`timeline`/`start_first_enter`/`start_first_exit`/`playlist`) están implementados
+en el core (`engine.cpp:188,255`) y expuestos en la UI (crear por el desplegable Add, anidar
+con indent/outdent, cambiar modo en el inspector). Se quitó el TODO de la barra de progreso
+(el usuario la dio por OK).
+
+Brainstorming de 3c (superpowers:brainstorming). Decisión del usuario: trocear 3c en tres
+slices — relink → cart → timeline — y empezar por relink. Al explorar, hallazgo que reencuadra
+el slice: el relink por cue ya existe (Browse del inspector → `pick_file` → `target`), y el
+hueco real es que **nada copia la media a la carpeta del show** (`diseno.md:123` la asume ahí
+pero no dice cómo llega). El usuario pidió el modelo QLab: **copiar-al-importar por defecto,
+avisando**. Decisiones (AskUserQuestion): show sin guardar → forzar guardar primero; destino
+`<show>/media/`; se descartan el relink-por-carpeta (innecesario con copy-on-import) y la
+"surface de broken" (artefacto de la conversación). El relink manual por cue se queda para
+sustituir.
+
+Spec escrito → `docs/superpowers/specs/2026-07-08-spectra-media-import-design.md`. Revisor de
+spec (pre-autorizado, verificó contra código): 4 huecos plegados — el más grave, leer
+`session_->show_path` desde el hilo Qt sería carrera (la carpeta la aporta la UI vía
+`st.showPath`); modal de confirm necesita flag `discardButton:false`; detección "ya en la
+carpeta" reusa el idiom `fs::relative` de `relativize_media`; y el badge broken no se limpia
+al relinkar porque `validate_all` solo corre al cargar. Decisión del usuario: revalidar en el
+core. Segunda caza a petición del usuario: 7 huecos más — el mayor, la revalidación se
+engancha por `Engine::revalidate_cue(id)` llamado desde el `edit_cue` del bridge (usa
+`EditCueCommand`→`execute_command`, no `update_cue`), y **sin evento nuevo**: el `show_edited`
+existente dispara el `resync()` que re-pide el snapshot con `broken`. Más: registrar
+`import_media` en el dispatch, `copy_failed`, pasar `show_path` completo, orden de reglas del
+helper, stub de `import_media` en `dev_server.py`.
+
+Plan escrito con superpowers:writing-plans → `docs/superpowers/plans/2026-07-08-spectra-media-import.md`:
+7 tareas TDD, commit por tarea. (1) core `revalidate_cue`; (2) bridge `edit_cue` la llama;
+(3) helper puro `import_into_show` (copia a `media/`, colisión con sufijo, referenciar-en-sitio
+por el idiom `fs::relative`); (4) plugin `begin_import_media` (diálogo Qt + copia) + registro;
+(5) UI notice transitorio + flags `discardButton`/`saveAs` del confirm modal; (6) Browse del
+inspector importa + stub en dev_server; (7) smoke-test. Revisor de plan (pre-autorizado,
+verificó cada afirmación contra el código): sin bloqueantes, compila; avisos menores plegados.
+Self-review encontró un fallo antes de entregar: el Save del confirm modal posteaba `save_show`
+sin `save_as`, que en show nunca guardado devuelve `need_path` sin diálogo — corregido con el
+flag `saveAs`. Segunda caza del usuario: verificado que `dev_server.py` trae `show_path` (la
+verificación offline funciona); único hueco, `fs::copy_file` corre en el hilo UI de OBS y
+congela la interfaz en archivos grandes — aceptado y documentado (limitación conocida).
+
+Decisión del usuario: **ejecutar 3c-1 inline en la sesión siguiente** (patrón de todos los
+slices anteriores). Sin código tocado esta sesión; solo specs/plan/docs.
