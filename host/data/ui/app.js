@@ -135,17 +135,17 @@ function guarded(message, run) {
 
 function ConfirmModal({ st }) {
   if (!st.confirm) return null;
-  const { message, action, saveButton } = st.confirm;   // saveButton: false hides Save
+  const { message, action, saveButton, discardButton, saveAs } = st.confirm;   // saveButton: false hides Save
   const close = () => store.setConfirm(null);
   return html`<div class="modal-backdrop">
     <div class="modal">
       <p>${message}</p>
       <div class="modal-buttons">
         ${saveButton !== false ? html`<button onClick=${async () => {
-          const r = await postCmd("save_show");
+          const r = await postCmd("save_show", saveAs ? { save_as: true } : {});
           if (r.ok) { close(); action(false); }
         }}>${S.save_and_continue}</button>` : null}
-        <button onClick=${() => { close(); action(true); }}>${S.discard}</button>
+        ${discardButton !== false ? html`<button onClick=${() => { close(); action(true); }}>${S.discard}</button>` : null}
         <button onClick=${close}>${S.cancel}</button>
       </div>
     </div>
@@ -235,6 +235,11 @@ function CueList({ st }) {
   </table></div>`;
 }
 
+function Notice({ st }) {
+  if (!st.notice) return null;
+  return html`<div class="notice">${st.notice}</div>`;
+}
+
 function App({ st }) {
   return html`<div class="app">
     <${Transport} st=${st} />
@@ -245,6 +250,7 @@ function App({ st }) {
     <${BusPanel} st=${st} />
     <${ConfirmModal} st=${st} />
     <${RenumberModal} />
+    <${Notice} st=${st} />
   </div>`;
 }
 

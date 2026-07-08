@@ -2,6 +2,7 @@
 // Single store: snapshot + events applied on top. No show logic here — the
 // core is the single source of truth; this only mirrors it.
 export function createStore() {
+  let noticeTimer = null;
   let state = {
     connected: false,
     show: null,               // show-file schema (lists[].cues[] tree)
@@ -19,6 +20,7 @@ export function createStore() {
     busLevels: {},            // bus_id -> { volume, mute } (live mirror)
     descriptors: {},          // type_id -> descriptor (fetched once at boot)
     confirm: null,            // { message, action, saveButton? } for guarded commands
+    notice: null,             // transient message (auto-clears)
   };
   const subs = new Set();
   const notify = () => subs.forEach((fn) => fn(state));
@@ -29,6 +31,11 @@ export function createStore() {
     setConnected(c) { state = { ...state, connected: c }; notify(); },
     setDescriptors(d) { state = { ...state, descriptors: d }; notify(); },
     setConfirm(c) { state = { ...state, confirm: c }; notify(); },
+    setNotice(message) {
+      state = { ...state, notice: message }; notify();
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { state = { ...state, notice: null }; notify(); }, 3000);
+    },
     toggleCollapsed(id) {
       const collapsed = new Set(state.collapsed);
       collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
