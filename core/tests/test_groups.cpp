@@ -157,3 +157,21 @@ TEST_CASE("cue_duration: override, cue-type report, group derivation", "[groups]
     list->cues.push_back(alien);
     REQUIRE_FALSE(f.engine.cue_duration(alien.id).has_value());
 }
+
+TEST_CASE("cue_natural_duration ignores override; unknown when the type is indefinite", "[groups]") {
+    Fixture f;
+    f.build_group(GroupMode::timeline);
+    auto* list = f.engine.show().active_list();
+    Cue& plain = list->cues[1];  // cue "2", fake type, duration_of = 1000ms
+
+    REQUIRE(f.engine.cue_natural_duration(plain.id) == Ms{1000});
+
+    plain.duration_override = Ms{400};
+    REQUIRE(f.engine.cue_duration(plain.id) == Ms{400});           // effective = override
+    REQUIRE(f.engine.cue_natural_duration(plain.id) == Ms{1000});  // natural ignores it
+
+    // image-like: type reports no intrinsic length, the override supplies it
+    f.fake->instance_duration = std::nullopt;
+    REQUIRE(f.engine.cue_duration(plain.id) == Ms{400});                 // override still drives effective
+    REQUIRE_FALSE(f.engine.cue_natural_duration(plain.id).has_value());  // no natural cap -> free resize
+}

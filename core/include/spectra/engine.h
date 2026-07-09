@@ -95,6 +95,10 @@ public:
     // their own override. nullopt when any needed piece is unknown.
     std::optional<Ms> cue_duration(const std::string& cue_id) const;
 
+    // Intrinsic duration ignoring duration_override (spec 3c-3 §5): media
+    // reports its probe length, image/loop report nullopt (no natural cap).
+    std::optional<Ms> cue_natural_duration(const std::string& cue_id) const;
+
     // Robustness (spec §5): broken cues, validation, log, resync snapshot.
     bool is_broken(const std::string& cue_id) const { return broken_.count(cue_id) > 0; }
     void validate_all();

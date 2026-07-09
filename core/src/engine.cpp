@@ -310,6 +310,14 @@ std::optional<Ms> Engine::cue_duration(const std::string& cue_id) const {
     return duration_of_cue(*cue);
 }
 
+std::optional<Ms> Engine::cue_natural_duration(const std::string& cue_id) const {
+    const Cue* cue = show_.find_cue(cue_id);
+    if (!cue) return std::nullopt;
+    Cue bare = *cue;               // effective duration with the override removed
+    bare.duration_override.reset();
+    return duration_of_cue(bare);
+}
+
 std::optional<Ms> Engine::duration_of_cue(const Cue& cue) const {
     if (cue.group_mode != GroupMode::none) {
         // Groups derive duration from children; their own override is ignored.
