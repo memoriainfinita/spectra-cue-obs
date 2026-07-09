@@ -2,7 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
-import { timelineContext, msToPx } from "/timeline_geom.mjs";
+import { timelineContext, msToPx, pxToMs, clampOffset, clampDuration, snap } from "/timeline_geom.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -21,21 +21,86 @@ function Ruler({ pxPerSec, widthPx }) {
   </div>`;
 }
 
-function Track({ cue, st, pxPerSec }) {
+// Sibling block edges (ms), excluding this cue, for snapping.
+function siblingEdges(children, st, selfId) {
+  const edges = [];
+  for (const c of children) {
+    if (c.id === selfId) continue;
+    const off = c.pre_wait_ms || 0;
+    edges.push(off);
+    const d = st.durations[c.id];
+    if (d != null) edges.push(off + d);
+  }
+  return edges;
+}
+
+function Track({ cue, st, pxPerSec, siblings }) {
   const off = cue.pre_wait_ms || 0;
-  const dur = st.durations[cue.id];           // null/undefined = open-ended
+  const dur = st.durations[cue.id];              // null = open-ended
+  const natural = st.naturalDurations[cue.id];   // null = image (free) ; only meaningful when dur != null
   const isGroup = cue.group_mode && cue.group_mode !== "none";
   const open = dur == null;
-  const resizable = !open && !isGroup;        // groups derive duration; override ignored (spec §2)
+  const resizable = !open && !isGroup;           // groups derive duration; override ignored (spec §2)
   const left = msToPx(off, pxPerSec);
   const width = open ? 40 : Math.max(6, msToPx(dur, pxPerSec));
   const sel = st.playheads[st.activeListId] === cue.id;
   const cls = ["tl-block", open ? "open" : "", sel ? "sel" : ""].join(" ");
+
+  // Drag the body: move the offset. Commit pre_wait_ms on release.
+  const onBodyDown = (e) => {
+    if (e.target.classList.contains("tl-handle")) return;
+    e.preventDefault(); e.stopPropagation();
+    postCmd("select", { cue_id: cue.id });
+    const startX = e.clientX;
+    const el = e.currentTarget;
+    const edges = siblingEdges(siblings, st, cue.id);
+    let finalMs = off;
+    const move = (ev) => {
+      const deltaMs = pxToMs(ev.clientX - startX, pxPerSec);
+      let ms = clampOffset(off + deltaMs);
+      ms = snap(ms, edges, pxToMs(8, pxPerSec), !ev.altKey);
+      finalMs = Math.round(ms);
+      el.style.left = msToPx(finalMs, pxPerSec) + "px";
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (finalMs !== off) postCmd("edit_cue", { cue: { ...cue, pre_wait_ms: finalMs } });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  // Drag the right handle: resize (shorten/extend). Commit duration_ms on release.
+  const onHandleDown = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    postCmd("select", { cue_id: cue.id });
+    const startX = e.clientX;
+    const el = e.currentTarget.parentElement;
+    const base = dur;                              // finite (handle absent when open)
+    const edges = siblingEdges(siblings, st, cue.id).map((x) => x - off);  // relative to block start
+    let finalMs = base;
+    const move = (ev) => {
+      const deltaMs = pxToMs(ev.clientX - startX, pxPerSec);
+      let ms = clampDuration(base + deltaMs, natural != null ? natural : null);
+      ms = snap(ms, edges.filter((x) => x > 0), pxToMs(8, pxPerSec), !ev.altKey);
+      ms = clampDuration(ms, natural != null ? natural : null);
+      finalMs = Math.round(ms);
+      el.style.width = Math.max(6, msToPx(finalMs, pxPerSec)) + "px";
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (finalMs !== base) postCmd("edit_cue", { cue: { ...cue, duration_ms: finalMs } });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   return html`<div class="tl-track">
-    <div class=${cls} style=${`left:${left}px;width:${width}px`}
-      onClick=${(e) => { e.stopPropagation(); postCmd("select", { cue_id: cue.id }); }}>
+    <div class=${cls} style=${`left:${left}px;width:${width}px`} onPointerDown=${onBodyDown}>
       <span class="tl-label">${cue.number} ${cue.name || ""}</span>
-      ${resizable ? html`<span class="tl-handle"></span>` : null}
+      ${resizable ? html`<span class="tl-handle" onPointerDown=${onHandleDown}></span>` : null}
     </div>
   </div>`;
 }
@@ -61,7 +126,7 @@ export function TimelinePanel({ st, zoom, setZoom }) {
       <div class="tl-canvas" style=${`width:${widthPx}px`}>
         <${Ruler} pxPerSec=${pxPerSec} widthPx=${widthPx} />
         <div class="tl-tracks">
-          ${children.map((ch) => html`<${Track} cue=${ch} st=${st} pxPerSec=${pxPerSec} />`)}
+          ${children.map((ch) => html`<${Track} cue=${ch} st=${st} pxPerSec=${pxPerSec} siblings=${children} />`)}
         </div>
         ${playheadPx != null
           ? html`<div class="tl-playhead" style=${`left:${playheadPx}px`}></div>` : null}

@@ -6,6 +6,7 @@ import http.server, json, os, time
 
 UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
 TOKEN = "devtoken"
+LAST_POST = {}   # last command received, exposed at /api/lastpost for drag probes
 SNAPSHOT = {
     "show": {"format_version": 2, "name": "Dev Show", "active_list_id": "L",
              "buses": [
@@ -102,6 +103,8 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path.startswith("/api/lastpost"):
+            self._json(LAST_POST); return
         if self.path.startswith("/api/snapshot"):
             self._json(SNAPSHOT)
         elif self.path.startswith("/api/descriptors"):
@@ -135,6 +138,8 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
         cmd = json.loads(self.rfile.read(n).decode() or "{}")
+        global LAST_POST
+        LAST_POST = cmd
         print("cmd:", cmd)
         resp = {"ok": True}
         if cmd.get("cmd") == "undo":
