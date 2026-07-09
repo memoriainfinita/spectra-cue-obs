@@ -111,3 +111,19 @@ TEST_CASE("descriptors_json lists every registered type") {
         if (p["kind"] == "bus") has_bus_kind = true;
     REQUIRE(has_bus_kind);
 }
+
+TEST_CASE("snapshot carries natural durations ignoring overrides") {
+    Fixture f;
+    f.obs.probe_table["a.wav"] = Ms{2000};
+    Show s;
+    CueList l; l.id = "L";
+    Cue a = Cue::make("1", "audio"); a.id = "c1"; a.target = "a.wav";
+    a.duration_override = Ms{800};
+    l.cues = {a};
+    s.lists = {l}; s.active_list_id = "L";
+    f.engine.load_show(std::move(s));
+
+    auto j = snapshot_json(f.engine);
+    REQUIRE(j["durations"]["c1"] == 800);           // effective = override
+    REQUIRE(j["natural_durations"]["c1"] == 2000);  // natural ignores the override
+}
