@@ -134,3 +134,4 @@ td.actions button:hover { color: var(--text); }
 .tl-label { padding: 3px 4px; pointer-events: none; }
 .tl-handle { position: absolute; right: 0; top: 0; width: 6px; height: 100%; cursor: ew-resize; background: rgba(255,255,255,0.25); }
 .tl-playhead { position: absolute; top: 16px; bottom: 0; width: 2px; background: #f56565; pointer-events: none; }
+.tl-handle-left { left: 0; right: auto; }

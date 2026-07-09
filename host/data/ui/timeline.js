@@ -21,6 +21,13 @@ function Ruler({ pxPerSec, widthPx }) {
   </div>`;
 }
 
+// File name from a target path (last path segment), or "" when there is none.
+function fileBase(target) {
+  if (!target) return "";
+  const parts = String(target).split(/[\\/]/);
+  return parts[parts.length - 1] || "";
+}
+
 // Sibling block edges (ms), excluding this cue, for snapping.
 function siblingEdges(children, st, selfId) {
   const edges = [];
@@ -97,9 +104,45 @@ function Track({ cue, st, pxPerSec, siblings }) {
     window.addEventListener("pointerup", up);
   };
 
+  // Drag the left handle: trim the start (offset) keeping the right edge fixed,
+  // so duration changes inversely. Media cannot extend past its natural length
+  // (the right edge is anchored, so the start floors at end - natural); an image
+  // is free (floors at 0). Commits pre_wait_ms + duration_ms together on release.
+  const onLeftDown = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    postCmd("select", { cue_id: cue.id });
+    const startX = e.clientX;
+    const el = e.currentTarget.parentElement;
+    const end = off + dur;                         // right edge stays put
+    const cap = natural != null ? natural : null;
+    const minOff = cap != null ? Math.max(0, end - cap) : 0;  // can't exceed natural
+    const maxOff = end - 100;                       // keep a min 100ms width
+    const edges = siblingEdges(siblings, st, cue.id);
+    let finalOff = off;
+    const clampO = (o) => (o < minOff ? minOff : o > maxOff ? maxOff : o);
+    const move = (ev) => {
+      const deltaMs = pxToMs(ev.clientX - startX, pxPerSec);
+      let o = clampO(clampOffset(off + deltaMs));
+      o = clampO(snap(o, edges, pxToMs(8, pxPerSec), !ev.altKey));
+      finalOff = Math.round(o);
+      el.style.left = msToPx(finalOff, pxPerSec) + "px";
+      el.style.width = Math.max(6, msToPx(end - finalOff, pxPerSec)) + "px";
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (finalOff !== off)
+        postCmd("edit_cue", { cue: { ...cue, pre_wait_ms: finalOff, duration_ms: end - finalOff } });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const label = cue.name || fileBase(cue.target);
   return html`<div class="tl-track">
     <div class=${cls} style=${`left:${left}px;width:${width}px`} onPointerDown=${onBodyDown}>
-      <span class="tl-label">${cue.number} ${cue.name || ""}</span>
+      ${resizable ? html`<span class="tl-handle tl-handle-left" onPointerDown=${onLeftDown}></span>` : null}
+      <span class="tl-label">${cue.number}${label ? " " + label : ""}</span>
       ${resizable ? html`<span class="tl-handle" onPointerDown=${onHandleDown}></span>` : null}
     </div>
   </div>`;
