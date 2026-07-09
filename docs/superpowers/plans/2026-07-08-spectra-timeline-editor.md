@@ -774,9 +774,13 @@ const send = (method, params) => new Promise((res) => {
 ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
 await new Promise((r) => (ws.onopen = r));
 await send("Runtime.enable", {});
+// expr is an async IIFE; awaitPromise lets CDP resolve it and returnByValue
+// serialises the resolved value. (Wrapping in JSON.stringify(expr) here would
+// stringify the *promise* -> "{}", so serialise the resolved value in node.)
 const r = await send("Runtime.evaluate",
-  { expression: `JSON.stringify(${expr})`, returnByValue: true, awaitPromise: true });
-console.log(r.result && r.result.result && r.result.result.value);
+  { expression: expr, returnByValue: true, awaitPromise: true });
+const v = r.result && r.result.result && r.result.result.value;
+console.log(typeof v === "string" ? v : JSON.stringify(v));
 ws.close();
 ```
 

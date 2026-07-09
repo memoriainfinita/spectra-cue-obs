@@ -5,12 +5,15 @@ import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors } fr
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
+import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 
 const html = htm.bind(h);
 const store = createStore();
 let S = {};   // strings
-const uiState = { renumberOpen: false };
+const uiState = { renumberOpen: false, bottomTab: "buses", zoom: 100 };
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
+function setBottomTab(v) { uiState.bottomTab = v; draw(store.getState()); }
+function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
 
 // Locate a cue in the show tree: returns { listId, parentId, index, siblings }.
 function locate(show, id) {
@@ -248,6 +251,22 @@ function Notice({ st }) {
   return html`<div class="notice">${st.notice}</div>`;
 }
 
+function BottomPanel({ st }) {
+  const canTimeline = timelineAvailable(st);
+  const tab = (uiState.bottomTab === "timeline" && canTimeline) ? "timeline" : "buses";
+  return html`<div class="bottom-panel">
+    <div class="bottom-tabs">
+      <button class=${tab === "buses" ? "active" : ""}
+        onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
+      ${canTimeline ? html`<button class=${tab === "timeline" ? "active" : ""}
+        onClick=${() => setBottomTab("timeline")}>${S.tab_timeline}</button>` : null}
+    </div>
+    ${tab === "timeline"
+      ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
+      : html`<${BusPanel} st=${st} />`}
+  </div>`;
+}
+
 function App({ st }) {
   return html`<div class="app">
     <${Transport} st=${st} />
@@ -255,7 +274,7 @@ function App({ st }) {
       <${CueList} st=${st} />
       <${Inspector} st=${st} store=${store} />
     </div>
-    <${BusPanel} st=${st} />
+    <${BottomPanel} st=${st} />
     <${ConfirmModal} st=${st} />
     <${RenumberModal} />
     <${Notice} st=${st} />
@@ -333,6 +352,7 @@ async function boot() {
   S = await loadStrings();
   setInspectorStrings(S);
   setBusStrings(S);
+  setTimelineStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   store.subscribe(draw);
   draw(store.getState());

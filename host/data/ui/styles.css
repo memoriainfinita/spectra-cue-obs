@@ -115,3 +115,22 @@ td.actions button:hover { color: var(--text); }
 .notice { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
   background: var(--panel); color: var(--text); border: 1px solid var(--border);
   padding: 6px 12px; border-radius: 4px; z-index: 50; }
+
+.bottom-tabs { display: flex; gap: 2px; border-bottom: 1px solid #333; }
+.bottom-tabs button { background: #222; color: #ccc; border: none; padding: 4px 12px; cursor: pointer; }
+.bottom-tabs button.active { background: #333; color: #fff; }
+.timeline { display: flex; flex-direction: column; }
+.tl-toolbar { display: flex; align-items: center; gap: 6px; padding: 4px; }
+.tl-title { flex: 1; font-weight: bold; }
+.tl-scroll { overflow-x: auto; overflow-y: auto; max-height: 220px; }
+.tl-canvas { position: relative; }
+.tl-ruler { position: relative; height: 16px; border-bottom: 1px solid #333; }
+.tl-tick { position: absolute; top: 0; font-size: 10px; color: #888; border-left: 1px solid #333; padding-left: 2px; }
+.tl-track { position: relative; height: 26px; border-bottom: 1px solid #262626; }
+.tl-block { position: absolute; top: 2px; height: 22px; background: #2b6cb0; border-radius: 3px;
+  color: #fff; font-size: 11px; overflow: hidden; white-space: nowrap; cursor: grab; user-select: none; }
+.tl-block.sel { outline: 2px solid #90cdf4; }
+.tl-block.open { background: repeating-linear-gradient(45deg, #2b6cb0, #2b6cb0 6px, #24568c 6px, #24568c 12px); }
+.tl-label { padding: 3px 4px; pointer-events: none; }
+.tl-handle { position: absolute; right: 0; top: 0; width: 6px; height: 100%; cursor: ew-resize; background: rgba(255,255,255,0.25); }
+.tl-playhead { position: absolute; top: 16px; bottom: 0; width: 2px; background: #f56565; pointer-events: none; }

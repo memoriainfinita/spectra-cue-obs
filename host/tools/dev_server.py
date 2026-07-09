@@ -21,9 +21,23 @@ SNAPSHOT = {
                  {"id": "c2", "number": "2", "name": "Titles", "type": "video",
                   "target": "video/clip.mp4", "pre_wait_ms": 500, "post_wait_ms": 0,
                   "next_action": "trigger_after_end", "armed": True, "group_mode": "none",
-                  "children": [], "params": {"bus": "main", "volume": 1.0}}]}]},
-    "live": [], "playheads": {"L": "c1"}, "active_list_id": "L",
-    "broken": ["c2"], "transport_paused": False, "durations": {"c1": 4000},
+                  "children": [], "params": {"bus": "main", "volume": 1.0}}
+                 ,{"id": "g1", "number": "3", "name": "Scene", "type": "group",
+                  "target": "", "pre_wait_ms": 0, "post_wait_ms": 0,
+                  "next_action": "do_nothing", "armed": True, "group_mode": "timeline",
+                  "params": {}, "children": [
+                     {"id": "g1a", "number": "3.1", "name": "Bed", "type": "audio",
+                      "target": "audio/loop.wav", "pre_wait_ms": 0, "post_wait_ms": 0,
+                      "next_action": "do_nothing", "armed": True, "group_mode": "none",
+                      "children": [], "params": {"bus": "main", "volume": 1.0}},
+                     {"id": "g1b", "number": "3.2", "name": "Hit", "type": "audio",
+                      "target": "audio/loop.wav", "pre_wait_ms": 1000, "post_wait_ms": 0,
+                      "next_action": "do_nothing", "armed": True, "group_mode": "none",
+                      "children": [], "params": {"bus": "main", "volume": 1.0}}]}]}]},
+    "live": [], "playheads": {"L": "g1"}, "active_list_id": "L",
+    "broken": ["c2"], "transport_paused": False,
+    "durations": {"c1": 4000, "g1a": 3000, "g1b": 3000, "g1": 4000},
+    "natural_durations": {"c1": 4000, "g1a": 3000, "g1b": 3000},
     "modified": True, "undo_label": "Add cue 3", "redo_label": None,
     "show_path": "C:/shows/demo.spectra",
     # bus-fx native volume (0.3) deliberately differs from persisted (0.5): native wins.
@@ -99,10 +113,11 @@ class H(http.server.SimpleHTTPRequestHandler):
             i = 0
             try:
                 while True:
-                    ev = {"type": "cue_progress", "cue_id": "c1", "list_id": "L",
-                          "message": "", "progress": (i % 40) / 40.0,
-                          "position": i * 100, "time": i * 100}
-                    self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
+                    for cid in ("c1", "g1"):
+                        ev = {"type": "cue_progress", "cue_id": cid, "list_id": "L",
+                              "message": "", "progress": (i % 40) / 40.0,
+                              "position": i * 100, "time": i * 100}
+                        self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
                     self.wfile.flush(); i += 1; time.sleep(0.5)
             except (BrokenPipeError, ConnectionAbortedError):
                 pass

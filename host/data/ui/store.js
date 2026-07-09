@@ -12,6 +12,7 @@ export function createStore() {
     broken: new Set(),
     transportPaused: false,
     durations: {},            // cue_id -> ms
+    naturalDurations: {},     // cue_id -> ms, intrinsic length (resize cap)
     collapsed: new Set(),     // UI-only: collapsed group ids
     modified: false,
     showPath: "",             // session path; transport derives the show name from it
@@ -53,6 +54,7 @@ export function createStore() {
         broken: new Set(snap.broken),
         transportPaused: snap.transport_paused,
         durations: snap.durations,
+        naturalDurations: snap.natural_durations || {},
         modified: snap.modified,
         showPath: snap.show_path || "",
         undoLabel: snap.undo_label,

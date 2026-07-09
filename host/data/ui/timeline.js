@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0
+import { h } from "/vendor/preact.mjs";
+import htm from "/vendor/htm.mjs";
+import { postCmd } from "/api.js";
+import { timelineContext, msToPx } from "/timeline_geom.mjs";
+
+const html = htm.bind(h);
+let S = {};
+export function setStrings(s) { S = s; }
+
+export function timelineAvailable(st) {
+  return !!timelineContext(st.show, st.playheads[st.activeListId], Object.keys(st.live));
+}
+
+function Ruler({ pxPerSec, widthPx }) {
+  const secs = Math.ceil(widthPx / pxPerSec);
+  const ticks = [];
+  for (let s = 0; s <= secs; s++) ticks.push(s);
+  return html`<div class="tl-ruler" style=${`width:${widthPx}px`}>
+    ${ticks.map((s) => html`<span class="tl-tick" style=${`left:${s * pxPerSec}px`}>${s}s</span>`)}
+  </div>`;
+}
+
+function Track({ cue, st, pxPerSec }) {
+  const off = cue.pre_wait_ms || 0;
+  const dur = st.durations[cue.id];           // null/undefined = open-ended
+  const isGroup = cue.group_mode && cue.group_mode !== "none";
+  const open = dur == null;
+  const resizable = !open && !isGroup;        // groups derive duration; override ignored (spec §2)
+  const left = msToPx(off, pxPerSec);
+  const width = open ? 40 : Math.max(6, msToPx(dur, pxPerSec));
+  const sel = st.playheads[st.activeListId] === cue.id;
+  const cls = ["tl-block", open ? "open" : "", sel ? "sel" : ""].join(" ");
+  return html`<div class="tl-track">
+    <div class=${cls} style=${`left:${left}px;width:${width}px`}
+      onClick=${(e) => { e.stopPropagation(); postCmd("select", { cue_id: cue.id }); }}>
+      <span class="tl-label">${cue.number} ${cue.name || ""}</span>
+      ${resizable ? html`<span class="tl-handle"></span>` : null}
+    </div>
+  </div>`;
+}
+
+export function TimelinePanel({ st, zoom, setZoom }) {
+  const group = timelineContext(st.show, st.playheads[st.activeListId], Object.keys(st.live));
+  if (!group) return null;
+  const children = group.children || [];
+  const pxPerSec = zoom;
+  const contentMs = Math.max(1000,
+    ...children.map((ch) => (ch.pre_wait_ms || 0) + (st.durations[ch.id] || 1000)));
+  const widthPx = msToPx(contentMs, pxPerSec) + 40;
+  const live = st.live[group.id];
+  const total = st.durations[group.id];       // finite total => playhead
+  const playheadPx = (live && total != null) ? msToPx(live.progress * total, pxPerSec) : null;
+  return html`<div class="timeline">
+    <div class="tl-toolbar">
+      <span class="tl-title">${group.number} · ${group.name || S.tab_timeline}</span>
+      <button title=${S.tl_zoom_out} onClick=${() => setZoom(zoom / 1.5)}>−</button>
+      <button title=${S.tl_zoom_in} onClick=${() => setZoom(zoom * 1.5)}>+</button>
+    </div>
+    <div class="tl-scroll">
+      <div class="tl-canvas" style=${`width:${widthPx}px`}>
+        <${Ruler} pxPerSec=${pxPerSec} widthPx=${widthPx} />
+        <div class="tl-tracks">
+          ${children.map((ch) => html`<${Track} cue=${ch} st=${st} pxPerSec=${pxPerSec} />`)}
+        </div>
+        ${playheadPx != null
+          ? html`<div class="tl-playhead" style=${`left:${playheadPx}px`}></div>` : null}
+      </div>
+    </div>
+  </div>`;
+}

@@ -57,5 +57,9 @@
   "confirm_save_before_import": "Save the show before importing media.",
   "notice_copied": "Copied to media:",
   "notice_linked": "Linked:",
-  "notice_import_failed": "Could not import the file."
+  "notice_import_failed": "Could not import the file.",
+  "tab_buses": "Buses",
+  "tab_timeline": "Timeline",
+  "tl_zoom_in": "Zoom in",
+  "tl_zoom_out": "Zoom out"
 }
