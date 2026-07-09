@@ -17,9 +17,12 @@ slice: 3c-3 (timeline editor)
 
 - El panel inferior actual (`buses.js`, componente `BusPanel`) gana una tira de pestañas.
 - Pestaña `Buses`: siempre presente.
-- El timeline se ancla al **grupo timeline ancestro más cercano de la selección, incluyéndose** (la selección es `playheads[activeListId]`). Regla que evita el auto-derribo del H1: seleccionar una hija mantiene el grupo (su ancestro); seleccionar un subgrupo timeline entra en él (drill-in de un nivel).
-- Pestaña `Timeline`: se muestra **solo** cuando existe ese ancestro (la selección está dentro de, o es, un grupo timeline). No hay aviso ni estado vacío alternativo.
-- Si la selección deja de tener un ancestro timeline, la pestaña desaparece y el panel cae a `Buses`.
+- El timeline se ancla al **grupo timeline en contexto**, resuelto en dos pasos (prioridad a la edición sobre la reproducción):
+  1. **Selección**: el grupo timeline ancestro más cercano de la selección, incluyéndose (la selección es `playheads[activeListId]`). Evita el auto-derribo del H1: seleccionar una hija mantiene el grupo (su ancestro); seleccionar un subgrupo timeline entra en él (drill-in de un nivel).
+  2. **Reproducción** (fallback): si la selección no tiene ancestro timeline, el primer grupo timeline **vivo** en orden de lista (id presente en `live`). Así el editor sigue mostrando el grupo que suena aunque el playhead del transporte haya avanzado a la cue siguiente tras un GO.
+- Pestaña `Timeline`: se muestra **solo** cuando existe grupo en contexto (por selección o por reproducción). No hay aviso ni estado vacío alternativo.
+- Si no hay grupo en contexto (ni selección ni reproducción), la pestaña desaparece y el panel cae a `Buses`.
+- El GO del transporte adelanta la selección a la cue siguiente (`engine.cpp:36`), pero el paso 2 mantiene visible con su playhead el grupo en curso. Los botones de transporte de fila (play/pause/stop, `play_cue` = `trigger direct`, sesión 18) **no** mueven la selección (`trigger` no toca `playhead_cue_id`, `engine.cpp:64-79`): con el grupo seleccionado, reproducir desde su fila lo mantiene anclado por el paso 1 y se puede editar mientras suena. Resuelve la fricción de QLab (lanzar la cue y re-seleccionarla para ver el timeline animándose).
 - El editor opera sobre las **hijas directas** del grupo anclado.
 - Un subgrupo hijo se dibuja como un solo bloque (ancho = su duración derivada). Movible (offset editable) pero no redimensionable: la duración de un grupo se deriva de sus hijas y el override de grupo se ignora (`engine.cpp:314-315`). Para editarlo por dentro se selecciona y el timeline pasa a mostrar sus hijas. Un nivel a la vez.
 
@@ -46,7 +49,7 @@ slice: 3c-3 (timeline editor)
 - Regla temporal arriba con marcas adaptativas al nivel de zoom.
 - Control de zoom (píxeles/segundo) + scroll horizontal para timelines largos.
 - Zoom y scroll son estado efímero de UI, no se persisten en el show file (como el plegado de grupos en `store.js`).
-- Playhead animado: línea vertical en X = `progress` del grupo × ancho total, leyendo `live[groupId].progress` del store. Solo cuando el grupo anclado está sonando **y tiene duración total finita** (si una hija es loop/broken, `duration_of_cue` da `nullopt` y no hay fracción → sin playhead, H3).
+- Playhead animado: línea vertical en X = `progress` del grupo × ancho total, leyendo `live[groupId].progress` del store (`groupId` = el grupo en contexto, §1). Solo cuando ese grupo está sonando **y tiene duración total finita** (si una hija es loop/broken, `duration_of_cue` da `nullopt` y no hay fracción → sin playhead, H3).
 
 ## 5. Cambios de backend
 
@@ -68,5 +71,5 @@ Los únicos toques C++; el resto es UI sobre el `edit_cue` existente.
 - Core (TDD):
   - `cue_natural_duration`: con override, sin override, media vs imagen vs loop.
   - Emisión de progreso del grupo timeline: el acumulador avanza en `tick` mientras corre, y **congela cuando la instancia está pausada** (pausa por-cue y `pause_all`) aunque `timeline_.now()` siga avanzando; grupo con hija de duración desconocida no emite fracción (H3).
-- UI: verificación offline en Chrome headless por CDP contra `host/tools/dev_server.py` con fixture de grupo timeline — payloads de `edit_cue` al mover y al acortar, clamp al natural, playhead desde `cue_progress`.
-- Smoke-test manual en OBS: mover offsets, acortar, restaurar, ver el playhead durante GO.
+- UI: verificación offline en Chrome headless por CDP contra `host/tools/dev_server.py` con fixture de grupo timeline — payloads de `edit_cue` al mover y al acortar, clamp al natural, playhead desde `cue_progress`. La resolución del grupo en contexto (selección vs reproducción) se cubre con tests node del módulo puro; el fallback por reproducción vivo se valida en el smoke (el dev server no cambia la selección).
+- Smoke-test manual en OBS: mover offsets, acortar, restaurar; ver el playhead durante GO de transporte (el timeline sigue mostrando el grupo en curso por el fallback de reproducción) y durante play de fila (la selección no se mueve, se edita mientras suena). El grupo del check de playhead debe tener todas sus hijas de duración finita (una hija en loop deja el total indefinido → sin playhead, H3).

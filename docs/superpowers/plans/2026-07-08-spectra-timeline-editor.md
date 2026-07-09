@@ -331,6 +331,8 @@ The tricky math lives in a Preact-free ES module so it can be unit-tested in nod
 **Interfaces:**
 - Produces:
   - `anchoredGroup(show, selectedId) -> cue | null` — nearest ancestor with `group_mode === "timeline"`, inclusive.
+  - `liveTimelineGroup(show, liveIds) -> cue | null` — first timeline group in document order whose id is in `liveIds` (playback fallback, spec §1).
+  - `timelineContext(show, selectedId, liveIds) -> cue | null` — the group in context: `anchoredGroup(...) || liveTimelineGroup(...)`. Selection wins over playback.
   - `msToPx(ms, pxPerSec) -> number`
   - `pxToMs(px, pxPerSec) -> number`
   - `clampOffset(ms) -> number` — floor at 0.
@@ -345,7 +347,7 @@ Create `host/data/ui/timeline_geom.test.mjs`:
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchoredGroup, msToPx, pxToMs, clampOffset, clampDuration, snap } from "./timeline_geom.mjs";
+import { anchoredGroup, liveTimelineGroup, timelineContext, msToPx, pxToMs, clampOffset, clampDuration, snap } from "./timeline_geom.mjs";
 
 const show = { lists: [{ id: "L", cues: [
   { id: "plain", group_mode: "none", children: [] },
@@ -371,6 +373,19 @@ test("anchoredGroup: a plain top-level cue returns null", () => {
 });
 test("anchoredGroup: no selection returns null", () => {
   assert.equal(anchoredGroup(show, ""), null);
+});
+
+test("liveTimelineGroup: first live timeline group in document order", () => {
+  assert.equal(liveTimelineGroup(show, ["g"]).id, "g");
+  assert.equal(liveTimelineGroup(show, ["sub"]).id, "sub");   // nested, only it is live
+  assert.equal(liveTimelineGroup(show, ["g", "sub"]).id, "g"); // parent precedes child
+  assert.equal(liveTimelineGroup(show, ["a"]), null);          // "a" is not a timeline group
+  assert.equal(liveTimelineGroup(show, []), null);             // nothing live
+});
+test("timelineContext: selection wins, else live fallback", () => {
+  assert.equal(timelineContext(show, "a", []).id, "g");         // selection anchor
+  assert.equal(timelineContext(show, "plain", ["g"]).id, "g");  // no anchor -> live fallback
+  assert.equal(timelineContext(show, "plain", []), null);       // neither
 });
 
 test("ms/px conversions round-trip", () => {
@@ -436,6 +451,30 @@ export function anchoredGroup(show, selectedId) {
   return null;
 }
 
+// First timeline group in document (pre-order) order whose id is live. The
+// playback fallback for the panel context: keeps a playing group visible
+// after a transport GO advances the selection past it (spec 3c-3 §1).
+export function liveTimelineGroup(show, liveIds) {
+  if (!show || !liveIds || !liveIds.length) return null;
+  const live = new Set(liveIds);
+  let found = null;
+  const walk = (cues) => {
+    for (const c of cues) {
+      if (c.group_mode === "timeline" && live.has(c.id)) { found = c; return true; }
+      if (c.children && c.children.length && walk(c.children)) return true;
+    }
+    return false;
+  };
+  for (const list of show.lists) if (walk(list.cues)) break;
+  return found;
+}
+
+// The timeline group in context: the selection's nearest timeline ancestor,
+// else the first live timeline group. Selection wins over playback (spec §1).
+export function timelineContext(show, selectedId, liveIds) {
+  return anchoredGroup(show, selectedId) || liveTimelineGroup(show, liveIds);
+}
+
 export function msToPx(ms, pxPerSec) { return (ms / 1000) * pxPerSec; }
 export function pxToMs(px, pxPerSec) { return (px / pxPerSec) * 1000; }
 
@@ -487,7 +526,7 @@ Wrap the bus panel and a new `TimelinePanel` in a tabbed bottom panel. The `Time
 - Modify: `host/tools/dev_server.py` (timeline group fixture + `natural_durations` + group progress on SSE)
 
 **Interfaces:**
-- Consumes: `anchoredGroup`, `msToPx` (Task 4); `store` state `show`, `playheads`, `activeListId`, `durations`, `live`.
+- Consumes: `timelineContext`, `msToPx` (Task 4); `store` state `show`, `playheads`, `activeListId`, `durations`, `live`.
 - Produces:
   - `timeline.js` exports: `TimelinePanel({ st, zoom, setZoom })`, `timelineAvailable(st) -> bool`, `setStrings(s)`.
   - store state gains `naturalDurations` (object `cue_id` -> ms).
@@ -515,14 +554,14 @@ Create `host/data/ui/timeline.js`:
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
-import { anchoredGroup, msToPx } from "/timeline_geom.mjs";
+import { timelineContext, msToPx } from "/timeline_geom.mjs";
 
 const html = htm.bind(h);
 let S = {};
 export function setStrings(s) { S = s; }
 
 export function timelineAvailable(st) {
-  return !!anchoredGroup(st.show, st.playheads[st.activeListId]);
+  return !!timelineContext(st.show, st.playheads[st.activeListId], Object.keys(st.live));
 }
 
 function Ruler({ pxPerSec, widthPx }) {
@@ -554,7 +593,7 @@ function Track({ cue, st, pxPerSec }) {
 }
 
 export function TimelinePanel({ st, zoom, setZoom }) {
-  const group = anchoredGroup(st.show, st.playheads[st.activeListId]);
+  const group = timelineContext(st.show, st.playheads[st.activeListId], Object.keys(st.live));
   if (!group) return null;
   const children = group.children || [];
   const pxPerSec = zoom;
@@ -793,7 +832,7 @@ In `do_GET`, add a branch at the top of the method (before the `/api/snapshot` c
 In `host/data/ui/timeline.js`, extend the geom import:
 
 ```js
-import { anchoredGroup, msToPx, pxToMs, clampOffset, clampDuration, snap } from "/timeline_geom.mjs";
+import { timelineContext, msToPx, pxToMs, clampOffset, clampDuration, snap } from "/timeline_geom.mjs";
 ```
 
 Replace the entire `Track` function with:
@@ -956,9 +995,11 @@ Create `docs/smoke-test-timeline.md` with these checks (mark results after runni
 
 Prep: open a show that contains a `timeline` group with 2-3 media children
 with different offsets (or build one: add a group · timeline, add audio/video
-children into it, set different pre-waits).
+children into it, set different pre-waits). For the playhead checks, use a
+group whose children are all finite (no looping child), or the group total is
+indefinite and no playhead renders (H3).
 
-- [ ] Select a plain cue: the bottom panel shows only the Buses tab.
+- [ ] Select a plain cue (with no timeline group playing): the bottom panel shows only the Buses tab.
 - [ ] Select the timeline group (or a child): a Timeline tab appears.
 - [ ] Timeline tab: one track per child, blocks positioned by offset, width by duration.
 - [ ] Zoom + / −: ruler and blocks scale; horizontal scroll works.
@@ -967,7 +1008,9 @@ children into it, set different pre-waits).
 - [ ] Drag the edge back right: it restores up to the media's natural length and no further.
 - [ ] A looping child renders as an open-ended block with no resize handle; it can still be moved.
 - [ ] Click a block: it selects that cue (inspector follows) and the Timeline tab stays.
-- [ ] GO the group: the playhead sweeps left→right; global pause freezes it; resume continues.
+- [ ] Play the group from its row transport (▶): selection stays on the group, the Timeline tab stays, and blocks can be dragged while it plays.
+- [ ] Playhead: while the group plays, the playhead sweeps left→right; global pause freezes it; resume continues.
+- [ ] GO the group from the transport: the list playhead advances to the next cue, but the Timeline tab keeps showing the still-playing group with its playhead (live fallback, spec §1).
 - [ ] Editing an offset while the group plays moves the block but not the running child (expected).
 ```
 
@@ -990,3 +1033,4 @@ git commit -m "docs: smoke-test checklist and results for 3c-3 timeline"
 - Group progress rides the bridge's existing per-cue SSE throttle (`bridge_events.cpp` `ProgressThrottle`, keyed by `cue_id`); no bridge change is needed.
 - Emitting `cue_progress` for the group also lights the group's row progress bar in the list (`app.js` `CueRow`). That is intended, not a regression.
 - Sub-groups appear as a single block and are not resizable (a group's duration is derived and its own override is ignored, `engine.cpp:314-315`); to edit inside one, select it and the timeline re-anchors to it (`anchoredGroup` is inclusive).
+- The panel's context group is `timelineContext` = selection anchor, else the first live timeline group. Selection wins, so selecting a group (or a child) always shows that group; the live fallback only kicks in when the selection has no timeline ancestor — e.g. after a transport GO advances the playhead past the group. Row transport (`play_cue` = `trigger direct`) never moves the selection (`trigger` leaves `playhead_cue_id` untouched, `engine.cpp:64-79`), so previewing from a cue's row keeps it selected and editable while it plays.
