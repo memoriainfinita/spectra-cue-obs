@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-09
+last_updated: 2026-07-10
 ---
 
 # plugin spectra v0 — State
@@ -91,12 +91,17 @@ recopiar (el dll queda bloqueado mientras OBS corre).
       10 commits. Smoke-test en OBS superado (`docs/smoke-test-media-import.md`), usuario
       confirmó todo OK. Dos arreglos surgidos del smoke: resync tras guardar (showPath) y
       Save As crea carpeta por proyecto. **3c-1 cerrado**
-    - [ ] 3c-3 editor timeline: spec + plan escritos y revisados (sesión 22). Spec
-      `docs/superpowers/specs/2026-07-08-spectra-timeline-editor-design.md` (5 huecos cerrados),
-      plan `docs/superpowers/plans/2026-07-08-spectra-timeline-editor.md` (7 tareas, revisor
-      pre-autorizado pasado). **Pendiente: ejecutar inline en sesión siguiente**
+    - [x] 3c-3 editor timeline: 7 tareas TDD ejecutadas inline (sesión 23), commit por tarea.
+      Opción B (contexto por selección o reproducción viva), panel con pestañas, arrastre
+      mover/redimensionar. Smoke en OBS superado (`docs/smoke-test-timeline.md`). Dos mejoras
+      del smoke: etiqueta del bloque con nombre/archivo y handle izquierdo (recorta inicio).
+      **3c-3 cerrado**
     - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra) — como vista web incorporada,
       no como plugin (decisión sesión 22)
+- [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
+  (petición del usuario). Necesita `Engine::seek_group` (recolocar acumulador + seek/start/stop
+  por hija), `CueInstance::seek` → `obs_source_media_set_time`, comando `seek_cue` en el bridge y
+  clic en la regla en la UI. Slice propio con spec
 - [x] Play/pause/stop por fila (mini-transporte por cue): `play_cue`/`pause_cue`/`resume_cue`
   en el bridge, play = trigger direct (no apila). Sesión 18, validado en OBS
 - [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
@@ -918,3 +923,47 @@ duración es derivada; el override de grupo se ignora).
 
 Decisión del usuario: **ejecutar 3c-3 inline en la sesión siguiente** (patrón de todos los slices).
 Sin código tocado esta sesión; solo spec/plan/docs.
+
+### 2026-07-10 — Sesión 23: Plan 3c-3 ejecutado (editor timeline) + opción B y dos mejoras
+
+Antes de ejecutar, caza de huecos del plan a petición del usuario (verificada contra el código
+real, no releyendo el doc): anclas de línea, APIs de fixtures (`FakeCueType.instance_duration`,
+`build_group`), claves JSON (`pre_wait_ms`→`pre_wait`, `duration_ms`→`duration_override`,
+`show_io.cpp:171-196`), semántica de pausa (`pause_all` marca `paused` en el grupo top-level) y
+reenvío SSE genérico de `cue_progress` — todo correcto. Un hueco de diseño encontrado: el playhead
+se anclaba solo a la selección, pero el GO de transporte adelanta la selección fuera del grupo
+(`engine.cpp:36`), cerrando la pestaña Timeline y ocultando el playhead. **Decisión del usuario:
+opción B** — el contexto del panel se resuelve por selección o, si la selección no tiene ancestro
+timeline, por el primer grupo timeline **vivo**; además el play de fila (`trigger direct`) no mueve
+la selección (`engine.cpp:64-79`, verificado), así se edita mientras suena. Resuelve la fricción de
+QLab. Spec y plan actualizados a opción B antes de ejecutar (`liveTimelineGroup`/`timelineContext`).
+
+Plan 3c-3 ejecutado inline con superpowers:executing-plans, directo en master, un commit por tarea
+(7 de plan + 2 de mejoras + docs). Core (T1-T2): `Engine::cue_natural_duration` (duración intrínseca
+ignorando el override, para el tope del acortado) y emisión de progreso del grupo timeline en `tick`
+(acumulador gateado por `paused`, congela en pausa aunque el reloj del transporte corra; sin emisión
+si el total es indefinido, H3). Host (T3): `natural_durations` en el snapshot. UI (T4-T6): módulo puro
+`timeline_geom.mjs` con tests node (11), panel inferior con pestañas `[Buses][Timeline]`, `TimelinePanel`
+(regla, pistas, bloques, zoom, playhead), arrastre mover (offset) y redimensionar (override) con commit
+al soltar. Suites: core 489→498, host 431→435, node 11.
+
+Verificación offline por CDP contra `dev_server.py`: render (`{tabs:2,tracks:2,blockLeft:"100px",
+playhead:true}`), arrastre (move→`pre_wait_ms:2500`, resize→`duration_ms:2000` capado al natural).
+Bug encontrado en la sonda CDP del plan: `JSON.stringify(promesa)` da siempre `{}`; corregido (resolver
+la promesa con `awaitPromise` y serializar en node) en scratchpad y en el plan. Nota: el `dev_server`
+falsea el progreso del grupo (emite `g1` a mano), así que la emisión real del core no se ejercitó
+offline — se validó en el smoke.
+
+Plugin compilado (RelWithDebInfo), dll anterior archivado (`.20260710-013715.bak`), dll + data
+instalados en `%ProgramData%`, OBS relanzado por mí. Smoke-test superado por el usuario (todos los
+ítems). El playhead no se veía al principio: era **caché del panel CEF**, no un bug — apareció solo
+tras refrescarse, sin tocar código (la emisión del core es correcta con media finita).
+
+Dos mejoras del smoke (petición del usuario, UI-only, sin rebuild de dll): etiqueta del bloque con
+fallback al nombre de archivo (`cue.name || fileBase(cue.target)`), y **handle izquierdo** que recorta
+el inicio manteniendo el borde derecho fijo (media no pasa del natural, imagen libre; commit de
+`pre_wait_ms`+`duration_ms` juntos). Verificadas offline por CDP (2 handles izquierdos, etiqueta
+"3.2 Hit", left-drag→`pre_wait_ms:1500,duration_ms:2500`). Redesplegadas copiando solo los .js/.css.
+
+Diferido a TODO (decisión del usuario): timeline seek (clic en la regla para mover el playhead) —
+necesita `Engine::seek_group` + `CueInstance::seek` + comando de bridge; slice propio. Siguiente: 3c-2 cart.
