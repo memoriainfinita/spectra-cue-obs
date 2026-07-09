@@ -131,6 +131,8 @@ private:
         std::size_t playlist_index{0};   // group bookkeeping (task 10)
         bool fading_out{false};          // stop() is ramping this instance out
         bool paused{false};              // per-cue or global pause is holding it
+        Ms elapsed{0};   // timeline group playhead accumulator (spec 3c-3 §5)
+        Ms last_now{0};  // last tick time seen, to advance elapsed only when running
     };
     using LivePtr = std::shared_ptr<Live>;
 

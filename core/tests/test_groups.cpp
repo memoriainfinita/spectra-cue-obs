@@ -175,3 +175,49 @@ TEST_CASE("cue_natural_duration ignores override; unknown when the type is indef
     REQUIRE(f.engine.cue_duration(plain.id) == Ms{400});                 // override still drives effective
     REQUIRE_FALSE(f.engine.cue_natural_duration(plain.id).has_value());  // no natural cap -> free resize
 }
+
+TEST_CASE("timeline group emits progress that freezes on pause", "[groups]") {
+    Fixture f;
+    std::vector<Event> progress;
+    f.bus.subscribe([&](const Event& e) {
+        if (e.type == EventType::cue_progress) progress.push_back(e);
+    });
+    Cue* g = f.build_group(GroupMode::timeline, 100ms);  // total = max(0+1000, 100+1000) = 1100
+    std::string gid = g->id;
+    f.engine.trigger(gid);
+
+    f.step(300ms);
+    double p1 = -1;
+    for (auto& e : progress) if (e.cue_id == gid) p1 = e.progress;
+    REQUIRE(p1 == Catch::Approx(300.0 / 1100.0).margin(0.01));
+
+    f.engine.pause(gid);
+    progress.clear();
+    f.step(400ms);   // clock advances but the group is paused: elapsed frozen
+    double p2 = p1;
+    for (auto& e : progress) if (e.cue_id == gid) p2 = e.progress;
+    REQUIRE(p2 == Catch::Approx(300.0 / 1100.0).margin(0.01));
+
+    f.engine.resume(gid);
+    progress.clear();
+    f.step(200ms);   // resumes: elapsed = 300 + 200 = 500
+    double p3 = -1;
+    for (auto& e : progress) if (e.cue_id == gid) p3 = e.progress;
+    REQUIRE(p3 == Catch::Approx(500.0 / 1100.0).margin(0.01));
+}
+
+TEST_CASE("timeline group with an indefinite child emits no progress", "[groups]") {
+    Fixture f;
+    f.fake->instance_duration = std::nullopt;  // children have no finite duration
+    std::vector<Event> progress;
+    f.bus.subscribe([&](const Event& e) {
+        if (e.type == EventType::cue_progress) progress.push_back(e);
+    });
+    Cue* g = f.build_group(GroupMode::timeline);
+    std::string gid = g->id;
+    f.engine.trigger(gid);
+    f.step(300ms);
+    bool any = false;
+    for (auto& e : progress) if (e.cue_id == gid) any = true;
+    REQUIRE_FALSE(any);
+}

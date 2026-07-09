@@ -23,8 +23,28 @@ void Engine::tick() {
     timeline_.tick();
     Ms t = timeline_.now();
     for (auto& l : live_) {
-        if (l->media && !l->paused && l->state != CueState::done)
+        if (l->media && !l->paused && l->state != CueState::done) {
             l->media->update(t);
+        } else if (!l->media && l->snapshot.group_mode == GroupMode::timeline
+                   && l->state == CueState::running) {
+            // Timeline groups have no media; drive their playhead here. The
+            // accumulator advances only while not paused (the transport clock
+            // does not freeze on pause). Total comes from the instance
+            // snapshot, so a live edit never jumps the playhead (spec 3c-3 §5).
+            if (!l->paused) l->elapsed += t - l->last_now;
+            l->last_now = t;
+            if (auto total = duration_of_cue(l->snapshot); total && total->count() > 0) {
+                double p = static_cast<double>(l->elapsed.count()) / total->count();
+                if (p > 1.0) p = 1.0;
+                Event e;
+                e.type = EventType::cue_progress;
+                e.cue_id = l->cue_id;
+                e.progress = p;
+                e.position = l->elapsed;
+                e.time = t;
+                bus_.emit(e);
+            }
+        }
     }
     reap();
 }
@@ -194,6 +214,8 @@ void Engine::begin_group(const LivePtr& live) {
     switch (g.group_mode) {
     case GroupMode::timeline:
         // All children start together; each child's pre-wait is its offset.
+        live->elapsed = Ms{0};
+        live->last_now = timeline_.now();
         live->children_pending = static_cast<int>(g.children.size());
         for (const Cue& child : g.children) start_instance(child, live->serial, live->preview);
         break;
