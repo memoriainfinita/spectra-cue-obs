@@ -102,6 +102,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   (petición del usuario). Necesita `Engine::seek_group` (recolocar acumulador + seek/start/stop
   por hija), `CueInstance::seek` → `obs_source_media_set_time`, comando `seek_cue` en el bridge y
   clic en la regla en la UI. Slice propio con spec
+- [ ] Editor de clip de audio (inspiración Reaper): con un audio seleccionado (no un grupo),
+  una pestaña junto a Buses (como Timeline) con la **onda en grande**. Controles: acortar por
+  ambos lados (in-point/out-point), fades in/out, loop start y release, y a futuro **keypoints
+  de automatización** de volumen y estéreo. Anotado sesión 23. El in-point de audio/vídeo
+  (slice actual) es el primer ladrillo. Slice propio con spec; la onda reusa el patrón validado
+  del proyecto anterior (`plugin OBS/state.md` → Architecture)
 - [x] Play/pause/stop por fila (mini-transporte por cue): `play_cue`/`pause_cue`/`resume_cue`
   en el bridge, play = trigger direct (no apila). Sesión 18, validado en OBS
 - [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
