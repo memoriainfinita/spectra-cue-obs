@@ -27,7 +27,7 @@ slice: 3c-3b (media in-point)
 
 ## 2. Duración
 
-- Longitud útil del archivo = `max(0, probe - media_in) / rate`. `effective_media_duration` gana un parámetro `media_in` y devuelve `max(0, probe - media_in) / rate` (loop → `nullopt`, sin cambio) (`media_playback.cpp:8-11`).
+- Longitud útil del archivo = `(probe - media_in) / rate`. `effective_media_duration` gana un parámetro `media_in`; si `probe - media_in <= 0` (in-point en/pasado el final) devuelve `nullopt`, igual que para loop (in-point sin ventana útil → duración indefinida, no cero). En caso normal devuelve `(probe - media_in) / rate` (`media_playback.cpp:8-11`). La UI impide llegar al caso degenerado (`maxOff = end - 100`), así que el `nullopt` es defensivo.
 - `effective_media_duration` tiene **4 callsites**, todos pasan `media_in`: `duration_of` (`audio_cue.cpp:107-109`, `video_cue.cpp:147`) y `create_instance` (`audio_cue.cpp:115`, `video_cue.cpp:154`). Este último fija el `duration_` de la instancia viva que alimenta el `on_progress` (barra de progreso, `audio_cue.cpp:62-66`); sin actualizarlo el % ignoraría el in-point.
 - Efecto en cascada, sin más cambios: `cue_duration` (override, si no `duration_of`) y `cue_natural_duration` (override borrado → `duration_of`) ya reflejan `(probe - media_in)/rate`; el tope del handle derecho (out-point) y `natural_durations` del snapshot (`bridge_snapshot.cpp:34` `collect_naturals`) se ajustan solos.
 - v1 sin conciencia de `rate` en el arrastre: la duración sigue dividiendo por `rate` como hoy; el in-point se resta antes en ms de archivo. Con `rate != 1` el mapeo del arrastre es aproximado (documentado).

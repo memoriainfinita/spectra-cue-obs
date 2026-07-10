@@ -96,11 +96,15 @@ recopiar (el dll queda bloqueado mientras OBS corre).
       mover/redimensionar. Smoke en OBS superado (`docs/smoke-test-timeline.md`). Dos mejoras
       del smoke: etiqueta del bloque con nombre/archivo y handle izquierdo (recorta inicio).
       **3c-3 cerrado**
-    - [ ] 3c-3b media in-point (audio/vídeo): spec + plan escritos (sesión 23). Spec
-      `docs/superpowers/specs/2026-07-10-spectra-media-in-point-design.md` (revisor de spec pasado,
-      4 técnicas + D1/D2), plan `docs/superpowers/plans/2026-07-10-spectra-media-in-point.md`
-      (6 tareas; Task 3 = PoC del seek en OBS como gate). **Pendiente: revisor de plan (no corrido) +
-      ejecutar inline en sesión siguiente**
+    - [ ] 3c-3b media in-point (audio/vídeo): Tasks 1-2 ejecutadas y commiteadas (param plumbing +
+      seam `seek_media`; host 435→441). **Task 3 (PoC del seek en OBS) = GATE NO SUPERADO** (sesión 24):
+      el seek no aterriza en el backend real. Cuatro intentos documentados en `docs/poc-media-in-point.md`
+      (set_time inmediato = no-op; media_started no dispara con `restart_on_activate=false`; el reap del
+      bus se arregla con `restart_on_activate=false`). El 4º intento (reintento de set_time por tick) NO se
+      validó: **BSOD** (BugCheck 0xA, fallo de driver) durante el martilleo de OBS; revertido por cautela.
+      Master compila y las suites verdes; `RealObsBackend::seek_media` es un `set_time` que aún no aterriza.
+      **Próxima sesión: diseñar el disparo del seek sin martilleo (poll de `OBS_MEDIA_STATE_PLAYING` o señal
+      `media_play`, one-shot), luego Tasks 4-6.** El revisor de plan formal sigue sin correr (hecho inline)
     - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra) — como vista web incorporada,
       no como plugin (decisión sesión 22)
 - [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
@@ -1014,3 +1018,49 @@ imagen sin in-point); T6 smoke. Self-review corrigió que el handle no escriba `
 **Pendiente para la próxima sesión: correr el revisor de plan pre-autorizado (no se llegó a lanzar) y luego
 ejecutar 3c-3b inline** (T3 es un PoC manual en OBS que gate el resto). Sin código tocado en esta parte;
 solo spec/plan/docs. Siguiente tras 3c-3b: 3c-2 cart.
+
+### 2026-07-10 — Sesión 24: 3c-3b Tasks 1-2 + PoC del seek NO SUPERADO + BSOD
+
+Revisión inline del plan de 3c-3b a petición del usuario (verificada contra el código, no releyendo el
+doc): plan bien anclado. Cuatro huecos, arreglados en plan y spec: (1) [MEDIO] Task 3 solo conducía audio —
+ampliado a audio+vídeo con nota de que los seams de activación difieren (bus vs canal); (2) rango de líneas
+del progreso de vídeo 83-88→83-89; (3) inconsistencia spec↔plan en `usable<=0` (alineado a `nullopt`);
+(4) ancla `return p;` 30→31. El revisor formal como subagente no se corrió (cubierto inline).
+
+Ejecución inline (executing-plans) de Tasks 1-2, commit por tarea, master:
+- **Task 1** (`d704c51`): `media_in_ms` param → `AudioParams.media_in` → `MediaSettings.start_ms`, cableado
+  en audio y vídeo. TDD, host 435→439.
+- **Task 2** (`c735bbf`): seam `ObsBackend::seek_media` (virtual puro) + `FakeObsBackend` override +
+  `MediaPlayback::seek_to_start()` llamado tras activar (audio tras `attach_to_bus`, vídeo tras
+  `attach_to_channel`). TDD, host 439→441.
+
+**Task 3 (PoC del seek en OBS real) = GATE NO SUPERADO.** Método de medición objetivo (sin oído): montar el
+show por API (`/api/cmd`, header `x-spectra-token`; `new_show`/`add_cue`/`edit_cue`/`play_cue`) y leer
+`position` (= `media_time`) del SSE `cue_progress`. Media: guitar.mp3 (82 s) + clip.mp4 (3 s). Cuatro
+intentos (detalle en `docs/poc-media-in-point.md`):
+1. `set_time` inmediato tras attach → NO-OP (posición arranca en ~0; el ffmpeg_source no ha abierto el
+   archivo, latencia ~70-250 ms).
+2. Diferir a la señal `media_started` con `restart_on_activate=yes` → el audio del bus SE REAPA
+   (`cue_finished` ~92 ms; `media_ended` al hacer seek en el miembro); el vídeo no aterriza (posición desde 0).
+3. `restart_on_activate=false` + seek en `media_started` → el reap SE ARREGLA, pero **`media_started` no
+   dispara** con `restart_on_activate=false` (confirmado por log): el handler nunca corre, seek nunca ocurre.
+4. Reintento de `set_time` por tick desde `update()` hasta que `media_time` refleje el in-point (compilado,
+   Debug verde, **NO instalado**). No validado: **BSOD** — BugCheck `0x0000000A` IRQL_NOT_LESS_OR_EQUAL
+   (fallo de driver en kernel, DISPATCH_LEVEL, escritura a `0x48`; volcado en `C:\Windows\MEMORY.DMP`,
+   14:24). Un plugin de usuario no BSODea por sí solo, pero el martilleo de OBS (callbacks de audio del bus,
+   ciclos play/panic, y sobre todo tandas de seeks) puede gatillar un bug latente en un driver de audio/GPU.
+   El patrón de reintento por tick es justo ese martilleo.
+
+Cierre cauto: revertido el bucle de reintento (`media_playback.h` a la versión de Task 2) y el
+`restart_on_activate=false` (sin seek activo no aporta y cambia comportamiento global). Master queda
+compilable (plugin build exit=0) y suites verdes (host 441); `RealObsBackend::seek_media` es un `set_time`
+mínimo que aún no aterriza. Los hallazgos y leads viven en `docs/poc-media-in-point.md`, no en código.
+No se relanzó OBS tras el BSOD. Imprecisiones del plan verificadas y corregidas: endpoint `/api/cmd` (no
+`/api/command`), header `x-spectra-token` (no `Authorization: Bearer`), header del backend en `host/src/`
+(no `host/include/`).
+
+Preferencia confirmada del usuario: puedo cerrar OBS yo en los ciclos de instalación (antes se lo pedía).
+
+**Próxima sesión: diseñar el disparo del seek sin martilleo** — poll de `OBS_MEDIA_STATE_PLAYING` o señal
+`media_play`, seek one-shot acotado, NUNCA por tick. Luego Tasks 4-6. `restart_on_activate=false` es un
+lead válido (arregla el reap, seguro para reproducción normal).

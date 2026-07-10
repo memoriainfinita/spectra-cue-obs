@@ -30,7 +30,7 @@ The param reaches the backend's `create_media_source` (recorded by `FakeObsBacke
 **Files:**
 - Modify: `host/include/spectra_host/obs_backend.h` (`MediaSettings`, after line 28)
 - Modify: `host/include/spectra_host/audio_params.h` (`AudioParams`, after line 25)
-- Modify: `host/src/audio_params.cpp` (`audio_params_from_cue`, before the `return p;` at line 30)
+- Modify: `host/src/audio_params.cpp` (`audio_params_from_cue`, before the `return p;` at line 31)
 - Modify: `host/src/audio_cue.cpp` (`AudioCueInstance::start`, after line 29)
 - Modify: `host/src/video_cue.cpp` (`VideoCueInstance::start`, after line 31)
 - Test: `host/tests/test_audio_params.cpp` (append a `TEST_CASE`)
@@ -90,7 +90,7 @@ In `host/include/spectra_host/audio_params.h`, inside `AudioParams`, after `std:
 
 - [ ] **Step 4: Parse and forward the param**
 
-In `host/src/audio_params.cpp`, immediately before `return p;` (line 30):
+In `host/src/audio_params.cpp`, immediately before `return p;` (line 31, right after `p.fade_in = cue.fade_in;`):
 
 ```cpp
     p.media_in = Ms{j.value("media_in_ms", 0)};
@@ -252,7 +252,7 @@ void RealObsBackend::seek_media(SourceHandle h, Ms t) {
 }
 ```
 
-Add the declaration in the backend header (`host/include/spectra_host/real_obs_backend.h`) next to the other media overrides (`media_restart`):
+Add the declaration in the backend header (`host/src/real_obs_backend.h` — the header lives under `host/src/`, not `host/include/`) next to the other media overrides (`media_restart`):
 
 ```cpp
     void seek_media(SourceHandle, spectra::Ms) override;
@@ -272,20 +272,25 @@ Expected: `host/build-plugin/RelWithDebInfo/spectra-obs.dll` built.
 
 Copy `spectra-obs.dll` to `%ProgramData%\obs-studio\plugins\spectra-obs\bin\64bit\` (archive the existing dll to `spectra-obs.dll.<timestamp>.bak` first) and copy `host\data\` over `...\spectra-obs\data\`.
 
-- [ ] **Step 4: Drive the PoC in OBS**
+- [ ] **Step 4: Drive the PoC in OBS (audio AND video)**
 
-Launch OBS. Open a show with an audio cue whose file is at least a few seconds long. Using the bridge (curl against the running plugin, token from `index.html`), set an in-point and play the cue:
+Launch OBS. Open a show with **both** an audio cue and a video cue, each with a file at least a few seconds long. The audio and video activate through different seams, so the risk gate must exercise both here (not defer video to the smoke, Task 6): audio activates when `attach_to_bus` calls `obs_source_add_active_child`; video activates earlier via `attach_to_channel` (`set_output_channel` on the wrapper scene), and its `seek_to_start()` sits between `attach_to_channel` and the later `attach_to_bus` (`video_cue.cpp:44,49`) — confirm the subsequent `attach_to_bus` does not reset the position. Using the bridge (curl against the running plugin, token from `index.html`), set an in-point and play each cue:
 
 ```
+# Endpoint is /api/cmd; auth header is x-spectra-token (verified session 24).
 # set media_in_ms on the cue (edit_cue takes the full cue via cue_from_json)
-curl -s -X POST "http://127.0.0.1:<port>/api/command" -H "Authorization: Bearer <token>" \
+curl -s -X POST "http://127.0.0.1:<port>/api/cmd" -H "x-spectra-token: <token>" \
   -d '{"cmd":"edit_cue","cue":{ ...full cue json with "params":{...,"media_in_ms":5000} }}'
 # then play it
-curl -s -X POST "http://127.0.0.1:<port>/api/command" -H "Authorization: Bearer <token>" \
+curl -s -X POST "http://127.0.0.1:<port>/api/cmd" -H "x-spectra-token: <token>" \
   -d '{"cmd":"play_cue","cue_id":"<id>"}'
 ```
 
-Confirm by ear: the audio begins ~5 s into the file, not from the start, with no audible blip from 0.
+The seek does not land on the real backend with a plain `set_time` (verified
+session 24 — see `docs/poc-media-in-point.md`). Task 3 is the risk gate and is
+NOT yet passed; design the timing/retry mechanism before Tasks 4-6.
+
+Confirm by ear for the audio cue and by ear (bus audio) for the video cue: playback begins ~5 s into the file, not from the start, with no audible blip from 0. If the audio path is clean but the video path is not (or vice versa), record which and apply the fallback (Step 5) — it lives inside `seek_media`, so it covers both paths.
 
 - [ ] **Step 5: If the primary seek is not clean, apply the fallback**
 
@@ -312,7 +317,7 @@ The usable file length becomes `probe - media_in`, so `effective_media_duration`
 - Modify: `host/include/spectra_host/media_playback.h` (`effective_media_duration` signature, line 16-17)
 - Modify: `host/src/media_playback.cpp` (`effective_media_duration` body, line 8-11)
 - Modify: `host/src/audio_cue.cpp` (`duration_of` line 109 area; `create_instance` line 115; `update` progress at lines 61-67)
-- Modify: `host/src/video_cue.cpp` (`duration_of` line 147; `create_instance` line 154; `update` progress at lines 83-88)
+- Modify: `host/src/video_cue.cpp` (`duration_of` line 147; `create_instance` line 154; `update` progress at lines 83-89)
 - Test: `host/tests/test_media_playback.cpp` (update existing calls at lines 11-14; append a `TEST_CASE`)
 
 **Interfaces:**
@@ -406,7 +411,7 @@ In `host/src/audio_cue.cpp`, in `update`, replace the progress block (lines 61-6
             }
 ```
 
-In `host/src/video_cue.cpp`, in `update`, replace the progress block (lines 83-88) with:
+In `host/src/video_cue.cpp`, in `update`, replace the progress block (lines 83-89, the full inner `if (auto pos = ...)` including its closing brace) with:
 
 ```cpp
             if (auto pos = mp_.media_time()) {
