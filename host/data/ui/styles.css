@@ -41,9 +41,12 @@ tr.cue .progress { position: absolute; left: 0; bottom: 0; height: 2px;
 .group-toggle { cursor: pointer; margin-right: 4px; color: var(--dim); }
 .cell-edit { width: 100%; box-sizing: border-box; background: var(--row);
   color: var(--text); border: 1px solid var(--accent); border-radius: 3px;
-  padding: 2px 5px; font: inherit; }
+  padding: 1px 4px; margin: -2px 0; font: inherit; }
+/* rtl + ltr alignment: the ellipsis lands on the left, keeping the file name
+   (end of the path) visible */
 td.target { color: var(--dim); max-width: 220px; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
+  text-overflow: ellipsis; white-space: nowrap;
+  direction: rtl; text-align: left; }
 td.actions { white-space: nowrap; text-align: right; }
 td.actions button { background: none; border: none; color: var(--dim);
   cursor: pointer; font-size: 11px; padding: 0 3px; visibility: hidden; }

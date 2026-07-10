@@ -208,6 +208,27 @@ function EditCell({ cue, field, display, start, onCommit, tdStyle }) {
     }} /></td>`;
 }
 
+const NEXT_ACTIONS = ["do_nothing", "trigger_after_postwait", "trigger_after_end",
+                      "select_after_postwait", "select_after_end"];
+
+// Next-action cell: double-click swaps in a select (same values as the
+// inspector); change commits and closes, Escape/blur closes without committing.
+function NextActionCell({ cue, commitCue }) {
+  const ed = uiState.editing;
+  if (!ed || ed.cueId !== cue.id || ed.field !== "next_action")
+    return html`<td onDblClick=${(e) => {
+      e.stopPropagation(); setEditing({ cueId: cue.id, field: "next_action" });
+    }}>${(cue.next_action || "").replaceAll("_", " ")}</td>`;
+  return html`<td><select class="cell-edit" value=${cue.next_action}
+    ref=${(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus(); } }}
+    onClick=${(e) => e.stopPropagation()}
+    onChange=${(e) => { setEditing(null); commitCue({ next_action: e.target.value }); }}
+    onBlur=${() => setEditing(null)}
+    onKeyDown=${(e) => { if (e.key === "Escape") setEditing(null); }}>
+    ${NEXT_ACTIONS.map((v) => html`<option value=${v}>${v.replaceAll("_", " ")}</option>`)}
+  </select></td>`;
+}
+
 function CueRow({ cue, st, depth }) {
   const live = st.live[cue.id];
   const isPlayhead = st.playheads[st.activeListId] === cue.id;
@@ -254,7 +275,7 @@ function CueRow({ cue, st, depth }) {
         display=${formatMs(st.durations[cue.id])} />
       <${EditCell} cue=${cue} field="post_wait_ms" start=${formatMs(cue.post_wait_ms)}
         onCommit=${commitTime("post_wait_ms")} display=${formatMs(cue.post_wait_ms)} />
-      <td>${(cue.next_action || "").replaceAll("_", " ")}</td>
+      <${NextActionCell} cue=${cue} commitCue=${commitCue} />
       <td class="target">${cue.target || ""}</td>
       <td class="actions">
         ${!live
