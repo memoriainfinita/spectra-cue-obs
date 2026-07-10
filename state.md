@@ -103,6 +103,10 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   el inspector (= gap-check nº 1; el core ya lo ejecuta, `test_fades.cpp`)
 - [ ] Slice "playlist repeat/shuffle": opciones del modo playlist (repetir lista, aleatorio);
   hoy es solo secuencial con avance automático. Core + UI (petición del usuario, sesión 26)
+- [ ] Renumerado jerárquico por grupos: las cues dentro de un grupo heredan el número
+  del grupo como prefijo (grupo 2 → hijas 2.1, 2.2, ...); la siguiente cue fuera del
+  grupo sigue la numeración de nivel superior (→ 3). Hoy `renumber` es plano (start/step).
+  Petición del usuario (sesión 27)
 - [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
   (petición del usuario). Necesita `Engine::seek_group` (recolocar acumulador + seek/start/stop
   por hija), `CueInstance::seek` → `obs_source_media_set_time`, comando `seek_cue` en el bridge y
