@@ -96,9 +96,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Mini-slice "UI fixes" (sesión 26, commit `116cc8f`): colores en filas (tinte + franja),
   target última columna, doble click edita celdas, tiempos `m:ss.mmm` (timefmt.mjs).
   Verificado por CDP offline; **pendiente smoke del usuario en OBS** (ya relanzado con la UI nueva)
-- [ ] Slice "ergonomía de layout" (sesión 26, antes del cart): drag & drop para reordenar y para
-  meter/sacar cues de grupos (`move_cue` ya acepta lista/padre/índice), columnas redimensionables,
-  paneles lateral e inferior redimensionables y ocultables
+- [ ] Slice "ergonomía de layout" (spec+plan escritos sesión 27, antes del cart): paneles lateral e
+  inferior redimensionables y ocultables, target legible por ambos extremos, y drag & drop para
+  reordenar y meter/sacar cues de grupos (`move_cue` ya acepta lista/padre/índice). Columnas
+  redimensionables descartadas (autoajustan; target se resuelve con middle-ellipsis). Spec
+  `docs/superpowers/specs/2026-07-10-spectra-layout-ergonomics-design.md`, plan (8 tareas UI-only)
+  `docs/superpowers/plans/2026-07-10-spectra-layout-ergonomics.md`. **Ejecutar inline la próxima sesión**
 - [ ] Slice "fades UI": crear fade cues desde la UI y editar sus params + fade in/out por cue en
   el inspector (= gap-check nº 1; el core ya lo ejecuta, `test_fades.cpp`)
 - [ ] Slice "playlist repeat/shuffle": opciones del modo playlist (repetir lista, aleatorio);
@@ -380,3 +383,44 @@ Escape/blur cierra). Cuarto retoque (commit `e5e9541`): el input de edición ens
 `size=1`, también el select de Next). CDP: ancho estable en las 4 columnas editables.
 Validado por el usuario en OBS: todo OK. **Mini-slice UI fixes cerrado** (sesión 26).
 Siguiente: slice "ergonomía de layout" (brainstorming + spec corta antes de código).
+
+### 2026-07-11 — Sesión 27: slice "ergonomía de layout" — brainstorming, spec, caza de huecos y plan
+
+Sin código tocado; solo spec/plan/docs. Petición del usuario al abrir: añadir a TODO **renumerado
+jerárquico por grupos** (grupo 2 → hijas 2.1, 2.2; siguiente top-level → 3; hoy `renumber` es plano).
+
+Brainstorming (superpowers:brainstorming) del slice. Negociación de alcance: el usuario primero pidió
+partir en dos, luego lo unió todo en un slice ("¿por qué no?") incluyendo el drag & drop. **Columnas
+redimensionables descartadas** (autoajustan al crecer los nombres); en su lugar, **target legible por
+ambos extremos** (truncado en medio por el último separador de ruta) + columna más estrecha, sin resize
+de columna. Cinco piezas, todas UI-only (sin rebuild de dll): (1) persistencia en localStorage
+`spectra.layout`; (2) inspector + panel inferior redimensionables (divisores pointer-based, clamps);
+(3) ambos ocultables (toggles en Transport); (4) target middle-ellipsis; (5) drag & drop de cues,
+pointer-based, línea indicadora entre filas, **modelo B** (entre filas = padre de la fila de debajo;
+sobre cabecera de grupo = mete dentro; posición top-level = saca del grupo), un `move_cue` por gesto.
+
+Spec escrita → `docs/superpowers/specs/2026-07-10-spectra-layout-ergonomics-design.md` (commit `e99d5b1`).
+
+Caza de huecos a petición del usuario (verificada contra el código, no releyendo el doc). Siete, uno
+grave (commit `97ba285`): **[ALTA] off-by-one del índice en `move_cue`** — `MoveCueCommand::apply`
+quita-y-luego-inserta (`commands.h:81-84`), el índice se interpreta en la lista ya sin la cue arrastrada
+(confirmado con el `down()` actual que mueve a `index+1`); el destino visual debe restar 1 en mismo
+padre con posición posterior. [MEDIA] el panel inferior no tiene altura propia hoy (no hay `.bottom-panel`
+en CSS; la fijan `max-height:220px` en `.bus-panel` y `.tl-scroll`) → reestructurar para que la altura
+la lleve `.bottom-panel` y el interior rellene y haga scroll. [MEDIA] el inicio del arrastre debe excluir
+hijos interactivos (botones ▶/❚❚/■, chevron de grupo, inputs/select de edición) y respetar el umbral, el
+click de select y el dblclick. [BAJA] el `dev_server` no reaplica `move_cue` (solo guarda `LAST_POST`,
+expuesto en `GET /api/lastpost`) → el CDP afirma el comando emitido, no el re-render; la corrección del
+índice se valida en tests node de `dnd_drop.mjs`. [BAJA] target sin separador → fallback al string entero.
+[BAJA] clamp contra el ancho de ventana (mínimo de cuelist). [BAJA] persistencia localStorage del panel
+CEF solo verificable en smoke. Los siete plegados al spec.
+
+Plan escrito con superpowers:writing-plans → `docs/superpowers/plans/2026-07-10-spectra-layout-ergonomics.md`
+(commit `b54f770`): 8 tareas, un commit por tarea, todas UI-only. Módulos puros con tests node
+(`layout.mjs`: defaults/parse/serialize/clamps; `dnd_drop.mjs`: `findCue`/`isSelfOrDescendant`/`computeMove`
+con el off-by-one y el guard de descendiente). Wiring en `app.js`: layout como CSS vars `--inspector-w`/
+`--bottom-h` sobre `.app`, divisores pointer-based, toggles, middle-ellipsis, drag & drop con línea
+indicadora. Verificación offline: `node --test`, `node --check`, sonda CDP contra `dev_server.py`
+afirmando por `/api/lastpost`. Fuente de strings verificada: único `host/data/ui/strings.json` (sin `.ini`).
+
+Decisión del usuario: **ejecutar inline la próxima sesión** (patrón de todos los slices).
