@@ -79,6 +79,30 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     Smoke manual recorrido por el usuario: **todo OK. 3c-3b cerrado** (sesión 25)
   - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra) — como vista web incorporada,
     no como plugin (decisión sesión 22)
+- [ ] Gap-check diseño vs código (sesión 26), en orden de importancia:
+  1. Fade cues sin UI: el core ejecuta el tipo `fade` (tests en `test_fades.cpp`) pero el
+     desplegable "Add cue" solo ofrece tipos registrados por el host; sin campos de inspector
+     para sus params ni para fade in/out por cue (pendiente verificación fina)
+  2. Preview sin botón: verbo en core (`engine.cpp:101`) + comando `preview_cue` en bridge +
+     string "Preview" en `strings.json`; ningún componente de la UI lo llama
+  3. Varias cue lists sin superficie: modelo sí (`Show.lists`, `set_active_list`); sin comando
+     de bridge ni UI para crear listas o cambiar la activa
+  4. Relink por carpeta ("buscar aquí los que falten"): no existe; solo relink por cue editando
+     el target (revalida broken, `bridge_commands.cpp:169`)
+  5. Logging propio de spectra (eventos de ejecución timestamped, diseño §5): solo `obs_log`
+  6. Matriz de niveles por canal (crosspoints) y slices con play count propio: simplificado a
+     bus + volumen master ("legacy v1 matrix" en `audio_params.cpp`)
+  7. Teclado "todo asignable": Space/Escape hardcodeados en `app.js`
+- [x] Mini-slice "UI fixes" (sesión 26, commit `116cc8f`): colores en filas (tinte + franja),
+  target última columna, doble click edita celdas, tiempos `m:ss.mmm` (timefmt.mjs).
+  Verificado por CDP offline; **pendiente smoke del usuario en OBS** (ya relanzado con la UI nueva)
+- [ ] Slice "ergonomía de layout" (sesión 26, antes del cart): drag & drop para reordenar y para
+  meter/sacar cues de grupos (`move_cue` ya acepta lista/padre/índice), columnas redimensionables,
+  paneles lateral e inferior redimensionables y ocultables
+- [ ] Slice "fades UI": crear fade cues desde la UI y editar sus params + fade in/out por cue en
+  el inspector (= gap-check nº 1; el core ya lo ejecuta, `test_fades.cpp`)
+- [ ] Slice "playlist repeat/shuffle": opciones del modo playlist (repetir lista, aleatorio);
+  hoy es solo secuencial con avance automático. Core + UI (petición del usuario, sesión 26)
 - [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
   (petición del usuario). Necesita `Engine::seek_group` (recolocar acumulador + seek/start/stop
   por hija), `CueInstance::seek` → `obs_source_media_set_time`, comando `seek_cue` en el bridge y
@@ -315,3 +339,30 @@ Ejecución inline de Tasks 3-6 (+5b), commit por tarea:
 
 Suites: host 446→457 (T5b) sobre 441 de la 24; core 498 sin cambios. El usuario recorrió el checklist
 manual del smoke: todo OK. **3c-3b cerrado.** Siguiente: 3c-2 cart.
+
+### 2026-07-10 — Sesión 26: gap-check diseño vs código + mini-slice "UI fixes"
+
+Pasada diseño vs código a petición del usuario (leyendo el código, no los planes). Ya implementado
+y verificado: autosave completo (atómico + `.bak` + timer + diálogo de recuperación), settings de
+app, renumerado, retrigger con instancias múltiples, curvas, múltiples cue lists en el modelo, i18n.
+Siete huecos anotados en TODO en orden de importancia (fades UI el primero). Aclarados al usuario:
+next action se configura en la cue anterior igual que QLab (no es desviación); enter/exit = dónde
+queda el playhead tras el GO. Nuevas peticiones del usuario a TODO: slice "ergonomía de layout"
+(drag & drop, columnas y paneles redimensionables/ocultables, antes del cart), slice "playlist
+repeat/shuffle", y el orden acordado: UI fixes → ergonomía → cart → fades UI.
+
+Mini-slice "UI fixes" ejecutado (commit `116cc8f`, UI-only, sin rebuild de dll):
+- Colores: `CueRow` pinta tinte translúcido (salvo fila playhead, la clase debe ganar) + franja
+  izquierda de 3px. El bug era que el picker guardaba pero la fila no pintaba.
+- Target a última columna de datos, con ellipsis (`td.target`).
+- `timefmt.mjs` nuevo (formatMs/parseTime; número pelado = ms, sufijo `s` = segundos, `:` = m:ss
+  o h:mm:ss; round-trip seguro; 11 tests node). Aplicado a columnas de la lista, campos de tiempo
+  del inspector y params de descriptor `*_ms` (Media in/out).
+- Doble click edita celdas (número, nombre, pre/duración/post): Enter/blur commitea (no-op si no
+  cambia), Escape cancela. Lección CDP: el commit no puede depender de `blur()` programático (no
+  dispara sin foco real en headless); `finish()` corre en el propio keydown con flag anti-doble.
+Fixture del `dev_server` extendida (color en c1, duración >60 s). Sonda CDP completa en verde
+(8 probes: render, orden de columnas, formatos, commits por dblclick, cancelación, inspector).
+Suites node 22 (11 timefmt + 11 timeline_geom). UI copiada a `%ProgramData%` y OBS relanzado
+(cierre limpio). **Pendiente: smoke visual del usuario.** Nit para el próximo rebuild de dll: las
+labels de descriptor aún dicen "Media in (ms)" pero el campo ya acepta/muestra `m:ss`/`Ns`.
