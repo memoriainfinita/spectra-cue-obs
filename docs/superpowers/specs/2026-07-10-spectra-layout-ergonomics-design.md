@@ -39,11 +39,21 @@ Fuera:
 
 - **Inspector**: divisor vertical arrastrable en su borde izquierdo, dentro de `.main-row`.
   Arrastrar cambia `inspectorWidth`. Clamp 220–600px. La cuelist ocupa el resto (`flex:1`).
+  El inspector ya tiene `width:320px; flex:none` propio (`styles.css:76`): el mapeo es directo,
+  solo se sustituye el valor fijo por `inspectorWidth`.
 - **Panel inferior**: divisor horizontal arrastrable en su borde superior. Arrastrar cambia
   `bottomHeight`. Clamp 120–500px.
+  - **Hoy el panel inferior no tiene altura propia**: no existe regla `.bottom-panel` en
+    `styles.css`; la altura la fijan `max-height:220px` en `.bus-panel` (`styles.css:105`) y
+    `.tl-scroll` (`styles.css:133`). Reestructurar: `.bottom-panel` recibe `height:bottomHeight`
+    + `display:flex; flex-direction:column; overflow:hidden`, el interior (bus/timeline) rellena
+    (`flex:1`) y hace su propio scroll; se retiran/neutralizan esos `max-height:220px` interiores.
 - Interacción pointer-based (pointerdown en el divisor → pointermove actualiza tamaño en vivo →
   pointerup commitea a localStorage). Mismo patrón que los handles de resize del timeline.
 - Sin persistir durante el arrastre; solo al soltar.
+- **Clamp contra el tamaño de ventana**: además del clamp absoluto, el inspector no puede dejar la
+  cuelist por debajo de un mínimo (p.ej. 320px); en ventana estrecha el ancho efectivo del inspector
+  se recorta. Lo cubre `layout.mjs` (recibe ancho de ventana disponible).
 
 ## 3. Paneles ocultables
 
@@ -59,6 +69,8 @@ Fuera:
 - La partición principio/final se hace por el último separador de ruta (`lastIndexOf` de `\`/`/`):
   el span final = último segmento (nombre de archivo, `flex:none`), el span principio = el resto
   (`flex:0 1 auto`, encoge con ellipsis). Es un `split` de string, no medición de anchos.
+- Si el target **no tiene separador de ruta** (`lastIndexOf` = -1; p.ej. cues de control): fallback
+  a mostrar el string entero con ellipsis normal, sin span final vacío.
 - `max-width` de `td.target` baja de 220 a ~150px por defecto.
 - Sustituye el truco actual `direction:rtl; text-align:left` (que solo enseña el final).
 
@@ -69,8 +81,14 @@ indent/outdent y las flechas (`app.js:37`, `moveTo`). Solo falta la superficie.
 
 - **Implementación pointer-based** (no HTML5 DnD): control total del indicador de profundidad,
   sin ghost image de CEF, y verificable por CDP como los slices previos.
-- Se arrastra una fila (pointerdown sobre la fila + umbral de movimiento para no colisionar con
-  el click de `select` y el doble-click de edición de celda).
+- Se arrastra una fila (pointerdown sobre la fila + **umbral de movimiento** de ~4px antes de
+  considerar que es un arrastre y no un click).
+- **Exclusión de hijos interactivos**: el pointerdown que nace sobre un botón de acción
+  (`.actions button` ▶/❚❚/■), el chevron de grupo (`.group-toggle`) o un input/select de edición
+  de celda NO inicia arrastre (esos elementos gestionan su propio evento).
+- Convivencia con las interacciones existentes: por debajo del umbral, el gesto sigue siendo el
+  `onClick=select` de la fila; el `onDblClick` de edición de celda no se ve afectado (dos clicks
+  rápidos sin cruzar el umbral). El arrastre se cancela si se supera un tiempo/salida sin drop válido.
 - **Línea indicadora** horizontal entre filas marca dónde cae, a la profundidad correcta.
 - Commit al soltar (pointerup) → un solo `move_cue`, un undo por gesto. Escape cancela el arrastre
   sin mover.
@@ -84,10 +102,17 @@ indent/outdent y las flechas (`app.js:37`, `moveTo`). Solo falta la superficie.
   hijo, donde la fila de debajo ya es una cue top-level).
 - No se usa la posición X del ratón para elegir nivel (eso es el modelo A, descartado en v1).
 
-**Cálculo del destino** (a formalizar en el plan, módulo puro con tests):
+**Cálculo del destino** (a formalizar en el plan, módulo puro `dnd_drop.mjs` con tests):
 - A partir del puntero Y sobre las filas visibles (planas, respetando colapsados) se obtiene el
   índice de inserción y, de la fila vecina, `list_id` + `parent_id` + `index`.
-- No se permite soltar una cue dentro de sí misma ni de sus descendientes (guard).
+- **Ajuste off-by-one (crítico)**: `MoveCueCommand::apply` **quita y luego inserta**
+  (`commands.h:81-84`), así que el `index` se interpreta en la lista **ya sin la cue arrastrada**.
+  El índice visual (calculado sobre el árbol que aún incluye la cue) debe convertirse: si el destino
+  cae en el **mismo padre** que el origen y en una posición **posterior** al índice de origen, se
+  resta 1. Distinto padre, o posición anterior: sin ajuste. Confirmado contra el `down()` actual
+  (`app.js:66`), que mueve a `index+1` para bajar una fila. Este ajuste vive en `dnd_drop.mjs` y es
+  el foco de sus tests node.
+- No se permite soltar una cue dentro de sí misma ni de sus descendientes (guard en `dnd_drop.mjs`).
 
 ## Arquitectura / archivos
 
@@ -110,7 +135,13 @@ indent/outdent y las flechas (`app.js:37`, `moveTo`). Solo falta la superficie.
   - Target: markup de dos spans, principio+final visibles.
   - Drag & drop: reordenar en el mismo nivel, meter en grupo, sacar de grupo (comando `move_cue`
     emitido con `parent_id`/`index` esperados). Guard de auto-anidado.
-- Smoke manual del usuario en OBS al final (persistencia real del panel CEF entre reinicios).
+  - **Límite del `dev_server`**: no reaplica `move_cue` ni reenvía snapshot (solo guarda `LAST_POST`
+    y responde ok, `dev_server.py:150-165`). El CDP solo puede afirmar el **comando emitido**, no el
+    re-render del árbol movido; la corrección del índice (incluido el off-by-one) se valida en los
+    tests node de `dnd_drop.mjs`. La fixture ya trae un grupo con hijas (`g1`, `dev_server.py:28-40`).
+- Smoke manual del usuario en OBS al final. Incluye lo no verificable offline: **persistencia real
+  de localStorage en el panel CEF entre reinicios de OBS** (offline no reinicia el panel) y el
+  resultado visual de los moves.
 
 ## Notas
 
