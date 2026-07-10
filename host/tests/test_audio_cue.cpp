@@ -193,7 +193,7 @@ TEST_CASE("audio cue passes the in-point to the media source settings") {
     REQUIRE(f.member()->settings.start_ms == Ms{800});
 }
 
-TEST_CASE("audio cue seeks the source to the in-point after attaching") {
+TEST_CASE("audio cue applies the in-point by pause-seek-resume") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
     spectra::Cue c = spectra::Cue::make("1", "audio");
@@ -201,6 +201,22 @@ TEST_CASE("audio cue seeks the source to the in-point after attaching") {
     c.params = {{"bus", "main"}, {"media_in_ms", 900}};
     auto inst = type.create_instance(c, {});
     REQUIRE(inst->start());
-    // Fake models seek_media by setting the source's media time.
-    REQUIRE(f.member()->time == Ms{900});
+    auto* m = f.member();
+    REQUIRE(m->time == Ms{900});                 // landed on the in-point
+    REQUIRE_FALSE(m->paused);                    // resumed, playing
+    // The seek only happens between pause and resume (a mid-flight seek reaps).
+    REQUIRE(m->media_ops == std::vector<std::string>{"pause", "seek", "resume"});
+    inst->update(Ms{10});
+    REQUIRE(m->media_ops.size() == 3);           // one-shot: update never re-seeks
+}
+
+TEST_CASE("no in-point means no pause/seek choreography") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"bus", "main"}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    REQUIRE(f.member()->media_ops.empty());
 }

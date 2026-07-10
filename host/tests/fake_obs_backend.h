@@ -19,6 +19,7 @@ public:
         std::uint32_t track_mask{0};
         MonitoringType monitoring{MonitoringType::none};
         Ms time{0};
+        std::vector<std::string> media_ops;  // pause/seek/resume order (in-point)
         bool released{false};
         bool paused{false};
         bool is_image{false};
@@ -55,12 +56,24 @@ public:
         if (h) rec(h)->channel_assigned = true;
     }
     void media_restart(SourceHandle h) override { if (h) rec(h)->time = Ms{0}; }
-    void seek_media(SourceHandle h, Ms t) override { if (h) rec(h)->time = t; }
+    void seek_media(SourceHandle h, Ms t) override {
+        if (!h) return;
+        rec(h)->time = t;
+        rec(h)->media_ops.push_back("seek");
+    }
     void set_volume(SourceHandle h, float v) override { if (h) rec(h)->volume = v; }
     void set_audio_mixers(SourceHandle h, std::uint32_t m) override { if (h) rec(h)->track_mask = m; }
     void set_monitoring(SourceHandle h, MonitoringType t) override { if (h) rec(h)->monitoring = t; }
-    void pause_backing(SourceHandle h) override { if (h) rec(h)->paused = true; }
-    void resume_backing(SourceHandle h) override { if (h) rec(h)->paused = false; }
+    void pause_backing(SourceHandle h) override {
+        if (!h) return;
+        rec(h)->paused = true;
+        rec(h)->media_ops.push_back("pause");
+    }
+    void resume_backing(SourceHandle h) override {
+        if (!h) return;
+        rec(h)->paused = false;
+        rec(h)->media_ops.push_back("resume");
+    }
     std::optional<Ms> media_time(SourceHandle h) override {
         return h ? std::optional<Ms>(rec(h)->time) : std::nullopt;
     }

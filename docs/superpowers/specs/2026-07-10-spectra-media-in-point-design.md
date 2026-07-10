@@ -39,13 +39,12 @@ Hechos establecidos por el PoC de la sesión 24 (`docs/poc-media-in-point.md`):
 - `media_started` con `restart_on_activate=yes` reapea el audio del bus (media_ended al hacer seek); con `restart_on_activate=false` el reap se arregla y la reproducción normal es correcta, pero **`media_started` no dispara nunca**.
 - Reintento de `set_time` por tick sin cota = tormenta de media-ops, implicada en un BSOD de driver. **Prohibido.**
 
-Mecanismo v2 (one-shot acotado):
-- `create_media_source` fija `restart_on_activate=false` en los settings de la ffmpeg_source (validado en sesión 24: sin reap, reproducción normal intacta; las sources son frescas por play, así que arrancan de 0 igualmente).
-- Costura nueva `ObsBackend::media_playing(SourceHandle) -> bool` (`obs_source_media_get_state() == OBS_MEDIA_STATE_PLAYING` en el real; lectura barata, sin efectos).
-- `MediaPlayback` cambia el seek inmediato por un **seek armado**: `arm_seek_to_start()` (llamado donde hoy `seek_to_start()`) deja pendiente el in-point; `update(engine_now)` (ya llamado por tick para fades/progreso) lo aplica **una sola vez** cuando `media_playing()` es true, y lo desarma. Cota dura: si a los 3000 ms de armarse no ha aterrizado, se desarma sin seek (el cue suena desde 0; degradación aceptada, sin martilleo).
-- Presupuesto máximo absoluto de `set_time`: 1 por instancia (si el PoC muestra que el primer seek aterriza corto, se permite verificar con `media_time()` y reintentar hasta un máximo de 3 intentos espaciados ≥150 ms — cota fija, jamás por tick sin límite).
-- `FakeObsBackend`: `media_playing` devuelve un flag por fuente (default true) para testear el pendiente/aplicado/deadline sin OBS; ya guarda `MediaSettings` completo por fuente (`fake_obs_backend.h:16`).
-- **El PoC en OBS (Task 3) sigue siendo el gate**: valida que el seek one-shot aterriza limpio en audio (bus) y vídeo (canal) antes de construir la UI.
+Mecanismo v3 (pausa-seek-resume, **verificado en OBS en sesión 25** — el v2 "seek armado con gate PLAYING" se probó y se descartó: dejaba ~100-200 ms sonando desde 0 y seguía reapeando mp3 con carátula embebida; detalle en `docs/poc-media-in-point.md`):
+- `create_media_source` fija `restart_on_activate=false`. Doble efecto verificado contra el código de OBS 31.1.1: (a) la activación ya no reinicia la media (el reinicio disparaba `media_ended` en miembros de bus → reap), y (b) `ffmpeg_source_update` arranca la reproducción **en la creación** (`(!restart_on_activate || active) && should_restart_media → ffmpeg_source_start`), así `mp_media` está activo y sus guards `m->active` aceptan pause/seek antes del attach.
+- `MediaPlayback::apply_in_point()` (llamado donde iba el seek, tras el attach), síncrono en el `start()`: `pause_backing` → `seek_media(start_ms)` → `resume_backing`. Sin polling, sin deadline, sin estado pendiente; presupuesto de `set_time`: exactamente 1.
+- Por qué en pausa: el hilo de media (`shared/media-playback/media.c`) procesa el seek en su propia rama y solo ejecuta el detector de EOF (`mp_media_eof`) en el bloque activo/no pausado; un seek con la media sonando flushea los decoders en vuelo y puede disparar ese detector (`stopping` → `media_ended` → reap a ~50 ms, reproducido). En pausa el seek se respeta y el refill ocurre antes del siguiente chequeo. Además nunca suena nada desde 0.
+- Limitación de vídeo (medida): el seek cae al **keyframe anterior** (`AVSEEK_FLAG_BACKWARD` en `seek_to`); precisión = GOP del archivo. Audio aterriza casi exacto. Un vídeo con un solo keyframe no puede tener in-point (documentado en el PoC doc).
+- `FakeObsBackend`: graba el orden `pause/seek/resume` en `media_ops` por fuente; los tests verifican coreografía completa con in-point, ninguna sin él, y que `update()` jamás re-seekea.
 
 ## 4. UI — handle izquierdo (modelo "pinchado")
 
@@ -78,6 +77,6 @@ Mecanismo v2 (one-shot acotado):
 
 - Core (TDD): `duration_of`/`cue_natural_duration` con `media_in` (media, con y sin override; loop → nullopt).
 - Host (TDD): `audio_params_from_cue` lee `media_in_ms`; `MediaSettings.start_ms` llega al backend (grabado en `FakeObsBackend`); `natural_durations` refleja `probe - media_in`. Actualizar los tests existentes de la firma vieja de 3 args (`host/tests/test_media_playback.cpp:11-14`) al añadir el parámetro `media_in`.
-- Host (TDD, seek armado §3): con `media_playing=false` el `start()` no mueve el tiempo; al pasar a true, un `update()` aplica el seek exactamente una vez; nunca playing → pasado el deadline se desarma sin seek. Descriptores de audio y vídeo traen `media_in_ms`.
+- Host (TDD, coreografía §3): con in-point el `start()` deja la fuente en el in-point y no pausada, con `media_ops == [pause, seek, resume]`; sin in-point, `media_ops` vacío; `update()` jamás re-seekea. Descriptores de audio y vídeo traen `media_in_ms`.
 - UI: verificación offline por CDP contra `dev_server.py` — el left-drag emite un `edit_cue` con `pre_wait_ms`, `duration_ms` y `params.media_in_ms` coherentes; el clamp respeta `media_in ≥ 0`; el inspector muestra Media in/out para audio y el commit de Media out escribe el `duration_ms` derivado.
 - PoC del seek (§3) + smoke en OBS: el audio empieza desde el in-point; acortar/restaurar por la izquierda; el out-point (handle derecho) topa en el final real; Media in/out del inspector operativos contra OBS vivo.

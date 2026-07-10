@@ -43,7 +43,7 @@ public:
         obs_.set_opacity(mp_.handle(), geom_.opacity);
         last_opacity_ = geom_.opacity;
         mp_.attach_to_channel();
-        mp_.seek_to_start();
+        mp_.apply_in_point();
         // Audio through the bus: the direct path is silenced by the attach.
         SourceHandle bus = buses_.resolve(aparams_.bus);
         if (!bus) return false;

@@ -54,6 +54,10 @@ SourceHandle RealObsBackend::create_media_source(const std::string& name, const 
     // be honored (speed changes pitch). Both limits recorded in state.md TODO.
     int speed = static_cast<int>(std::lround(s.rate * 100.0));
     obs_data_set_int(settings, "speed_percent", std::clamp(speed, 1, 200));
+    // Without this, activation restarts the media: it clobbers the armed in-point
+    // seek and fires media_ended on bus members mid-seek (reaps the cue). Sources
+    // are created fresh per play, so playback still starts at 0 when unseeked.
+    obs_data_set_bool(settings, "restart_on_activate", false);
     // Private: bus members must not surface in OBS' audio mixer. A public source
     // (even hidden) shows there as an unassigned channel with a warning, and
     // collides in the global name registry. Their audio reaches OBS only through
@@ -120,10 +124,9 @@ void RealObsBackend::set_output_channel(int ch, SourceHandle h) {
 }
 void RealObsBackend::media_restart(SourceHandle h) { if (h) obs_source_media_restart(src(h)); }
 void RealObsBackend::seek_media(SourceHandle h, Ms t) {
-    // NOTE (spec 3c-3b PoC, unresolved): a plain set_time no-ops until the
-    // ffmpeg_source has opened its file (~100-250 ms after activation), so the
-    // in-point does not yet land on the real backend. The retry/timing mechanism
-    // is still to be designed (see docs/poc-media-in-point.md).
+    // Called between pause_backing and resume_backing (MediaPlayback::apply_in_point):
+    // the paused demux thread honors the seek without its EOF detector, which a
+    // seek on a playing source can trip (media_ended fires and the cue reaps).
     if (h) obs_source_media_set_time(src(h), t.count());
 }
 void RealObsBackend::set_volume(SourceHandle h, float v) { if (h) obs_source_set_volume(src(h), v); }

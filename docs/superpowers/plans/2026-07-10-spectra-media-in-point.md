@@ -234,148 +234,21 @@ git commit -m "feat(host): seek_media seam, applied after activation"
 
 ---
 
-### Task 3: Armed one-shot seek + OBS PoC (risk gate) — REWRITTEN after session 24
+### Task 3: In-point seek + OBS PoC (risk gate) — EXECUTED session 25, GATE PASSED
 
 Session 24 established (see `docs/poc-media-in-point.md`): an immediate `set_time` after attach no-ops (the ffmpeg_source takes ~70-250 ms to open its file); `media_started` reaps the bus audio with `restart_on_activate=yes` and never fires with `restart_on_activate=false`; an unbounded per-tick `set_time` retry is a media-op storm implicated in a driver BSOD and is BANNED.
 
-Mechanism v2 (spec §3): `create_media_source` sets `restart_on_activate=false`; a new cheap read seam `ObsBackend::media_playing()`; `MediaPlayback` arms the seek at start and applies it **exactly once** from `update()` when the source reports PLAYING, with a hard 3000 ms give-up. Total `set_time` budget: 1 per instance (PoC may raise to max 3 attempts spaced >=150 ms if the first lands short — fixed cap, never per-tick unbounded).
+**As executed (deviation from the planned "armed one-shot" v2):** the v2 armed seek (gate `PLAYING && media_time > 0`, 3000 ms deadline) was implemented and driven in OBS first — it landed on wav/mp4 but leaked ~100-200 ms of audio from position 0 before the jump, and STILL reaped mp3s with embedded cover art (a seek on a playing source flushes decoders mid-flight and can trip the media thread's EOF detector; the one-frame attached-pic stream never refills). Superseded in the same session by **mechanism v3** (spec §3, verified against obs-studio 31.1.1 source): `restart_on_activate=false` (activation no longer restarts; playback starts at source creation so `mp_media` guards accept pause/seek pre-attach) + synchronous `MediaPlayback::apply_in_point()` after attach — `pause_backing` → `seek_media` → `resume_backing`. A paused seek never runs the EOF detector, produces no sound from 0, needs no polling/deadline, and its `set_time` budget is exactly 1. The `media_playing` seam from v2 was removed again (dead).
 
-**Files:**
-- Modify: `host/include/spectra_host/obs_backend.h` (add `media_playing` virtual next to `seek_media`)
-- Modify: `host/tests/fake_obs_backend.h` (`playing` flag per source, default true; `media_playing` override)
-- Modify: `host/include/spectra_host/media_playback.h` (`seek_to_start()` -> `arm_seek_to_start()`; pending state + deadline applied in `update()`)
-- Modify: `host/src/audio_cue.cpp`, `host/src/video_cue.cpp` (call the renamed `arm_seek_to_start()`)
-- Modify: `host/src/real_obs_backend.cpp` (`create_media_source` sets `restart_on_activate=false`; implement `media_playing`)
-- Modify: `host/src/real_obs_backend.h` (declare `media_playing` override)
-- Modify: `host/tests/test_audio_cue.cpp` (rework the Task 2 seek test to the armed model; add deadline test)
-- Modify: `docs/poc-media-in-point.md` (record the confirmed mechanism)
+Measured over SSE (`docs/poc-media-in-point.md`): guitar.mp3 (cover art) in=20000 → lands 20112; long_tone.wav in=20000 → 20185; clip10.mp4 (keyframe/15) in=5000 → 4840 (video lands on the previous keyframe — v1 limitation, precision = the file's GOP; a single-keyframe video like the bundled clip.mp4 cannot in-point). No in-point → choreography skipped, playback unchanged. Suites green (host 446). Tests: `media_ops == [pause, seek, resume]` order, empty without in-point, `update()` never re-seeks.
 
-**Interfaces:**
-- Produces: `ObsBackend::media_playing(SourceHandle) -> bool`; `MediaPlayback::arm_seek_to_start()`.
+**Steps as executed (one commit):**
 
-- [ ] **Step 1: Write the failing tests (TDD on the fake)**
-
-In `host/tests/test_audio_cue.cpp`, replace the Task 2 test "audio cue seeks the source to the in-point after attaching" with the armed model, and add the deadline case:
-
-```cpp
-TEST_CASE("audio cue applies the armed in-point seek once the media is playing") {
-    BusFixture f;
-    AudioCueType type(f.obs, f.buses);
-    spectra::Cue c = spectra::Cue::make("1", "audio");
-    c.target = "a.wav";
-    c.params = {{"bus", "main"}, {"media_in_ms", 900}};
-    auto inst = type.create_instance(c, {});
-    f.obs.default_playing = false;              // file not open yet
-    REQUIRE(inst->start());
-    REQUIRE(f.member()->time == Ms{0});         // armed, not applied
-    inst->update(Ms{10});
-    REQUIRE(f.member()->time == Ms{0});         // still not playing
-    f.member()->playing = true;
-    inst->update(Ms{20});
-    REQUIRE(f.member()->time == Ms{900});       // applied exactly once
-    f.member()->time = Ms{1200};                // playback advances
-    inst->update(Ms{30});
-    REQUIRE(f.member()->time == Ms{1200});      // no re-seek
-}
-
-TEST_CASE("armed in-point seek gives up after the deadline") {
-    BusFixture f;
-    AudioCueType type(f.obs, f.buses);
-    spectra::Cue c = spectra::Cue::make("1", "audio");
-    c.target = "a.wav";
-    c.params = {{"bus", "main"}, {"media_in_ms", 900}};
-    auto inst = type.create_instance(c, {});
-    f.obs.default_playing = false;
-    REQUIRE(inst->start());
-    inst->update(Ms{10});                        // arms the deadline (10 + 3000)
-    inst->update(Ms{3200});                      // past deadline, still not playing
-    f.member()->playing = true;
-    inst->update(Ms{3300});
-    REQUIRE(f.member()->time == Ms{0});          // disarmed: no late seek
-}
-```
-
-- [ ] **Step 2: Run tests to verify they fail**
-
-Run: `cmake --build host/build --config Debug`
-Expected: FAIL to compile — no `default_playing`/`playing`/`media_playing`.
-
-- [ ] **Step 3: Implement the seam and the armed seek**
-
-In `host/include/spectra_host/obs_backend.h`, after `seek_media`:
-
-```cpp
-    // True once the media source has opened its file and is playing (cheap read).
-    virtual bool media_playing(SourceHandle) = 0;
-```
-
-In `host/tests/fake_obs_backend.h`: add `bool playing{true};` to the source record, `bool default_playing{true};` to the fake (new sources copy it), and:
-
-```cpp
-    bool media_playing(SourceHandle h) override { return h && rec(h)->playing; }
-```
-
-In `host/include/spectra_host/media_playback.h`: rename `seek_to_start()` to `arm_seek_to_start()` — it only sets `pending_seek_ = start_ms_ > Ms{0}`. Add members `bool pending_seek_{false}; std::optional<spectra::Ms> seek_deadline_;`. In `update(engine_now)`, before the fade logic:
-
-```cpp
-        if (pending_seek_ && handle_) {
-            if (!seek_deadline_) seek_deadline_ = engine_now + spectra::Ms{3000};
-            if (obs_.media_playing(handle_)) {
-                obs_.seek_media(handle_, start_ms_);   // one-shot
-                pending_seek_ = false;
-            } else if (engine_now >= *seek_deadline_) {
-                pending_seek_ = false;                 // give up: play from 0
-            }
-        }
-```
-
-In `host/src/audio_cue.cpp` and `host/src/video_cue.cpp`: the `mp_.seek_to_start();` call sites become `mp_.arm_seek_to_start();`.
-
-In `host/src/real_obs_backend.cpp`: in `create_media_source`, alongside the other settings, `obs_data_set_bool(s, "restart_on_activate", false);` (session 24: fixes the bus reap, normal playback unaffected — sources are fresh per play). Implement:
-
-```cpp
-bool RealObsBackend::media_playing(SourceHandle h) {
-    return h && obs_source_media_get_state(src(h)) == OBS_MEDIA_STATE_PLAYING;
-}
-```
-
-Declare the override in `host/src/real_obs_backend.h` next to `seek_media`.
-
-- [ ] **Step 4: Run tests to verify they pass**
-
-Run: `cmake --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe`
-Expected: all assertions pass (including the reworked seek test).
-
-- [ ] **Step 5: Build the plugin (RelWithDebInfo)**
-
-Run (from the repo root, `<repo>` = absolute repo path):
-
-```
-cmake -S host -B host/build-plugin -G "Visual Studio 17 2022" -A "x64,version=10.0.22621" -D BUILD_SPECTRA_PLUGIN=ON -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2025-07-11-x64;<repo>/poc/.deps/obs-deps-qt6-2025-07-11-x64;<repo>/poc/.deps"
-cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs
-```
-Expected: `host/build-plugin/RelWithDebInfo/spectra-obs.dll` built.
-
-- [ ] **Step 6: Install (OBS closed cleanly; archive the previous dll)**
-
-Close OBS via a clean shutdown (`(Get-Process obs64).CloseMainWindow()` or `taskkill /IM obs64.exe` WITHOUT `/F` — killing the process causes the safe-mode prompt on next launch). Copy `spectra-obs.dll` to `%ProgramData%\obs-studio\plugins\spectra-obs\bin\64bit\` (archive the existing dll to `spectra-obs.dll.<timestamp>.bak` first) and copy `host\data\` over `...\spectra-obs\data\`.
-
-- [ ] **Step 7: Drive the PoC in OBS (audio AND video, objective SSE measurement)**
-
-Launch OBS. Build the show over the bridge (endpoint `/api/cmd`, header `x-spectra-token`, token from the served index.html, port from the OBS log line `spectra: bridge on http://...`): `new_show` -> `add_cue` -> `edit_cue` (full cue with `target` and `params.media_in_ms`, e.g. 20000 on a long audio, 1500 on a short video) -> `play_cue`. Read `GET /api/events?token=...` (SSE): each `cue_progress` frame carries `position` (file-time ms). PASS = `position` starts at/near the in-point for BOTH the audio cue (bus seam) and the video cue (channel seam); the video's later `attach_to_bus` must not reset it. Also confirm by ear: no audible blip from 0, and the bus audio does NOT reap early (`cue_finished` must not arrive within ~100 ms).
-
-If the one-shot lands short (position lands but below the in-point), apply the bounded retry: verify with `media_time()` on the next `update` and re-seek, max 3 attempts total spaced >=150 ms, then give up. Re-run Steps 4-7. Never an unbounded per-tick retry.
-
-- [ ] **Step 8: Record the confirmed mechanism**
-
-Update `docs/poc-media-in-point.md`: status RESOLVED (or the failure mode found), the mechanism as implemented, measured landing positions from the SSE, and the exact OBS build tested.
-
-- [ ] **Step 9: Commit**
-
-```bash
-git add host/include/spectra_host/obs_backend.h host/tests/fake_obs_backend.h host/include/spectra_host/media_playback.h host/src/audio_cue.cpp host/src/video_cue.cpp host/src/real_obs_backend.cpp host/src/real_obs_backend.h host/tests/test_audio_cue.cpp docs/poc-media-in-point.md
-git commit -m "feat(host): armed one-shot media seek, applied when playing"
-```
+- [x] TDD on the fake: `media_ops` order log in `FakeObsBackend` (pause/seek/resume); tests for choreography with in-point, none without, no re-seek from `update()` (`host/tests/test_audio_cue.cpp`)
+- [x] `MediaPlayback::apply_in_point()` replaces the seek call; armed-seek state and `media_playing` seam removed (`media_playback.h`, `obs_backend.h`)
+- [x] `RealObsBackend`: `restart_on_activate=false` in `create_media_source`; `seek_media` = plain `set_time` documented as pause-gated (`real_obs_backend.cpp`)
+- [x] Audio and video call `apply_in_point()` after their attach (`audio_cue.cpp:43`, `video_cue.cpp:46`)
+- [x] Suites green (host 446); plugin rebuilt (RelWithDebInfo), installed with clean OBS shutdown, PoC driven over the bridge (`/api/cmd` + SSE), results in `docs/poc-media-in-point.md`
 
 ---
 

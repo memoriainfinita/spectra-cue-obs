@@ -1,74 +1,68 @@
 # PoC — media in-point seek (3c-3b, Task 3)
 
-Status: **UNRESOLVED**. The exact seek seam is not yet confirmed. Session 24
-(2026-07-10) ran four attempts; a BSOD interrupted the last one.
+Status: **RESOLVED** (session 25, 2026-07-10). Mechanism: pause → seek → resume,
+synchronous in the cue's `start()` (`MediaPlayback::apply_in_point`).
 
 Environment tested: OBS 32.1.1 (Steam), plugin built against libobs 31.1.1,
-RelWithDebInfo. Media: `guitar.mp3` (82 s) audio cue, `clip.mp4` (3 s) video cue.
+RelWithDebInfo. Measurement: SSE `cue_progress.position` (= `media_time`,
+file-time ms) over the bridge; commands via `POST /api/cmd` with header
+`x-spectra-token`.
 
-## Measurement method (objective, no ear)
+## The mechanism (v3, verified)
 
-Drove the running plugin over the bridge, then read the seek result from the SSE
-stream — independent of listening:
+In `create_media_source`: `restart_on_activate=false`. Side effects (from
+obs-studio 31.1.1 `obs-ffmpeg-source.c` `ffmpeg_source_update`): with the flag
+off, `ffmpeg_source_start` runs at source creation, so `mp_media` is active
+(and its `m->active` guards pass) before the cue attaches; activation no longer
+restarts playback (which reaped bus members mid-seek in session 24).
 
-- Commands: `POST /api/cmd` with header `x-spectra-token: <token>`. Build the show
-  with `new_show` -> `add_cue {type}` (returns `data.cue_id`) -> `edit_cue {cue}`
-  (full cue json, sets `target` and `params.media_in_ms`) -> `play_cue {cue_id}`.
-- Token: read from `TOKEN = "..."` in the index.html served by the bridge.
-- Bridge port: from the OBS log line `spectra: bridge on http://127.0.0.1:<port>/`.
-- Seek result: `GET /api/events?token=<token>` (SSE); each `cue_progress` frame
-  carries `position` = `media_time` (file-time ms). If the seek landed, `position`
-  starts near the in-point; if not, it starts near 0 and grows.
+In the cue's `start()`, after attach (`attach_to_bus` / `attach_to_channel`),
+if `media_in > 0`:
 
-## Attempts
+1. `pause_backing` — `obs_source_media_play_pause(true)`;
+2. `seek_media` — `obs_source_media_set_time(media_in)`;
+3. `resume_backing` — `obs_source_media_play_pause(false)`.
 
-1. **Immediate `obs_source_media_set_time` right after attach** (seek_to_start
-   called from the cue-type after `attach_to_bus` / `attach_to_channel`).
-   Result: NO-OP. audio in=20000 -> position 72->1584; video in=1500 -> 133->1533.
-   The ffmpeg_source has not opened the file yet at that instant (~70-250 ms
-   open latency; confirms the probe_duration note in the backend).
+Why paused: the media thread loop (`shared/media-playback/media.c`) handles the
+seek request in its own branch and only runs its EOF detector (`mp_media_eof`)
+in the active/unpaused block. A seek on a PLAYING source flushes the decoders
+mid-flight and can trip that detector — `stopping` → `stop_cb` →
+`media_ended` → the bus member reaps the cue (~50 ms after start, reproduced).
+Paused, the seek is honored and the refill happens before the next EOF check.
+No sound from position 0 is ever produced (the pre-seek variant leaked
+~100-200 ms of audio from 0).
 
-2. **Defer to the `media_started` signal** (stash target in the source's private
-   settings, seek in the handler), with `restart_on_activate` at its default `yes`.
-   Result: audio (bus path) REAPED — `cue_finished` ~92 ms after `cue_started`
-   (media_ended fired on the bus member when seeking); video did not reap but
-   position still started from 0 (a second activation / restart clobbered it).
+## Measured (SSE positions)
 
-3. **`restart_on_activate=false` + `media_started` deferred seek.**
-   Result: the reap is FIXED (audio no longer finishes early, plays normally).
-   BUT `media_started` NEVER fires with `restart_on_activate=false` — confirmed by
-   log: `[spectra-poc] seek_media armed ...` logged, `media_started fired` never.
-   So the handler never runs and the seek never happens (position still from 0).
+| Media | in-point | Landed | Notes |
+|---|---|---|---|
+| guitar.mp3 (82 s, embedded cover art) | 20000 | 20112, advances | the hard case: reaped with every session-24 seam and with the PLAYING-gated one-shot |
+| long_tone.wav (30 s) | 20000 | 20185, advances | with the intermediate PLAYING-gated variant; v3 is strictly safer |
+| clip10.mp4 (10 s, keyframe every 15 frames) | 5000 | 4840, advances | video seek lands at the previous keyframe (`AVSEEK_FLAG_BACKWARD`) |
+| clip.mp4 (3 s, single keyframe at 0) | 1500 | 0 (full play) | not a bug: only keyframe is 0, backward seek can only land there |
+| any, media_in absent/0 | — | plays from 0 | choreography skipped entirely |
 
-4. **Retry `set_time` from the `update()` loop each tick until `media_time`
-   reflects the in-point** (built, host Debug tests green, but NOT installed).
-   Not validated: a **BSOD** occurred during the session (BugCheck `0x0000000A`
-   IRQL_NOT_LESS_OR_EQUAL — a kernel driver fault at DISPATCH_LEVEL) while
-   hammering OBS media ops. The per-tick `set_time` storm is exactly that pattern,
-   so it was reverted from the working tree as a precaution.
+## Limitations (v1, documented)
 
-## Leads for next session
+- **Video seek granularity = keyframe interval** of the file. Audio-only files
+  seek near-exactly. A video with one keyframe (short generated clips, some
+  screen recordings) cannot in-point at all. Frame-accurate video seek would
+  need decode-forward after the keyframe (out of scope; future slice).
+- Loop + in-point: each loop pass restarts from file 0 (`looping` is native
+  ffmpeg_source; accepted v1, TODO loop-from-in-point).
+- The `restart_on_activate=false` start-at-creation means a source begins
+  decoding a few ms before attach; inaudible/invisible (nothing flows until
+  attach) and position error is ~ms.
 
-- `restart_on_activate=false` stops the spurious reap and is safe for normal
-  playback (sources are created fresh per play; a fresh source starts at 0).
-- `media_started` does not fire under `restart_on_activate=false`; need another
-  "file is open and playing" trigger. Candidates:
-  - poll `obs_source_media_get_state()` for `OBS_MEDIA_STATE_PLAYING`, then seek once;
-  - try the `media_play` signal instead of `media_started`;
-  - a single, one-shot delayed seek once playing — NOT a per-tick loop.
-- **Avoid per-tick `set_time` storms** — implicated in the driver crash. Any retry
-  must be bounded and low-frequency.
+## Dead ends (session 24 + 25, for the record)
 
-## Plan/spec inaccuracies found (to fix before resuming)
-
-- Command endpoint is `/api/cmd`, not `/api/command`.
-- Token header is `x-spectra-token`, not `Authorization: Bearer`.
-- Real backend header is `host/src/real_obs_backend.h`, not `host/include/spectra_host/real_obs_backend.h`.
-
-## What is committed on master
-
-- Task 1 (param plumbing) and Task 2 (seam + fake) are complete and green.
-- `RealObsBackend::seek_media` exists as a plain `set_time` (so the plugin compiles)
-  but the in-point does NOT yet land on the real backend. `MediaPlayback::seek_to_start`
-  is the single-call version; the retry loop and `restart_on_activate=false` are NOT
-  committed (documented here instead).
+1. `set_time` right after attach: no-op (file not open yet, ~70-250 ms).
+2. `media_started` signal + `restart_on_activate=yes`: activation restart fires
+   `media_ended` on bus members → reap.
+3. `restart_on_activate=false` + `media_started`: signal never fires.
+4. Unbounded per-tick `set_time` retry: media-op storm, implicated in a driver
+   BSOD (session 24). BANNED.
+5. One-shot `set_time` gated on `PLAYING && media_time > 0` (this session):
+   lands on wav/mp4 but leaks ~100-200 ms of audio from 0, and still reaps
+   mp3-with-cover-art (the flushed one-frame attached-pic stream can starve the
+   EOF check). Superseded by v3.

@@ -37,8 +37,17 @@ public:
     void attach_to_bus(SourceHandle bus, float gain);
     SourceHandle handle() const { return handle_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
-    // Seek to the in-point once the source is active (after attach). No-op at 0.
-    void seek_to_start() { if (handle_ && start_ms_ > spectra::Ms{0}) obs_.seek_media(handle_, start_ms_); }
+    // Apply the media in-point (after attach): pause the backing media (this opens
+    // the file synchronously), seek while paused (the demux thread honors a paused
+    // seek without running its EOF detector, which a mid-flight seek can trip and
+    // reap the cue), then resume playback from the in-point. No sound from 0 is
+    // ever produced. No-op at 0.
+    void apply_in_point() {
+        if (!handle_ || start_ms_ <= spectra::Ms{0}) return;
+        obs_.pause_backing(handle_);
+        obs_.seek_media(handle_, start_ms_);
+        obs_.resume_backing(handle_);
+    }
 
     void stop();
     void pause() { paused_ = true; if (handle_) obs_.pause_backing(handle_); }

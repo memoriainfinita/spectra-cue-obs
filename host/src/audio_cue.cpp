@@ -40,7 +40,7 @@ public:
         if (!bus) return false;   // no main bus either -> start fails, cue broken
         bool fading = params_.fade_in && params_.fade_in->duration > Ms{0};
         mp_.attach_to_bus(bus, fading ? 0.0f : params_.volume);
-        mp_.seek_to_start();
+        mp_.apply_in_point();
         if (fading)
             mp_.arm_volume_fade(0.0f, params_.volume, params_.fade_in->curve,
                                 params_.fade_in->duration);

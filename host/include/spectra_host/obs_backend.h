@@ -64,7 +64,9 @@ public:
 
     virtual void set_output_channel(int channel, SourceHandle) = 0;  // null clears the channel
     virtual void media_restart(SourceHandle) = 0;
-    // Seek an active media source to an absolute time (media in-point, spec 3c-3b).
+    // Seek a media source to an absolute time (media in-point, spec 3c-3b).
+    // Only safe on a paused source: the demux thread honors a paused seek without
+    // running its EOF detector, which a mid-flight seek can trip.
     virtual void seek_media(SourceHandle, spectra::Ms) = 0;
 
     virtual void set_volume(SourceHandle, float linear) = 0;
