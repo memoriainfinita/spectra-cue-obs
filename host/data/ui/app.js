@@ -8,6 +8,7 @@ import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight } from "/layout.mjs";
+import { findCue, computeMove } from "/dnd_drop.mjs";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -22,6 +23,63 @@ function setLayout(patch, persist) {
   Object.assign(uiState.layout, patch);
   if (persist) localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
   draw(store.getState());
+}
+
+let suppressClick = false;   // set after a real drag so the trailing click skips select
+const DRAG_THRESHOLD = 4;
+
+function dropZoneFor(rect, clientY, isGroup) {
+  const rel = (clientY - rect.top) / rect.height;
+  if (isGroup) return rel < 0.34 ? "before" : rel > 0.66 ? "after" : "into";
+  return rel < 0.5 ? "before" : "after";
+}
+
+function onRowPointerDown(e, cue) {
+  if (e.button !== 0) return;
+  if (e.target.closest(".actions, .group-toggle, input, select, .cell-edit")) return;
+  const startX = e.clientX, startY = e.clientY;
+  let dragging = false;
+  const move = (ev) => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
+      dragging = true;
+    }
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    const row = el && el.closest("tr.cue");
+    if (row && row.dataset.cueId) {
+      const over = findCue(store.getState().show, row.dataset.cueId);
+      const zone = dropZoneFor(row.getBoundingClientRect(), ev.clientY,
+                               over && over.group_mode && over.group_mode !== "none");
+      uiState.drag = { id: cue.id, overId: row.dataset.cueId, zone };
+    } else {
+      uiState.drag = { id: cue.id, overId: null, zone: null };
+    }
+    draw(store.getState());
+  };
+  const cancel = () => { cleanup(); uiState.drag = null; draw(store.getState()); };
+  const up = () => {
+    cleanup();
+    const d = uiState.drag;
+    uiState.drag = null;
+    if (dragging && d && d.overId) {
+      const target = computeMove(store.getState().show, d.id, d.overId, d.zone);
+      if (target) {
+        suppressClick = true;
+        setTimeout(() => (suppressClick = false), 0);   // don't let the flag stick
+        postCmd("move_cue", { cue_id: d.id, location: target });
+      }
+    }
+    draw(store.getState());
+  };
+  const onKey = (ke) => { if (ke.key === "Escape") cancel(); };
+  function cleanup() {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    document.removeEventListener("keydown", onKey);
+  }
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+  document.addEventListener("keydown", onKey);
 }
 
 // Locate a cue in the show tree: returns { listId, parentId, index, siblings }.
@@ -276,7 +334,10 @@ function CueRow({ cue, st, depth }) {
     commitCue({ [field]: ms == null ? 0 : ms });
   };
   return html`
-    <tr class=${cls} style=${rowStyle} onClick=${() => postCmd("select", { cue_id: cue.id })}>
+    <tr class=${cls + (uiState.drag && uiState.drag.overId === cue.id ? " drop-" + uiState.drag.zone : "")}
+      style=${rowStyle} data-cue-id=${cue.id}
+      onPointerDown=${(e) => onRowPointerDown(e, cue)}
+      onClick=${() => { if (suppressClick) return; postCmd("select", { cue_id: cue.id }); }}>
       <${EditCell} cue=${cue} field="number" start=${cue.number}
         tdStyle=${color ? `border-left:3px solid ${color}` : ""}
         onCommit=${(v) => commitCue({ number: v })}
