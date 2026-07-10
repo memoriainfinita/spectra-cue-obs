@@ -364,5 +364,11 @@ Mini-slice "UI fixes" ejecutado (commit `116cc8f`, UI-only, sin rebuild de dll):
 Fixture del `dev_server` extendida (color en c1, duración >60 s). Sonda CDP completa en verde
 (8 probes: render, orden de columnas, formatos, commits por dblclick, cancelación, inspector).
 Suites node 22 (11 timefmt + 11 timeline_geom). UI copiada a `%ProgramData%` y OBS relanzado
-(cierre limpio). **Pendiente: smoke visual del usuario.** Nit para el próximo rebuild de dll: las
-labels de descriptor aún dicen "Media in (ms)" pero el campo ya acepta/muestra `m:ss`/`Ns`.
+(cierre limpio). Nit para el próximo rebuild de dll: las labels de descriptor aún dicen
+"Media in (ms)" pero el campo ya acepta/muestra `m:ss`/`Ns`.
+
+Smoke del usuario: todo OK. Tres retoques de su feedback (commit `a165e7b`, verificados por CDP
+y redesplegados, OBS relanzado): elipsis del target al principio (rtl + text-align left, se ve
+el nombre de archivo), altura de fila estable durante la edición (input con margen vertical
+negativo), y doble click en la columna Next abre un select con las 5 opciones (change commitea,
+Escape/blur cierra). **Mini-slice UI fixes cerrado.**
