@@ -16,6 +16,8 @@ body { background: var(--bg); color: var(--text);
   border: 1px solid var(--border); border-radius: 4px; padding: 6px 14px;
   font-size: 13px; cursor: pointer; }
 .transport button:hover { border-color: var(--accent); }
+.transport .view-group { display: inline-flex; gap: 6px; margin-left: 8px; }
+.transport .view-toggle.off { opacity: 0.45; }
 .transport .go { font-weight: 700; font-size: 15px; padding: 6px 26px;
   color: #101010; background: var(--accent); border-color: var(--accent); }
 .transport .panic { color: #fff; background: var(--broken); border-color: var(--broken); }

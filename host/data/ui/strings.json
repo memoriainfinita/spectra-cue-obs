@@ -61,6 +61,8 @@
   "notice_import_failed": "Could not import the file.",
   "tab_buses": "Buses",
   "tab_timeline": "Timeline",
+  "toggle_inspector": "Inspector",
+  "toggle_bottom": "Bottom panel",
   "tl_zoom_in": "Zoom in",
   "tl_zoom_out": "Zoom out"
 }

@@ -173,6 +173,14 @@ function Transport({ st }) {
     <button class=${paused ? "paused-on" : ""}
       onClick=${() => postCmd(paused ? "resume" : "pause")}>
       ${paused ? S.resume : S.pause}</button>
+    <span class="view-group">
+      <button class=${"view-toggle " + (uiState.layout.inspectorHidden ? "off" : "on")}
+        title=${S.toggle_inspector}
+        onClick=${() => setLayout({ inspectorHidden: !uiState.layout.inspectorHidden }, true)}>${S.toggle_inspector}</button>
+      <button class=${"view-toggle " + (uiState.layout.bottomHidden ? "off" : "on")}
+        title=${S.toggle_bottom}
+        onClick=${() => setLayout({ bottomHidden: !uiState.layout.bottomHidden }, true)}>${S.toggle_bottom}</button>
+    </span>
     <span class="file-group">
       <button onClick=${() => guarded(S.confirm_new, (force) => postCmd("new_show", force ? { force: true } : {}))}>${S.new_show}</button>
       <button onClick=${() => guarded(S.confirm_open, (force) => postCmd("open_show", force ? { force: true } : {}))}>${S.open_show}</button>
@@ -389,7 +397,7 @@ function App({ st }) {
         <div class="col-divider" onPointerDown=${onInspectorResizeDown}></div>
         <${Inspector} st=${st} store=${store} />`}
     </div>
-    <${BottomPanel} st=${st} />
+    ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}
     <${ConfirmModal} st=${st} />
     <${RenumberModal} />
     <${Notice} st=${st} />
