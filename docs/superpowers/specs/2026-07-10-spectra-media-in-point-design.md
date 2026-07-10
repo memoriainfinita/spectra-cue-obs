@@ -9,9 +9,9 @@ slice: 3c-3b (media in-point)
 ## Alcance
 
 - Punto de entrada (in-point) por cue de media: el audio/vídeo empieza desde un punto interior del archivo, no siempre desde el principio.
-- Lo conduce el **handle izquierdo** del bloque en el editor timeline (`host/data/ui/timeline.js`), que hoy recorta la ventana pero no el contenido.
+- Dos superficies de edición: el **handle izquierdo** del bloque en el editor timeline (`host/data/ui/timeline.js`), y **campos Media in / Media out en el inspector** (ampliación sesión 25, petición del usuario: elegir la porción del archivo es feature básica y prerequisito de los loops futuros).
 - Aplica a audio y vídeo (misma maquinaria `MediaPlayback`/`MediaSettings`). Imagen no tiene media: sin in-point.
-- No incluido: conciencia de `rate` (v1 asume velocidad 1), campo de in-point en el inspector, editor de onda (TODO propio, estilo Reaper).
+- No incluido: conciencia de `rate` (v1 asume velocidad 1), editor de onda (TODO propio, estilo Reaper).
 
 ## Estado previo (verificado en código)
 
@@ -23,7 +23,7 @@ slice: 3c-3b (media in-point)
 - Param nuevo `media_in_ms` (int, default 0), en `cue.params`. Serializa solo (params es blob JSON en `show_io`, `show_io.cpp:182,206`), sin migración ni cambio de `show_io`.
 - `AudioParams` gana `Ms media_in{0}` (`audio_params.h:18-26`); `audio_params_from_cue` lo lee con `p.media_in = Ms{j.value("media_in_ms", 0)}` (`audio_params.cpp:9-31`). Vídeo reusa `audio_params_from_cue` (`video_cue.cpp:152`).
 - `MediaSettings` gana `Ms start_ms{0}` (`obs_backend.h:23-29`); los `start()` que arman `MediaSettings` lo fijan con `s.start_ms = params_.media_in`: `AudioCueInstance::start` (`audio_cue.cpp:24-29`) y `VideoCueInstance::start` (`video_cue.cpp:26-31`).
-- No entra en el descriptor ni en `default_params`: no se edita por inspector, solo por el handle del timeline. Ausente = 0.
+- Entra en el descriptor de audio y vídeo como `{"media_in_ms", "Media in (ms)", "number", {{"min", 0}}}` → campo editable en el inspector (la UI es 100% dirigida por descriptor). No entra en `default_params`: ausente = 0.
 
 ## 2. Duración
 
@@ -32,13 +32,20 @@ slice: 3c-3b (media in-point)
 - Efecto en cascada, sin más cambios: `cue_duration` (override, si no `duration_of`) y `cue_natural_duration` (override borrado → `duration_of`) ya reflejan `(probe - media_in)/rate`; el tope del handle derecho (out-point) y `natural_durations` del snapshot (`bridge_snapshot.cpp:34` `collect_naturals`) se ajustan solos.
 - v1 sin conciencia de `rate` en el arrastre: la duración sigue dividiendo por `rate` como hoy; el in-point se resta antes en ms de archivo. Con `rate != 1` el mapeo del arrastre es aproximado (documentado).
 
-## 3. Backend seek (gated por PoC)
+## 3. Backend seek (gated por PoC — rediseñado tras la sesión 24)
 
-- Seek con `obs_source_media_set_time(src, start_ms)` (contraparte de `obs_source_media_get_time`, ya usado en `real_obs_backend.cpp:141`).
-- **No en `create_media_source`** (`real_obs_backend.cpp:46-77`): ahí la `ffmpeg_source` es privada y **sin activar**, y no abre el archivo hasta activarse (documentado en `probe_duration`, `real_obs_backend.cpp:145-146`), así que `set_time` sería no-op; además con `restart_on_activate=true` (default) el propio activarse hace seek a 0. `ffmpeg_source` tampoco tiene start-offset por settings.
-- La activación real ocurre después: audio al entrar en el bus (`MediaPlayback::attach_to_bus`, `media_playback.cpp:30-36`), vídeo al apuntarse su canal de salida. El seek se aplica **en ese seam post-activación**; `RealObsBackend` guarda `start_ms` asociado al handle y lo aplica al activar.
-- **PoC previo al plan** (curl contra OBS vivo, patrón sesiones 3/13) que valida ese seam post-activación: audio que empieza limpio desde el in-point sin oírse un instante desde 0 (candidatos: `set_time` tras activar; `restart_on_activate=false` + `set_time`; seek en el signal de primer frame). El plan se escribe con el mecanismo confirmado.
-- `FakeObsBackend`: ya guarda el `MediaSettings` completo por fuente (`fake_obs_backend.h:16`), así que `start_ms` queda grabado para los tests de host sin coste extra.
+Hechos establecidos por el PoC de la sesión 24 (`docs/poc-media-in-point.md`):
+- `set_time` inmediato tras attach = no-op (la ffmpeg_source tarda ~70-250 ms en abrir el archivo).
+- `media_started` con `restart_on_activate=yes` reapea el audio del bus (media_ended al hacer seek); con `restart_on_activate=false` el reap se arregla y la reproducción normal es correcta, pero **`media_started` no dispara nunca**.
+- Reintento de `set_time` por tick sin cota = tormenta de media-ops, implicada en un BSOD de driver. **Prohibido.**
+
+Mecanismo v2 (one-shot acotado):
+- `create_media_source` fija `restart_on_activate=false` en los settings de la ffmpeg_source (validado en sesión 24: sin reap, reproducción normal intacta; las sources son frescas por play, así que arrancan de 0 igualmente).
+- Costura nueva `ObsBackend::media_playing(SourceHandle) -> bool` (`obs_source_media_get_state() == OBS_MEDIA_STATE_PLAYING` en el real; lectura barata, sin efectos).
+- `MediaPlayback` cambia el seek inmediato por un **seek armado**: `arm_seek_to_start()` (llamado donde hoy `seek_to_start()`) deja pendiente el in-point; `update(engine_now)` (ya llamado por tick para fades/progreso) lo aplica **una sola vez** cuando `media_playing()` es true, y lo desarma. Cota dura: si a los 3000 ms de armarse no ha aterrizado, se desarma sin seek (el cue suena desde 0; degradación aceptada, sin martilleo).
+- Presupuesto máximo absoluto de `set_time`: 1 por instancia (si el PoC muestra que el primer seek aterriza corto, se permite verificar con `media_time()` y reintentar hasta un máximo de 3 intentos espaciados ≥150 ms — cota fija, jamás por tick sin límite).
+- `FakeObsBackend`: `media_playing` devuelve un flag por fuente (default true) para testear el pendiente/aplicado/deadline sin OBS; ya guarda `MediaSettings` completo por fuente (`fake_obs_backend.h:16`).
+- **El PoC en OBS (Task 3) sigue siendo el gate**: valida que el seek one-shot aterriza limpio en audio (bus) y vídeo (canal) antes de construir la UI.
 
 ## 4. UI — handle izquierdo (modelo "pinchado")
 
@@ -50,6 +57,17 @@ slice: 3c-3b (media in-point)
 - Commit único al soltar: un `edit_cue` con `pre_wait_ms`, `duration_ms` y `params.media_in_ms` fundidos (`{ ...cue, pre_wait_ms, duration_ms, params: { ...cue.params, media_in_ms } }`). `edit_cue` reconstruye por `cue_from_json` (`bridge_commands.cpp:149`). Un gesto = un undo.
 - El handle derecho no cambia (sigue escribiendo `duration_ms`); su tope natural ya incluye el in-point por la §2.
 
+## 4b. UI — inspector: Media in / Media out (ampliación sesión 25)
+
+- **Media in (ms)**: campo directo del descriptor (§1), commit estándar a `params.media_in_ms`. Clamp `min 0` (el kind `number` ya clampea a `extra.min`/`max` desde sesión 17, `inspector.js`).
+- **Media out (ms)**: campo **derivado**, no un param — en el modelo no hay dato nuevo (out y `duration_override` serían redundantes y podrían contradecirse; `duration_override` sigue siendo la verdad). El inspector lo renderiza junto a Media in cuando el descriptor del tipo trae `media_in_ms` (audio/vídeo; imagen no).
+  - Mostrar: `out = media_in + dur_tl × rate`, donde `dur_tl = cue.duration_ms` (override) o `st.naturalDurations[cue.id]` (sin override; el snapshot ya lo trae para toda cue con duración natural computable, `bridge_snapshot.cpp` `collect_naturals`), y `rate = params.rate || 1`.
+  - Commit: `duration_ms = max(100, round((out − media_in) / rate))` vía `edit_cue` con la cue completa (mismo idiom que el campo Duration de Basics, `inspector.js:56-63`).
+  - Sin `naturalDurations[cue.id]` y sin override (p. ej. loop, duración indefinida): el campo muestra vacío y no comitea nada si no se introduce valor.
+- Con `rate != 1` el mapeo es aproximado, misma limitación v1 que el arrastre (§5).
+- Las tres superficies (handle izquierdo, Media in, Media out) escriben el mismo modelo (`params.media_in_ms` + `duration_ms`): coherentes por construcción.
+- Motivación registrada (usuario, sesión 25): elegir la porción del archivo a reproducir es feature básica de la app y prerequisito del loop-desde-in-point futuro.
+
 ## 5. Loop e imágenes / limitaciones
 
 - Imagen: sin media; el handle izquierdo sigue moviendo el offset (comportamiento actual), sin in-point.
@@ -60,5 +78,6 @@ slice: 3c-3b (media in-point)
 
 - Core (TDD): `duration_of`/`cue_natural_duration` con `media_in` (media, con y sin override; loop → nullopt).
 - Host (TDD): `audio_params_from_cue` lee `media_in_ms`; `MediaSettings.start_ms` llega al backend (grabado en `FakeObsBackend`); `natural_durations` refleja `probe - media_in`. Actualizar los tests existentes de la firma vieja de 3 args (`host/tests/test_media_playback.cpp:11-14`) al añadir el parámetro `media_in`.
-- UI: verificación offline por CDP contra `dev_server.py` — el left-drag emite un `edit_cue` con `pre_wait_ms`, `duration_ms` y `params.media_in_ms` coherentes; el clamp respeta `media_in ≥ 0`.
-- PoC del seek (§3) + smoke en OBS: el audio empieza desde el in-point; acortar/restaurar por la izquierda; el out-point (handle derecho) topa en el final real.
+- Host (TDD, seek armado §3): con `media_playing=false` el `start()` no mueve el tiempo; al pasar a true, un `update()` aplica el seek exactamente una vez; nunca playing → pasado el deadline se desarma sin seek. Descriptores de audio y vídeo traen `media_in_ms`.
+- UI: verificación offline por CDP contra `dev_server.py` — el left-drag emite un `edit_cue` con `pre_wait_ms`, `duration_ms` y `params.media_in_ms` coherentes; el clamp respeta `media_in ≥ 0`; el inspector muestra Media in/out para audio y el commit de Media out escribe el `duration_ms` derivado.
+- PoC del seek (§3) + smoke en OBS: el audio empieza desde el in-point; acortar/restaurar por la izquierda; el out-point (handle derecho) topa en el final real; Media in/out del inspector operativos contra OBS vivo.

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Let an audio/video cue start from a point inside its file (a media in-point), driven by the timeline block's left handle, so trimming the left edge makes the audio begin advanced instead of always from the start.
+**Goal:** Let an audio/video cue play a chosen portion of its file: a media in-point (and a derived out-point), editable from the timeline block's left handle AND from Media in / Media out fields in the inspector (session 25 extension — basic feature, prerequisite for future loop work).
 
-**Architecture:** A new `media_in_ms` param flows `cue.params` → `AudioParams.media_in` → `MediaSettings.start_ms` → a `seek_media` seam applied after the source activates. The file's usable length becomes `probe - media_in`, so the existing duration cascade caps the right-edge (out-point) and progress automatically. The timeline left handle is reworked to a "pinned" model that commits `pre_wait_ms`, `duration_ms` and `params.media_in_ms` together. The one uncertain piece — the exact OBS seek seam — is verified in an OBS PoC (Task 3) before the UI is built.
+**Architecture:** A new `media_in_ms` param flows `cue.params` → `AudioParams.media_in` → `MediaSettings.start_ms` → an **armed one-shot seek**: `MediaPlayback` arms it at start and applies it exactly once from `update()` when `ObsBackend::media_playing()` reports the file open, with a hard deadline (session 24 killed the naive seams: immediate `set_time` no-ops, `media_started` reaps or never fires, unbounded per-tick retries are banned). The file's usable length becomes `probe - media_in`, so the existing duration cascade caps the right-edge (out-point) and progress automatically. UI: the timeline left handle commits `pre_wait_ms`, `duration_ms` and `params.media_in_ms` together (pinned model); the inspector gets `media_in_ms` as a descriptor field plus a derived "Media out" field that commits `duration_ms`. The risk gate (Task 3) is verified in an OBS PoC before the UI is built.
 
 **Tech Stack:** C++17, CMake (Catch2 v3, nlohmann/json vendored). UI: Preact + htm (no build step), ES modules served by the bridge. Offline UI verification: `node --check` and a headless-Chrome CDP probe against `dev_server.py`.
 
@@ -234,31 +234,119 @@ git commit -m "feat(host): seek_media seam, applied after activation"
 
 ---
 
-### Task 3: Real backend seek + OBS PoC (risk gate)
+### Task 3: Armed one-shot seek + OBS PoC (risk gate) — REWRITTEN after session 24
 
-Implement `seek_media` in the libobs backend and confirm in real OBS that the audio starts cleanly from the in-point. This is the one assumption the fakes cannot verify (the exact seam/timing of `obs_source_media_set_time` on an ffmpeg_source). No unit test (libobs); verified by ear in OBS.
+Session 24 established (see `docs/poc-media-in-point.md`): an immediate `set_time` after attach no-ops (the ffmpeg_source takes ~70-250 ms to open its file); `media_started` reaps the bus audio with `restart_on_activate=yes` and never fires with `restart_on_activate=false`; an unbounded per-tick `set_time` retry is a media-op storm implicated in a driver BSOD and is BANNED.
+
+Mechanism v2 (spec §3): `create_media_source` sets `restart_on_activate=false`; a new cheap read seam `ObsBackend::media_playing()`; `MediaPlayback` arms the seek at start and applies it **exactly once** from `update()` when the source reports PLAYING, with a hard 3000 ms give-up. Total `set_time` budget: 1 per instance (PoC may raise to max 3 attempts spaced >=150 ms if the first lands short — fixed cap, never per-tick unbounded).
 
 **Files:**
-- Modify: `host/src/real_obs_backend.cpp` (add `seek_media`, next to `media_restart` at line 121)
-- Create: `docs/poc-media-in-point.md` (record the confirmed mechanism)
+- Modify: `host/include/spectra_host/obs_backend.h` (add `media_playing` virtual next to `seek_media`)
+- Modify: `host/tests/fake_obs_backend.h` (`playing` flag per source, default true; `media_playing` override)
+- Modify: `host/include/spectra_host/media_playback.h` (`seek_to_start()` -> `arm_seek_to_start()`; pending state + deadline applied in `update()`)
+- Modify: `host/src/audio_cue.cpp`, `host/src/video_cue.cpp` (call the renamed `arm_seek_to_start()`)
+- Modify: `host/src/real_obs_backend.cpp` (`create_media_source` sets `restart_on_activate=false`; implement `media_playing`)
+- Modify: `host/src/real_obs_backend.h` (declare `media_playing` override)
+- Modify: `host/tests/test_audio_cue.cpp` (rework the Task 2 seek test to the armed model; add deadline test)
+- Modify: `docs/poc-media-in-point.md` (record the confirmed mechanism)
 
-- [ ] **Step 1: Implement the primary seek**
+**Interfaces:**
+- Produces: `ObsBackend::media_playing(SourceHandle) -> bool`; `MediaPlayback::arm_seek_to_start()`.
 
-In `host/src/real_obs_backend.cpp`, immediately after the `media_restart` one-liner (line 121):
+- [ ] **Step 1: Write the failing tests (TDD on the fake)**
+
+In `host/tests/test_audio_cue.cpp`, replace the Task 2 test "audio cue seeks the source to the in-point after attaching" with the armed model, and add the deadline case:
 
 ```cpp
-void RealObsBackend::seek_media(SourceHandle h, Ms t) {
-    if (h) obs_source_media_set_time(src(h), t.count());
+TEST_CASE("audio cue applies the armed in-point seek once the media is playing") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"bus", "main"}, {"media_in_ms", 900}};
+    auto inst = type.create_instance(c, {});
+    f.obs.default_playing = false;              // file not open yet
+    REQUIRE(inst->start());
+    REQUIRE(f.member()->time == Ms{0});         // armed, not applied
+    inst->update(Ms{10});
+    REQUIRE(f.member()->time == Ms{0});         // still not playing
+    f.member()->playing = true;
+    inst->update(Ms{20});
+    REQUIRE(f.member()->time == Ms{900});       // applied exactly once
+    f.member()->time = Ms{1200};                // playback advances
+    inst->update(Ms{30});
+    REQUIRE(f.member()->time == Ms{1200});      // no re-seek
+}
+
+TEST_CASE("armed in-point seek gives up after the deadline") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"bus", "main"}, {"media_in_ms", 900}};
+    auto inst = type.create_instance(c, {});
+    f.obs.default_playing = false;
+    REQUIRE(inst->start());
+    inst->update(Ms{10});                        // arms the deadline (10 + 3000)
+    inst->update(Ms{3200});                      // past deadline, still not playing
+    f.member()->playing = true;
+    inst->update(Ms{3300});
+    REQUIRE(f.member()->time == Ms{0});          // disarmed: no late seek
 }
 ```
 
-Add the declaration in the backend header (`host/src/real_obs_backend.h` — the header lives under `host/src/`, not `host/include/`) next to the other media overrides (`media_restart`):
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `cmake --build host/build --config Debug`
+Expected: FAIL to compile — no `default_playing`/`playing`/`media_playing`.
+
+- [ ] **Step 3: Implement the seam and the armed seek**
+
+In `host/include/spectra_host/obs_backend.h`, after `seek_media`:
 
 ```cpp
-    void seek_media(SourceHandle, spectra::Ms) override;
+    // True once the media source has opened its file and is playing (cheap read).
+    virtual bool media_playing(SourceHandle) = 0;
 ```
 
-- [ ] **Step 2: Build the plugin (RelWithDebInfo)**
+In `host/tests/fake_obs_backend.h`: add `bool playing{true};` to the source record, `bool default_playing{true};` to the fake (new sources copy it), and:
+
+```cpp
+    bool media_playing(SourceHandle h) override { return h && rec(h)->playing; }
+```
+
+In `host/include/spectra_host/media_playback.h`: rename `seek_to_start()` to `arm_seek_to_start()` — it only sets `pending_seek_ = start_ms_ > Ms{0}`. Add members `bool pending_seek_{false}; std::optional<spectra::Ms> seek_deadline_;`. In `update(engine_now)`, before the fade logic:
+
+```cpp
+        if (pending_seek_ && handle_) {
+            if (!seek_deadline_) seek_deadline_ = engine_now + spectra::Ms{3000};
+            if (obs_.media_playing(handle_)) {
+                obs_.seek_media(handle_, start_ms_);   // one-shot
+                pending_seek_ = false;
+            } else if (engine_now >= *seek_deadline_) {
+                pending_seek_ = false;                 // give up: play from 0
+            }
+        }
+```
+
+In `host/src/audio_cue.cpp` and `host/src/video_cue.cpp`: the `mp_.seek_to_start();` call sites become `mp_.arm_seek_to_start();`.
+
+In `host/src/real_obs_backend.cpp`: in `create_media_source`, alongside the other settings, `obs_data_set_bool(s, "restart_on_activate", false);` (session 24: fixes the bus reap, normal playback unaffected — sources are fresh per play). Implement:
+
+```cpp
+bool RealObsBackend::media_playing(SourceHandle h) {
+    return h && obs_source_media_get_state(src(h)) == OBS_MEDIA_STATE_PLAYING;
+}
+```
+
+Declare the override in `host/src/real_obs_backend.h` next to `seek_media`.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `cmake --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe`
+Expected: all assertions pass (including the reworked seek test).
+
+- [ ] **Step 5: Build the plugin (RelWithDebInfo)**
 
 Run (from the repo root, `<repo>` = absolute repo path):
 
@@ -268,43 +356,25 @@ cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs
 ```
 Expected: `host/build-plugin/RelWithDebInfo/spectra-obs.dll` built.
 
-- [ ] **Step 3: Install (OBS closed; archive the previous dll)**
+- [ ] **Step 6: Install (OBS closed cleanly; archive the previous dll)**
 
-Copy `spectra-obs.dll` to `%ProgramData%\obs-studio\plugins\spectra-obs\bin\64bit\` (archive the existing dll to `spectra-obs.dll.<timestamp>.bak` first) and copy `host\data\` over `...\spectra-obs\data\`.
+Close OBS via a clean shutdown (`(Get-Process obs64).CloseMainWindow()` or `taskkill /IM obs64.exe` WITHOUT `/F` — killing the process causes the safe-mode prompt on next launch). Copy `spectra-obs.dll` to `%ProgramData%\obs-studio\plugins\spectra-obs\bin\64bit\` (archive the existing dll to `spectra-obs.dll.<timestamp>.bak` first) and copy `host\data\` over `...\spectra-obs\data\`.
 
-- [ ] **Step 4: Drive the PoC in OBS (audio AND video)**
+- [ ] **Step 7: Drive the PoC in OBS (audio AND video, objective SSE measurement)**
 
-Launch OBS. Open a show with **both** an audio cue and a video cue, each with a file at least a few seconds long. The audio and video activate through different seams, so the risk gate must exercise both here (not defer video to the smoke, Task 6): audio activates when `attach_to_bus` calls `obs_source_add_active_child`; video activates earlier via `attach_to_channel` (`set_output_channel` on the wrapper scene), and its `seek_to_start()` sits between `attach_to_channel` and the later `attach_to_bus` (`video_cue.cpp:44,49`) — confirm the subsequent `attach_to_bus` does not reset the position. Using the bridge (curl against the running plugin, token from `index.html`), set an in-point and play each cue:
+Launch OBS. Build the show over the bridge (endpoint `/api/cmd`, header `x-spectra-token`, token from the served index.html, port from the OBS log line `spectra: bridge on http://...`): `new_show` -> `add_cue` -> `edit_cue` (full cue with `target` and `params.media_in_ms`, e.g. 20000 on a long audio, 1500 on a short video) -> `play_cue`. Read `GET /api/events?token=...` (SSE): each `cue_progress` frame carries `position` (file-time ms). PASS = `position` starts at/near the in-point for BOTH the audio cue (bus seam) and the video cue (channel seam); the video's later `attach_to_bus` must not reset it. Also confirm by ear: no audible blip from 0, and the bus audio does NOT reap early (`cue_finished` must not arrive within ~100 ms).
 
-```
-# Endpoint is /api/cmd; auth header is x-spectra-token (verified session 24).
-# set media_in_ms on the cue (edit_cue takes the full cue via cue_from_json)
-curl -s -X POST "http://127.0.0.1:<port>/api/cmd" -H "x-spectra-token: <token>" \
-  -d '{"cmd":"edit_cue","cue":{ ...full cue json with "params":{...,"media_in_ms":5000} }}'
-# then play it
-curl -s -X POST "http://127.0.0.1:<port>/api/cmd" -H "x-spectra-token: <token>" \
-  -d '{"cmd":"play_cue","cue_id":"<id>"}'
-```
+If the one-shot lands short (position lands but below the in-point), apply the bounded retry: verify with `media_time()` on the next `update` and re-seek, max 3 attempts total spaced >=150 ms, then give up. Re-run Steps 4-7. Never an unbounded per-tick retry.
 
-The seek does not land on the real backend with a plain `set_time` (verified
-session 24 — see `docs/poc-media-in-point.md`). Task 3 is the risk gate and is
-NOT yet passed; design the timing/retry mechanism before Tasks 4-6.
+- [ ] **Step 8: Record the confirmed mechanism**
 
-Confirm by ear for the audio cue and by ear (bus audio) for the video cue: playback begins ~5 s into the file, not from the start, with no audible blip from 0. If the audio path is clean but the video path is not (or vice versa), record which and apply the fallback (Step 5) — it lives inside `seek_media`, so it covers both paths.
+Update `docs/poc-media-in-point.md`: status RESOLVED (or the failure mode found), the mechanism as implemented, measured landing positions from the SSE, and the exact OBS build tested.
 
-- [ ] **Step 5: If the primary seek is not clean, apply the fallback**
-
-If the audio starts from 0 (the source had not opened the file when `seek_media` ran), defer the seek to the media-started signal inside `seek_media`: connect a one-shot handler to the source's `media_started` signal that calls `obs_source_media_set_time` and disconnects. Alternatively set `restart_on_activate=false` in `create_media_source`'s settings and seek on activation. Re-run Step 2-4 until the audio starts cleanly from the in-point.
-
-- [ ] **Step 6: Record the confirmed mechanism**
-
-Create `docs/poc-media-in-point.md` documenting: the seam that worked (immediate `set_time` after attach, or the signal-deferred variant), any timing caveat, and the exact OBS build tested. This is what the rest of the plan relies on.
-
-- [ ] **Step 7: Commit**
+- [ ] **Step 9: Commit**
 
 ```bash
-git add host/src/real_obs_backend.cpp host/include/spectra_host/real_obs_backend.h docs/poc-media-in-point.md
-git commit -m "feat(host): libobs seek_media + in-point PoC results"
+git add host/include/spectra_host/obs_backend.h host/tests/fake_obs_backend.h host/include/spectra_host/media_playback.h host/src/audio_cue.cpp host/src/video_cue.cpp host/src/real_obs_backend.cpp host/src/real_obs_backend.h host/tests/test_audio_cue.cpp docs/poc-media-in-point.md
+git commit -m "feat(host): armed one-shot media seek, applied when playing"
 ```
 
 ---
@@ -537,6 +607,57 @@ git commit -m "feat(ui): left handle sets the media in-point (pinned model)"
 
 ---
 
+### Task 5b: Inspector — Media in / Media out fields (extension, session 25)
+
+User request: choosing the portion of the file to play is a basic feature and a prerequisite for future loop work, so the cue options must expose in/out directly, not only via the timeline handle. Design in spec §4b: `media_in_ms` becomes a descriptor field (plain param); "Media out" is a **derived** inspector field (no new model data — `duration_override` stays the single truth; out = in + duration×rate).
+
+**Files:**
+- Modify: `host/src/audio_cue.cpp` (descriptor: add `media_in_ms` property)
+- Modify: `host/src/video_cue.cpp` (descriptor: add `media_in_ms` property)
+- Test: `host/tests/test_audio_cue.cpp` (descriptor contains `media_in_ms`; same for video in its existing descriptor test file if present, else here)
+- Modify: `host/data/ui/inspector.js` (derived "Media out (ms)" row after the descriptor fields)
+- Modify: `host/tools/dev_server.py` (descriptors aligned for offline verification)
+
+**Interfaces:**
+- Consumes: `st.naturalDurations` (snapshot, Task 4 makes it in-point-aware), `cue.duration_ms`, `params.rate`.
+- Produces: descriptor property `{"media_in_ms", "Media in (ms)", "number", {{"min", 0}}}`; inspector commits `duration_ms` derived from Media out.
+
+- [ ] **Step 1: Write the failing descriptor tests**
+
+Append asserts to the existing descriptor/default_params tests in `host/tests/test_audio_cue.cpp` (and the video equivalent): the descriptor's properties include key `media_in_ms` with kind `number` and `extra.min == 0`; `default_params` does NOT include it (absent = 0).
+
+- [ ] **Step 2: Run tests to verify they fail, then add the descriptor property**
+
+In `host/src/audio_cue.cpp` (descriptor, after the `rate` row) and `host/src/video_cue.cpp` (same position):
+
+```cpp
+        {"media_in_ms", "Media in (ms)", "number", {{"min", 0}}},
+```
+
+Run the suite: PASS.
+
+- [ ] **Step 3: Derived Media out row in the inspector**
+
+In `host/data/ui/inspector.js`, where the type section renders descriptor fields, after the mapped rows and only when the descriptor has a `media_in_ms` property, render a "Media out (ms)" `Field`:
+
+- Display value: `mediaIn + durTl * rate` where `mediaIn = params.media_in_ms || 0`, `rate = params.rate || 1`, `durTl = cue.duration_ms ?? st.naturalDurations[cue.id]`; empty when neither duration source exists (indefinite/loop).
+- Commit: `duration_ms = Math.max(100, Math.round((out - mediaIn) / rate))` posted as a full-cue `edit_cue` (same idiom as the Basics Duration field, `inspector.js:56-63`). Non-numeric input: ignore (no commit).
+
+Syntax-check: `node --check host/data/ui/inspector.js`.
+
+- [ ] **Step 4: Align `dev_server.py` and verify offline (CDP)**
+
+Add `media_in_ms` to the audio/video descriptors served by `host/tools/dev_server.py` (min 0). Against the dev server + headless Chrome (reuse `tl_probe.mjs`): select the audio cue `g1b` (fixture has `media_in_ms: 500`), read the inspector DOM — a "Media in (ms)" input with value 500 and a "Media out (ms)" input present; type a new Media out and confirm `/api/lastpost` records `edit_cue` with the derived `duration_ms`.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add host/src/audio_cue.cpp host/src/video_cue.cpp host/tests/test_audio_cue.cpp host/data/ui/inspector.js host/tools/dev_server.py
+git commit -m "feat(ui): inspector Media in/out fields for media cues"
+```
+
+---
+
 ### Task 6: Smoke test in OBS
 
 Build, install, and confirm the full feature end-to-end with real media.
@@ -564,6 +685,8 @@ seconds long) and, ideally, a video cue.
 - [ ] The right edge (out-point) still caps at the media's real end, now measured from the in-point.
 - [ ] Same on a video cue: its audio (through the bus) starts from the in-point.
 - [ ] Row progress bar starts at 0 when the cue plays with an in-point (not part-way).
+- [ ] Inspector shows "Media in (ms)" for audio/video; typing a value and playing starts from that point; the timeline block reflects it.
+- [ ] Inspector "Media out (ms)" shows the file end (in file-time) by default; typing an earlier value shortens the cue (duration updates); the left/right handles and the fields stay coherent.
 - [ ] Save, reopen the show: the in-point persists.
 ```
 
@@ -582,8 +705,9 @@ git commit -m "docs: smoke-test checklist and results for media in-point"
 
 ## Notes for the implementer
 
-- The in-point is not a descriptor field: it is set only by the timeline left handle and persists in `cue.params.media_in_ms`. Absent means 0.
+- The in-point IS a descriptor field since Task 5b (session 25 extension): editable in the inspector and by the timeline left handle; both persist in `cue.params.media_in_ms`. Absent means 0. "Media out" is derived (commits `duration_ms`), never stored.
 - `media_time()` returns file-time; after the seek it starts near the in-point. Progress and the reported position subtract `media_in` so the row bar starts at 0 (Task 4).
-- Task 3 is the risk gate: the exact seek seam is confirmed in OBS before the UI (Task 5) is built. If Task 3 needs the signal-deferred fallback, only `RealObsBackend::seek_media` changes — the `seek_media` seam and every other task stay the same.
+- Task 3 is the risk gate: the armed one-shot mechanism is confirmed in OBS before the UI (Tasks 5/5b) is built. Anti-hammering is a hard constraint: `set_time` budget of 1 (at most 3, fixed cap, >=150 ms apart) per instance — never an unbounded per-tick retry (session 24 BSOD).
+- Close OBS cleanly for installs (`CloseMainWindow()` / `taskkill` without `/F`); killing obs64 causes the safe-mode prompt on next launch.
 - Loop + in-point: the in-point applies on start; OBS restarts a looping source from file 0 each loop (accepted v1 limitation, TODO for later).
 - The right handle is unchanged; its natural cap already reflects the in-point through Task 4's duration change.
