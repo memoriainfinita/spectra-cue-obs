@@ -15,9 +15,11 @@ SNAPSHOT = {
                  {"id": "bus-fx", "name": "FX", "volume": 0.5, "mute": False,
                   "routing": {"tracks": 3, "monitoring": "none"}}],
              "lists": [{"id": "L", "name": "Main", "cart_layout": [], "cues": [
+                 # color set: the row must show the tint + stripe (UI fixes probe)
                  {"id": "c1", "number": "1", "name": "Intro music", "type": "audio",
                   "target": "audio/loop.wav", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
+                  "color": 16746496,
                   "children": [], "params": {"bus": "main", "volume": 1.0}},
                  {"id": "c2", "number": "2", "name": "Titles", "type": "video",
                   "target": "video/clip.mp4", "pre_wait_ms": 500, "post_wait_ms": 0,
@@ -41,8 +43,9 @@ SNAPSHOT = {
     # the Timeline tab still resolves via the ancestor group (option B).
     "live": [], "playheads": {"L": "g1b"}, "active_list_id": "L",
     "broken": ["c2"], "transport_paused": False,
-    "durations": {"c1": 4000, "g1a": 3000, "g1b": 3000, "g1": 4000},
-    "natural_durations": {"c1": 4000, "g1a": 3000, "g1b": 3000},
+    # c1 over a minute: the list must render it as m:ss (timefmt probe)
+    "durations": {"c1": 83500, "g1a": 3000, "g1b": 3000, "g1": 4000},
+    "natural_durations": {"c1": 83500, "g1a": 3000, "g1b": 3000},
     "modified": True, "undo_label": "Add cue 3", "redo_label": None,
     "show_path": "C:/shows/demo.spectra",
     # bus-fx native volume (0.3) deliberately differs from persisted (0.5): native wins.

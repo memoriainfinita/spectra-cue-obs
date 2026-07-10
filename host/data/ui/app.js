@@ -6,12 +6,14 @@ import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
+import { formatMs, parseTime } from "/timefmt.mjs";
 
 const html = htm.bind(h);
 const store = createStore();
 let S = {};   // strings
-const uiState = { renumberOpen: false, bottomTab: "buses", zoom: 100 };
+const uiState = { renumberOpen: false, bottomTab: "buses", zoom: 100, editing: null };
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
+function setEditing(v) { uiState.editing = v; draw(store.getState()); }
 function setBottomTab(v) { uiState.bottomTab = v; draw(store.getState()); }
 function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
 
@@ -114,13 +116,6 @@ function RenumberModal() {
   </div></div>`;
 }
 
-function fmtMs(ms) {
-  if (ms == null) return "";
-  const s = ms / 1000;
-  return s >= 60 ? `${Math.floor(s / 60)}:${String((s % 60).toFixed(1)).padStart(4, "0")}`
-                 : s.toFixed(1) + "s";
-}
-
 function showDisplayName(st) {
   if (st.showPath) {
     const base = st.showPath.split(/[\\/]/).pop();
@@ -184,32 +179,83 @@ function Transport({ st }) {
   </div>`;
 }
 
+// Double-click-to-edit cell. Shows `display`; editing swaps in a text input
+// seeded with `start`. Enter/blur commits (no-op if unchanged), Escape cancels
+// via a DOM flag so the blur that follows skips the commit.
+function EditCell({ cue, field, display, start, onCommit, tdStyle }) {
+  const ed = uiState.editing;
+  if (!ed || ed.cueId !== cue.id || ed.field !== field)
+    return html`<td style=${tdStyle || ""} onDblClick=${(e) => {
+      e.stopPropagation(); setEditing({ cueId: cue.id, field });
+    }}>${display}</td>`;
+  // Commit runs in the handlers themselves, not via blur: a programmatic
+  // blur() is a no-op when the input never held real focus (headless CDP).
+  const finish = (el, cancelled) => {
+    if (el.dataset.done) return;   // Enter/Escape already handled; skip the blur that follows
+    el.dataset.done = "1";
+    const v = el.value;
+    setEditing(null);
+    if (!cancelled && v !== String(start == null ? "" : start)) onCommit(v);
+  };
+  return html`<td style=${tdStyle || ""}><input class="cell-edit"
+    defaultValue=${start == null ? "" : start}
+    ref=${(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus(); el.select(); } }}
+    onClick=${(e) => e.stopPropagation()}
+    onBlur=${(e) => finish(e.target, e.target.dataset.cancel === "1")}
+    onKeyDown=${(e) => {
+      if (e.key === "Enter") finish(e.target, false);
+      else if (e.key === "Escape") { e.target.dataset.cancel = "1"; finish(e.target, true); }
+    }} /></td>`;
+}
+
 function CueRow({ cue, st, depth }) {
   const live = st.live[cue.id];
   const isPlayhead = st.playheads[st.activeListId] === cue.id;
   const isGroup = cue.group_mode && cue.group_mode !== "none";
   const collapsed = st.collapsed.has(cue.id);
   const cls = ["cue", isPlayhead ? "playhead" : "", live ? "running" : ""].join(" ");
+  // Cue color (inspector picker): stripe always, translucent row tint except on
+  // the playhead row (inline style would beat the .playhead class otherwise).
+  const color = cue.color ? "#" + cue.color.toString(16).padStart(6, "0") : null;
+  const rowStyle = color && !isPlayhead ? `background:${color}40` : "";
+  const commitCue = (patch) => postCmd("edit_cue", { cue: { ...cue, ...patch } });
+  const commitTime = (field) => (v) => {
+    const ms = parseTime(v);
+    commitCue({ [field]: ms == null ? 0 : ms });
+  };
   return html`
-    <tr class=${cls} onClick=${() => postCmd("select", { cue_id: cue.id })}>
-      <td>
-        <span class="indent" style=${`width:${depth * 16}px`}></span>
-        ${isGroup ? html`<span class="group-toggle"
-            onClick=${(e) => { e.stopPropagation(); store.toggleCollapsed(cue.id); }}>
-            ${collapsed ? "▸" : "▾"}</span>` : null}
-        ${cue.number}
-        ${live && live.progress > 0 ? html`<div class="progress"
-            style=${`width:${(live.progress * 100).toFixed(1)}%`}></div>` : null}
-      </td>
-      <td>${cue.name}
-        ${st.broken.has(cue.id) ? html`<span class="badge broken">${S.badge_broken}</span>` : null}
-        ${cue.armed === false ? html`<span class="badge disarmed">${S.badge_disarmed}</span>` : null}
-      </td>
-      <td>${cue.target || ""}</td>
-      <td>${fmtMs(cue.pre_wait_ms)}</td>
-      <td>${fmtMs(st.durations[cue.id])}</td>
-      <td>${fmtMs(cue.post_wait_ms)}</td>
+    <tr class=${cls} style=${rowStyle} onClick=${() => postCmd("select", { cue_id: cue.id })}>
+      <${EditCell} cue=${cue} field="number" start=${cue.number}
+        tdStyle=${color ? `border-left:3px solid ${color}` : ""}
+        onCommit=${(v) => commitCue({ number: v })}
+        display=${html`
+          <span class="indent" style=${`width:${depth * 16}px`}></span>
+          ${isGroup ? html`<span class="group-toggle"
+              onClick=${(e) => { e.stopPropagation(); store.toggleCollapsed(cue.id); }}>
+              ${collapsed ? "▸" : "▾"}</span>` : null}
+          ${cue.number}
+          ${live && live.progress > 0 ? html`<div class="progress"
+              style=${`width:${(live.progress * 100).toFixed(1)}%`}></div>` : null}`} />
+      <${EditCell} cue=${cue} field="name" start=${cue.name}
+        onCommit=${(v) => commitCue({ name: v })}
+        display=${html`${cue.name}
+          ${st.broken.has(cue.id) ? html`<span class="badge broken">${S.badge_broken}</span>` : null}
+          ${cue.armed === false ? html`<span class="badge disarmed">${S.badge_disarmed}</span>` : null}`} />
+      <${EditCell} cue=${cue} field="pre_wait_ms" start=${formatMs(cue.pre_wait_ms)}
+        onCommit=${commitTime("pre_wait_ms")} display=${formatMs(cue.pre_wait_ms)} />
+      <${EditCell} cue=${cue} field="duration_ms"
+        start=${formatMs(cue.duration_ms != null ? cue.duration_ms : st.durations[cue.id])}
+        onCommit=${(v) => {
+          const ms = parseTime(v);
+          const patch = { ...cue };
+          if (ms != null) patch.duration_ms = ms; else delete patch.duration_ms;
+          postCmd("edit_cue", { cue: patch });
+        }}
+        display=${formatMs(st.durations[cue.id])} />
+      <${EditCell} cue=${cue} field="post_wait_ms" start=${formatMs(cue.post_wait_ms)}
+        onCommit=${commitTime("post_wait_ms")} display=${formatMs(cue.post_wait_ms)} />
       <td>${(cue.next_action || "").replaceAll("_", " ")}</td>
+      <td class="target">${cue.target || ""}</td>
       <td class="actions">
         ${!live
           ? html`<button title=${S.play}
@@ -238,9 +284,10 @@ function CueList({ st }) {
     </div></div>`;
   return html`<div class="cuelist"><${Toolbar} st=${st} /><table>
     <thead><tr>
-      <th>${S.col_number}</th><th>${S.col_name}</th><th>${S.col_target}</th>
+      <th>${S.col_number}</th><th>${S.col_name}</th>
       <th>${S.col_prewait}</th><th>${S.col_duration}</th>
-      <th>${S.col_postwait}</th><th>${S.col_next}</th><th></th>
+      <th>${S.col_postwait}</th><th>${S.col_next}</th>
+      <th>${S.col_target}</th><th></th>
     </tr></thead>
     <tbody>${list.cues.map((c) => html`<${CueRow} cue=${c} st=${st} depth=${0} />`)}</tbody>
   </table></div>`;

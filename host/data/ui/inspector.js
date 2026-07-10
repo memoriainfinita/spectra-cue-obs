@@ -3,6 +3,7 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
 import { toDb, volToPos, posToVol } from "/fader.js";
+import { formatMs, parseTime } from "/timefmt.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -40,6 +41,13 @@ function num(v, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+// Time entry: shows "1:23.5" / "5.25s", accepts those plus plain ms (timefmt).
+// onCommit receives ms or null (empty/invalid input).
+function TimeField({ id, valueMs, onCommit }) {
+  return html`<${Field} id=${id} value=${formatMs(valueMs)}
+    onCommit=${(v) => onCommit(parseTime(v))} />`;
+}
+
 function BasicsTab({ cue }) {
   return html`<div class="insp-fields">
     <label>${S.f_number}<${Field} id=${cue.id + ":number"} value=${cue.number}
@@ -51,18 +59,19 @@ function BasicsTab({ cue }) {
     <label>${S.f_color}<input type="color" key=${cue.id + ":color:" + cue.color}
       value=${"#" + (cue.color || 0).toString(16).padStart(6, "0")}
       onChange=${(e) => commit(cue, { color: parseInt(e.target.value.slice(1), 16) })} /></label>
-    <label>${S.f_prewait}<${Field} id=${cue.id + ":pre"} type="number"
-      value=${cue.pre_wait_ms} onCommit=${(v) => commit(cue, { pre_wait_ms: num(v, 0) })} /></label>
-    <label>${S.f_duration}<${Field} id=${cue.id + ":dur"} type="number"
-      value=${cue.duration_ms}
-      onCommit=${(v) => {
+    <label>${S.f_prewait}<${TimeField} id=${cue.id + ":pre"}
+      valueMs=${cue.pre_wait_ms}
+      onCommit=${(ms) => commit(cue, { pre_wait_ms: ms == null ? 0 : ms })} /></label>
+    <label>${S.f_duration}<${TimeField} id=${cue.id + ":dur"}
+      valueMs=${cue.duration_ms}
+      onCommit=${(ms) => {
         const patch = { ...cue };
-        const n = parseFloat(v);
-        if (Number.isFinite(n)) patch.duration_ms = n; else delete patch.duration_ms;
+        if (ms != null) patch.duration_ms = ms; else delete patch.duration_ms;
         postCmd("edit_cue", { cue: patch });
       }} /></label>
-    <label>${S.f_postwait}<${Field} id=${cue.id + ":post"} type="number"
-      value=${cue.post_wait_ms} onCommit=${(v) => commit(cue, { post_wait_ms: num(v, 0) })} /></label>
+    <label>${S.f_postwait}<${TimeField} id=${cue.id + ":post"}
+      valueMs=${cue.post_wait_ms}
+      onCommit=${(ms) => commit(cue, { post_wait_ms: ms == null ? 0 : ms })} /></label>
     <label>${S.f_next}<select value=${cue.next_action}
       onChange=${(e) => commit(cue, { next_action: e.target.value })}>
       ${["do_nothing", "trigger_after_postwait", "trigger_after_end",
@@ -96,6 +105,9 @@ function TypeField({ cue, prop, buses, st, store }) {
         if (ex.max != null && n > ex.max) n = ex.max;
         return n;
       };
+      if (prop.key.endsWith("_ms"))   // millisecond params get time entry (timefmt)
+        return html`<label>${prop.label}<${TimeField} id=${cue.id + ":" + prop.key}
+          valueMs=${value} onCommit=${(ms) => set(clamp(ms == null ? 0 : ms))} /></label>`;
       return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key} type="number"
         value=${value} extra=${prop.extra} onCommit=${(v) => set(clamp(num(v, value)))} /></label>`;
     }
@@ -170,12 +182,11 @@ function MediaOutField({ cue, st }) {
   const mediaIn = (cue.params && cue.params.media_in_ms) || 0;
   const rate = (cue.params && cue.params.rate) || 1;
   const durTl = cue.duration_ms != null ? cue.duration_ms : st.naturalDurations[cue.id];
-  const out = durTl != null ? Math.round(mediaIn + durTl * rate) : "";
-  return html`<label>${S.f_media_out}<${Field} id=${cue.id + ":media_out"} type="number"
-    value=${out} onCommit=${(v) => {
-      const n = parseFloat(v);
-      if (!Number.isFinite(n)) return;
-      const dur = Math.max(100, Math.round((n - mediaIn) / rate));
+  const out = durTl != null ? Math.round(mediaIn + durTl * rate) : null;
+  return html`<label>${S.f_media_out}<${TimeField} id=${cue.id + ":media_out"}
+    valueMs=${out} onCommit=${(ms) => {
+      if (ms == null) return;
+      const dur = Math.max(100, Math.round((ms - mediaIn) / rate));
       postCmd("edit_cue", { cue: { ...cue, duration_ms: dur } });
     }} /></label>`;
 }
