@@ -29,6 +29,7 @@ public:
         s.looping = aparams_.play_count == 0;
         s.rate = aparams_.rate;
         s.preserve_pitch = aparams_.preserve_pitch;
+        s.start_ms = aparams_.media_in;
         auto cb = cb_;
         std::function<void()> on_ended =
             s.looping ? std::function<void()>{}

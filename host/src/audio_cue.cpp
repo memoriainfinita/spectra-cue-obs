@@ -27,6 +27,7 @@ public:
         s.looping = params_.play_count == 0;
         s.rate = params_.rate;
         s.preserve_pitch = params_.preserve_pitch;
+        s.start_ms = params_.media_in;
         // An infinite loop has no natural end: do not wire on_ended, or OBS's
         // media_ended signal would fire "trigger after end" every loop.
         auto cb = cb_;

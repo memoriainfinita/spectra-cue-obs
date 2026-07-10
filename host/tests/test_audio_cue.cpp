@@ -181,3 +181,14 @@ TEST_CASE("audio instance reports progress from media time") {
     REQUIRE(last_pos == std::chrono::milliseconds{250});
     REQUIRE(last_progress == Catch::Approx(0.25).margin(0.01));
 }
+
+TEST_CASE("audio cue passes the in-point to the media source settings") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"bus", "main"}, {"media_in_ms", 800}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    REQUIRE(f.member()->settings.start_ms == Ms{800});
+}

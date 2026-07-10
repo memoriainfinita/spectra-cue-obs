@@ -23,6 +23,7 @@ struct AudioParams {
     std::string bus{spectra::kMainBusId};
     float volume{1.0f};
     std::optional<spectra::FadeSpec> fade_in;
+    spectra::Ms media_in{0};   // in-point into the file (spec 3c-3b)
 };
 
 AudioParams audio_params_from_cue(const spectra::Cue& cue);

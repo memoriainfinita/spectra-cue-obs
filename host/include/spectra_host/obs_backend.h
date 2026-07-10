@@ -26,6 +26,7 @@ struct MediaSettings {
     int play_count{1};         // 0 = infinite
     double rate{1.0};          // 0.03..33
     bool preserve_pitch{true};
+    spectra::Ms start_ms{0};   // media in-point: start playback from here (spec 3c-3b)
 };
 
 enum class Anchor {

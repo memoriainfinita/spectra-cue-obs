@@ -81,3 +81,12 @@ TEST_CASE("level matrix maps to track mask and master volume") {
     REQUIRE(track_mask_from_levels(levels) == 0x5);        // bits 0 and 2
     REQUIRE(master_volume_from_levels(levels) == Catch::Approx(1.0));  // loudest is 0 dB
 }
+
+TEST_CASE("audio params parse media in-point") {
+    Cue c = Cue::make("1", "audio");
+    c.params = {{"media_in_ms", 1500}};
+    REQUIRE(audio_params_from_cue(c).media_in == Ms{1500});
+
+    Cue d = Cue::make("2", "audio");                 // absent -> zero
+    REQUIRE(audio_params_from_cue(d).media_in == Ms{0});
+}

@@ -28,6 +28,7 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
             j["levels"].get<std::vector<std::vector<double>>>());
     }
     p.fade_in = cue.fade_in;  // FadeSpec lives on the Cue, not in params
+    p.media_in = Ms{j.value("media_in_ms", 0)};
     return p;
 }
 
