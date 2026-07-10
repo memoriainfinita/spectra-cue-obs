@@ -72,15 +72,11 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [ ] 3c troceado (decisión sesión 19): relink → cart → timeline. Reordenado en sesión 22:
   timeline antes que cart (el cart es capa de UI, no core; "cart como plugin" chocaría con que
   hoy la extensibilidad solo cubre cue-types, no superficies de UI — verificado en `diseno.md`)
-  - [ ] 3c-3b media in-point (audio/vídeo): **código completo en master (sesión 25), gate del seek
-    SUPERADO**. Mecanismo v3 pause→seek→resume (`MediaPlayback::apply_in_point`, síncrono en start,
-    1 solo set_time; `restart_on_activate=false`) verificado en OBS por SSE: mp3 con carátula aterriza
-    20112/20000, vídeo cae al keyframe anterior (limitación v1 documentada). Ampliación de la sesión:
-    campos **Media in / Media out en el inspector** (in = param de descriptor; out = derivado, escribe
-    `duration_ms`). Duración/progreso restan el in-point (naturals verificados en vivo), handle izquierdo
-    modelo pinchado (CDP), persistencia save/open verificada por API. Suites host 457 / core 498.
-    Detalle en `docs/poc-media-in-point.md` y `docs/smoke-test-media-in-point.md`.
-    **Pendiente para cerrar: pasada manual del usuario (a oído/vista) del checklist del smoke**
+  - [x] 3c-3b media in-point (audio/vídeo): ejecutado en sesión 25, gate del seek superado con el
+    mecanismo v3 pause→seek→resume (`MediaPlayback::apply_in_point`; detalle y limitaciones v1 en
+    `docs/poc-media-in-point.md`). Media in/out en el inspector (out derivado → `duration_ms`),
+    duración/progreso restan el in-point, handle izquierdo pinchado, persistencia verificada.
+    Smoke manual recorrido por el usuario: **todo OK. 3c-3b cerrado** (sesión 25)
   - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra) — como vista web incorporada,
     no como plugin (decisión sesión 22)
 - [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
@@ -317,5 +313,5 @@ Ejecución inline de Tasks 3-6 (+5b), commit por tarea:
   (aterrizajes, cascada de duración, persistencia save/open de `media_in_ms`, no-in-point intacto).
   **Pendiente: pasada manual del usuario (blip a oído, vídeo a vista, handles+inspector en el panel).**
 
-Suites: host 446→457 (T5b) sobre 441 de la 24; core 498 sin cambios. Plugin instalado y OBS corriendo
-con el show de smoke cargado. Siguiente tras el smoke: 3c-2 cart.
+Suites: host 446→457 (T5b) sobre 441 de la 24; core 498 sin cambios. El usuario recorrió el checklist
+manual del smoke: todo OK. **3c-3b cerrado.** Siguiente: 3c-2 cart.
