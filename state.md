@@ -102,6 +102,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   (petición del usuario). Necesita `Engine::seek_group` (recolocar acumulador + seek/start/stop
   por hija), `CueInstance::seek` → `obs_source_media_set_time`, comando `seek_cue` en el bridge y
   clic en la regla en la UI. Slice propio con spec
+- [ ] Loop desde el in-point: hoy el loop reinicia desde 0 del archivo cada vuelta (limitación de
+  `looping` nativo de ffmpeg_source, sin hook por vuelta). Aceptado en v1 del in-point (slice 3c-3b);
+  implementar bien más adelante (petición del usuario, sesión 23)
 - [ ] Editor de clip de audio (inspiración Reaper): con un audio seleccionado (no un grupo),
   una pestaña junto a Buses (como Timeline) con la **onda en grande**. Controles: acortar por
   ambos lados (in-point/out-point), fades in/out, loop start y release, y a futuro **keypoints
