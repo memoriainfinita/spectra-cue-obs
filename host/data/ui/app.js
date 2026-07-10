@@ -7,15 +7,22 @@ import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { formatMs, parseTime } from "/timefmt.mjs";
+import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight } from "/layout.mjs";
 
 const html = htm.bind(h);
 const store = createStore();
 let S = {};   // strings
-const uiState = { renumberOpen: false, bottomTab: "buses", zoom: 100, editing: null };
+const uiState = { renumberOpen: false, bottomTab: "buses", zoom: 100, editing: null,
+                  layout: { ...LAYOUT_DEFAULTS }, drag: null };
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setEditing(v) { uiState.editing = v; draw(store.getState()); }
 function setBottomTab(v) { uiState.bottomTab = v; draw(store.getState()); }
 function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
+function setLayout(patch, persist) {
+  Object.assign(uiState.layout, patch);
+  if (persist) localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
+  draw(store.getState());
+}
 
 // Locate a cue in the show tree: returns { listId, parentId, index, siblings }.
 function locate(show, id) {
@@ -343,12 +350,29 @@ function BottomPanel({ st }) {
   </div>`;
 }
 
+function onInspectorResizeDown(e) {
+  e.preventDefault();
+  const startX = e.clientX, startW = uiState.layout.inspectorWidth;
+  const move = (ev) => setLayout({ inspectorWidth: clampInspectorWidth(startW + (startX - ev.clientX)) }, false);
+  const up = () => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+}
+
 function App({ st }) {
-  return html`<div class="app">
+  const L = uiState.layout;
+  const effInspW = clampInspectorWidth(L.inspectorWidth, window.innerWidth);
+  return html`<div class="app" style=${`--inspector-w:${effInspW}px;--bottom-h:${L.bottomHeight}px`}>
     <${Transport} st=${st} />
     <div class="main-row">
       <${CueList} st=${st} />
-      <${Inspector} st=${st} store=${store} />
+      ${L.inspectorHidden ? null : html`
+        <div class="col-divider" onPointerDown=${onInspectorResizeDown}></div>
+        <${Inspector} st=${st} store=${store} />`}
     </div>
     <${BottomPanel} st=${st} />
     <${ConfirmModal} st=${st} />
@@ -430,6 +454,7 @@ async function boot() {
   setBusStrings(S);
   setTimelineStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
+  uiState.layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
   store.subscribe(draw);
   draw(store.getState());
   connectEvents(

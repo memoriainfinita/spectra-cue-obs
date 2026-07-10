@@ -73,8 +73,10 @@ td.actions button:hover { color: var(--text); }
 
 .main-row { flex: 1; display: flex; min-height: 0; }
 .main-row .cuelist { flex: 1; }
-.inspector { width: 320px; flex: none; overflow-y: auto; background: var(--panel);
+.inspector { width: var(--inspector-w, 320px); flex: none; overflow-y: auto; background: var(--panel);
   border-left: 1px solid var(--border); padding: 10px 12px; }
+.col-divider { flex: none; width: 5px; cursor: ew-resize; background: transparent; }
+.col-divider:hover { background: var(--accent); }
 .inspector.empty { color: var(--dim); display: flex; align-items: center;
   justify-content: center; }
 .insp-header { font-weight: 600; margin-bottom: 8px; }
