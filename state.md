@@ -371,4 +371,7 @@ Smoke del usuario: todo OK. Tres retoques de su feedback (commit `a165e7b`, veri
 y redesplegados, OBS relanzado): elipsis del target al principio (rtl + text-align left, se ve
 el nombre de archivo), altura de fila estable durante la edición (input con margen vertical
 negativo), y doble click en la columna Next abre un select con las 5 opciones (change commitea,
-Escape/blur cierra). **Mini-slice UI fixes cerrado.**
+Escape/blur cierra). Cuarto retoque (commit `e5e9541`): el input de edición ensanchaba la columna
+(tamaño intrínseco ~20 chars); se congela el ancho de la celda capturado en el dblclick (input
+`size=1`, también el select de Next). CDP: ancho estable en las 4 columnas editables.
+**Mini-slice UI fixes cerrado.**
