@@ -104,18 +104,23 @@ function Track({ cue, st, pxPerSec, siblings }) {
     window.addEventListener("pointerup", up);
   };
 
-  // Drag the left handle: trim the start (offset) keeping the right edge fixed,
-  // so duration changes inversely. Media cannot extend past its natural length
-  // (the right edge is anchored, so the start floors at end - natural); an image
-  // is free (floors at 0). Commits pre_wait_ms + duration_ms together on release.
+  // Drag the left handle: pinned model (spec 3c-3b §4). The right edge stays
+  // fixed and the content stays pinned to the timeline: the block starts later
+  // and the media in-point advances by the same amount (v1 assumes rate 1), so
+  // trimming the left edge really skips the start of the file. Dragging back
+  // left restores the in-point toward 0. An image has no media: it just trims
+  // its window (old behaviour). Commits pre_wait_ms + duration_ms (+
+  // params.media_in_ms for media) together on release: one gesture, one undo.
   const onLeftDown = (e) => {
     e.preventDefault(); e.stopPropagation();
     postCmd("select", { cue_id: cue.id });
+    const isMedia = cue.type === "audio" || cue.type === "video";
+    const mediaIn = isMedia ? ((cue.params && cue.params.media_in_ms) || 0) : 0;
     const startX = e.clientX;
     const el = e.currentTarget.parentElement;
     const end = off + dur;                         // right edge stays put
-    const cap = natural != null ? natural : null;
-    const minOff = cap != null ? Math.max(0, end - cap) : 0;  // can't exceed natural
+    // Media: the in-point floors at 0 (start of file). Image: free down to 0 offset.
+    const minOff = isMedia ? Math.max(0, off - mediaIn) : 0;
     const maxOff = end - 100;                       // keep a min 100ms width
     const edges = siblingEdges(siblings, st, cue.id);
     let finalOff = off;
@@ -131,8 +136,13 @@ function Track({ cue, st, pxPerSec, siblings }) {
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      if (finalOff !== off)
-        postCmd("edit_cue", { cue: { ...cue, pre_wait_ms: finalOff, duration_ms: end - finalOff } });
+      if (finalOff === off) return;
+      const d = finalOff - off;                     // >0 trims in, <0 restores
+      const cueOut = isMedia
+        ? { ...cue, pre_wait_ms: finalOff, duration_ms: end - finalOff,
+            params: { ...(cue.params || {}), media_in_ms: mediaIn + d } }
+        : { ...cue, pre_wait_ms: finalOff, duration_ms: end - finalOff };
+      postCmd("edit_cue", { cue: cueOut });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

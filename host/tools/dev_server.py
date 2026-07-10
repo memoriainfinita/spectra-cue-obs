@@ -34,7 +34,9 @@ SNAPSHOT = {
                      {"id": "g1b", "number": "3.2", "name": "Hit", "type": "audio",
                       "target": "audio/loop.wav", "pre_wait_ms": 1000, "post_wait_ms": 0,
                       "next_action": "do_nothing", "armed": True, "group_mode": "none",
-                      "children": [], "params": {"bus": "main", "volume": 1.0}}]}]}]},
+                      "children": [],
+                      # existing in-point: a left-drag can both advance and restore it
+                      "params": {"bus": "main", "volume": 1.0, "media_in_ms": 500}}]}]}]},
     "live": [], "playheads": {"L": "g1"}, "active_list_id": "L",
     "broken": ["c2"], "transport_paused": False,
     "durations": {"c1": 4000, "g1a": 3000, "g1b": 3000, "g1": 4000},
