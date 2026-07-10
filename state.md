@@ -96,6 +96,11 @@ recopiar (el dll queda bloqueado mientras OBS corre).
       mover/redimensionar. Smoke en OBS superado (`docs/smoke-test-timeline.md`). Dos mejoras
       del smoke: etiqueta del bloque con nombre/archivo y handle izquierdo (recorta inicio).
       **3c-3 cerrado**
+    - [ ] 3c-3b media in-point (audio/vídeo): spec + plan escritos (sesión 23). Spec
+      `docs/superpowers/specs/2026-07-10-spectra-media-in-point-design.md` (revisor de spec pasado,
+      4 técnicas + D1/D2), plan `docs/superpowers/plans/2026-07-10-spectra-media-in-point.md`
+      (6 tareas; Task 3 = PoC del seek en OBS como gate). **Pendiente: revisor de plan (no corrido) +
+      ejecutar inline en sesión siguiente**
     - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra) — como vista web incorporada,
       no como plugin (decisión sesión 22)
 - [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
@@ -975,4 +980,37 @@ el inicio manteniendo el borde derecho fijo (media no pasa del natural, imagen l
 "3.2 Hit", left-drag→`pre_wait_ms:1500,duration_ms:2500`). Redesplegadas copiando solo los .js/.css.
 
 Diferido a TODO (decisión del usuario): timeline seek (clic en la regla para mover el playhead) —
-necesita `Engine::seek_group` + `CueInstance::seek` + comando de bridge; slice propio. Siguiente: 3c-2 cart.
+necesita `Engine::seek_group` + `CueInstance::seek` + comando de bridge; slice propio.
+
+### 2026-07-10 — Sesión 23 (cont.): 3c-3b (media in-point) diseñado y planificado
+
+Tras el smoke de 3c-3, el usuario detectó que el handle izquierdo recortaba la ventana del bloque pero
+el audio seguía empezando desde el principio del archivo: no hay in-point en el modelo. Verificado en
+código: params de audio `file/bus/volume/loop/rate`, `Cue` con `pre_wait`/`duration_override`/`post_wait`;
+ninguno arranca el archivo desde un punto interior. Backend viable: ya usa `obs_source_media_get_time`
+(`real_obs_backend.cpp:141`), su contraparte `set_time` existe para ffmpeg_source.
+
+Decisiones del usuario (AskUserQuestion): aplicar a **audio y vídeo**; **solo in-point primero**, la onda
+después; opción B ya cerrada en 3c-3. Añadido a TODO por petición: **editor de clip de audio estilo
+Reaper** (pestaña con onda grande, recorte por ambos lados, fades, loop start/release, keypoints de
+automatización) y **loop-desde-in-point** (hoy el loop reinicia desde 0 cada vuelta). El usuario preguntó
+si complicábamos de más; se simplificó quitando la conciencia de `rate` en v1.
+
+Brainstorming (superpowers:brainstorming). Spec escrita →
+`docs/superpowers/specs/2026-07-10-spectra-media-in-point-design.md`. Revisor de spec pre-autorizado
+(verificó contra código): 4 técnicas plegadas — la más grave (ALTA), el seek en `create_media_source`
+sería no-op (fuente sin activar); va en el seam **post-activación** (tras `attach_to_bus`/`attach_to_channel`).
+También: los 4 callsites de `effective_media_duration` (incluido el que fija el `duration_` de la instancia
+para el progreso), cableado de `start()`, fórmula `/rate`. Dos de diseño confirmadas por el usuario: D1
+(handle izquierdo pasa a ser solo in-point; mover antes se hace con el cuerpo) y D2 (loop reinicia desde 0,
+limitación aceptada v1).
+
+Plan escrito con superpowers:writing-plans → `docs/superpowers/plans/2026-07-10-spectra-media-in-point.md`:
+6 tareas TDD. T1 param `media_in_ms`→`MediaSettings.start_ms`; T2 seam `ObsBackend::seek_media` aplicado
+tras activar; **T3 impl libobs + PoC del seek en OBS (gate del riesgo)**; T4 duración/progreso restan el
+in-point (4 callsites); T5 UI handle izquierdo modelo "pinchado" (commit de pre_wait+duration+media_in,
+imagen sin in-point); T6 smoke. Self-review corrigió que el handle no escriba `media_in_ms` en imágenes.
+
+**Pendiente para la próxima sesión: correr el revisor de plan pre-autorizado (no se llegó a lanzar) y luego
+ejecutar 3c-3b inline** (T3 es un PoC manual en OBS que gate el resto). Sin código tocado en esta parte;
+solo spec/plan/docs. Siguiente tras 3c-3b: 3c-2 cart.
