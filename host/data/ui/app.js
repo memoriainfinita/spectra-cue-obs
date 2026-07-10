@@ -186,8 +186,13 @@ function EditCell({ cue, field, display, start, onCommit, tdStyle }) {
   const ed = uiState.editing;
   if (!ed || ed.cueId !== cue.id || ed.field !== field)
     return html`<td style=${tdStyle || ""} onDblClick=${(e) => {
-      e.stopPropagation(); setEditing({ cueId: cue.id, field });
+      e.stopPropagation();
+      // Freeze the cell at its current width: the input's intrinsic size
+      // (~20 chars) would otherwise widen the column while editing.
+      setEditing({ cueId: cue.id, field, width: e.currentTarget.offsetWidth });
     }}>${display}</td>`;
+  const freeze = ed.width
+    ? `width:${ed.width}px;max-width:${ed.width}px;box-sizing:border-box;` : "";
   // Commit runs in the handlers themselves, not via blur: a programmatic
   // blur() is a no-op when the input never held real focus (headless CDP).
   const finish = (el, cancelled) => {
@@ -197,7 +202,7 @@ function EditCell({ cue, field, display, start, onCommit, tdStyle }) {
     setEditing(null);
     if (!cancelled && v !== String(start == null ? "" : start)) onCommit(v);
   };
-  return html`<td style=${tdStyle || ""}><input class="cell-edit"
+  return html`<td style=${freeze + (tdStyle || "")}><input class="cell-edit" size="1"
     defaultValue=${start == null ? "" : start}
     ref=${(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus(); el.select(); } }}
     onClick=${(e) => e.stopPropagation()}
@@ -217,9 +222,12 @@ function NextActionCell({ cue, commitCue }) {
   const ed = uiState.editing;
   if (!ed || ed.cueId !== cue.id || ed.field !== "next_action")
     return html`<td onDblClick=${(e) => {
-      e.stopPropagation(); setEditing({ cueId: cue.id, field: "next_action" });
+      e.stopPropagation();
+      setEditing({ cueId: cue.id, field: "next_action", width: e.currentTarget.offsetWidth });
     }}>${(cue.next_action || "").replaceAll("_", " ")}</td>`;
-  return html`<td><select class="cell-edit" value=${cue.next_action}
+  const freeze = ed.width
+    ? `width:${ed.width}px;max-width:${ed.width}px;box-sizing:border-box;` : "";
+  return html`<td style=${freeze}><select class="cell-edit" value=${cue.next_action}
     ref=${(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus(); } }}
     onClick=${(e) => e.stopPropagation()}
     onChange=${(e) => { setEditing(null); commitCue({ next_action: e.target.value }); }}
