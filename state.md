@@ -72,15 +72,15 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [ ] 3c troceado (decisión sesión 19): relink → cart → timeline. Reordenado en sesión 22:
   timeline antes que cart (el cart es capa de UI, no core; "cart como plugin" chocaría con que
   hoy la extensibilidad solo cubre cue-types, no superficies de UI — verificado en `diseno.md`)
-  - [ ] 3c-3b media in-point (audio/vídeo): Tasks 1-2 ejecutadas y commiteadas (param plumbing +
-    seam `seek_media`; host 435→441). **Task 3 (PoC del seek en OBS) = GATE NO SUPERADO** (sesión 24):
-    el seek no aterriza en el backend real. Cuatro intentos documentados en `docs/poc-media-in-point.md`
-    (set_time inmediato = no-op; media_started no dispara con `restart_on_activate=false`; el reap del
-    bus se arregla con `restart_on_activate=false`). El 4º intento (reintento de set_time por tick) NO se
-    validó: **BSOD** (BugCheck 0xA, fallo de driver) durante el martilleo de OBS; revertido por cautela.
-    Master compila y las suites verdes; `RealObsBackend::seek_media` es un `set_time` que aún no aterriza.
-    **Próxima sesión: diseñar el disparo del seek sin martilleo (poll de `OBS_MEDIA_STATE_PLAYING` o señal
-    `media_play`, one-shot), luego Tasks 4-6.** El revisor de plan formal sigue sin correr (hecho inline)
+  - [ ] 3c-3b media in-point (audio/vídeo): **código completo en master (sesión 25), gate del seek
+    SUPERADO**. Mecanismo v3 pause→seek→resume (`MediaPlayback::apply_in_point`, síncrono en start,
+    1 solo set_time; `restart_on_activate=false`) verificado en OBS por SSE: mp3 con carátula aterriza
+    20112/20000, vídeo cae al keyframe anterior (limitación v1 documentada). Ampliación de la sesión:
+    campos **Media in / Media out en el inspector** (in = param de descriptor; out = derivado, escribe
+    `duration_ms`). Duración/progreso restan el in-point (naturals verificados en vivo), handle izquierdo
+    modelo pinchado (CDP), persistencia save/open verificada por API. Suites host 457 / core 498.
+    Detalle en `docs/poc-media-in-point.md` y `docs/smoke-test-media-in-point.md`.
+    **Pendiente para cerrar: pasada manual del usuario (a oído/vista) del checklist del smoke**
   - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra) — como vista web incorporada,
     no como plugin (decisión sesión 22)
 - [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
@@ -273,3 +273,49 @@ Preferencia confirmada del usuario: puedo cerrar OBS yo en los ciclos de instala
 **Próxima sesión: diseñar el disparo del seek sin martilleo** — poll de `OBS_MEDIA_STATE_PLAYING` o señal
 `media_play`, seek one-shot acotado, NUNCA por tick. Luego Tasks 4-6. `restart_on_activate=false` es un
 lead válido (arregla el reap, seguro para reproducción normal).
+
+### 2026-07-10 — Sesión 25: 3c-3b ejecutado — seek resuelto (pause-seek-resume) + Media in/out en inspector
+
+Mantenimiento de state.md al abrir (archivado sesiones 1-21 a `.archive/`, TODOs podados, 1066→275
+líneas). Revisión previa: el cierre de la sesión 24 (Opus) verificado commit a commit contra el código
+y el registro de eventos de Windows — sin invención; el BSOD (BugCheck 0xA) es fallo de driver en kernel
+sobre una máquina con historial de LiveKernelEvent 141 (GPU Intel HD 530, driver 2022) desde nov 2025,
+anterior al proyecto. El diálogo de modo seguro de OBS = cierres sucios; desde esta sesión cierro OBS
+con `CloseMainWindow()` (validado: relanzar tras cierre limpio ya no pregunta).
+
+Ampliación pedida por el usuario (feature básica, prerequisito de loops): **in/out por cue en el
+inspector**. Spec §4b + plan Task 5b: `media_in_ms` entra al descriptor de audio/vídeo; "Media out"
+es campo derivado (out = in + duration×rate) que comitea `duration_ms` — sin dato nuevo en el modelo,
+`duration_override` sigue siendo la única verdad.
+
+Ejecución inline de Tasks 3-6 (+5b), commit por tarea:
+- **T3 (gate) SUPERADO tras dos iteraciones medidas por SSE contra OBS vivo.** v2 "seek armado"
+  (gate `PLAYING && media_time>0` + deadline) aterrizaba en wav/mp4 pero dejaba ~100-200 ms sonando
+  desde 0 y seguía reapeando guitar.mp3. Root cause leído en el código de OBS 31.1.1 (`media.c`,
+  `obs-ffmpeg-source.c`): un seek con la media sonando flushea decoders en vuelo y puede disparar el
+  detector de EOF (`stopping`→`media_ended`→reap); además `ffmpeg_source_update` con
+  `restart_on_activate=false` arranca la reproducción EN LA CREACIÓN, así que los guards `m->active`
+  aceptan pause/seek síncronos pre-attach. **v3: `apply_in_point()` = pause→seek→resume en el start**
+  (en pausa el hilo de media procesa el seek sin pasar por el EOF check). Sin polling, sin deadline,
+  1 set_time, nunca suena desde 0. Medido: mp3 con carátula 20112/20000; wav 20185/20000; mp4 con
+  keyframes densos 4840/5000 (cae al keyframe anterior, `AVSEEK_FLAG_BACKWARD` — limitación v1);
+  el clip.mp4 de la fixture tenía UN keyframe (no puede in-point) → regenerado 10 s con `-g 15`.
+  Falsa pista descartada por medición: loop.wav dura 1000 ms y el primer test le pedía in de 2000
+  (EOF legítimo). El seam `media_playing` de v2 se añadió y se retiró en la misma sesión (muerto).
+- **T4**: `effective_media_duration(base, rate, play_count, media_in)` (usable ≤ 0 → nullopt), 4
+  callsites, progreso emite `played = pos − media_in` (barra arranca en 0). Verificado en vivo:
+  naturals 82104→62104 y 10000→5000.
+- **T5**: handle izquierdo modelo pinchado (commit único pre_wait+duration+media_in; imagen sin
+  in-point). CDP: +600 ms → {1600, 2400, 1100}; restaura; suelo exacto en in=0.
+- **T5b**: descriptor `media_in_ms` (audio+vídeo) + `MediaOutField` derivado en el inspector +
+  `dev_server` alineado (fixture preselecciona g1b). CDP: Media in 500, Media out 3500; commit de
+  2500 → `duration_ms: 2000`. Trampa de verificación: caché de módulos del Chrome headless (reload
+  normal servía el inspector.js viejo) → recarga con `Page.reload ignoreCache` por CDP; y huérfanos
+  de `dev_server.py` acumulados en :8765 (allow_reuse_address en Windows permite doble bind) — matar
+  por CommandLine antes de verificar.
+- **T6**: checklist `docs/smoke-test-media-in-point.md`; la mitad API verificada por mí contra OBS
+  (aterrizajes, cascada de duración, persistencia save/open de `media_in_ms`, no-in-point intacto).
+  **Pendiente: pasada manual del usuario (blip a oído, vídeo a vista, handles+inspector en el panel).**
+
+Suites: host 446→457 (T5b) sobre 441 de la 24; core 498 sin cambios. Plugin instalado y OBS corriendo
+con el show de smoke cargado. Siguiente tras el smoke: 3c-2 cart.
