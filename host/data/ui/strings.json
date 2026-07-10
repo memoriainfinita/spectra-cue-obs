@@ -37,6 +37,7 @@
   "f_color": "Color",
   "f_prewait": "Pre-wait (ms)",
   "f_duration": "Duration (ms)",
+  "f_media_out": "Media out (ms)",
   "f_postwait": "Post-wait (ms)",
   "f_next": "Next action",
   "f_retrigger": "Retrigger",

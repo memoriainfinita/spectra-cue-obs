@@ -93,6 +93,7 @@ spectra::PropertyDescriptor AudioCueType::descriptor() const {
         {"volume", "Volume", "fader", {}},
         {"loop", "Loop", "bool", {}},
         {"rate", "Speed (1 = normal)", "number", {{"min", 0.1}, {"max", 2.0}}},
+        {"media_in_ms", "Media in (ms)", "number", {{"min", 0}}},
     };
     return d;
 }

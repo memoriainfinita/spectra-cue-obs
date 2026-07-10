@@ -210,6 +210,18 @@ TEST_CASE("audio cue applies the in-point by pause-seek-resume") {
     REQUIRE(m->media_ops.size() == 3);           // one-shot: update never re-seeks
 }
 
+TEST_CASE("audio descriptor exposes the media in-point; default params omit it") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    auto props = type.descriptor().properties;
+    auto it = std::find_if(props.begin(), props.end(),
+                           [](const auto& p) { return p.key == "media_in_ms"; });
+    REQUIRE(it != props.end());
+    REQUIRE(it->kind == "number");
+    REQUIRE(it->extra.at("min") == 0);
+    REQUIRE_FALSE(type.default_params().contains("media_in_ms"));   // absent = 0
+}
+
 TEST_CASE("no in-point means no pause/seek choreography") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);

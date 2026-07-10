@@ -37,7 +37,9 @@ SNAPSHOT = {
                       "children": [],
                       # existing in-point: a left-drag can both advance and restore it
                       "params": {"bus": "main", "volume": 1.0, "media_in_ms": 500}}]}]}]},
-    "live": [], "playheads": {"L": "g1"}, "active_list_id": "L",
+    # g1b preselected: the inspector shows a media cue (Media in/out fields) and
+    # the Timeline tab still resolves via the ancestor group (option B).
+    "live": [], "playheads": {"L": "g1b"}, "active_list_id": "L",
     "broken": ["c2"], "transport_paused": False,
     "durations": {"c1": 4000, "g1a": 3000, "g1b": 3000, "g1": 4000},
     "natural_durations": {"c1": 4000, "g1a": 3000, "g1b": 3000},
@@ -55,7 +57,8 @@ DESCRIPTORS = {
         {"key": "bus", "label": "Audio bus", "kind": "bus", "extra": {}},
         {"key": "volume", "label": "Volume", "kind": "fader", "extra": {}},
         {"key": "loop", "label": "Loop", "kind": "bool", "extra": {}},
-        {"key": "rate", "label": "Speed (1 = normal)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}}]},
+        {"key": "rate", "label": "Speed (1 = normal)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}},
+        {"key": "media_in_ms", "label": "Media in (ms)", "kind": "number", "extra": {"min": 0}}]},
     "video": {"schema_version": 1, "default_fade_param": "opacity", "properties": [
         {"key": "file", "label": "Video file", "kind": "file",
          "extra": {"filters": "*.mp4 *.mkv *.mov *.webm"}},
@@ -63,6 +66,7 @@ DESCRIPTORS = {
         {"key": "volume", "label": "Volume", "kind": "fader", "extra": {}},
         {"key": "loop", "label": "Loop", "kind": "bool", "extra": {}},
         {"key": "rate", "label": "Speed (1 = normal)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}},
+        {"key": "media_in_ms", "label": "Media in (ms)", "kind": "number", "extra": {"min": 0}},
         {"key": "x", "label": "X (px)", "kind": "number", "extra": {}},
         {"key": "y", "label": "Y (px)", "kind": "number", "extra": {}},
         {"key": "scale", "label": "Scale (x)", "kind": "number", "extra": {"min": 0.0}},

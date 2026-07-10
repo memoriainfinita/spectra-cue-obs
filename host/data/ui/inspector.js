@@ -161,6 +161,25 @@ function TypeField({ cue, prop, buses, st, store }) {
   }
 }
 
+// Derived out-point in file-time (spec 3c-3b §4b): out = media_in + duration x rate.
+// Not a param — duration_override stays the single truth; committing writes
+// duration_ms (same idiom as the Basics Duration field). Rendered only for types
+// whose descriptor carries media_in_ms (audio/video). Empty when the duration is
+// indefinite (loop) and there is no override; non-numeric input commits nothing.
+function MediaOutField({ cue, st }) {
+  const mediaIn = (cue.params && cue.params.media_in_ms) || 0;
+  const rate = (cue.params && cue.params.rate) || 1;
+  const durTl = cue.duration_ms != null ? cue.duration_ms : st.naturalDurations[cue.id];
+  const out = durTl != null ? Math.round(mediaIn + durTl * rate) : "";
+  return html`<label>${S.f_media_out}<${Field} id=${cue.id + ":media_out"} type="number"
+    value=${out} onCommit=${(v) => {
+      const n = parseFloat(v);
+      if (!Number.isFinite(n)) return;
+      const dur = Math.max(100, Math.round((n - mediaIn) / rate));
+      postCmd("edit_cue", { cue: { ...cue, duration_ms: dur } });
+    }} /></label>`;
+}
+
 export function Inspector({ st, store }) {
   const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
   const cue = list && findCue(list.cues, st.playheads[st.activeListId]);
@@ -176,6 +195,8 @@ export function Inspector({ st, store }) {
         ${desc.properties.map((p) =>
           html`<${TypeField} cue=${cue} prop=${p} buses=${st.show.buses || []}
                              st=${st} store=${store} />`)}
+        ${desc.properties.some((p) => p.key === "media_in_ms")
+          ? html`<${MediaOutField} cue=${cue} st=${st} />` : null}
       </div></details>` : null}
   </div>`;
 }

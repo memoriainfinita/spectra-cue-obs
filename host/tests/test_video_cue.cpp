@@ -36,6 +36,12 @@ TEST_CASE("video cue type identity and descriptor") {
     VideoCueType type(f.obs, f.pool, f.buses);
     REQUIRE(type.id() == "video");
     REQUIRE(type.descriptor().default_fade_param == std::string("opacity"));
+    auto props = type.descriptor().properties;
+    auto it = std::find_if(props.begin(), props.end(),
+                           [](const auto& p) { return p.key == "media_in_ms"; });
+    REQUIRE(it != props.end());
+    REQUIRE(it->kind == "number");
+    REQUIRE_FALSE(type.default_params().contains("media_in_ms"));   // absent = 0
 }
 
 TEST_CASE("a video cue keeps its visual channel and sends audio to the bus") {
