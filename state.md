@@ -374,4 +374,5 @@ negativo), y doble click en la columna Next abre un select con las 5 opciones (c
 Escape/blur cierra). Cuarto retoque (commit `e5e9541`): el input de edición ensanchaba la columna
 (tamaño intrínseco ~20 chars); se congela el ancho de la celda capturado en el dblclick (input
 `size=1`, también el select de Next). CDP: ancho estable en las 4 columnas editables.
-**Mini-slice UI fixes cerrado.**
+Validado por el usuario en OBS: todo OK. **Mini-slice UI fixes cerrado** (sesión 26).
+Siguiente: slice "ergonomía de layout" (brainstorming + spec corta antes de código).
