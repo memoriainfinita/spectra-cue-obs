@@ -55,6 +55,7 @@ public:
         if (h) rec(h)->channel_assigned = true;
     }
     void media_restart(SourceHandle h) override { if (h) rec(h)->time = Ms{0}; }
+    void seek_media(SourceHandle h, Ms t) override { if (h) rec(h)->time = t; }
     void set_volume(SourceHandle h, float v) override { if (h) rec(h)->volume = v; }
     void set_audio_mixers(SourceHandle h, std::uint32_t m) override { if (h) rec(h)->track_mask = m; }
     void set_monitoring(SourceHandle h, MonitoringType t) override { if (h) rec(h)->monitoring = t; }

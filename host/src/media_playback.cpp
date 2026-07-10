@@ -18,12 +18,14 @@ bool MediaPlayback::create(const std::string& name, const MediaSettings& s,
     channel_ = *ch;
     handle_ = obs_.create_media_source(name, s, std::move(on_ended));
     if (!handle_) { pool_->release(channel_); channel_ = -1; return false; }
+    start_ms_ = s.start_ms;
     return true;
 }
 
 bool MediaPlayback::create_for_bus(const std::string& name, const MediaSettings& s,
                                    std::function<void()> on_ended) {
     handle_ = obs_.create_media_source(name, s, std::move(on_ended));
+    start_ms_ = s.start_ms;
     return static_cast<bool>(handle_);
 }
 

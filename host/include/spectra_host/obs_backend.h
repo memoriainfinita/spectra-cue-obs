@@ -64,6 +64,8 @@ public:
 
     virtual void set_output_channel(int channel, SourceHandle) = 0;  // null clears the channel
     virtual void media_restart(SourceHandle) = 0;
+    // Seek an active media source to an absolute time (media in-point, spec 3c-3b).
+    virtual void seek_media(SourceHandle, spectra::Ms) = 0;
 
     virtual void set_volume(SourceHandle, float linear) = 0;
     virtual void set_audio_mixers(SourceHandle, std::uint32_t track_mask) = 0;

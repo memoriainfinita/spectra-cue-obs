@@ -192,3 +192,15 @@ TEST_CASE("audio cue passes the in-point to the media source settings") {
     REQUIRE(inst->start());
     REQUIRE(f.member()->settings.start_ms == Ms{800});
 }
+
+TEST_CASE("audio cue seeks the source to the in-point after attaching") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"bus", "main"}, {"media_in_ms", 900}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    // Fake models seek_media by setting the source's media time.
+    REQUIRE(f.member()->time == Ms{900});
+}

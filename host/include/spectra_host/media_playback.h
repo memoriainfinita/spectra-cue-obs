@@ -37,6 +37,8 @@ public:
     void attach_to_bus(SourceHandle bus, float gain);
     SourceHandle handle() const { return handle_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
+    // Seek to the in-point once the source is active (after attach). No-op at 0.
+    void seek_to_start() { if (handle_ && start_ms_ > spectra::Ms{0}) obs_.seek_media(handle_, start_ms_); }
 
     void stop();
     void pause() { paused_ = true; if (handle_) obs_.pause_backing(handle_); }
@@ -70,6 +72,7 @@ private:
     int channel_{-1};
     SourceHandle handle_{};
     SourceHandle bus_{};
+    Ms start_ms_{0};   // media in-point, applied once after activation
     bool paused_{false};
     double last_volume_{1.0};
     FadeRamp vol_;
