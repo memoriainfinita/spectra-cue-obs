@@ -83,11 +83,13 @@ public:
         }
         if (!paused_ && cb_.on_progress) {
             if (auto pos = mp_.media_time()) {
+                Ms played = *pos - aparams_.media_in;  // media_time is file-time
+                if (played < Ms{0}) played = Ms{0};
                 double prog = duration_ && duration_->count() > 0
-                                  ? std::min(1.0, static_cast<double>(pos->count()) /
+                                  ? std::min(1.0, static_cast<double>(played.count()) /
                                                       static_cast<double>(duration_->count()))
                                   : 0.0;
-                cb_.on_progress(prog, *pos);
+                cb_.on_progress(prog, played);
             }
         }
     }
@@ -146,14 +148,14 @@ bool VideoCueType::validate(const spectra::Cue& cue) const {
 
 std::optional<Ms> VideoCueType::duration_of(const spectra::Cue& cue) const {
     AudioParams p = audio_params_from_cue(cue);
-    return effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count);
+    return effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count, p.media_in);
 }
 
 std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
     const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) {
     AudioParams p = audio_params_from_cue(cue);
     GeometryParams g = geometry_params_from_cue(cue);
-    auto dur = effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count);
+    auto dur = effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count, p.media_in);
     return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur,
                                               std::move(callbacks));
 }

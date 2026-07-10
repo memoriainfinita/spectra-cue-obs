@@ -8,10 +8,22 @@ using namespace spectra::host;
 
 TEST_CASE("effective media duration: infinite for loop, scaled by rate otherwise") {
     using ms = std::chrono::milliseconds;
-    REQUIRE(effective_media_duration(ms{1000}, 1.0, 1) == ms{1000});
-    REQUIRE(effective_media_duration(ms{1000}, 2.0, 1) == ms{500});
-    REQUIRE_FALSE(effective_media_duration(ms{1000}, 1.0, 0).has_value());   // loop
-    REQUIRE_FALSE(effective_media_duration(std::nullopt, 1.0, 1).has_value());
+    REQUIRE(effective_media_duration(ms{1000}, 1.0, 1, ms{0}) == ms{1000});
+    REQUIRE(effective_media_duration(ms{1000}, 2.0, 1, ms{0}) == ms{500});
+    REQUIRE_FALSE(effective_media_duration(ms{1000}, 1.0, 0, ms{0}).has_value());   // loop
+    REQUIRE_FALSE(effective_media_duration(std::nullopt, 1.0, 1, ms{0}).has_value());
+}
+
+TEST_CASE("effective_media_duration subtracts the in-point") {
+    using ms = std::chrono::milliseconds;
+    // 10s file, in-point 4s, rate 1 -> 6s usable
+    REQUIRE(effective_media_duration(ms{10000}, 1.0, 1, ms{4000}) == ms{6000});
+    // rate 2 halves the timeline length: (10000-4000)/2 = 3000
+    REQUIRE(effective_media_duration(ms{10000}, 2.0, 1, ms{4000}) == ms{3000});
+    // in-point at/after the end -> unknown (no negative window)
+    REQUIRE_FALSE(effective_media_duration(ms{4000}, 1.0, 1, ms{4000}).has_value());
+    // loop stays infinite regardless of in-point
+    REQUIRE_FALSE(effective_media_duration(ms{10000}, 1.0, 0, ms{4000}).has_value());
 }
 
 TEST_CASE("media playback: create acquires a channel and configures, attach assigns it") {
