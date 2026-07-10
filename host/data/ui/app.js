@@ -334,20 +334,35 @@ function Notice({ st }) {
   return html`<div class="notice">${st.notice}</div>`;
 }
 
+function onBottomResizeDown(e) {
+  e.preventDefault();
+  const startY = e.clientY, startH = uiState.layout.bottomHeight;
+  const move = (ev) => setLayout({ bottomHeight: clampBottomHeight(startH + (startY - ev.clientY)) }, false);
+  const up = () => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+}
+
 function BottomPanel({ st }) {
   const canTimeline = timelineAvailable(st);
   const tab = (uiState.bottomTab === "timeline" && canTimeline) ? "timeline" : "buses";
-  return html`<div class="bottom-panel">
-    <div class="bottom-tabs">
-      <button class=${tab === "buses" ? "active" : ""}
-        onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
-      ${canTimeline ? html`<button class=${tab === "timeline" ? "active" : ""}
-        onClick=${() => setBottomTab("timeline")}>${S.tab_timeline}</button>` : null}
-    </div>
-    ${tab === "timeline"
-      ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
-      : html`<${BusPanel} st=${st} />`}
-  </div>`;
+  return html`
+    <div class="row-divider" onPointerDown=${onBottomResizeDown}></div>
+    <div class="bottom-panel">
+      <div class="bottom-tabs">
+        <button class=${tab === "buses" ? "active" : ""}
+          onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
+        ${canTimeline ? html`<button class=${tab === "timeline" ? "active" : ""}
+          onClick=${() => setBottomTab("timeline")}>${S.tab_timeline}</button>` : null}
+      </div>
+      ${tab === "timeline"
+        ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
+        : html`<${BusPanel} st=${st} />`}
+    </div>`;
 }
 
 function onInspectorResizeDown(e) {
