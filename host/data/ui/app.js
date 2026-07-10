@@ -252,6 +252,14 @@ function NextActionCell({ cue, commitCue }) {
   </select></td>`;
 }
 
+// Middle-truncated path: start shrinks with ellipsis, last path segment stays
+// pinned on the right. Non-path targets (no separator) fall back to plain ellipsis.
+function targetSpans(target) {
+  const i = Math.max(target.lastIndexOf("\\"), target.lastIndexOf("/"));
+  if (i < 0) return html`<span class="t-full">${target}</span>`;
+  return html`<span class="t-start">${target.slice(0, i)}</span><span class="t-end">${target.slice(i)}</span>`;
+}
+
 function CueRow({ cue, st, depth }) {
   const live = st.live[cue.id];
   const isPlayhead = st.playheads[st.activeListId] === cue.id;
@@ -299,7 +307,7 @@ function CueRow({ cue, st, depth }) {
       <${EditCell} cue=${cue} field="post_wait_ms" start=${formatMs(cue.post_wait_ms)}
         onCommit=${commitTime("post_wait_ms")} display=${formatMs(cue.post_wait_ms)} />
       <${NextActionCell} cue=${cue} commitCue=${commitCue} />
-      <td class="target">${cue.target || ""}</td>
+      <td class="target">${targetSpans(cue.target || "")}</td>
       <td class="actions">
         ${!live
           ? html`<button title=${S.play}
