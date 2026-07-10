@@ -36,6 +36,7 @@ public:
     void release_source(SourceHandle) override;
     void set_output_channel(int channel, SourceHandle) override;
     void media_restart(SourceHandle) override;
+    void seek_media(SourceHandle, spectra::Ms) override;
     void set_volume(SourceHandle, float) override;
     void set_audio_mixers(SourceHandle, std::uint32_t) override;
     void set_monitoring(SourceHandle, MonitoringType) override;

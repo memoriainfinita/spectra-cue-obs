@@ -119,6 +119,13 @@ void RealObsBackend::set_output_channel(int ch, SourceHandle h) {
     obs_set_output_source(static_cast<std::uint32_t>(ch), out);
 }
 void RealObsBackend::media_restart(SourceHandle h) { if (h) obs_source_media_restart(src(h)); }
+void RealObsBackend::seek_media(SourceHandle h, Ms t) {
+    // NOTE (spec 3c-3b PoC, unresolved): a plain set_time no-ops until the
+    // ffmpeg_source has opened its file (~100-250 ms after activation), so the
+    // in-point does not yet land on the real backend. The retry/timing mechanism
+    // is still to be designed (see docs/poc-media-in-point.md).
+    if (h) obs_source_media_set_time(src(h), t.count());
+}
 void RealObsBackend::set_volume(SourceHandle h, float v) { if (h) obs_source_set_volume(src(h), v); }
 void RealObsBackend::set_audio_mixers(SourceHandle h, std::uint32_t m) {
     if (h) obs_source_set_audio_mixers(src(h), m);
