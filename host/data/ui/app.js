@@ -11,6 +11,7 @@ import { resolveButtonCue } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight, clampButtonsWidth } from "/layout.mjs";
 import { findCue, computeMove } from "/dnd_drop.mjs";
+import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -166,15 +167,12 @@ function Toolbar({ st }) {
     if (parentLoc) moveTo(cue.id, parentLoc.listId, parentLoc.parentId, parentLoc.index + 1);
   };
   return html`<div class="toolbar">
-    <select class="add-select" value="" onChange=${(e) => {
-        const v = e.target.value; e.target.value = "";
-        if (!v) return;
-        if (v.startsWith("group:")) add("group", v.slice(6)); else add(v);
-      }}>
-      <option value="" disabled selected>${S.add_cue}</option>
-      ${types.map((t) => html`<option value=${t}>${t}</option>`)}
-      ${groupModes.map((m) => html`<option value=${"group:" + m}>group · ${m.replaceAll("_", " ")}</option>`)}
-    </select>
+    <${Dropdown} id="add-cue" className="dd-add" value=${null} placeholder=${S.add_cue}
+      options=${[
+        ...types.map((t) => ({ value: t, label: t })),
+        ...groupModes.map((m) => ({ value: "group:" + m, label: "group · " + m.replaceAll("_", " ") })),
+      ]}
+      onChange=${(v) => { if (v.startsWith("group:")) add("group", v.slice(6)); else add(v); }} />
     <button onClick=${del} disabled=${!cue}>${S.delete_cue}</button>
     <button onClick=${up} disabled=${!cue}>↑</button>
     <button onClick=${down} disabled=${!cue}>↓</button>
@@ -316,34 +314,25 @@ function EditCell({ cue, field, display, start, onCommit, tdStyle }) {
 const NEXT_ACTIONS = ["do_nothing", "trigger_after_postwait", "trigger_after_end",
                       "select_after_postwait", "select_after_end"];
 
-// Next-action cell: double-click swaps in a select (same values as the
-// inspector); change commits and closes, Escape/blur closes without committing.
+// Next-action cell: double-click opens the custom dropdown (native <select>
+// interaction corrupts the Preact commit in OBS's CEF). do_nothing shows blank.
 function NextActionCell({ cue, commitCue }) {
-  const ed = uiState.editing;
-  if (!ed || ed.cueId !== cue.id || ed.field !== "next_action")
-    return html`<td onDblClick=${(e) => {
-      e.stopPropagation();
-      setEditing({ cueId: cue.id, field: "next_action", width: e.currentTarget.offsetWidth });
-    }}>${!cue.next_action || cue.next_action === "do_nothing"
-          ? "" : cue.next_action.replaceAll("_", " ")}</td>`;
-  const freeze = ed.width
-    ? `width:${ed.width}px;max-width:${ed.width}px;box-sizing:border-box;` : "";
-  return html`<td style=${freeze}><select class="cell-edit" value=${cue.next_action}
-    ref=${(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus(); } }}
-    onClick=${(e) => e.stopPropagation()}
-    onChange=${(e) => { setEditing(null); commitCue({ next_action: e.target.value }); }}
-    onBlur=${() => setEditing(null)}
-    onKeyDown=${(e) => { if (e.key === "Escape") setEditing(null); }}>
-    ${NEXT_ACTIONS.map((v) => html`<option value=${v}>${v.replaceAll("_", " ")}</option>`)}
-  </select></td>`;
+  const val = cue.next_action || "do_nothing";
+  return html`<td class="next"><${Dropdown} id=${"next:" + cue.id} className="dd-cell"
+    openOn="dblclick" value=${val}
+    buttonLabel=${val === "do_nothing" ? "" : val.replaceAll("_", " ")}
+    options=${NEXT_ACTIONS.map((v) => ({ value: v, label: v.replaceAll("_", " ") }))}
+    onChange=${(v) => commitCue({ next_action: v })} /></td>`;
 }
 
 // Middle-truncated path: start shrinks with ellipsis, last path segment stays
 // pinned on the right. Non-path targets (no separator) fall back to plain ellipsis.
+// The flex lives on an inner wrapper: display:flex directly on the <td> breaks
+// table-cell layout in CEF and paints the cell border as a stray mid-row line.
 function targetSpans(target) {
   const i = Math.max(target.lastIndexOf("\\"), target.lastIndexOf("/"));
-  if (i < 0) return html`<span class="t-full">${target}</span>`;
-  return html`<span class="t-start">${target.slice(0, i)}</span><span class="t-end">${target.slice(i)}</span>`;
+  if (i < 0) return html`<span class="t-wrap"><span class="t-full">${target}</span></span>`;
+  return html`<span class="t-wrap"><span class="t-start">${target.slice(0, i)}</span><span class="t-end">${target.slice(i)}</span></span>`;
 }
 
 function CueRow({ cue, st, depth }) {
@@ -625,6 +614,7 @@ async function boot() {
   setABStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   uiState.layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
+  setDropdownRedraw(() => draw(store.getState()));
   store.subscribe(draw);
   draw(store.getState());
   connectEvents(

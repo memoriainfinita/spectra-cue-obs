@@ -3,6 +3,7 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
 import { toDb, volToPos, posToVol } from "/fader.js";
+import { Dropdown } from "/dropdown.js";
 
 const html = htm.bind(h);
 let S = {};
@@ -40,10 +41,9 @@ function BusRow({ bus, live }) {
           onChange=${(e) => editRouting({ tracks: e.target.checked
             ? tracks | (1 << i) : tracks & ~(1 << i) })} />${i + 1}</label>`)}
     </span>
-    <select value=${routing.monitoring || "none"}
-      onChange=${(e) => editRouting({ monitoring: e.target.value })}>
-      ${MONITORING.map((m) => html`<option value=${m}>${m.replaceAll("_", " ")}</option>`)}
-    </select>
+    <${Dropdown} id=${"busmon:" + bus.id} value=${routing.monitoring || "none"}
+      options=${MONITORING.map((m) => ({ value: m, label: m.replaceAll("_", " ") }))}
+      onChange=${(v) => editRouting({ monitoring: v })} />
     ${bus.id !== "main" ? html`<button
       onClick=${() => postCmd("remove_bus", { bus_id: bus.id })}>✕</button>` : null}
   </div>`;
