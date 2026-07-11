@@ -43,6 +43,7 @@ function onRowPointerDown(e, cue) {
     if (!dragging) {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
       dragging = true;
+      document.body.classList.add("dragging");   // suppress text selection while dragging
     }
     const el = document.elementFromPoint(ev.clientX, ev.clientY);
     const row = el && el.closest("tr.cue");
@@ -73,6 +74,7 @@ function onRowPointerDown(e, cue) {
   };
   const onKey = (ke) => { if (ke.key === "Escape") cancel(); };
   function cleanup() {
+    document.body.classList.remove("dragging");
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", up);
     document.removeEventListener("keydown", onKey);

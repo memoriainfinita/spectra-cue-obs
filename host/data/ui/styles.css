@@ -35,6 +35,7 @@ tr.cue { background: var(--row); cursor: default; position: relative; }
 tr.cue:nth-child(odd) { background: var(--row-alt); }
 tr.cue.playhead { background: var(--playhead); }
 tr.cue.running td:first-child { color: var(--running); font-weight: 700; }
+body.dragging { user-select: none; }
 tr.cue.drop-before td { box-shadow: inset 0 2px 0 0 var(--accent); }
 tr.cue.drop-after td { box-shadow: inset 0 -2px 0 0 var(--accent); }
 tr.cue.drop-into td { background: color-mix(in srgb, var(--accent) 22%, transparent); }
