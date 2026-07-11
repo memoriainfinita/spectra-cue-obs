@@ -445,3 +445,13 @@ TEST_CASE("edit_cue revalidates the cue so relinking clears broken") {
     REQUIRE(apply_command(f.ctx, {{"cmd", "edit_cue"}, {"cue", cue}}).ok);
     REQUIRE_FALSE(f.engine.is_broken("c1"));
 }
+
+TEST_CASE("set_button_grid updates show dims", "[action-buttons]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    auto r = apply_command(f.ctx, {{"cmd", "set_button_grid"}, {"rows", 3}, {"cols", 9}, {"pages", 2}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().button_rows == 3);
+    REQUIRE(f.engine.show().button_cols == 9);
+    REQUIRE(f.engine.show().button_pages == 2);
+}

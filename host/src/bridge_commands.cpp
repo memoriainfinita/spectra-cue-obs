@@ -270,6 +270,14 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             if (!ctx.buses->set_level(id, vol, mute)) return {false, "no such bus"};
             return {true, {}};
         }
+        if (cmd == "set_button_grid") {
+            int rows = body.value("rows", engine.show().button_rows);
+            int cols = body.value("cols", engine.show().button_cols);
+            int pages = body.value("pages", engine.show().button_pages);
+            engine.execute_command(
+                std::make_unique<spectra::SetButtonGridCommand>(rows, cols, pages));
+            return {true, {}};
+        }
         return {false, "unknown command"};
     } catch (const std::exception& ex) {
         return {false, ex.what()};   // no exception escapes the protocol layer (spec §5)
