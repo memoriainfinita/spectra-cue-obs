@@ -7,6 +7,7 @@ import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
+import { resolveButtonCue } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight, clampButtonsWidth } from "/layout.mjs";
 import { findCue, computeMove } from "/dnd_drop.mjs";
@@ -48,8 +49,14 @@ function onRowPointerDown(e, cue) {
       document.body.classList.add("dragging");   // suppress text selection while dragging
     }
     const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    const abCell = (uiState.abEdit && !uiState.layout.buttonsHidden)
+      ? (el && el.closest(".ab-cell")) : null;
     const row = el && el.closest("tr.cue");
-    if (row && row.dataset.cueId) {
+    if (abCell) {
+      // Dragging a cue over an Action Buttons cell: highlight the target button.
+      uiState.drag = { id: cue.id, overId: null, zone: null,
+                       abCell: { r: +abCell.dataset.r, c: +abCell.dataset.c } };
+    } else if (row && row.dataset.cueId) {
       const over = findCue(store.getState().show, row.dataset.cueId);
       const zone = dropZoneFor(row.getBoundingClientRect(), ev.clientY,
                                over && over.group_mode && over.group_mode !== "none");
@@ -540,6 +547,21 @@ document.addEventListener("keydown", (e) => {
     const id = st.playheads[st.activeListId];
     if (id) deleteCue(st, id);   // same confirm-if-playing path as the toolbar
     return;
+  }
+  // Action Buttons local keys: fire on the active page whenever the app is
+  // focused (Play mode, panel visible). Single-char keys only; Space/Escape and
+  // the special keys above stay reserved (they return before reaching here).
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1
+      && !uiState.abEdit && !uiState.layout.buttonsHidden) {
+    const st = store.getState();
+    if (st.show) {
+      const page = Math.min(uiState.abPage || 0, (st.show.button_pages || 1) - 1);
+      const slot = (st.show.button_layout || []).find((s) => s.page === page && s.key === e.key);
+      if (slot) {
+        const cue = resolveButtonCue(st.show, slot);
+        if (cue) { e.preventDefault(); postCmd("play_cue", { cue_id: cue.id }); return; }
+      }
+    }
   }
   if (e.code === "Space") { e.preventDefault(); postCmd("go"); }
   else if (e.code === "Escape") { postCmd("panic"); }

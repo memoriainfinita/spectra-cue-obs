@@ -190,6 +190,8 @@ td.actions button:hover { color: var(--text); }
   border: 1px solid var(--border); border-radius: 3px; font-size: 11px; }
 .ab-panel.editing .ab-cell.filled { cursor: grab; }
 .ab-cell.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ab-cell.drop-target { border-color: var(--accent); border-width: 2px;
+  box-shadow: 0 0 0 2px var(--accent) inset; background: var(--ab-tint, rgba(216,165,49,0.12)); }
 .ab-key-capture { text-align: center; }
 .ab-grid-config { display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 12px; }
 .ab-grid-config label { display: flex; gap: 4px; align-items: center; }

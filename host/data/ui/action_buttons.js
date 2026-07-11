@@ -57,20 +57,12 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
       const cue = slot ? resolveButtonCue(show, slot) : null;
       cells.push(cell(st, ui, setUi, page, r, c, slot, cue, editing, types));
     }
-  const onPanelKey = (e) => {
-    if (editing) return;
-    if (e.key === " " || e.key === "Escape") return;   // reserved GO/Panic (global)
-    const slot = layout.find((s) => s.page === page && s.key && s.key === e.key);
-    if (!slot) return;
-    const cue = resolveButtonCue(show, slot);
-    if (!cue) return;
-    e.preventDefault(); e.stopPropagation();
-    postCmd("play_cue", { cue_id: cue.id });
-  };
   const pages = show.button_pages || 1;
   const postGrid = (patch) => postCmd("set_button_grid",
     { rows, cols, pages, ...patch });
-  return html`<div class=${"ab-panel" + (editing ? " editing" : "")} tabindex="0" onKeyDown=${onPanelKey}>
+  // Button keys are handled by the global window keydown (app.js) so they fire
+  // whenever the app is focused, not only when this panel has focus.
+  return html`<div class=${"ab-panel" + (editing ? " editing" : "")}>
     <div class="ab-header">
       <span class="ab-title">${S.panel_buttons}</span>
       <button class=${editing ? "" : "active"} onClick=${() => setUi({ abEdit: false, abCreating: null, abSelected: null })}>${S.btn_play}</button>
@@ -99,7 +91,10 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
   const color = cue && cue.color ? "#" + cue.color.toString(16).padStart(6, "0") : null;
   const selected = editing && ui.abSelected &&
     ui.abSelected.page === page && ui.abSelected.row === r && ui.abSelected.col === c;
+  const dropTarget = ui.drag && ui.drag.abCell &&
+    ui.drag.abCell.r === r && ui.drag.abCell.c === c;
   const cls = ["ab-cell", slot ? "filled" : "empty", live ? "running" : "", selected ? "selected" : "",
+               dropTarget ? "drop-target" : "",
                cue && st.broken.has(cue.id) ? "broken" : (slot && !cue ? "dangling" : "")].join(" ");
   const creating = editing && ui.abCreating &&
     ui.abCreating.page === page && ui.abCreating.row === r && ui.abCreating.col === c;
@@ -108,9 +103,10 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
   if (editing && !slot) {
     return html`<div class=${cls} data-r=${r} data-c=${c}>
       ${creating
-        ? html`<select class="ab-typepick" ref=${(el) => el && el.focus()}
-            onChange=${(e) => { const t = e.target.value; setUi({ abCreating: null });
-              if (t) postCmd("set_button", { action: "create", page, row: r, col: c, type: t }); }}
+        ? html`<select class="ab-typepick"
+            onChange=${(e) => { const t = e.target.value;
+              if (t) postCmd("set_button", { action: "create", page, row: r, col: c, type: t });
+              setUi({ abCreating: null }); }}
             onBlur=${() => setUi({ abCreating: null })}>
             <option value="" selected disabled>${S.btn_create_action}</option>
             ${types.map((t) => html`<option value=${t}>${t}</option>`)}
