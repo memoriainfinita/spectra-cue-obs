@@ -60,10 +60,23 @@ function onRowPointerDown(e, cue) {
     draw(store.getState());
   };
   const cancel = () => { cleanup(); uiState.drag = null; draw(store.getState()); };
-  const up = () => {
+  const up = (ev) => {
     cleanup();
     const d = uiState.drag;
     uiState.drag = null;
+    // Drop onto an Action Buttons cell (Edit mode) assigns a reference button.
+    if (dragging && uiState.abEdit && !uiState.layout.buttonsHidden) {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const abCell = el && el.closest(".ab-cell");
+      if (abCell) {
+        suppressClick = true;
+        setTimeout(() => (suppressClick = false), 0);
+        postCmd("set_button", { action: "assign_ref", page: uiState.abPage,
+          row: +abCell.dataset.r, col: +abCell.dataset.c, cue_id: cue.id });
+        draw(store.getState());
+        return;
+      }
+    }
     if (dragging && d && d.overId) {
       const target = computeMove(store.getState().show, d.id, d.overId, d.zone);
       if (target) {

@@ -182,3 +182,10 @@ td.actions button:hover { color: var(--text); }
 .ab-key { position: absolute; top: 2px; right: 3px; font-size: 10px; color: var(--accent);
   border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; background: var(--panel); }
 .ab-prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--running); }
+.ab-create { background: transparent; border: none; color: var(--dim); font-size: 20px; cursor: pointer; }
+.ab-panel.editing .ab-cell.empty:hover .ab-create { color: var(--accent); }
+.ab-remove { position: absolute; top: 2px; left: 3px; background: transparent; border: none;
+  color: var(--broken); font-size: 13px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.ab-typepick { max-width: 100%; background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; font-size: 11px; }
+.ab-panel.editing .ab-cell.filled { cursor: grab; }
