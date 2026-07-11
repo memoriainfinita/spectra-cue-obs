@@ -29,17 +29,12 @@ spectra::CueLocation location_from(const nlohmann::json& body, spectra::Engine& 
 spectra::CueNumber next_auto_number(const spectra::Show& show) {
     // Max number across the WHOLE show (unique per show), integer part + 1.
     std::int64_t max_int = 0;
-    std::function<void(const std::vector<spectra::Cue>&)> walk =
-        [&](const std::vector<spectra::Cue>& cues) {
-            for (const auto& c : cues) {
-                std::string s = c.number.str();
-                try {
-                    max_int = std::max(max_int, std::stoll(s.substr(0, s.find('.'))));
-                } catch (...) {}
-                walk(c.children);
-            }
-        };
-    for (const auto& l : show.lists) walk(l.cues);
+    show.for_each_cue([&](const spectra::Cue& c) {
+        std::string s = c.number.str();
+        try {
+            max_int = std::max(max_int, std::stoll(s.substr(0, s.find('.'))));
+        } catch (...) {}
+    });
     return *spectra::CueNumber::parse(std::to_string(max_int + 1));
 }
 
@@ -153,14 +148,9 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 return {false, "cue type is immutable"};   // delete + create instead
             if (after.number != current->number) {
                 bool taken = false;
-                std::function<void(const std::vector<spectra::Cue>&)> walk =
-                    [&](const std::vector<spectra::Cue>& cues) {
-                        for (const auto& c : cues) {
-                            if (c.id != after.id && c.number == after.number) taken = true;
-                            walk(c.children);
-                        }
-                    };
-                for (const auto& l : engine.show().lists) walk(l.cues);
+                engine.show().for_each_cue([&](const spectra::Cue& c) {
+                    if (c.id != after.id && c.number == after.number) taken = true;
+                });
                 if (taken) return {false, "duplicate cue number"};
             }
             const std::string cue_id = after.id;
@@ -247,15 +237,10 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             if (id == spectra::kMainBusId) return {false, "the default bus cannot be removed"};
             if (!engine.show().find_bus(id)) return {false, "no such bus"};
             std::vector<std::string> affected;
-            std::function<void(const std::vector<spectra::Cue>&)> walk =
-                [&](const std::vector<spectra::Cue>& cues) {
-                    for (const auto& c : cues) {
-                        if (c.params.contains("bus") && c.params["bus"] == id)
-                            affected.push_back(c.id);
-                        walk(c.children);
-                    }
-                };
-            for (const auto& l : engine.show().lists) walk(l.cues);
+            engine.show().for_each_cue([&](const spectra::Cue& c) {
+                if (c.params.contains("bus") && c.params["bus"] == id)
+                    affected.push_back(c.id);
+            });
             engine.execute_command(
                 std::make_unique<spectra::RemoveBusCommand>(id, std::move(affected)));
             return {true, {}};
@@ -268,6 +253,69 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             if (body.contains("volume")) vol = body["volume"].get<double>();
             if (body.contains("mute")) mute = body["mute"].get<bool>();
             if (!ctx.buses->set_level(id, vol, mute)) return {false, "no such bus"};
+            return {true, {}};
+        }
+        if (cmd == "set_button") {
+            const std::string action = body.value("action", std::string());
+            int page = body.value("page", 0), row = body.value("row", 0), col = body.value("col", 0);
+            std::vector<spectra::ButtonSlot> before = engine.show().button_layout;
+            std::vector<spectra::ButtonSlot> layout = before;   // mutated below
+            auto at = [&](int p, int r, int c) -> spectra::ButtonSlot* {
+                for (auto& s : layout)
+                    if (s.page == p && s.row == r && s.col == c) return &s;
+                return nullptr;
+            };
+            auto erase_at = [&](int p, int r, int c) {
+                layout.erase(std::remove_if(layout.begin(), layout.end(),
+                    [&](const spectra::ButtonSlot& s) {
+                        return s.page == p && s.row == r && s.col == c; }),
+                    layout.end());
+            };
+            std::string label = "Edit buttons";
+            if (action == "assign_ref") {
+                std::string cue_id = body.value("cue_id", std::string());
+                if (cue_id.empty() || !engine.show().find_cue(cue_id))
+                    return {false, "no such cue"};
+                erase_at(page, row, col);
+                spectra::ButtonSlot s; s.page = page; s.row = row; s.col = col; s.cue_ref = cue_id;
+                layout.push_back(std::move(s)); label = "Assign button";
+            } else if (action == "create") {
+                std::string type = body.value("type", std::string());
+                spectra::CueType* t = engine.registry().find(type);
+                if (!t) return {false, "unknown cue-type: " + type};
+                spectra::Cue c = spectra::Cue::make(next_auto_number(engine.show()).str(), type);
+                c.params = t->default_params();
+                erase_at(page, row, col);
+                spectra::ButtonSlot s; s.page = page; s.row = row; s.col = col; s.cue = std::move(c);
+                layout.push_back(std::move(s)); label = "Create button";
+            } else if (action == "remove") {
+                erase_at(page, row, col); label = "Remove button";
+            } else if (action == "set_key") {
+                spectra::ButtonSlot* s = at(page, row, col);
+                if (!s) return {false, "no button at cell"};
+                std::string key = body.value("key", std::string());
+                if (!key.empty())
+                    for (auto& other : layout)
+                        if (&other != s && other.key == key) other.key.clear();
+                s->key = key; label = "Set button key";
+            } else if (action == "move") {
+                int tp = body.value("to_page", 0), tr = body.value("to_row", 0), tc = body.value("to_col", 0);
+                spectra::ButtonSlot* src = at(page, row, col);
+                if (!src) return {false, "no button at cell"};
+                spectra::ButtonSlot moved = *src;
+                spectra::ButtonSlot* dst = at(tp, tr, tc);
+                std::optional<spectra::ButtonSlot> swapped;
+                if (dst) { swapped = *dst; swapped->page = page; swapped->row = row; swapped->col = col; }
+                moved.page = tp; moved.row = tr; moved.col = tc;
+                erase_at(page, row, col); erase_at(tp, tr, tc);
+                layout.push_back(std::move(moved));
+                if (swapped) layout.push_back(std::move(*swapped));
+                label = "Move button";
+            } else {
+                return {false, "unknown action"};
+            }
+            engine.execute_command(std::make_unique<spectra::SetButtonCommand>(
+                label, std::move(before), std::move(layout)));
             return {true, {}};
         }
         if (cmd == "set_button_grid") {
