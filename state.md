@@ -165,6 +165,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   del proyecto anterior (`plugin OBS/state.md` → Architecture)
 - [ ] Buses sin balance L/R: los buses no exponen paneo estéreo (balance izquierda/derecha).
   Petición del usuario (sesión 30). Core + UI
+- [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (regla sesión 33: el
+  `<select>` nativo corrompe el commit de Preact en el CEF; hoy los del inspector funcionan y el
+  usuario decidió dejarlos)
 - [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [ ] `play_count` finito (N>1): diferido desde plan 2. Hoy la UI solo ofrece Loop (bool); el motor sigue sin "reproducir N veces" (ffmpeg_source no lo soporta). Retomar solo si se necesita repetición finita real
@@ -215,6 +218,23 @@ hardening anotada en `2be25ed` que nunca se implementó). Verificado offline (pr
 create en vivo 2→3, addpage estable, 0 errores) y desplegado con recarga cache-busted. **Smoke del
 usuario en OBS: "va perfectamente".** Con esto el slice 3c-2 queda funcionalmente completo (pendiente
 solo la deviación de `diseno.md` anotada en sesión 29).
+
+**Segunda parte (pulido a petición del usuario, todo UI-only, smoke OK "va perfecto"):**
+- Commit `53d0529`: resaltado `drop-target` también al mover botones dentro de la rejilla (antes solo
+  al arrastrar desde la cuelist); badge de cadena (`.ab-ref`, `⛓`) en botones `cue_ref` — los owned no
+  llevan nada; columna Next en blanco para `do_nothing`; limpieza de `tools/debug/` (fuera
+  `obs_verify.py`/`obs_probe.py` de la era del select, dentro `obs_netlisten.py`).
+- Commit `6bbc297`: **el editor de la columna Next (select nativo) cayó en la misma patología CEF**
+  (dejaba elegir pero la celda no actualizaba). Nuevo `dropdown.js`: desplegable propio (botón + lista
+  posicionada, cero `<select>`), un solo abierto a la vez, cierra con click fuera/Escape. Sustituye:
+  Add… del toolbar, celda Next (doble clic abre; caret discreto al hover) y monitoring de buses.
+  **Decisión del usuario: el inspector conserva sus selects nativos** (le funcionan). Y la "línea" en
+  la columna target (visible en captura CDP del panel vivo): `display:flex` directamente sobre el `<td>`
+  rompe el layout de tabla en CEF y pinta el borde a media altura — el flex vive ahora en `.t-wrap`.
+- **Regla de proyecto:** ningún `<select>` nativo nuevo en el panel (CEF lo corrompe); usar
+  `dropdown.js`. Si los selects del inspector dan síntomas, migrarlos igual.
+- Verificación: sondas CDP offline (7/7 pulido + 13/13 dropdowns/target) + regresión del create de
+  Action Buttons en cada tanda + comprobaciones en el CEF vivo (código servido, Next en blanco).
 
 ### 2026-07-11 — Sesión 32: causa raíz de los bugs de Action Buttons CAPTURADA (insertBefore en CEF); fix de keys sin confirmar
 
