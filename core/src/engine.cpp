@@ -99,12 +99,6 @@ void Engine::trigger(const std::string& cue_id, TriggerMode mode) {
     start_instance(*cue, 0, /*out_of_sequence=*/mode == TriggerMode::direct);
 }
 
-void Engine::preview(const std::string& cue_id) {
-    Cue* cue = show_.find_cue(cue_id);
-    if (!cue) return;
-    start_instance(*cue, 0, /*out_of_sequence=*/true);
-}
-
 Engine::LivePtr Engine::start_instance(const Cue& cue, std::uint64_t parent_serial,
                                        bool out_of_sequence) {
     auto live = std::make_shared<Live>();
@@ -112,7 +106,7 @@ Engine::LivePtr Engine::start_instance(const Cue& cue, std::uint64_t parent_seri
     live->cue_id = cue.id;
     live->snapshot = cue;  // instances never see later edits
     live->parent_serial = parent_serial;
-    live->preview = out_of_sequence;
+    live->out_of_sequence = out_of_sequence;
     live_.push_back(live);
 
     if (cue.pre_wait > Ms{0}) {
@@ -235,20 +229,20 @@ void Engine::begin_group(const LivePtr& live) {
         live->elapsed = Ms{0};
         live->last_now = timeline_.now();
         live->children_pending = static_cast<int>(g.children.size());
-        for (const Cue& child : g.children) start_instance(child, live->serial, live->preview);
+        for (const Cue& child : g.children) start_instance(child, live->serial, live->out_of_sequence);
         break;
     case GroupMode::playlist:
         live->playlist_index = 0;
         build_playlist_order(live, g, g.children.size());  // no boundary to avoid yet
-        start_instance(g.children[live->playlist_order[0]], live->serial, live->preview);
+        start_instance(g.children[live->playlist_order[0]], live->serial, live->out_of_sequence);
         break;
     case GroupMode::start_first_enter:
-        start_instance(g.children[0], live->serial, live->preview);
-        if (g.children.size() > 1 && !live->preview) select(g.children[1].id);
+        start_instance(g.children[0], live->serial, live->out_of_sequence);
+        if (g.children.size() > 1 && !live->out_of_sequence) select(g.children[1].id);
         break;
     case GroupMode::start_first_exit:
     case GroupMode::none:
-        start_instance(g.children[0], live->serial, live->preview);
+        start_instance(g.children[0], live->serial, live->out_of_sequence);
         break;
     }
 }
@@ -305,13 +299,13 @@ void Engine::child_done(std::uint64_t group_serial) {
         ++group->playlist_index;
         if (group->playlist_index < g.children.size()) {
             start_instance(g.children[group->playlist_order[group->playlist_index]],
-                           group->serial, group->preview);
+                           group->serial, group->out_of_sequence);
         } else if (g.playlist_repeat) {
             std::size_t boundary = group->playlist_order.back();
             build_playlist_order(group, g, boundary);
             group->playlist_index = 0;
             start_instance(g.children[group->playlist_order[0]], group->serial,
-                           group->preview);
+                           group->out_of_sequence);
         } else {
             handle_finished(group);
         }
@@ -407,7 +401,7 @@ void Engine::handle_finished(const LivePtr& live) {
     if (live->finished || live->state == CueState::done) return;
     live->finished = true;
     emit(EventType::cue_finished, live->cue_id);
-    if (!live->preview) {
+    if (!live->out_of_sequence) {
         const Cue& cue = live->snapshot;
         if (cue.next_action == NextAction::trigger_after_end) {
             std::string next = next_after(live->cue_id);
@@ -424,7 +418,7 @@ void Engine::postwait_elapsed(std::uint64_t serial) {
     auto live = by_serial(serial);
     if (!live || live->state == CueState::done) return;
     live->postwait_done = true;
-    if (!live->preview) {
+    if (!live->out_of_sequence) {
         const Cue& cue = live->snapshot;
         if (cue.next_action == NextAction::trigger_after_postwait) {
             std::string next = next_after(live->cue_id);

@@ -58,8 +58,8 @@ public:
 };
 
 // core -> plugin contract (spec §1): load/start/stop/pause/resume/fade_to.
-// `create_instance` is `load`. `preview` is an Engine verb (out-of-sequence
-// start), not a cue-type method.
+// `create_instance` is `load`. Out-of-sequence starts are an Engine concern
+// (direct trigger), not a cue-type method.
 class CueType {
 public:
     virtual ~CueType() = default;

@@ -59,7 +59,6 @@ public:
     void set_active_list(const std::string& list_id);
 
     void trigger(const std::string& cue_id, TriggerMode mode = TriggerMode::sequence);
-    void preview(const std::string& cue_id);  // audition, out of sequence (spec §1)
     void panic();                             // stop-all with panic fade (spec §1)
     void set_panic_fade(Ms fade) { panic_fade_ = fade; }
     Ms panic_fade() const { return panic_fade_; }
@@ -126,7 +125,7 @@ private:
         CueState state{CueState::idle};
         bool finished{false};       // media (or duration) ended
         bool postwait_done{true};   // task 9 manages the post-wait timer
-        bool preview{false};        // task 12: no next action, no playhead
+        bool out_of_sequence{false};  // direct trigger: no next action, no playhead
         std::uint64_t parent_serial{0};  // group instance that started this
         int children_pending{0};         // group bookkeeping (task 10)
         std::size_t playlist_index{0};   // group bookkeeping (task 10)

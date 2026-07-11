@@ -120,8 +120,8 @@ TEST_CASE("play_cue fires a cue directly without stacking duplicates") {
     f.engine.load_show(hold_cue_show());   // cues default to retrigger=restart
     REQUIRE(apply_command(f.ctx, {{"cmd", "play_cue"}, {"cue_id", "c1"}}).ok);
     REQUIRE(f.engine.live_count("c1") == 1);
-    // A second play restarts in place; it never adds a second overlapping copy
-    // the way audition (preview) does. Restart marks the old instance done; the
+    // A second play restarts in place (retrigger=restart); it never adds a
+    // second overlapping copy. Restart marks the old instance done; the
     // engine loop reaps it on the next tick.
     REQUIRE(apply_command(f.ctx, {{"cmd", "play_cue"}, {"cue_id", "c1"}}).ok);
     f.engine.tick();

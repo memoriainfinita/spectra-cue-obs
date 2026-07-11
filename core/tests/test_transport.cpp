@@ -30,13 +30,13 @@ struct Fixture {
 };
 }  // namespace
 
-TEST_CASE("preview fires no next action and leaves the playhead", "[transport]") {
+TEST_CASE("direct trigger fires no next action and leaves the playhead", "[transport]") {
     Fixture f;
     Cue& a = f.add_cue("1");
     Cue& b = f.add_cue("2");
     a.next_action = NextAction::trigger_after_end;
     f.engine.select(a.id);
-    f.engine.preview(a.id);
+    f.engine.trigger(a.id, TriggerMode::direct);
     f.fake->created[0]->finish();
     REQUIRE(f.engine.live_count(b.id) == 0);
     REQUIRE(f.engine.show().active_list()->playhead_cue_id == a.id);
