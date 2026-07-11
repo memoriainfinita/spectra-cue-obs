@@ -8,7 +8,7 @@
 
 namespace spectra {
 
-constexpr int kShowFormatVersion = 2;
+constexpr int kShowFormatVersion = 3;
 
 struct ShowParseResult {
     bool ok{false};

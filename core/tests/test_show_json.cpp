@@ -35,7 +35,6 @@ Show sample_show() {
     list.cues.push_back(a);
     list.cues.push_back(g);
     list.playhead_cue_id = a.id;  // must NOT survive serialization
-    list.cart_layout.push_back({0, 1, 2, a.id});
     s.lists.push_back(list);
     s.active_list_id = "list-1";
     return s;
@@ -73,8 +72,6 @@ TEST_CASE("show json round-trip preserves everything but execution state", "[sho
     const Cue& g = r.lists[0].cues[1];
     REQUIRE(g.group_mode == GroupMode::timeline);
     REQUIRE(g.children.size() == 1);
-    REQUIRE(r.lists[0].cart_layout.size() == 1);
-    REQUIRE(r.lists[0].cart_layout[0].col == 2);
 }
 
 TEST_CASE("unknown cue-type and unknown fields survive intact", "[show_json]") {
@@ -117,4 +114,30 @@ TEST_CASE("malformed cue json fails cleanly, never throws", "[show_json]") {
     REQUIRE_NOTHROW(result = show_from_json(j));
     REQUIRE_FALSE(result.ok);
     REQUIRE_FALSE(result.error.empty());
+}
+
+TEST_CASE("button_layout round-trips at show level", "[action-buttons]") {
+    Show s;
+    CueList l; l.id = "L"; l.name = "Main";
+    Cue a = Cue::make("1", "audio"); a.id = "c1";
+    l.cues = {a};
+    s.lists = {l}; s.active_list_id = "L";
+    s.button_rows = 5; s.button_cols = 8; s.button_pages = 2;
+    ButtonSlot ref; ref.page = 0; ref.row = 1; ref.col = 2; ref.key = "q"; ref.cue_ref = "c1";
+    ButtonSlot own; own.page = 1; own.row = 0; own.col = 0;
+    own.cue = Cue::make("9", "audio"); own.cue->id = "own1";
+    s.button_layout = {ref, own};
+
+    ShowParseResult r = show_from_json(show_to_json(s));
+    REQUIRE(r.ok);
+    REQUIRE(r.show.button_rows == 5);
+    REQUIRE(r.show.button_cols == 8);
+    REQUIRE(r.show.button_pages == 2);
+    REQUIRE(r.show.button_layout.size() == 2);
+    REQUIRE(r.show.button_layout[0].cue_ref == "c1");
+    REQUIRE(r.show.button_layout[0].key == "q");
+    REQUIRE(r.show.button_layout[0].row == 1);
+    REQUIRE(r.show.button_layout[1].cue.has_value());
+    REQUIRE(r.show.button_layout[1].cue->id == "own1");
+    REQUIRE(r.show.button_layout[1].cue_ref.empty());
 }

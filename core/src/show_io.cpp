@@ -221,12 +221,19 @@ nlohmann::json show_to_json(const Show& show) {
         jl["name"] = l.name;
         jl["cues"] = nlohmann::json::array();
         for (const Cue& c : l.cues) jl["cues"].push_back(cue_to_json(c));
-        jl["cart_layout"] = nlohmann::json::array();
-        for (const CartSlot& s : l.cart_layout)
-            jl["cart_layout"].push_back(
-                {{"page", s.page}, {"row", s.row}, {"col", s.col}, {"cue_id", s.cue_id}});
         j["lists"].push_back(jl);
         // playhead_cue_id intentionally not serialized
+    }
+    j["button_rows"] = show.button_rows;
+    j["button_cols"] = show.button_cols;
+    j["button_pages"] = show.button_pages;
+    j["button_layout"] = nlohmann::json::array();
+    for (const ButtonSlot& s : show.button_layout) {
+        nlohmann::json js = {{"page", s.page}, {"row", s.row},
+                             {"col", s.col}, {"key", s.key}};
+        if (!s.cue_ref.empty()) js["cue_ref"] = s.cue_ref;
+        else if (s.cue) js["cue"] = cue_to_json(*s.cue);
+        j["button_layout"].push_back(std::move(js));
     }
     return j;
 }
@@ -245,10 +252,20 @@ ShowParseResult show_from_json(nlohmann::json j) {
             l.name = jl.value("name", "");
             for (const auto& jc : jl.value("cues", nlohmann::json::array()))
                 l.cues.push_back(cue_from_json(jc));
-            for (const auto& js : jl.value("cart_layout", nlohmann::json::array()))
-                l.cart_layout.push_back({js.value("page", 0), js.value("row", 0),
-                                         js.value("col", 0), js.value("cue_id", "")});
             s.lists.push_back(std::move(l));
+        }
+        s.button_rows = j.value("button_rows", 4);
+        s.button_cols = j.value("button_cols", 6);
+        s.button_pages = j.value("button_pages", 1);
+        for (const auto& js : j.value("button_layout", nlohmann::json::array())) {
+            ButtonSlot slot;
+            slot.page = js.value("page", 0);
+            slot.row = js.value("row", 0);
+            slot.col = js.value("col", 0);
+            slot.key = js.value("key", "");
+            slot.cue_ref = js.value("cue_ref", "");
+            if (js.contains("cue")) slot.cue = cue_from_json(js["cue"]);
+            s.button_layout.push_back(std::move(slot));
         }
         for (const auto& jb : j.value("buses", nlohmann::json::array()))
             s.buses.push_back(bus_from_json(jb));

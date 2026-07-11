@@ -1,7 +1,11 @@
 {
-  "format_version": 1,
+  "format_version": 3,
   "name": "Spectra Audio Smoke Test",
   "active_list_id": "list-main",
+  "button_rows": 4,
+  "button_cols": 6,
+  "button_pages": 1,
+  "button_layout": [],
   "lists": [
     {
       "id": "list-main",
@@ -81,8 +85,7 @@
             "fill": "fit"
           }
         }
-      ],
-      "cart_layout": []
+      ]
     }
   ]
 }

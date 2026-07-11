@@ -37,12 +37,15 @@ struct CueLocation {
     std::size_t index{0};
 };
 
-// Cart layout: where each cue's button sits in the grid (spec §3, §4).
-struct CartSlot {
+// Action Buttons: where each button sits in the grid and what it fires (spec).
+// A button references a list cue (cue_ref) or owns its own detached cue (cue).
+struct ButtonSlot {
     int page{0};
     int row{0};
     int col{0};
-    std::string cue_id;
+    std::string key;         // local panel key binding; empty = unbound
+    std::string cue_ref;     // non-empty => references a list cue by id
+    std::optional<Cue> cue;  // engaged => owns a detached cue
 };
 
 struct CueList {
@@ -50,7 +53,6 @@ struct CueList {
     std::string name;
     std::vector<Cue> cues;
     std::string playhead_cue_id;  // empty = no cue standing by
-    std::vector<CartSlot> cart_layout;
 };
 
 // Pure data. Execution state (playhead aside) lives in the Engine and
@@ -61,6 +63,11 @@ struct Show {
     std::vector<CueList> lists;
     std::string active_list_id;
     std::vector<Bus> buses;
+
+    std::vector<ButtonSlot> button_layout;
+    int button_rows{4};
+    int button_cols{6};
+    int button_pages{1};
 
     Cue* find_cue(const std::string& id);
     Bus* find_bus(const std::string& id);

@@ -4,8 +4,8 @@
 
 using namespace spectra;
 
-TEST_CASE("format version is 2") {
-    REQUIRE(kShowFormatVersion == 2);
+TEST_CASE("format version is 3") {
+    REQUIRE(kShowFormatVersion == 3);
 }
 
 TEST_CASE("buses round-trip through show json") {
@@ -19,7 +19,7 @@ TEST_CASE("buses round-trip through show json") {
     CueList l; l.id = "L"; s.lists = {l}; s.active_list_id = "L";
 
     auto j = show_to_json(s);
-    REQUIRE(j["format_version"] == 2);
+    REQUIRE(j["format_version"] == 3);
     REQUIRE(j["buses"].size() == 2);
 
     auto parsed = show_from_json(j);
@@ -37,7 +37,7 @@ TEST_CASE("a v1 show migrates: version bumped, main bus added, params untouched"
         {"name", "Old"},
         {"active_list_id", "L"},
         {"lists", {{
-            {"id", "L"}, {"name", "Main"}, {"cart_layout", nlohmann::json::array()},
+            {"id", "L"}, {"name", "Main"},
             {"cues", {{
                 {"id", "c1"}, {"number", "1"}, {"type", "audio"},
                 {"target", "audio/loop.wav"},
@@ -47,7 +47,7 @@ TEST_CASE("a v1 show migrates: version bumped, main bus added, params untouched"
     };
     auto parsed = show_from_json(v1);
     REQUIRE(parsed.ok);
-    REQUIRE(parsed.show.format_version == 2);
+    REQUIRE(parsed.show.format_version == 3);
     REQUIRE(parsed.show.buses.size() == 1);
     REQUIRE(parsed.show.buses[0].id == std::string(kMainBusId));
     // Legacy params flow through verbatim; the cue-type parser migrates them lazily.
