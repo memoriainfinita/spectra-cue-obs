@@ -88,10 +88,11 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     `docs/poc-media-in-point.md`). Media in/out en el inspector (out derivado → `duration_ms`),
     duración/progreso restan el in-point, handle izquierdo pinchado, persistencia verificada.
     Smoke manual recorrido por el usuario: **todo OK. 3c-3b cerrado** (sesión 25)
-  - [ ] 3c-2 Action Buttons (antes "cart") — spec+plan escritos sesión 29, **listo para ejecución
-    inline la próxima sesión**. Superficie única de show (no por lista); cada botón dispara una cue
-    con play_cue, referenciada o **propia (cue detached embebida en el botón)**; vista incorporada,
-    no plugin. Spec `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`, plan
+  - [ ] 3c-2 Action Buttons (antes "cart") — spec+plan escritos sesión 29, caza de huecos verificada
+    contra el código y plegada al plan sesión 30, **listo para ejecución inline la próxima sesión (T1)**.
+    Superficie única de show (no por lista); cada botón dispara una cue con play_cue, referenciada o
+    **propia (cue detached embebida en el botón)**; vista incorporada, no plugin. Spec
+    `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`, plan
     `docs/superpowers/plans/2026-07-11-spectra-action-buttons.md` (15 tareas TDD)
 - [ ] Gap-check diseño vs código (sesión 26), en orden de importancia:
   1. Fade cues sin UI: el core ejecuta el tipo `fade` (tests en `test_fades.cpp`) pero el
@@ -135,6 +136,8 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   de automatización** de volumen y estéreo. Anotado sesión 23. El in-point de audio/vídeo
   (slice actual) es el primer ladrillo. Slice propio con spec; la onda reusa el patrón validado
   del proyecto anterior (`plugin OBS/state.md` → Architecture)
+- [ ] Buses sin balance L/R: los buses no exponen paneo estéreo (balance izquierda/derecha).
+  Petición del usuario (sesión 30). Core + UI
 - [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
 - [ ] Plan 4: control externo (triggers, cues de integración)
 - [ ] `play_count` finito (N>1): diferido desde plan 2. Hoy la UI solo ofrece Loop (bool); el motor sigue sin "reproducir N veces" (ffmpeg_source no lo soporta). Retomar solo si se necesita repetición finita real
@@ -509,3 +512,46 @@ Edit/Play, teclas, sección inspector), T15 smoke + build.
 Deviación anotada en el spec (a aplicar a `diseno.md` al cerrar el slice): §4 el cart ya no es "misma
 cue list, distinta presentación" sino superficie de show con acciones propias; §3 layout a nivel de
 show. Decisión del usuario: **ejecutar inline la próxima sesión** (patrón de todos los slices).
+
+### 2026-07-11 — Sesión 30: caza de huecos del plan 3c-2 verificada contra el código y plegada
+
+Sin código tocado; solo docs. Petición del usuario al abrir: nuevo TODO **buses sin balance L/R**
+(no exponen paneo estéreo; core + UI).
+
+Caza de huecos del plan Action Buttons a petición del usuario, verificada leyendo el código real (no
+releyendo el doc). Las 15 tareas comprobadas. Bien anclado (confirmado): anclas del core (`show_io.cpp`
+cart 224-227/248-250, `commands.cpp` for_each_cue helper 11-16 y RemoveBus 19-36, `engine.cpp`
+validate_all 700-729, `show.cpp` find_cue 45/duplicate_numbers 116); firmas (Command base ya declara
+`cues_removed_on_apply/_revert` virtuales con default `{}`; `RemoveBusCommand(bus_id, affected)`; Engine
+API completa; CueType con `default_params`/`descriptor`/`validate`; `Cue::make`; `FakeCueType.instance_duration`);
+bridge (`next_auto_number` 29-44, `edit_cue` dup-check 154-165); snapshot (`collect_durations/naturals`
+23-37, loops de listas 74/76, firma `snapshot_json(engine,session,buses)`); UI (`inspector.js` cue-pick
+194-197, `layout.mjs` patrón de clamps, `app.js` onRowPointerDown 37/onInspectorResizeDown 447/Space-Escape
+por `e.code` 507-508, `st.live` objeto, `st.broken` Set, `st.descriptors` objeto).
+
+Hallazgos, todos plegados al plan (commit de docs):
+- **H1 [MEDIA]**: el comando `remove_bus` del bridge (`bridge_commands.cpp:250-258`) arma la lista
+  `affected` (cuyas instancias vivas el engine detiene antes de borrar el bus) recorriendo solo
+  `show.lists` con un walk manual. Un owned button cue **sonando** en el bus borrado no entra → su
+  instancia queda huérfana (Task 6 reasigna su `params["bus"]` a main vía for_each_cue, pero no la para).
+  El spec de la sesión 29 listaba `remove_bus` entre las travesías a cubrir; el plan solo cubría la
+  reasignación. Plegado a **Task 8**: tercer walk convertido a `engine.show().for_each_cue` + test que
+  lo aísla (`remove_bus stops a live owned button cue on the removed bus`, usando `HoldType`/`two_cue_show`
+  ya presentes en el archivo de test). Files y Self-Review actualizados.
+- **N2 [BAJA]** (nota de ejecución): los tests del plan usan `make_test_context()`/`make_snapshot_context()`
+  que **no existen**. El harness real de `test_bridge_commands.cpp` es `struct EngineFixture` (`f.ctx`,
+  `f.engine`, `f.registry`; su ctor ya registra `StubType("audio")`) + `two_cue_show()`; el de
+  `test_bridge_snapshot.cpp` es `struct Fixture` que llama `snapshot_json(f.engine)` (session/buses por
+  defecto) y **sin BridgeContext** → el owned cue se inyecta directo en `button_layout` y hace falta un
+  tipo fake con `duration_of` finito (`AudioCueType` real no probea sin archivo). Fijado con código
+  concreto en Tasks 7-8 (EngineFixture) y Task 9 (Fixture + `DurType` local).
+- **N3 [BAJA]**: anclaje de Task 14 "194-206" es en realidad el cue-pick 194-197 (el cuerpo 198-213 se
+  conserva). Corregido.
+- **M1**: `clampButtonsWidth` es clamp absoluto min/max, no reserva `CUELIST_MIN` como
+  `clampInspectorWidth(w, windowWidth)`; con dos columnas redimensionables la cuelist se puede exprimir.
+  Anotado v1-aceptado en Task 11 (lo pilla el smoke).
+- **M2**: el listener local de teclas (Task 13) coexiste con el keydown global de window; el global keya
+  por `e.code` (Space/Escape/flechas/Delete), así una letra no colisiona, pero se añade `e.stopPropagation()`
+  en la tecla manejada por robustez futura. Anotado en Task 13.
+
+Decisión del usuario: **implementar inline la próxima sesión** (T1). Cierre con commit de docs.

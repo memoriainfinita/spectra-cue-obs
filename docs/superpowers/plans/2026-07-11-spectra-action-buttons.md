@@ -622,7 +622,21 @@ TEST_CASE("set_button_grid updates show dims", "[action-buttons]") {
 }
 ```
 
-If the file has no `make_test_context` helper, follow whatever construction the neighbouring `TEST_CASE`s use (e.g. building an `Engine` with a fake backend registry and `engine.load_show(...)`), then call `apply_command`.
+**Harness (verified):** this file has **no `make_test_context`** — the pseudo-code above is illustrative. The real helper is `struct EngineFixture` (fields `engine`, `registry`, `session`, `ctx`; its constructor already registers `StubType("audio")`), plus the free function `two_cue_show()`. Write the case as:
+
+```cpp
+TEST_CASE("set_button_grid updates show dims", "[action-buttons]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    auto r = apply_command(f.ctx, {{"cmd", "set_button_grid"}, {"rows", 3}, {"cols", 9}, {"pages", 2}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().button_rows == 3);
+    REQUIRE(f.engine.show().button_cols == 9);
+    REQUIRE(f.engine.show().button_pages == 2);
+}
+```
+
+Every `ctx`/`make_test_context()` reference in Tasks 7–8 maps to `f.ctx` after `EngineFixture f; f.engine.load_show(two_cue_show());`. `"audio"` resolves (StubType), and `two_cue_show()` gives the active list its `c1`/`c2` cues for `assign_ref`.
 
 - [ ] **Step 2: Run to verify fail** — `"C:\Program Files\CMake\bin\cmake" --build host/build --config Debug` then `host\build\Debug\spectra-host-tests.exe "[action-buttons]"`; expected the command returns `{ok:false,"unknown command"}` so the REQUIRE fails.
 
@@ -653,7 +667,7 @@ git commit -m "feat(host): set_button_grid bridge command"
 ## Task 8: Bridge command set_button (all actions)
 
 **Files:**
-- Modify: `host/src/bridge_commands.cpp` (new command branch; `next_auto_number` and edit dup-check via `for_each_cue`)
+- Modify: `host/src/bridge_commands.cpp` (new command branch; `next_auto_number`, edit dup-check and `remove_bus` affected-cue walk via `for_each_cue`)
 - Test: `host/tests/test_bridge_commands.cpp`
 
 **Interfaces:**
@@ -709,9 +723,26 @@ TEST_CASE("set_button move swaps into an occupied cell", "[action-buttons]") {
     REQUIRE(idAt(1) == idA);
     REQUIRE(idAt(0) == idB);
 }
+
+// Guards H1: remove_bus must stop a live owned button cue on the removed bus.
+// HoldType and two_cue_show already exist in this file.
+TEST_CASE("remove_bus stops a live owned button cue on the removed bus", "[action-buttons]") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<HoldType>());
+    Show s = two_cue_show();
+    Bus fx; fx.id = "bus-fx"; fx.name = "FX"; s.buses.push_back(fx);
+    ButtonSlot own; own.cue = Cue::make("9", "hold"); own.cue->id = "own1";
+    own.cue->params["bus"] = "bus-fx";
+    s.button_layout = {own};
+    f.engine.load_show(std::move(s));
+    f.engine.trigger("own1", TriggerMode::direct);
+    REQUIRE(f.engine.live_count("own1") == 1);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "remove_bus"}, {"bus_id", "bus-fx"}}).ok);
+    REQUIRE(f.engine.live_count("own1") == 0);   // fails until the walk covers owned cues
+}
 ```
 
-- [ ] **Step 2: Run to verify fail** — build host; run `... "[action-buttons]"`; expected fail (`unknown command`).
+- [ ] **Step 2: Run to verify fail** — build host; run `... "[action-buttons]"`; expected fail (`unknown command`, and the remove_bus case leaves the instance live).
 
 - [ ] **Step 3: Implement** — in `host/src/bridge_commands.cpp`, add before `return {false, "unknown command"};`:
 
@@ -780,9 +811,10 @@ TEST_CASE("set_button move swaps into an occupied cell", "[action-buttons]") {
         }
 ```
 
-Then route the two list-only walks through `for_each_cue`:
+Then route the three list-only walks through `for_each_cue`:
 - `next_auto_number` (`:29-44`): replace `for (const auto& l : show.lists) walk(l.cues);` and its `walk` lambda with `show.for_each_cue([&](const spectra::Cue& c){ ... same stoll body ... });`.
-- `edit_cue` duplicate-number check (`:154-164`): replace the `walk` over `engine.show().lists` with `engine.show().for_each_cue([&](const spectra::Cue& c){ if (c.id != after.id && c.number == after.number) taken = true; });`.
+- `edit_cue` duplicate-number check (`:154-165`): replace the `walk` over `engine.show().lists` with `engine.show().for_each_cue([&](const spectra::Cue& c){ if (c.id != after.id && c.number == after.number) taken = true; });`.
+- `remove_bus` affected-cue collection (`:250-258`): replace the `walk` over `engine.show().lists` with `engine.show().for_each_cue([&](const spectra::Cue& c){ if (c.params.contains("bus") && c.params["bus"] == id) affected.push_back(c.id); });`. Without this, an owned button cue **playing** on the removed bus is not in `affected`, so the engine never stops its instance (`SetButtonCommand`/`RemoveBusCommand::cues_removed_on_apply` return exactly this list) — it is left orphaned on the destroyed bus even though its `params["bus"]` is reassigned to main by the core (Task 6). The spec's show-wide traversal requirement (session-29 gap-check) lists `remove_bus`.
 
 - [ ] **Step 4: Run to verify pass** — run `... "[action-buttons]"` and the full host suite; expected PASS.
 
@@ -806,21 +838,31 @@ git commit -m "feat(host): set_button bridge command (assign/create/move/remove/
 
 - [ ] **Step 1: Write the failing test** — append to `host/tests/test_bridge_snapshot.cpp` (follow its existing engine/backend construction; the key assertion):
 
+**Harness (verified):** this file uses `struct Fixture` and calls `snapshot_json(f.engine)` (session/buses default to `nullptr`); there is **no `make_snapshot_context` and no `BridgeContext`** here, so the owned cue is injected straight into `button_layout` (not via `set_button`). The registered `AudioCueType` will not report a duration without a probeable file, so register a tiny local fake whose `duration_of` is finite and give the owned cue that type:
+
 ```cpp
+namespace {
+class DurType : public spectra::CueType {
+public:
+    std::string id() const override { return "durtype"; }
+    spectra::PropertyDescriptor descriptor() const override { return {}; }
+    bool validate(const spectra::Cue&) const override { return true; }
+    std::optional<spectra::Ms> duration_of(const spectra::Cue&) const override { return spectra::Ms{4000}; }
+    std::unique_ptr<spectra::CueInstance> create_instance(const spectra::Cue&, spectra::CueTypeCallbacks) override { return nullptr; }
+};
+}  // namespace
+
 TEST_CASE("snapshot reports duration for an owned button cue", "[action-buttons]") {
-    auto ctx = make_snapshot_context();   // existing helper: engine + registered media types
-    // create an owned audio button whose cue-type reports a finite duration
-    apply_command(ctx, {{"cmd","set_button"},{"action","create"},{"page",0},{"row",0},{"col",0},{"type","audio"}});
-    auto& slot = ctx.engine.show().button_layout[0];
-    // give it a target the audio cue-type can probe, matching how this file's
-    // other cases set up a duration-bearing cue:
-    // (reuse the same fixture media/params the neighbouring tests use)
-    auto snap = snapshot_json(ctx.engine, ctx.session, ctx.buses);
-    REQUIRE(snap["durations"].contains(slot.cue->id));
+    Fixture f;
+    f.registry.register_type(std::make_shared<DurType>());
+    spectra::ButtonSlot own; own.cue = spectra::Cue::make("9", "durtype"); own.cue->id = "own1";
+    f.engine.show().button_layout.push_back(own);
+    auto j = snapshot_json(f.engine);
+    REQUIRE(j["durations"].contains("own1"));
 }
 ```
 
-If constructing a probeable audio cue in a unit test is impractical here, assert the weaker invariant that the owned cue id is *considered* by walking: register a fake duration-reporting type via the registry the test already uses, create a button of that type, and check `snap["durations"]` contains its id. Use whatever fake type the file already relies on.
+Match the exact `Fixture` field names (`engine`, `registry`) the neighbouring cases use; if `duration_of` alone does not surface through `cue_duration` for a leaf cue, mirror however the file's existing duration-bearing case is built.
 
 - [ ] **Step 2: Run to verify fail** — build host; run `... "[action-buttons]"`; expected FAIL (owned cue absent from `durations`).
 
@@ -1030,6 +1072,8 @@ test("layout carries Action Buttons width and hidden with defaults", () => {
 
 Run `node --test host/data/ui/layout.test.mjs` → FAIL. Then in `host/data/ui/layout.mjs` add `buttonsWidth: 360`, `buttonsHidden: false` to `LAYOUT_DEFAULTS`, include them in `parseLayout`/`serializeLayout`, and export `export const clampButtonsWidth = (w) => Math.max(240, Math.min(900, w|0));`. Run the test → PASS.
 
+> v1 note (M1): unlike `clampInspectorWidth(w, windowWidth)`, `clampButtonsWidth` is an absolute min/max only — it does not reserve `CUELIST_MIN` against the window. With two resizable columns flanking the list, the cue list can be squeezed at extreme widths. Accepted for v1; the smoke test exercises real resizing. Tighten later if it bites.
+
 - [ ] **Step 2: Add strings** to `host/data/ui/strings.json`:
 
 ```json
@@ -1166,7 +1210,7 @@ git commit -m "feat(ui): Action Buttons edit mode — assign, create, move/swap,
 
 - [ ] **Step 2: Stop on right-click.** In Play mode, `onContextMenu` on a filled cell posts `stop_cue` `{cue_id}`.
 
-- [ ] **Step 3: Local keys with focus scope.** The `.ab-panel` gets `tabindex="0"`. Add a keydown listener that fires only when `document.activeElement` is within the panel and `!abEdit`: look up the slot on the active page whose `key` matches `e.key`; if found and it resolves, `e.preventDefault()` and post `play_cue`. Never handle `" "` (Space) or `"Escape"` here — they stay global GO/Panic (`app.js:507-508`).
+- [ ] **Step 3: Local keys with focus scope.** The `.ab-panel` gets `tabindex="0"`. Add a keydown listener that fires only when `document.activeElement` is within the panel and `!abEdit`: look up the slot on the active page whose `key` matches `e.key`; if found and it resolves, `e.preventDefault()` and post `play_cue`. Never handle `" "` (Space) or `"Escape"` here — they stay global GO/Panic (`app.js:507-508`). On a handled key also call `e.stopPropagation()` (M2): the global window listener keys on `e.code` (Space/Escape/Arrows/Delete), so a plain letter binding does not collide today, but stopping propagation keeps a future arrow/Delete binding from also driving the playhead.
 
 - [ ] **Step 4: Key capture happens in the inspector** (Task 14) — here only consume `slot.key`.
 
@@ -1196,7 +1240,7 @@ git commit -m "feat(ui): Action Buttons play mode — click fire, right-click st
 
 - [ ] **Step 1: Select a button in Edit.** In `action_buttons.js`, a single click on a filled cell **in Edit mode** calls `setUi({ abSelected: {page,row,col} })` (does not fire). Selecting is cleared when leaving Edit.
 
-- [ ] **Step 2: Generalize inspector cue resolution.** In `inspector.js`, change `Inspector({ st, store })` to accept an optional selected button. Replace lines 194-206's cue pick:
+- [ ] **Step 2: Generalize inspector cue resolution.** In `inspector.js`, change `Inspector({ st, store })` to accept an optional selected button. Replace the cue pick at lines **194-197** (the signature + `list`/`cue`/`if (!cue) return` guard; the `desc`/`isGroup`/render body at 198-213 stays):
 
 ```javascript
 export function Inspector({ st, store, abSelected }) {
@@ -1306,5 +1350,7 @@ git commit -m "docs: smoke checklist for Action Buttons"
 **Spec coverage:** naturaleza/reuse (T2, T4-T6, T8), superficie de show (T1), rejilla+páginas (T1,T11), Edit/Play (T11-T13), colocación/creación (T12), disparo/stop/vivo (T13), teclas locales (T13,T14), tercera columna (T11), inspector section (T14), travesía unificada (T2,T5,T6,T8,T9), serialización=snapshot (T1,T9), referencia colgante (T11 dangling class, T13 inert), deviación diseno.md (close-out, not a task — noted for session-close). Numbering (T8 create via next_auto_number). All covered.
 
 **Placeholder scan:** no TBD/TODO. Host test helpers (`make_test_context`, `make_snapshot_context`) reference the existing per-file harnesses — the executor mirrors the neighbouring cases if the exact names differ. The UI DOM-wiring tasks (T11-T14) describe steps in prose with the component code and CDP expectations given, following this repo's established UI-verification pattern (CDP, not unit tests).
+
+**Gap-check fold (session 30, verified against code):** H1 [MEDIA] — `remove_bus` bridge walk (`bridge_commands.cpp:250-258`) collected `affected` from `show.lists` only, leaving a live owned button cue on a removed bus un-stopped; folded into T8 (third `for_each_cue` conversion + guarding test). N2 [BAJA] — host test harness fixed to the real `EngineFixture`/`two_cue_show` (T7-8) and `struct Fixture`/`snapshot_json(f.engine)` with a local `DurType` (T9); `make_test_context`/`make_snapshot_context` do not exist. N3 [BAJA] — inspector anchor corrected to 194-197 (T14). M1 (absolute `clampButtonsWidth`) and M2 (local key `stopPropagation`) noted as v1-accepted in T11/T13.
 
 **Type consistency:** `ButtonSlot{page,row,col,key,cue_ref,cue}`, `Show::button_layout/button_rows/button_cols/button_pages`, `for_each_cue`, `SetButtonCommand(label, after)`, `SetButtonGridCommand(rows,cols,pages)`, bridge `set_button`/`set_button_grid`, mjs `slotAt/buttonsOnPage/computeAssign/computeMove/computeSetKey/resolveButtonCue`, layout `buttonsWidth/buttonsHidden/clampButtonsWidth`, ui state `abEdit/abPage/abSelected` — consistent across tasks.
