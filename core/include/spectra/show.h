@@ -22,6 +22,7 @@ struct Bus {
     std::string name;
     double volume{1.0};
     bool mute{false};
+    double balance{0.0};   // stereo balance: -1 full left .. +1 full right
     nlohmann::json routing = nlohmann::json::object();
 
     static Bus main() {

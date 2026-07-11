@@ -155,6 +155,26 @@ TEST_CASE("renaming a bus renames its source (mixer entry)") {
     REQUIRE(f.bus_rec("bus-fx")->name == "Spectra Bus: FX 2");
 }
 
+TEST_CASE("balance: applied at load, set via set_level, read back at save") {
+    Fixture f;
+    Show s = show_with_fx_bus();
+    s.find_bus("bus-fx")->balance = 0.5;
+    f.engine.load_show(s);
+    REQUIRE(f.bus_rec("bus-fx")->balance == Catch::Approx(0.5f));   // create applies it
+    REQUIRE_FALSE(f.engine.show_modified());                        // load is not an edit
+
+    REQUIRE(f.buses.set_level("bus-fx", std::nullopt, std::nullopt, -0.25));
+    REQUIRE(f.bus_rec("bus-fx")->balance == Catch::Approx(-0.25f));
+    REQUIRE(f.engine.show_modified());   // balance edits persist at save
+
+    auto j = f.buses.live_levels();
+    REQUIRE(j["bus-fx"]["balance"] == Catch::Approx(-0.25));
+
+    Show& cur = f.engine.show();
+    f.buses.sync_native_to_show(cur);
+    REQUIRE(cur.find_bus("bus-fx")->balance == Catch::Approx(-0.25));
+}
+
 TEST_CASE("live_levels reads current native volume and mute per bus") {
     Fixture f;
     f.engine.load_show(show_with_fx_bus());

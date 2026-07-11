@@ -118,6 +118,7 @@ td.actions button:hover { color: var(--text); }
   border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 2px 8px; }
 .bus-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .bus-row input[type="range"] { flex: 1; max-width: 220px; }
+.bus-row input.bus-bal { flex: 0 0 64px; max-width: 64px; }
 .bus-name { width: 120px; background: var(--row); color: var(--text);
   border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
 .bus-db { width: 64px; font-family: monospace; color: var(--dim); text-align: right; }

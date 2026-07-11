@@ -250,9 +250,12 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             std::string id = body.value("bus_id", std::string());
             std::optional<double> vol;
             std::optional<bool> mute;
+            std::optional<double> balance;
             if (body.contains("volume")) vol = body["volume"].get<double>();
             if (body.contains("mute")) mute = body["mute"].get<bool>();
-            if (!ctx.buses->set_level(id, vol, mute)) return {false, "no such bus"};
+            if (body.contains("balance"))
+                balance = std::clamp(body["balance"].get<double>(), -1.0, 1.0);
+            if (!ctx.buses->set_level(id, vol, mute, balance)) return {false, "no such bus"};
             return {true, {}};
         }
         if (cmd == "set_button") {

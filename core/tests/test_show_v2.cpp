@@ -14,6 +14,7 @@ TEST_CASE("buses round-trip through show json") {
     s.buses.push_back(Bus::main());
     Bus fx;
     fx.id = "bus-fx"; fx.name = "FX"; fx.volume = 0.25; fx.mute = true;
+    fx.balance = -0.4;
     fx.routing = {{"tracks", 5}, {"monitoring", "monitor_only"}};
     s.buses.push_back(fx);
     CueList l; l.id = "L"; s.lists = {l}; s.active_list_id = "L";
@@ -28,7 +29,9 @@ TEST_CASE("buses round-trip through show json") {
     REQUIRE(parsed.show.buses[1].id == "bus-fx");
     REQUIRE(parsed.show.buses[1].volume == 0.25);
     REQUIRE(parsed.show.buses[1].mute);
+    REQUIRE(parsed.show.buses[1].balance == -0.4);
     REQUIRE(parsed.show.buses[1].routing["tracks"] == 5);
+    REQUIRE(parsed.show.buses[0].balance == 0.0);   // default centered
 }
 
 TEST_CASE("a v1 show migrates: version bumped, main bus added, params untouched") {

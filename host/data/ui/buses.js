@@ -15,12 +15,19 @@ function postLevel(busId, volume) {
   throttled.set(busId, setTimeout(
     () => postCmd("set_bus_level", { bus_id: busId, volume }), 80));
 }
+const balThrottled = new Map();
+function postBalance(busId, balance) {
+  clearTimeout(balThrottled.get(busId));
+  balThrottled.set(busId, setTimeout(
+    () => postCmd("set_bus_level", { bus_id: busId, balance }), 80));
+}
 
 const MONITORING = ["none", "monitor_only", "monitor_and_output"];
 
 function BusRow({ bus, live }) {
   const volume = live ? live.volume : bus.volume;
   const mute = live ? live.mute : bus.mute;
+  const balance = live && live.balance != null ? live.balance : (bus.balance || 0);
   const routing = bus.routing || {};
   const tracks = routing.tracks == null ? 0x3F : routing.tracks;
   const editRouting = (patch) =>
@@ -35,6 +42,9 @@ function BusRow({ bus, live }) {
     <span class="bus-db">${toDb(volume)}</span>
     <button class=${mute ? "mute on" : "mute"}
       onClick=${() => postCmd("set_bus_level", { bus_id: bus.id, mute: !mute })}>M</button>
+    <input class="bus-bal" type="range" min="-1" max="1" step="0.01" value=${balance}
+      title=${S.balance} onInput=${(e) => postBalance(bus.id, parseFloat(e.target.value))}
+      onDblClick=${(e) => { e.target.value = 0; postBalance(bus.id, 0); }} />
     <span class="bus-tracks">
       ${[0, 1, 2, 3, 4, 5].map((i) => html`<label class="track">
         <input type="checkbox" checked=${(tracks & (1 << i)) !== 0}

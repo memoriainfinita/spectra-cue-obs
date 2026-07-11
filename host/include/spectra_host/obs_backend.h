@@ -106,6 +106,10 @@ public:
     virtual void set_bus_volume(SourceHandle, float linear) = 0;
     virtual bool bus_mute(SourceHandle) = 0;
     virtual void set_bus_mute(SourceHandle, bool) = 0;
+    // Stereo balance -1..+1 (0 centered), applied inside the bus mix:
+    // positive attenuates the left channel, negative the right.
+    virtual float bus_balance(SourceHandle) = 0;
+    virtual void set_bus_balance(SourceHandle, float) = 0;
     virtual std::uint32_t audio_mixers(SourceHandle) = 0;    // read-back at save
     virtual MonitoringType monitoring(SourceHandle) = 0;     // read-back at save
     // Renaming a bus must rename its mixer entry (the source name is set at creation).

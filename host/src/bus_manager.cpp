@@ -103,6 +103,7 @@ void BusManager::reconcile(const spectra::Show& show) {
         }
         obs_.set_bus_volume(h, static_cast<float>(b.volume));
         obs_.set_bus_mute(h, b.mute);
+        obs_.set_bus_balance(h, static_cast<float>(b.balance));
         apply_routing(h, b.routing);
         obs_.set_output_channel(*ch, h);
         applying_ = false;
@@ -115,7 +116,8 @@ nlohmann::json BusManager::live_levels() {
     for (auto& [id, lb] : live_) {
         if (!lb.handle) continue;
         out[id] = {{"volume", obs_.bus_volume(lb.handle)},
-                   {"mute", obs_.bus_mute(lb.handle)}};
+                   {"mute", obs_.bus_mute(lb.handle)},
+                   {"balance", obs_.bus_balance(lb.handle)}};
     }
     return out;
 }
@@ -144,11 +146,17 @@ SourceHandle BusManager::resolve(const std::string& bus_id) {
 }
 
 bool BusManager::set_level(const std::string& bus_id, std::optional<double> volume,
-                           std::optional<bool> mute) {
+                           std::optional<bool> mute, std::optional<double> balance) {
     auto it = live_.find(bus_id);
     if (it == live_.end() || !it->second.handle) return false;
     if (volume) obs_.set_bus_volume(it->second.handle, static_cast<float>(*volume));
     if (mute) obs_.set_bus_mute(it->second.handle, *mute);
+    if (balance) {
+        obs_.set_bus_balance(it->second.handle, static_cast<float>(*balance));
+        // No native signal mirrors balance (it is ours, not an OBS control),
+        // so mark the dirty flag here; it persists at save like the fader.
+        if (poster_) poster_([](spectra::Engine& eng) { eng.mark_external_dirty(); });
+    }
     return true;
 }
 
@@ -159,6 +167,7 @@ void BusManager::sync_native_to_show(spectra::Show& show) {
         SourceHandle h = it->second.handle;
         b.volume = obs_.bus_volume(h);
         b.mute = obs_.bus_mute(h);
+        b.balance = obs_.bus_balance(h);
         b.routing["tracks"] = obs_.audio_mixers(h);
         b.routing["monitoring"] = mon_name(obs_.monitoring(h));
         it->second.applied_routing = b.routing;   // read-back is already applied

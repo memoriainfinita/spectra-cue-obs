@@ -61,8 +61,9 @@ SNAPSHOT = {
     "modified": True, "undo_label": "Add cue 3", "redo_label": None,
     "show_path": "C:/shows/demo.spectra",
     # bus-fx native volume (0.3) deliberately differs from persisted (0.5): native wins.
-    "bus_levels": {"main": {"volume": 1.0, "mute": False},
-                   "bus-fx": {"volume": 0.3, "mute": False}},
+    # bus-fx native balance 0.25: the balance slider must read it (native wins).
+    "bus_levels": {"main": {"volume": 1.0, "mute": False, "balance": 0.0},
+                   "bus-fx": {"volume": 0.3, "mute": False, "balance": 0.25}},
 }
 
 DESCRIPTORS = {

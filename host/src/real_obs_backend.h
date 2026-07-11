@@ -56,6 +56,8 @@ public:
     void set_bus_volume(SourceHandle, float) override;
     bool bus_mute(SourceHandle) override;
     void set_bus_mute(SourceHandle, bool) override;
+    float bus_balance(SourceHandle) override;
+    void set_bus_balance(SourceHandle, float) override;
     std::uint32_t audio_mixers(SourceHandle) override;
     MonitoringType monitoring(SourceHandle) override;
     void set_source_name(SourceHandle, const std::string&) override;
@@ -76,6 +78,7 @@ private:
         obs_source* source{nullptr};
         std::function<void(float, bool)> on_level;
         std::vector<std::unique_ptr<Member>> members;
+        std::atomic<float> balance{0.0f};   // read by the audio thread mix
     };
     struct CaptureCtx { RealObsBackend* self; BusState* bus; Member* member; };
 

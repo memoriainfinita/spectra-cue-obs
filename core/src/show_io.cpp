@@ -76,7 +76,7 @@ FadeSpec fade_from_json(const nlohmann::json& j) {
 
 nlohmann::json bus_to_json(const Bus& b) {
     return {{"id", b.id}, {"name", b.name}, {"volume", b.volume},
-            {"mute", b.mute}, {"routing", b.routing}};
+            {"mute", b.mute}, {"balance", b.balance}, {"routing", b.routing}};
 }
 
 Bus bus_from_json(const nlohmann::json& j) {
@@ -85,6 +85,7 @@ Bus bus_from_json(const nlohmann::json& j) {
     b.name = j.value("name", "");
     b.volume = j.value("volume", 1.0);
     b.mute = j.value("mute", false);
+    b.balance = j.value("balance", 0.0);
     b.routing = j.value("routing", nlohmann::json::object());
     return b;
 }

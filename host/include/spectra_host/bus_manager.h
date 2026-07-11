@@ -39,10 +39,11 @@ public:
     // bus with a warning; never breaks a cue by itself (spec §5).
     SourceHandle resolve(const std::string& bus_id);
     bool set_level(const std::string& bus_id, std::optional<double> volume,
-                   std::optional<bool> mute);
-    // Read native volume/mute/tracks/monitoring back into the show (at save).
+                   std::optional<bool> mute,
+                   std::optional<double> balance = std::nullopt);
+    // Read native volume/mute/balance/tracks/monitoring back into the show (at save).
     void sync_native_to_show(spectra::Show& show);
-    // Current native levels for the snapshot: {bus_id: {volume, mute}}.
+    // Current native levels for the snapshot: {bus_id: {volume, mute, balance}}.
     nlohmann::json live_levels();
 
 private:

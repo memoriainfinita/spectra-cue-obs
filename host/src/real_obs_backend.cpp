@@ -385,6 +385,15 @@ bool RealObsBackend::bus_mute(SourceHandle h) {
 void RealObsBackend::set_bus_mute(SourceHandle h, bool m) {
     if (h) obs_source_set_muted(static_cast<obs_source*>(h.ptr), m);
 }
+float RealObsBackend::bus_balance(SourceHandle h) {
+    std::lock_guard<std::mutex> lk(bus_mx_);
+    BusState* b = bus_state(h);
+    return b ? b->balance.load() : 0.f;
+}
+void RealObsBackend::set_bus_balance(SourceHandle h, float v) {
+    std::lock_guard<std::mutex> lk(bus_mx_);
+    if (BusState* b = bus_state(h)) b->balance.store(v);
+}
 std::uint32_t RealObsBackend::audio_mixers(SourceHandle h) {
     return h ? obs_source_get_audio_mixers(static_cast<obs_source*>(h.ptr)) : 0;
 }
@@ -458,6 +467,17 @@ void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
         }
     }
     if (!is_clock) return;
+    // Stereo balance: attenuate the opposite side (ch 0 = L, ch 1 = R).
+    // ctx->bus stays valid: destroy_bus removes this callback before freeing.
+    const float bal = ctx->bus->balance.load();
+    if (bal != 0.0f && chans >= 2) {
+        const float gl = bal > 0.0f ? 1.0f - bal : 1.0f;
+        const float gr = bal < 0.0f ? 1.0f + bal : 1.0f;
+        for (std::uint32_t i = 0; i < frames; ++i) {
+            mix[0][i] *= gl;
+            mix[1][i] *= gr;
+        }
+    }
     struct obs_source_audio out = {};
     for (std::size_t ch = 0; ch < chans; ++ch)
         out.data[ch] = reinterpret_cast<const std::uint8_t*>(mix[ch].data());

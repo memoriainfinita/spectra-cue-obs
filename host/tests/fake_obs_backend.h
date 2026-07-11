@@ -30,6 +30,7 @@ public:
         bool is_bus{false};
         std::function<void(float, bool)> on_level;
         bool muted{false};
+        float balance{0.0f};
         SourceHandle bus{};          // member: the bus it is attached to
         float member_gain{1.0f};
         bool destroyed{false};       // bus: destroy_bus called
@@ -129,6 +130,8 @@ public:
         rec(h)->muted = m;
         if (rec(h)->on_level) rec(h)->on_level(rec(h)->volume, m);
     }
+    float bus_balance(SourceHandle h) override { return h ? rec(h)->balance : 0.f; }
+    void set_bus_balance(SourceHandle h, float b) override { if (h) rec(h)->balance = b; }
     std::uint32_t audio_mixers(SourceHandle h) override { return h ? rec(h)->track_mask : 0; }
     MonitoringType monitoring(SourceHandle h) override {
         return h ? rec(h)->monitoring : MonitoringType::none;
