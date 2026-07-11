@@ -109,6 +109,25 @@ private:
     std::vector<CueNumber> old_numbers_;
 };
 
+// Action Buttons grid dimensions (rows/cols/pages), undoable (spec §3).
+class SetButtonGridCommand : public Command {
+public:
+    SetButtonGridCommand(int rows, int cols, int pages)
+        : rows_(rows), cols_(cols), pages_(pages) {}
+    void apply(Show& show) override {
+        br_ = show.button_rows; bc_ = show.button_cols; bp_ = show.button_pages;
+        show.button_rows = rows_; show.button_cols = cols_; show.button_pages = pages_;
+    }
+    void revert(Show& show) override {
+        show.button_rows = br_; show.button_cols = bc_; show.button_pages = bp_;
+    }
+    std::string label() const override { return "Set button grid"; }
+
+private:
+    int rows_, cols_, pages_;
+    int br_{0}, bc_{0}, bp_{0};
+};
+
 class AddBusCommand : public Command {
 public:
     explicit AddBusCommand(Bus bus) : bus_(std::move(bus)) {}

@@ -42,3 +42,16 @@ TEST_CASE("duplicate_numbers spans owned button cues", "[action-buttons]") {
     REQUIRE(std::find(dups.begin(), dups.end(), "c1") != dups.end());
     REQUIRE(std::find(dups.begin(), dups.end(), "own1") != dups.end());
 }
+
+TEST_CASE("SetButtonGridCommand sets and reverts grid dims", "[action-buttons]") {
+    Show s; s.button_rows = 4; s.button_cols = 6; s.button_pages = 1;
+    UndoStack st;
+    st.execute(std::make_unique<SetButtonGridCommand>(3, 10, 4), s);
+    REQUIRE(s.button_rows == 3);
+    REQUIRE(s.button_cols == 10);
+    REQUIRE(s.button_pages == 4);
+    st.undo(s);
+    REQUIRE(s.button_rows == 4);
+    REQUIRE(s.button_cols == 6);
+    REQUIRE(s.button_pages == 1);
+}
