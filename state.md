@@ -145,12 +145,13 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   Columnas redimensionables descartadas (autoajustan)
 - [ ] Slice "fades UI": crear fade cues desde la UI y editar sus params + fade in/out por cue en
   el inspector (= gap-check nº 1; el core ya lo ejecuta, `test_fades.cpp`)
-- [ ] Slice "playlist repeat/shuffle": opciones del modo playlist (repetir lista, aleatorio);
-  hoy es solo secuencial con avance automático. Core + UI (petición del usuario, sesión 26)
-- [ ] Renumerado jerárquico por grupos: las cues dentro de un grupo heredan el número
-  del grupo como prefijo (grupo 2 → hijas 2.1, 2.2, ...); la siguiente cue fuera del
-  grupo sigue la numeración de nivel superior (→ 3). Hoy `renumber` es plano (start/step).
-  Petición del usuario (sesión 27)
+- [x] Slice "playlist repeat/shuffle" — **ejecutado sesión 34** (commit `b5ecf14`): flags
+  `playlist_repeat`/`playlist_shuffle` en Cue, permutación por pasada sin repetir en la frontera,
+  duración indefinida con repeat, checkboxes en el inspector. Smoke del usuario OK
+- [x] Renumerado jerárquico por grupos — **ejecutado sesión 34** (commit `b9184d4`): `renumber`
+  recorre el árbol; hijas heredan el prefijo del grupo (2 → 2.1, 2.2; subgrupo 2.2 → 2.21) vía
+  `child_suffix` (sufijos sin cero final: la normalización decimal recortaría y fusionaría ramas).
+  Undo restaura todo el árbol. Smoke del usuario OK
 - [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
   (petición del usuario). Necesita `Engine::seek_group` (recolocar acumulador + seek/start/stop
   por hija), `CueInstance::seek` → `obs_source_media_set_time`, comando `seek_cue` en el bridge y
@@ -164,8 +165,10 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   de automatización** de volumen y estéreo. Anotado sesión 23. El in-point de audio/vídeo
   (slice actual) es el primer ladrillo. Slice propio con spec; la onda reusa el patrón validado
   del proyecto anterior (`plugin OBS/state.md` → Architecture)
-- [ ] Buses sin balance L/R: los buses no exponen paneo estéreo (balance izquierda/derecha).
-  Petición del usuario (sesión 30). Core + UI
+- [x] Balance L/R de buses — **ejecutado sesión 34** (commit `3e084b2`): `Bus.balance` (-1..+1)
+  persistido, aplicado en la mezcla propia del `spectra_bus` (no el balance nativo de OBS: la
+  columna gris de las props avanzadas es global de OBS y no nos afecta); slider en el panel de
+  buses, doble clic centra. Smoke del usuario OK
 - [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (regla sesión 33: el
   `<select>` nativo corrompe el commit de Preact en el CEF; hoy los del inspector funcionan y el
   usuario decidió dejarlos)
@@ -182,6 +185,37 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-21 (2026-07-01 a 2026-07-08) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-11 — Sesión 34: deviación de diseno.md aplicada (3c-2 cerrado) + tanda quirúrgica (3 slices)
+
+Apertura: deviación de Action Buttons aplicada a `diseno.md` (§3 layout a nivel de show, §4 fila
+Cart → Action Buttons; commit `61b42e5`) — **3c-2 cerrado del todo**. Pregunta del usuario sobre
+plugins: hoy el único eje de terceros son cue-types; su visión (plugins de UI y de core) quedó
+como TODO "ejes de extensibilidad" con spec propia (commit `94c611a`). "Mostrar HTML" cabe ya como
+cue-type futuro.
+
+Tanda quirúrgica a petición del usuario ("uno a uno, sin specs ni planes"), TDD por pieza, un
+commit por pieza, verificación CDP offline de cada UI:
+- **Playlist repeat/shuffle** (`b5ecf14`): decisiones del usuario — permutación por pasada
+  (rebaraja cada vuelta, la nueva no abre con la que acaba de sonar) y repeat infinito hasta stop.
+  `Live.playlist_order` + `build_playlist_order` (mt19937 del engine), duración indefinida con
+  repeat, flags serializados solo cuando true, checkboxes en inspector para grupos playlist.
+- **Renumerado jerárquico** (`b9184d4`): decisión del usuario — recursivo con dígitos.
+  `child_suffix(k, n)`: ancho por nivel según n, sufijos nunca acaban en '0' (CueNumber normaliza
+  recortando ceros finales → fusionaría ramas anidadas); 10+ hermanos van 01..09, 11..19, ...
+  `RenumberCommand` guarda (id, número) de todo el árbol y revert restaura por find_cue.
+- **Balance L/R de buses** (`3e084b2`): `Bus.balance` -1..+1 en el show file, seam
+  `set_bus_balance`/`bus_balance` en ObsBackend, aplicado en la mezcla del clock member de
+  `spectra_bus` (atenúa el lado contrario; atomic leído en el hilo de audio) — independiente del
+  balance nativo de OBS (su columna gris en props avanzadas es global de OBS, no nos afecta).
+  Sin señal nativa que lo espeje: `set_level` marca dirty él mismo. Slider en el panel de buses
+  (throttle 80 ms como el fader), doble clic centra; `bus_levels` y read-back al guardar lo llevan.
+
+Suites: core 529→585 aserciones (160 casos), host 478→485 (120). Sondas CDP: checkboxes playlist
+(edit_cue correcto por click) y balance (2 sliders, native 0.25 leído, move → balance -0.5,
+dblclick → 0). Trampa menor de sonda: esperar por el elemento concreto, no por `.inspector`
+(timing del primer render). Plugin recompilado, dll archivado (`.20260711-232453.bak`), desplegado,
+OBS relanzado (bridge :57866). **Smoke del usuario: todo OK en las tres piezas.**
 
 ### 2026-07-11 — Sesión 33: bug de Action Buttons RESUELTO (select nativo en CEF); tooling persistido
 
