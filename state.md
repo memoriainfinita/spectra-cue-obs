@@ -170,7 +170,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   `<select>` nativo corrompe el commit de Preact en el CEF; hoy los del inspector funcionan y el
   usuario decidió dejarlos)
 - [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
-- [ ] Plan 4: control externo (triggers, cues de integración)
+- [ ] Sesión de análisis "ejes de extensibilidad de spectra" (brainstorming + spec propia): el usuario
+  quiere que los plugins de terceros puedan añadir no solo cue-types (único eje hoy, `diseno.md` §2)
+  sino también superficies de UI y funcionalidad de core. Preguntas de fondo: UI de terceros sin romper
+  "sin HTML inyectado", API estable del core sin congelar su evolución, dónde corre la UI de un plugin
+  (panel CEF vs dock propio). Hacerla con el motor más asentado; mientras tanto, lo que huela a plugin
+  se construye incorporado (patrón cart, sesiones 22/29). Petición del usuario (sesión 34)
 - [ ] `play_count` finito (N>1): diferido desde plan 2. Hoy la UI solo ofrece Loop (bool); el motor sigue sin "reproducir N veces" (ffmpeg_source no lo soporta). Retomar solo si se necesita repetición finita real
 - [ ] Pitch real (preserve_pitch): sin setting en ffmpeg_source (la casilla se quitó del inspector, sesión 20). Buscar otra vía (filtro/plugin de audio) si se quiere pitch preservado al cambiar velocidad
 
