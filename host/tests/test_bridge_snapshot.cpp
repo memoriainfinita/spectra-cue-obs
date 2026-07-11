@@ -127,3 +127,24 @@ TEST_CASE("snapshot carries natural durations ignoring overrides") {
     REQUIRE(j["durations"]["c1"] == 800);           // effective = override
     REQUIRE(j["natural_durations"]["c1"] == 2000);  // natural ignores the override
 }
+
+namespace {
+class DurType : public spectra::CueType {
+public:
+    std::string id() const override { return "durtype"; }
+    spectra::PropertyDescriptor descriptor() const override { return {}; }
+    bool validate(const spectra::Cue&) const override { return true; }
+    std::optional<spectra::Ms> duration_of(const spectra::Cue&) const override { return spectra::Ms{4000}; }
+    std::unique_ptr<spectra::CueInstance> create_instance(const spectra::Cue&, spectra::CueTypeCallbacks) override { return nullptr; }
+};
+}  // namespace
+
+TEST_CASE("snapshot reports duration for an owned button cue", "[action-buttons]") {
+    Fixture f;
+    f.registry.register_type(std::make_shared<DurType>());
+    spectra::ButtonSlot own; own.cue = spectra::Cue::make("9", "durtype"); own.cue->id = "own1";
+    f.engine.show().button_layout.push_back(own);
+    auto j = snapshot_json(f.engine);
+    REQUIRE(j["durations"].contains("own1"));
+    REQUIRE(j["durations"]["own1"] == 4000);
+}

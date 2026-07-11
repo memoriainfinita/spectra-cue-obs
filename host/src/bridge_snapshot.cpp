@@ -20,21 +20,6 @@ const char* state_name(spectra::CueState s) {
     return "unknown";
 }
 
-void collect_durations(spectra::Engine& e, const std::vector<spectra::Cue>& cues,
-                       nlohmann::json& out) {
-    for (const auto& c : cues) {
-        if (auto d = e.cue_duration(c.id)) out[c.id] = d->count();
-        collect_durations(e, c.children, out);
-    }
-}
-
-void collect_naturals(spectra::Engine& e, const std::vector<spectra::Cue>& cues,
-                      nlohmann::json& out) {
-    for (const auto& c : cues) {
-        if (auto d = e.cue_natural_duration(c.id)) out[c.id] = d->count();
-        collect_naturals(e, c.children, out);
-    }
-}
 }  // namespace
 
 nlohmann::json descriptors_json(const spectra::CueTypeRegistry& registry) {
@@ -71,9 +56,13 @@ nlohmann::json snapshot_json(spectra::Engine& engine, const SessionState* sessio
     j["broken"] = snap.broken;
     j["transport_paused"] = snap.transport_paused;
     j["durations"] = nlohmann::json::object();
-    for (const auto& list : engine.show().lists) collect_durations(engine, list.cues, j["durations"]);
+    engine.show().for_each_cue([&](const spectra::Cue& c) {
+        if (auto d = engine.cue_duration(c.id)) j["durations"][c.id] = d->count();
+    });
     j["natural_durations"] = nlohmann::json::object();
-    for (const auto& list : engine.show().lists) collect_naturals(engine, list.cues, j["natural_durations"]);
+    engine.show().for_each_cue([&](const spectra::Cue& c) {
+        if (auto d = engine.cue_natural_duration(c.id)) j["natural_durations"][c.id] = d->count();
+    });
     j["modified"] = snap.modified;
     auto* u = engine.undo_stack().next_undo();
     auto* r = engine.undo_stack().next_redo();
