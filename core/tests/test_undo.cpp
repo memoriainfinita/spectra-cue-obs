@@ -157,6 +157,38 @@ TEST_CASE("renumber assigns the sequence and undo restores old numbers", "[undo]
     REQUIRE(f.engine.show().find_cue(b.id)->number.str() == "7");
 }
 
+TEST_CASE("renumber is hierarchical: children inherit the group prefix", "[undo]") {
+    Fixture f;
+    Cue a = Cue::make("9", "fake");
+    Cue g = Cue::make("5", "group");
+    g.group_mode = GroupMode::playlist;
+    g.children.push_back(Cue::make("5.9", "fake"));
+    Cue sub = Cue::make("5.8", "group");
+    sub.group_mode = GroupMode::timeline;
+    sub.children.push_back(Cue::make("5.81", "fake"));
+    g.children.push_back(sub);
+    Cue b = Cue::make("77", "fake");
+    f.engine.execute_command(
+        std::make_unique<AddCueCommand>(CueLocation{f.list_id(), "", 0}, a));
+    f.engine.execute_command(
+        std::make_unique<AddCueCommand>(CueLocation{f.list_id(), "", 1}, g));
+    f.engine.execute_command(
+        std::make_unique<AddCueCommand>(CueLocation{f.list_id(), "", 2}, b));
+
+    f.engine.execute_command(std::make_unique<RenumberCommand>(f.list_id(), 1, 1));
+    const Show& s = f.engine.show();
+    REQUIRE(s.find_cue(a.id)->number.str() == "1");
+    REQUIRE(s.find_cue(g.id)->number.str() == "2");
+    REQUIRE(s.find_cue(g.children[0].id)->number.str() == "2.1");
+    REQUIRE(s.find_cue(sub.id)->number.str() == "2.2");
+    REQUIRE(s.find_cue(sub.children[0].id)->number.str() == "2.21");
+    REQUIRE(s.find_cue(b.id)->number.str() == "3");
+
+    f.engine.undo();
+    REQUIRE(f.engine.show().find_cue(g.children[0].id)->number.str() == "5.9");
+    REQUIRE(f.engine.show().find_cue(sub.children[0].id)->number.str() == "5.81");
+}
+
 TEST_CASE("a new command clears the redo branch", "[undo]") {
     Fixture f;
     Cue a = Cue::make("1", "fake");

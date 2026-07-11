@@ -95,7 +95,9 @@ private:
     std::optional<CueLocation> from_;
 };
 
-// Renumbers the top-level cues of a list: start, start+step, ...
+// Renumbers a list hierarchically: top level start, start+step, ...;
+// group children inherit the group number as prefix (2 -> 2.1, 2.2, ...),
+// recursively, appending one digit run per depth (child_suffix).
 class RenumberCommand : public Command {
 public:
     RenumberCommand(std::string list_id, std::int64_t start, std::int64_t step)
@@ -107,7 +109,7 @@ public:
 private:
     std::string list_id_;
     std::int64_t start_, step_;
-    std::vector<CueNumber> old_numbers_;
+    std::vector<std::pair<std::string, CueNumber>> old_numbers_;  // cue id -> number
 };
 
 // Action Buttons grid dimensions (rows/cols/pages), undoable (spec §3).

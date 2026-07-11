@@ -93,4 +93,14 @@ std::vector<CueNumber> renumber(std::size_t count, std::int64_t start, std::int6
     return out;
 }
 
+std::string child_suffix(std::size_t k, std::size_t n) {
+    // Suffixes count 1..9, 11..19, 21..: the last digit cycles 1-9 so no
+    // suffix ends in '0'. Capacity per width w is 9 * 10^(w-1).
+    std::size_t value = (k - 1) / 9 * 10 + (k - 1) % 9 + 1;
+    std::size_t width = 1, capacity = 9;
+    while (capacity < n) { ++width; capacity *= 10; }
+    std::string s = std::to_string(value);
+    return std::string(width > s.size() ? width - s.size() : 0, '0') + s;
+}
+
 }  // namespace spectra

@@ -32,20 +32,40 @@ void RemoveBusCommand::revert(Show& show) {
         if (Cue* c = show.find_cue(id)) c->params["bus"] = bus_id_;
 }
 
+namespace {
+// Children get the group number plus a digit run per depth (2 -> 2.1; a
+// nested group 2.2 -> 2.21). Saves every replaced number for revert.
+void renumber_children(Cue& group,
+                       std::vector<std::pair<std::string, CueNumber>>& saved) {
+    const std::size_t n = group.children.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        Cue& ch = group.children[i];
+        saved.emplace_back(ch.id, ch.number);
+        std::string num = group.number.str();
+        if (num.find('.') == std::string::npos) num += '.';
+        num += child_suffix(i + 1, n);
+        if (auto parsed = CueNumber::parse(num)) ch.number = *parsed;
+        if (!ch.children.empty()) renumber_children(ch, saved);
+    }
+}
+}  // namespace
+
 void RenumberCommand::apply(Show& show) {
     CueList* list = show.find_list(list_id_);
     if (!list) return;
     old_numbers_.clear();
-    for (const Cue& c : list->cues) old_numbers_.push_back(c.number);
     auto seq = renumber(list->cues.size(), start_, step_);
-    for (std::size_t i = 0; i < list->cues.size(); ++i) list->cues[i].number = seq[i];
+    for (std::size_t i = 0; i < list->cues.size(); ++i) {
+        Cue& c = list->cues[i];
+        old_numbers_.emplace_back(c.id, c.number);
+        c.number = seq[i];
+        if (!c.children.empty()) renumber_children(c, old_numbers_);
+    }
 }
 
 void RenumberCommand::revert(Show& show) {
-    CueList* list = show.find_list(list_id_);
-    if (!list) return;
-    for (std::size_t i = 0; i < list->cues.size() && i < old_numbers_.size(); ++i)
-        list->cues[i].number = old_numbers_[i];
+    for (const auto& [id, num] : old_numbers_)
+        if (Cue* c = show.find_cue(id)) c->number = num;
 }
 
 void UndoStack::execute(std::unique_ptr<Command> cmd, Show& show) {

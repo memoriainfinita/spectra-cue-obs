@@ -48,3 +48,16 @@ TEST_CASE("renumber generates an evenly spaced sequence", "[cue_number]") {
     REQUIRE(seq[1].str() == "20");
     REQUIRE(seq[2].str() == "30");
 }
+
+TEST_CASE("child_suffix numbers children without trailing zeros", "[cue_number]") {
+    // up to 9 siblings: single digits
+    REQUIRE(spectra::child_suffix(1, 3) == "1");
+    REQUIRE(spectra::child_suffix(3, 3) == "3");
+    REQUIRE(spectra::child_suffix(9, 9) == "9");
+    // 10+ siblings: two digits, skipping suffixes that end in 0 (decimal
+    // normalization would strip them and merge branches when nesting)
+    REQUIRE(spectra::child_suffix(1, 12) == "01");
+    REQUIRE(spectra::child_suffix(9, 12) == "09");
+    REQUIRE(spectra::child_suffix(10, 12) == "11");
+    REQUIRE(spectra::child_suffix(12, 12) == "13");
+}

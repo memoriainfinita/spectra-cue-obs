@@ -33,4 +33,9 @@ private:
 
 std::vector<CueNumber> renumber(std::size_t count, std::int64_t start, std::int64_t step);
 
+// Digit run for child k (1-based) of n siblings in hierarchical renumbering.
+// Width grows with n; suffixes never end in '0' (decimal normalization strips
+// trailing zeros, which would merge branches when nesting deeper).
+std::string child_suffix(std::size_t k, std::size_t n);
+
 }  // namespace spectra
