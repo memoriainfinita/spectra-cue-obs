@@ -156,3 +156,29 @@ td.actions button:hover { color: var(--text); }
 .tl-handle { position: absolute; right: 0; top: 0; width: 6px; height: 100%; cursor: ew-resize; background: rgba(255,255,255,0.25); }
 .tl-playhead { position: absolute; top: 16px; bottom: 0; width: 2px; background: #f56565; pointer-events: none; }
 .tl-handle-left { left: 0; right: auto; }
+
+/* Action Buttons panel (third column) */
+.buttons-col { width: var(--buttons-w, 360px); flex: none; overflow-y: auto;
+  background: var(--panel); border-left: 1px solid var(--border); }
+.ab-panel { display: flex; flex-direction: column; height: 100%; padding: 8px; gap: 8px; }
+.ab-panel.empty { color: var(--dim); align-items: center; justify-content: center; }
+.ab-header { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ab-header .ab-title { font-weight: 600; margin-right: auto; }
+.ab-header button { background: var(--row); color: var(--text); border: 1px solid var(--border);
+  border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
+.ab-header button.active { background: var(--accent); color: #101010; border-color: var(--accent); }
+.ab-pages { display: flex; gap: 3px; }
+.ab-grid { display: grid; gap: 6px; flex: 1; min-height: 0; }
+.ab-cell { position: relative; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--ab-tint, var(--row)); display: flex; flex-direction: column;
+  justify-content: center; align-items: center; overflow: hidden; padding: 4px;
+  text-align: center; cursor: pointer; user-select: none; }
+.ab-cell.empty { background: transparent; border-style: dashed; opacity: 0.5; cursor: default; }
+.ab-panel.editing .ab-cell.empty { opacity: 0.8; border-color: var(--accent); cursor: pointer; }
+.ab-cell.running { border-color: var(--running); box-shadow: 0 0 0 1px var(--running) inset; }
+.ab-cell.broken, .ab-cell.dangling { border-color: var(--broken); }
+.ab-num { font-size: 11px; color: var(--dim); }
+.ab-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ab-key { position: absolute; top: 2px; right: 3px; font-size: 10px; color: var(--accent);
+  border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; background: var(--panel); }
+.ab-prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--running); }

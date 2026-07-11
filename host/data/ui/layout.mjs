@@ -4,10 +4,20 @@
 export const LAYOUT_KEY = "spectra.layout";
 export const LAYOUT_DEFAULTS = {
   inspectorWidth: 320, bottomHeight: 220, inspectorHidden: false, bottomHidden: false,
+  buttonsWidth: 360, buttonsHidden: false,
 };
 
 const INSP_MIN = 220, INSP_MAX = 600, CUELIST_MIN = 320;
 const BOTTOM_MIN = 120, BOTTOM_MAX = 500;
+const BTN_MIN = 240, BTN_MAX = 900;
+
+// Absolute min/max only (M1): unlike the inspector, this does not reserve
+// CUELIST_MIN against the window, so at extreme widths the cue list can be
+// squeezed. Accepted for v1; the smoke test exercises real resizing.
+export function clampButtonsWidth(w) {
+  const v = Number.isFinite(w) ? w : LAYOUT_DEFAULTS.buttonsWidth;
+  return Math.max(BTN_MIN, Math.min(BTN_MAX, v));
+}
 
 // Absolute clamp always; if windowWidth is given, also keep CUELIST_MIN free
 // for the cue list (but never below the absolute minimum).
@@ -32,6 +42,8 @@ export function parseLayout(raw) {
     bottomHeight: clampBottomHeight(o.bottomHeight),
     inspectorHidden: o.inspectorHidden === true,
     bottomHidden: o.bottomHidden === true,
+    buttonsWidth: clampButtonsWidth(o.buttonsWidth),
+    buttonsHidden: o.buttonsHidden === true,
   };
 }
 
@@ -39,5 +51,6 @@ export function serializeLayout(l) {
   return JSON.stringify({
     inspectorWidth: l.inspectorWidth, bottomHeight: l.bottomHeight,
     inspectorHidden: l.inspectorHidden, bottomHidden: l.bottomHidden,
+    buttonsWidth: l.buttonsWidth, buttonsHidden: l.buttonsHidden,
   });
 }

@@ -64,5 +64,17 @@
   "toggle_inspector": "Inspector",
   "toggle_bottom": "Bottom panel",
   "tl_zoom_in": "Zoom in",
-  "tl_zoom_out": "Zoom out"
+  "tl_zoom_out": "Zoom out",
+  "panel_buttons": "Action Buttons",
+  "toggle_buttons": "Buttons",
+  "btn_edit": "Edit",
+  "btn_play": "Play",
+  "btn_add_page": "+",
+  "btn_create_action": "Create action",
+  "btn_remove": "Remove",
+  "btn_key": "Key",
+  "btn_ref": "Reference",
+  "btn_owned": "Owned",
+  "btn_grid_rows": "Rows",
+  "btn_grid_cols": "Cols"
 }

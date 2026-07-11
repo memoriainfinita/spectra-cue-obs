@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LAYOUT_DEFAULTS, clampInspectorWidth, clampBottomHeight, parseLayout, serializeLayout } from "./layout.mjs";
+import { LAYOUT_DEFAULTS, clampInspectorWidth, clampBottomHeight, clampButtonsWidth, parseLayout, serializeLayout } from "./layout.mjs";
 
 test("clampInspectorWidth: absolute clamp 220..600", () => {
   assert.equal(clampInspectorWidth(100), 220);
@@ -31,6 +31,15 @@ test("parseLayout: partial object fills + clamps", () => {
   assert.equal(l.bottomHidden, true);
 });
 test("serializeLayout round-trips through parseLayout", () => {
-  const l = { inspectorWidth: 400, bottomHeight: 300, inspectorHidden: true, bottomHidden: false };
+  const l = { inspectorWidth: 400, bottomHeight: 300, inspectorHidden: true, bottomHidden: false,
+              buttonsWidth: 360, buttonsHidden: false };
   assert.deepEqual(parseLayout(serializeLayout(l)), l);
+});
+
+test("layout carries Action Buttons width and hidden with defaults", () => {
+  const d = parseLayout(null);
+  assert.equal(d.buttonsWidth, 360);
+  assert.equal(d.buttonsHidden, false);
+  assert.equal(clampButtonsWidth(50), 240);   // min clamp
+  assert.equal(clampButtonsWidth(2000), 900); // max clamp
 });

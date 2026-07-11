@@ -8,13 +8,19 @@ UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
 TOKEN = "devtoken"
 LAST_POST = {}   # last command received, exposed at /api/lastpost for drag probes
 SNAPSHOT = {
-    "show": {"format_version": 2, "name": "Dev Show", "active_list_id": "L",
+    "show": {"format_version": 3, "name": "Dev Show", "active_list_id": "L",
+             "button_rows": 4, "button_cols": 6, "button_pages": 2,
+             "button_layout": [
+                 {"page": 0, "row": 0, "col": 0, "cue_ref": "c1"},
+                 {"page": 0, "row": 1, "col": 2, "key": "q",
+                  "cue": {"id": "own1", "number": "9", "name": "Blip", "type": "audio",
+                          "params": {"file": "beep.wav", "bus": "main"}}}],
              "buses": [
                  {"id": "main", "name": "Main", "volume": 1.0, "mute": False,
                   "routing": {"tracks": 63, "monitoring": "none"}},
                  {"id": "bus-fx", "name": "FX", "volume": 0.5, "mute": False,
                   "routing": {"tracks": 3, "monitoring": "none"}}],
-             "lists": [{"id": "L", "name": "Main", "cart_layout": [], "cues": [
+             "lists": [{"id": "L", "name": "Main", "cues": [
                  # color set: the row must show the tint + stripe (UI fixes probe)
                  {"id": "c1", "number": "1", "name": "Intro music", "type": "audio",
                   "target": "audio/loop.wav", "pre_wait_ms": 0, "post_wait_ms": 0,

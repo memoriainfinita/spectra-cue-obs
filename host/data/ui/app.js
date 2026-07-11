@@ -6,15 +6,17 @@ import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
+import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { formatMs, parseTime } from "/timefmt.mjs";
-import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight } from "/layout.mjs";
+import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight, clampButtonsWidth } from "/layout.mjs";
 import { findCue, computeMove } from "/dnd_drop.mjs";
 
 const html = htm.bind(h);
 const store = createStore();
 let S = {};   // strings
 const uiState = { renumberOpen: false, bottomTab: "buses", zoom: 100, editing: null,
-                  layout: { ...LAYOUT_DEFAULTS }, drag: null };
+                  layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0 };
+function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setEditing(v) { uiState.editing = v; draw(store.getState()); }
 function setBottomTab(v) { uiState.bottomTab = v; draw(store.getState()); }
@@ -234,6 +236,9 @@ function Transport({ st }) {
       onClick=${() => postCmd(paused ? "resume" : "pause")}>
       ${paused ? S.resume : S.pause}</button>
     <span class="view-group">
+      <button class=${"view-toggle " + (uiState.layout.buttonsHidden ? "off" : "on")}
+        title=${S.toggle_buttons}
+        onClick=${() => setLayout({ buttonsHidden: !uiState.layout.buttonsHidden }, true)}>${S.toggle_buttons}</button>
       <button class=${"view-toggle " + (uiState.layout.inspectorHidden ? "off" : "on")}
         title=${S.toggle_inspector}
         onClick=${() => setLayout({ inspectorHidden: !uiState.layout.inspectorHidden }, true)}>${S.toggle_inspector}</button>
@@ -457,13 +462,31 @@ function onInspectorResizeDown(e) {
   document.addEventListener("pointerup", up);
 }
 
+function onButtonsResizeDown(e) {
+  e.preventDefault();
+  const startX = e.clientX, startW = uiState.layout.buttonsWidth;
+  const move = (ev) => setLayout({ buttonsWidth: clampButtonsWidth(startW + (ev.clientX - startX)) }, false);
+  const up = () => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+}
+
 function App({ st }) {
   const L = uiState.layout;
   const effInspW = clampInspectorWidth(L.inspectorWidth, window.innerWidth);
-  return html`<div class="app" style=${`--inspector-w:${effInspW}px;--bottom-h:${L.bottomHeight}px`}>
+  return html`<div class="app" style=${`--inspector-w:${effInspW}px;--bottom-h:${L.bottomHeight}px;--buttons-w:${L.buttonsWidth}px`}>
     <${Transport} st=${st} />
     <div class="main-row">
       <${CueList} st=${st} />
+      ${L.buttonsHidden ? null : html`
+        <div class="col-divider" onPointerDown=${onButtonsResizeDown}></div>
+        <div class="buttons-col">
+          <${ActionButtonsPanel} st=${st} ui=${uiState} setUi=${setUi} />
+        </div>`}
       ${L.inspectorHidden ? null : html`
         <div class="col-divider" onPointerDown=${onInspectorResizeDown}></div>
         <${Inspector} st=${st} store=${store} />`}
@@ -547,6 +570,7 @@ async function boot() {
   setInspectorStrings(S);
   setBusStrings(S);
   setTimelineStrings(S);
+  setABStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   uiState.layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
   store.subscribe(draw);
