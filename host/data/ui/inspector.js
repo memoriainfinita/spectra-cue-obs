@@ -4,6 +4,7 @@ import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
 import { toDb, volToPos, posToVol } from "/fader.js";
 import { formatMs, parseTime } from "/timefmt.mjs";
+import { resolveButtonCue } from "/action_buttons.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -191,14 +192,34 @@ function MediaOutField({ cue, st }) {
     }} /></label>`;
 }
 
-export function Inspector({ st, store }) {
-  const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
-  const cue = list && findCue(list.cues, st.playheads[st.activeListId]);
+export function Inspector({ st, store, abSelected }) {
+  let cue = null, slot = null;
+  if (abSelected && st.show) {
+    slot = (st.show.button_layout || []).find(
+      (s) => s.page === abSelected.page && s.row === abSelected.row && s.col === abSelected.col);
+    cue = slot ? resolveButtonCue(st.show, slot) : null;
+  }
+  if (!cue) {
+    const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
+    cue = list && findCue(list.cues, st.playheads[st.activeListId]);
+  }
   if (!cue) return html`<div class="inspector empty">${S.no_selection}</div>`;
   const desc = st.descriptors[cue.type];
   const isGroup = cue.group_mode && cue.group_mode !== "none";
+  const abSection = slot ? html`<details open class="insp-ab"><summary>${S.panel_buttons}</summary>
+    <div class="insp-fields">
+      <div>${slot.cue_ref ? (S.btn_ref || "Reference") : (S.btn_owned || "Owned")}</div>
+      <label>${S.btn_key}<input class="ab-key-capture" value=${slot.key || ""} readonly
+        onKeyDown=${(e) => {
+          if (e.key === " " || e.key === "Escape") return;   // reserved / cancel
+          e.preventDefault();
+          postCmd("set_button", { action: "set_key", page: slot.page, row: slot.row, col: slot.col, key: e.key });
+        }} /></label>
+      <button onClick=${() => postCmd("set_button", { action: "remove", page: slot.page, row: slot.row, col: slot.col })}>${S.btn_remove}</button>
+    </div></details>` : null;
   return html`<div class="inspector">
     <div class="insp-header">${cue.number} · ${cue.name || cue.type}</div>
+    ${abSection}
     <details open><summary>${S.tab_basics}</summary>
       <${BasicsTab} cue=${cue} /></details>
     ${!isGroup && desc ? html`<details open><summary>${cue.type}</summary>

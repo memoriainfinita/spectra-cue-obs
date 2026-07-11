@@ -502,7 +502,8 @@ function App({ st }) {
         </div>`}
       ${L.inspectorHidden ? null : html`
         <div class="col-divider" onPointerDown=${onInspectorResizeDown}></div>
-        <${Inspector} st=${st} store=${store} />`}
+        <${Inspector} st=${st} store=${store}
+          abSelected=${(uiState.abEdit && !L.buttonsHidden) ? uiState.abSelected : null} />`}
     </div>
     ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}
     <${ConfirmModal} st=${st} />

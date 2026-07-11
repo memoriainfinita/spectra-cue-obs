@@ -70,11 +70,11 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
   return html`<div class=${"ab-panel" + (editing ? " editing" : "")} tabindex="0" onKeyDown=${onPanelKey}>
     <div class="ab-header">
       <span class="ab-title">${S.panel_buttons}</span>
-      <button class=${editing ? "" : "active"} onClick=${() => setUi({ abEdit: false, abCreating: null })}>${S.btn_play}</button>
+      <button class=${editing ? "" : "active"} onClick=${() => setUi({ abEdit: false, abCreating: null, abSelected: null })}>${S.btn_play}</button>
       <button class=${editing ? "active" : ""} onClick=${() => setUi({ abEdit: true })}>${S.btn_edit}</button>
       <span class="ab-pages">
         ${Array.from({ length: show.button_pages || 1 }, (_, i) => html`
-          <button class=${i === page ? "active" : ""} onClick=${() => setUi({ abPage: i, abCreating: null })}>${i + 1}</button>`)}
+          <button class=${i === page ? "active" : ""} onClick=${() => setUi({ abPage: i, abCreating: null, abSelected: null })}>${i + 1}</button>`)}
       </span>
     </div>
     <div class="ab-grid" style=${`grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)`}>
@@ -86,7 +86,9 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
 function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
   const live = cue && st.live[cue.id];
   const color = cue && cue.color ? "#" + cue.color.toString(16).padStart(6, "0") : null;
-  const cls = ["ab-cell", slot ? "filled" : "empty", live ? "running" : "",
+  const selected = editing && ui.abSelected &&
+    ui.abSelected.page === page && ui.abSelected.row === r && ui.abSelected.col === c;
+  const cls = ["ab-cell", slot ? "filled" : "empty", live ? "running" : "", selected ? "selected" : "",
                cue && st.broken.has(cue.id) ? "broken" : (slot && !cue ? "dangling" : "")].join(" ");
   const creating = editing && ui.abCreating &&
     ui.abCreating.page === page && ui.abCreating.row === r && ui.abCreating.col === c;
@@ -108,8 +110,11 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
   }
 
   const onDown = editing && slot ? (e) => onCellPointerDown(e, page, r, c) : null;
-  // Play mode: left-click fires, right-click stops; dangling cells are inert.
-  const onClick = !editing && cue ? () => postCmd("play_cue", { cue_id: cue.id }) : null;
+  // Play mode: left-click fires (dangling cells inert). Edit mode: click selects
+  // the button so the inspector can configure it.
+  const onClick = editing
+    ? (slot ? () => setUi({ abSelected: { page, row: r, col: c } }) : null)
+    : (cue ? () => postCmd("play_cue", { cue_id: cue.id }) : null);
   const onContextMenu = !editing && slot
     ? (e) => { e.preventDefault(); if (cue) postCmd("stop_cue", { cue_id: cue.id }); } : null;
   return html`<div class=${cls} data-r=${r} data-c=${c}
