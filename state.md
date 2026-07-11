@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-10
+last_updated: 2026-07-11
 ---
 
 # plugin spectra v0 — State
@@ -35,6 +35,17 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
   Ejecutar `core\build\Debug\spectra-core-tests.exe`.
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
+
+### Sondas CDP (UI offline contra dev_server)
+
+Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
+- El valor de `Runtime.evaluate` llega en `msg.result.result.value` (doble anidamiento);
+  leerlo un nivel arriba devuelve siempre `null`. No `JSON.stringify` la promesa envolvente
+  (serializa a `{}`/null); usar `awaitPromise:true` + `returnByValue:true`.
+- Chrome headless solo entrega el `pointerup` del **primer** gesto por sesión de página;
+  los siguientes quedan encolados (ni waits, ni buttons:0, ni flush-move lo arreglan).
+  Navegar fresco (`Page.navigate`) antes de cada gesto de arrastre.
+- Ventana baja recorta filas fuera del `.cuelist` (scroll propio); usar `--window-size 1400,1400`.
 
 ### Plugin OBS (spectra-obs.dll)
 
@@ -96,12 +107,10 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [x] Mini-slice "UI fixes" (sesión 26, commit `116cc8f`): colores en filas (tinte + franja),
   target última columna, doble click edita celdas, tiempos `m:ss.mmm` (timefmt.mjs).
   Verificado por CDP offline; **pendiente smoke del usuario en OBS** (ya relanzado con la UI nueva)
-- [ ] Slice "ergonomía de layout" (spec+plan escritos sesión 27, antes del cart): paneles lateral e
-  inferior redimensionables y ocultables, target legible por ambos extremos, y drag & drop para
-  reordenar y meter/sacar cues de grupos (`move_cue` ya acepta lista/padre/índice). Columnas
-  redimensionables descartadas (autoajustan; target se resuelve con middle-ellipsis). Spec
-  `docs/superpowers/specs/2026-07-10-spectra-layout-ergonomics-design.md`, plan (8 tareas UI-only)
-  `docs/superpowers/plans/2026-07-10-spectra-layout-ergonomics.md`. **Ejecutar inline la próxima sesión**
+- [x] Slice "ergonomía de layout" (spec+plan sesión 27): paneles lateral e inferior redimensionables
+  y ocultables, target middle-ellipsis, y drag & drop para reordenar y meter/sacar cues de grupos.
+  Ejecutado inline sesión 28 (8 tareas UI-only + fix de selección de texto), smoke del usuario OK.
+  Columnas redimensionables descartadas (autoajustan)
 - [ ] Slice "fades UI": crear fade cues desde la UI y editar sus params + fade in/out por cue en
   el inspector (= gap-check nº 1; el core ya lo ejecuta, `test_fades.cpp`)
 - [ ] Slice "playlist repeat/shuffle": opciones del modo playlist (repetir lista, aleatorio);
@@ -424,3 +433,29 @@ indicadora. Verificación offline: `node --test`, `node --check`, sonda CDP cont
 afirmando por `/api/lastpost`. Fuente de strings verificada: único `host/data/ui/strings.json` (sin `.ini`).
 
 Decisión del usuario: **ejecutar inline la próxima sesión** (patrón de todos los slices).
+
+### 2026-07-11 — Sesión 28: slice "ergonomía de layout" ejecutado y cerrado
+
+Plan de layout ergonomics ejecutado inline (executing-plans), directo en master, un commit por
+tarea. 8 tareas UI-only (sin rebuild de dll): `layout.mjs` (persistencia+clamps, 6 tests node,
+`bea2383`); inspector redimensionable + localStorage (`3523e37`); panel inferior con altura propia
+`--bottom-h` + relleno interior (`0cb8883`); paneles ocultables con toggles en Transport (`6963a73`);
+target middle-ellipsis (`t-start`/`t-end`, columna 150px, `b0dc5fe`); `dnd_drop.mjs` (off-by-one +
+guard descendiente, 8 tests node, `cc9345e`); drag & drop cableado con línea indicadora (`bc533ac`);
+checklist smoke (`d3863e9`). El `move_cue` emitido reusa la forma ya existente (`app.js:103`), backend
+sin tocar. Suites node: 14 nuevas (layout 6 + dnd 8).
+
+Verificación offline por CDP contra `dev_server.py` (fixture ya traía grupo timeline + `/api/lastpost`):
+5 sondas verdes — resize 320→400, bottom 220→280, hide (ambos paneles + persistencia), target
+`audio`+`/loop.wav`, dnd reorder→`index:1` (off-by-one) e into→`parent_id:g1,index:2`. Tres trampas
+de la sonda (no del código de producto; plegadas a Build → "Sondas CDP"): (1) `evalJs` del plan leía
+la respuesta CDP un nivel de anidamiento de menos → siempre `null` (misma clase que el bug de sesión 23);
+(2) headless solo entrega el `pointerup` del primer gesto por sesión de página → navegar fresco antes
+de cada arrastre; (3) ventana baja recortaba las filas del grupo tras el panel inferior → `--window-size
+1400,1400`. El gesto de arrastre aislado siempre funcionó (código correcto).
+
+UI desplegada a `%ProgramData%`, OBS (Steam) relanzado por mí. Smoke del usuario: todo OK. Un feedback:
+al arrastrar se seleccionaba el texto de la tabla → fix acotado al gesto (`body.dragging { user-select:
+none }`, clase puesta al superar el umbral y quitada en cleanup; cubre soltar y Escape; `60f9f41`),
+CDP-verificado y redesplegado. Usuario validó: perfecto. **Slice cerrado.** Siguiente: 3c-2 cart
+(vista web incorporada, no plugin).
