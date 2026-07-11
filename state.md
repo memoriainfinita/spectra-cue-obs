@@ -54,13 +54,15 @@ Método del precedente (sesiones 16 y 32), la única vía para bugs específicos
   `...\bin\64bit`). El obs-browser expone DevTools en `:9222`.
 - El websocket al target necesita `suppress_origin=True` (CEF 127 rechaza el handshake por Origin).
   Target por título "Spectra", url `http://127.0.0.1:<puerto-bridge>/`.
-- El `dev_server.py` stock **no sirve** para bugs de refresco: no muta el snapshot ni emite `show_edited`.
-  Usar el bridge fiel `tools/debug/dev_server_faithful.py` para el camino real offline.
+- `host/tools/dev_server.py` muta el snapshot y emite `show_edited` para `set_button`/`set_button_grid`
+  (fusión del "faithful" de sesión 32, verificada en ejecución 13/13 en sesión 33; el faithful se borró).
+  Para el resto de comandos sigue enlatado: un bug de refresco de otro comando exigirá extenderlo igual.
+  El snapshot muta entre sondas: reiniciar el server entre pruebas.
 - Capturar excepciones a nivel protocolo (sobrevive recargas): `Runtime.exceptionThrown`. Ver
   `tools/debug/obs_listen.py`. El `window.__errs` in-page se pierde si la página recarga.
 - Herramientas verificadas persistidas en `tools/debug/` (sesión 33): `obs_listen.py` (listener de
-  excepciones), `obs_probe.py`/`obs_verify.py` (conducción del panel por CDP), `dev_server_faithful.py`
-  (:8766), `probe.py`. Puerto del bridge real: efímero, se saca de la url del target CDP; token:
+  excepciones), `obs_probe.py`/`obs_verify.py` (conducción del panel por CDP), `probe.py`.
+  Puerto del bridge real: efímero, se saca de la url del target CDP; token:
   `window.SPECTRA_TOKEN` (leerlo por `Runtime.evaluate`). NO reescribirlas de cero.
 - OJO caché CEF: `http_response` no manda cabeceras de caché; recargar con `Page.reload{ignoreCache:true}`
   o el panel puede correr JS viejo pese a redesplegar.
@@ -239,9 +241,10 @@ usuario quizá no), o (b) las `key` no bastan para el detonante del `<select>` n
    change/blur, `action_buttons.js` ramas de create).
 3. Implementar el **error boundary en `draw()`** (la hardening de `2be25ed` nunca hecha) como red robusta.
 
-Herramientas reusables: `dev_server_faithful.py` (:8766, bridge fiel), `obs_listen.py`
-(CDP→OBS :9222, captura de excepciones), `obs_verify.py`/`obs_probe.py` (conducción del panel por CDP)
-— persistidas en `tools/debug/` en sesión 33 (antes morían con el scratchpad por-sesión).
+Herramientas reusables: `obs_listen.py` (CDP→OBS :9222, captura de excepciones),
+`obs_verify.py`/`obs_probe.py` (conducción del panel por CDP) — persistidas en `tools/debug/` en
+sesión 33 (antes morían con el scratchpad por-sesión). El `dev_server_faithful.py` se fusionó en
+`host/tools/dev_server.py` en sesión 33 (verificado 13/13 en ejecución) y se borró.
 Sin commits de código verificado como funcional: el fix de keys + divisor está desplegado pero NO confirmado.
 
 ### 2026-07-09 — Sesión 22: 3c reordenado y 3c-3 (editor timeline) diseñado y planificado

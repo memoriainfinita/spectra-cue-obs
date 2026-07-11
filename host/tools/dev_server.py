@@ -2,11 +2,17 @@
 # Dev-only stand-in for the bridge: serves host/data/ui with a fake token,
 # a canned snapshot and a slow SSE heartbeat, so the UI runs in a normal
 # browser without OBS. Not part of the plugin.
-import http.server, json, os, time
+# set_button / set_button_grid mutate the snapshot and emit show_edited over
+# SSE like the real bridge, so the update path (show_edited -> resync ->
+# applySnapshot -> render) is exercised offline. Other commands stay canned.
+# The snapshot mutates across probes: restart the server between test runs.
+import http.server, json, os, time, copy, threading
 
 UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
 TOKEN = "devtoken"
 LAST_POST = {}   # last command received, exposed at /api/lastpost for drag probes
+LOCK = threading.Lock()
+GENERATION = 0   # bumped on every mutating command -> SSE emits show_edited
 SNAPSHOT = {
     "show": {"format_version": 3, "name": "Dev Show", "active_list_id": "L",
              "button_rows": 4, "button_cols": 6, "button_pages": 2,
@@ -99,6 +105,77 @@ DESCRIPTORS = {
          "extra": {"values": ["fit", "fill", "stretch"]}}]},
 }
 
+def _same(s, p, r, c):
+    return s.get("page") == p and s.get("row") == r and s.get("col") == c
+
+
+def _without(layout, p, r, c):
+    return [s for s in layout if not _same(s, p, r, c)]
+
+
+def apply_set_button(cmd):
+    show = SNAPSHOT["show"]
+    layout = show.get("button_layout", [])
+    action = cmd.get("action")
+    p, r, c = cmd.get("page"), cmd.get("row"), cmd.get("col")
+    if action == "create":
+        t = cmd.get("type", "audio")
+        # Owned cue mirrors the bridge cue_to_json shape (show_io.cpp:162-183);
+        # params = default_params of the type.
+        default_params = {
+            "audio": {"file": "", "bus": "main", "volume": 1.0, "loop": False, "rate": 1.0},
+            "video": {"file": "", "bus": "main", "volume": 1.0, "loop": False, "rate": 1.0,
+                      "x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0,
+                      "anchor": "center", "fill": "fit"},
+            "image": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0,
+                      "opacity": 1.0, "anchor": "center", "fill": "fit"},
+        }.get(t, {})
+        owned = {"id": f"own_{p}_{r}_{c}", "number": str(90 + len(layout)),
+                 "name": "", "notes": "", "color": 0, "type": t, "target": "",
+                 "pre_wait_ms": 0, "post_wait_ms": 0,
+                 "next_action": "do_nothing", "retrigger": "restart",
+                 "armed": True, "group_mode": "none",
+                 "children": [], "params": default_params}
+        show["button_layout"] = _without(layout, p, r, c) + [
+            {"page": p, "row": r, "col": c, "key": "", "cue": owned}]
+    elif action == "remove":
+        show["button_layout"] = _without(layout, p, r, c)
+    elif action == "assign_ref":
+        show["button_layout"] = _without(layout, p, r, c) + [
+            {"page": p, "row": r, "col": c, "key": "", "cue_ref": cmd.get("cue_id")}]
+    elif action == "move":
+        tp, tr, tc = cmd.get("to_page"), cmd.get("to_row"), cmd.get("to_col")
+        src = next((s for s in layout if _same(s, p, r, c)), None)
+        if src:
+            dst = next((s for s in layout if _same(s, tp, tr, tc)), None)
+            nxt = _without(_without(layout, p, r, c), tp, tr, tc)
+            nxt.append({**src, "page": tp, "row": tr, "col": tc})
+            if dst:
+                nxt.append({**dst, "page": p, "row": r, "col": c})
+            show["button_layout"] = nxt
+    elif action == "set_key":
+        key = cmd.get("key", "")
+        new = []
+        for s in layout:
+            if _same(s, p, r, c):
+                new.append({**s, "key": key})
+            elif key and s.get("key") == key:
+                new.append({**s, "key": ""})
+            else:
+                new.append(s)
+        show["button_layout"] = new
+
+
+def apply_set_button_grid(cmd):
+    show = SNAPSHOT["show"]
+    if "rows" in cmd:
+        show["button_rows"] = cmd["rows"]
+    if "cols" in cmd:
+        show["button_cols"] = cmd["cols"]
+    if "pages" in cmd:
+        show["button_pages"] = cmd["pages"]
+
+
 class H(http.server.SimpleHTTPRequestHandler):
     # On Windows, mimetypes may map .js to text/plain via the registry, which
     # blocks ES modules. Pin the ones the UI needs.
@@ -121,7 +198,8 @@ class H(http.server.SimpleHTTPRequestHandler):
         if self.path.startswith("/api/lastpost"):
             self._json(LAST_POST); return
         if self.path.startswith("/api/snapshot"):
-            self._json(SNAPSHOT)
+            with LOCK:
+                self._json(copy.deepcopy(SNAPSHOT))
         elif self.path.startswith("/api/descriptors"):
             self._json(DESCRIPTORS)
         elif self.path.startswith("/api/events"):
@@ -129,14 +207,25 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
             i = 0
+            tick = 0
+            seen_gen = GENERATION
             try:
                 while True:
-                    for cid in ("c1", "g1"):
-                        ev = {"type": "cue_progress", "cue_id": cid, "list_id": "L",
-                              "message": "", "progress": (i % 40) / 40.0,
-                              "position": i * 100, "time": i * 100}
+                    # A mutating command bumped GENERATION: emit show_edited
+                    # like the bridge signalling an edit.
+                    if GENERATION != seen_gen:
+                        seen_gen = GENERATION
+                        ev = {"type": "show_edited"}
                         self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
-                    self.wfile.flush(); i += 1; time.sleep(0.5)
+                        self.wfile.flush(); i += 1
+                    if tick % 5 == 0:   # heartbeat pair every 0.5 s, as before
+                        for cid in ("c1", "g1"):
+                            ev = {"type": "cue_progress", "cue_id": cid, "list_id": "L",
+                                  "message": "", "progress": (i % 40) / 40.0,
+                                  "position": i * 100, "time": i * 100}
+                            self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
+                        self.wfile.flush(); i += 1
+                    tick += 1; time.sleep(0.1)
             except (BrokenPipeError, ConnectionAbortedError):
                 pass
         elif self.path == "/":
@@ -153,10 +242,15 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
         cmd = json.loads(self.rfile.read(n).decode() or "{}")
-        global LAST_POST
+        global LAST_POST, GENERATION
         LAST_POST = cmd
         print("cmd:", cmd)
         resp = {"ok": True}
+        with LOCK:
+            if cmd.get("cmd") == "set_button":
+                apply_set_button(cmd); GENERATION += 1
+            elif cmd.get("cmd") == "set_button_grid":
+                apply_set_button_grid(cmd); GENERATION += 1
         if cmd.get("cmd") == "undo":
             resp["data"] = {"undo_label": None, "redo_label": "Add cue 3"}
         elif cmd.get("cmd") == "redo":
