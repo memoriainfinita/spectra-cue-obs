@@ -37,6 +37,12 @@ TEST_CASE("curve json round-trip", "[fades]") {
     REQUIRE(curve_from_json(curve_to_json(Curve{})).shape == Curve::Shape::linear);
 }
 
+TEST_CASE("curve json accepts a plain shape string", "[fades]") {
+    REQUIRE(curve_from_json(nlohmann::json("ease_in")).shape == Curve::Shape::ease_in);
+    REQUIRE(curve_from_json(nlohmann::json("s_curve")).shape == Curve::Shape::s_curve);
+    REQUIRE(curve_from_json(nlohmann::json("nonsense")).shape == Curve::Shape::linear);
+}
+
 TEST_CASE("fade cue fades every live instance of its target", "[fades]") {
     Fixture f;
     Cue& a = f.add_cue("1");

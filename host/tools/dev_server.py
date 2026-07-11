@@ -50,7 +50,12 @@ SNAPSHOT = {
                       "next_action": "do_nothing", "armed": True, "group_mode": "none",
                       "children": [],
                       # existing in-point: a left-drag can both advance and restore it
-                      "params": {"bus": "main", "volume": 1.0, "media_in_ms": 500}}]}]}]},
+                      "params": {"bus": "main", "volume": 1.0, "media_in_ms": 500}}]}
+                 ,{"id": "f1", "number": "4", "name": "Fade out intro", "type": "fade",
+                  "target": "c1", "pre_wait_ms": 0, "post_wait_ms": 0,
+                  "next_action": "do_nothing", "armed": True, "group_mode": "none",
+                  "children": [],
+                  "params": {"param": "", "to": 0.0, "curve": "linear", "stop_target": True}}]}]},
     # g1b preselected: the inspector shows a media cue (Media in/out fields) and
     # the Timeline tab still resolves via the ancestor group (option B).
     "live": [], "playheads": {"L": "g1b"}, "active_list_id": "L",
@@ -104,6 +109,13 @@ DESCRIPTORS = {
          "extra": {"values": ["top_left", "center", "bottom_right"]}},
         {"key": "fill", "label": "Fill mode", "kind": "enum",
          "extra": {"values": ["fit", "fill", "stretch"]}}]},
+    "fade": {"schema_version": 1, "default_fade_param": None, "properties": [
+        {"key": "target_cue", "label": "Target cue", "kind": "cue", "extra": {}},
+        {"key": "param", "label": "Parameter (blank = target default)", "kind": "string", "extra": {}},
+        {"key": "to", "label": "Fade to", "kind": "fader", "extra": {}},
+        {"key": "curve", "label": "Curve", "kind": "enum",
+         "extra": {"values": ["linear", "ease_in", "ease_out", "s_curve"]}},
+        {"key": "stop_target", "label": "Stop target at end", "kind": "bool", "extra": {}}]},
 }
 
 def _same(s, p, r, c):
@@ -252,6 +264,11 @@ class H(http.server.SimpleHTTPRequestHandler):
                 apply_set_button(cmd); GENERATION += 1
             elif cmd.get("cmd") == "set_button_grid":
                 apply_set_button_grid(cmd); GENERATION += 1
+            elif cmd.get("cmd") == "select":
+                # Reflect the playhead like the bridge does, so probes can put
+                # any fixture cue in the inspector.
+                SNAPSHOT["playheads"]["L"] = cmd.get("cue_id", "")
+                GENERATION += 1
         if cmd.get("cmd") == "undo":
             resp["data"] = {"undo_label": None, "redo_label": "Add cue 3"}
         elif cmd.get("cmd") == "redo":

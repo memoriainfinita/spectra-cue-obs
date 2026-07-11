@@ -385,7 +385,12 @@ function CueRow({ cue, st, depth }) {
       <${EditCell} cue=${cue} field="post_wait_ms" start=${formatMs(cue.post_wait_ms)}
         onCommit=${commitTime("post_wait_ms")} display=${formatMs(cue.post_wait_ms)} />
       <${NextActionCell} cue=${cue} commitCue=${commitCue} />
-      <td class="target">${targetSpans(cue.target || "")}</td>
+      <td class="target">${cue.type === "fade"
+        ? (() => {   // fade targets a cue: show its number/name, not the raw id
+            const t = cue.target ? findCue(st.show, cue.target) : null;
+            return t ? "→ " + t.number + " · " + (t.name || t.type) : "";
+          })()
+        : targetSpans(cue.target || "")}</td>
       <td class="actions">
         ${!live
           ? html`<button title=${S.play}

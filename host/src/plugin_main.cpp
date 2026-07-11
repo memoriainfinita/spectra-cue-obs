@@ -9,6 +9,7 @@
 #include <spectra/engine_thread.h>
 #include <spectra_host/app_settings.h>
 #include <spectra_host/audio_cue.h>
+#include <spectra_host/fade_cue.h>
 #include <spectra_host/image_cue.h>
 #include <spectra_host/video_cue.h>
 #include <spectra_host/bridge_commands.h>
@@ -116,6 +117,7 @@ void obs_module_post_load(void) {
     g_registry.register_type(
         std::make_shared<VideoCueType>(g_backend, *g_pool, *g_buses));
     g_registry.register_type(std::make_shared<ImageCueType>(g_backend, *g_pool));
+    g_registry.register_type(std::make_shared<FadeCueType>());
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
     g_buses->set_poster([](std::function<void(Engine&)> fn) {

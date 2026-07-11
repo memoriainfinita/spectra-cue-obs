@@ -5,6 +5,7 @@ import { postCmd } from "/api.js";
 import { toDb, volToPos, posToVol } from "/fader.js";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { resolveButtonCue } from "/action_buttons.mjs";
+import { Dropdown } from "/dropdown.js";
 
 const html = htm.bind(h);
 let S = {};
@@ -101,8 +102,21 @@ function BasicsTab({ cue }) {
   </div>`;
 }
 
+// Non-group cues a fade can act on, excluding the fade itself.
+function cueOptions(show, selfId) {
+  const out = [];
+  const walk = (cues) => cues.forEach((c) => {
+    if ((!c.group_mode || c.group_mode === "none") && c.id !== selfId)
+      out.push({ value: c.id, label: c.number + " · " + (c.name || c.type) });
+    if (c.children) walk(c.children);
+  });
+  (show.lists || []).forEach((l) => walk(l.cues));
+  return out;
+}
+
 function TypeField({ cue, prop, buses, st, store }) {
-  const isTarget = prop.key === "file";           // convention: file -> cue.target
+  // Conventions: kind "file" on key "file" and kind "cue" both edit cue.target.
+  const isTarget = prop.key === "file" || prop.kind === "cue";
   const value = isTarget ? cue.target : (cue.params || {})[prop.key];
   const set = (v) => isTarget ? commit(cue, { target: v }) : commitParam(cue, prop.key, v);
   switch (prop.kind) {
@@ -170,6 +184,11 @@ function TypeField({ cue, prop, buses, st, store }) {
             }
           }}>${S.browse}</button>
         </span></label>`;
+    case "cue":
+      // Custom dropdown, never a native <select> (CEF corrupts its commit).
+      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
+        value=${value || ""} placeholder=${S.pick_cue}
+        options=${cueOptions(st.show, cue.id)} onChange=${set} /></label>`;
     case "bus":
       return html`<label>${prop.label}<select value=${value || "main"}
         onChange=${(e) => set(e.target.value)}>
