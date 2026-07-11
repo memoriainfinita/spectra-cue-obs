@@ -60,12 +60,41 @@ Fuera:
   - Una celda vacía no es un slot: `button_layout` solo contiene botones asignados.
 - Dimensiones de rejilla, a nivel de show: `int button_rows{4}`, `int button_cols{6}`,
   `int button_pages{1}` (defaults; el 4×6 y las páginas son ajustables en Edit).
-- `Show::find_cue` debe **también** resolver las cues propias de `button_layout` (hoy busca solo en
-  `lists`; declaración en `show.h:65-67`). Sin esto, `play_cue`/`edit_cue`/`preview` no ven la cue
-  propia. [A verificar en el plan: si `play_cue` y `edit_cue` resuelven vía `find_cue` o recorren
-  listas aparte — `bridge_commands.cpp` play_cue:100, edit_cue:146.]
-- Ids: la cue propia lleva id único como cualquier cue, para que `find_cue`/`play_cue` la
-  encuentren.
+- `Show::find_cue` (hoy recorre solo `lists`, `show.cpp:45-49`) debe **también** resolver las cues
+  propias de `button_layout`, devolviendo puntero a la cue embebida (`&*slot.cue`). Verificado que
+  esto habilita, sin tocarlos, todos los verbos que resuelven por `find_cue`:
+  `Engine::trigger` (`engine.cpp:85`), `preview` (`:102`), `cue_duration` (`:330`),
+  `cue_natural_duration` (`:336`), `update_cue` (`:623`), `revalidate_cue` (`:732`), y
+  `EditCueCommand::apply/revert` (`commands.h:64,67`). El `find_cue` const delega vía const_cast
+  (`show.cpp:51-52`).
+- Ids: la cue propia lleva id único como cualquier cue.
+
+### Travesía unificada de cues (hueco central)
+
+Hoy varias operaciones recorren **solo `show.lists`**. Si no incluyen las cues propias, estas
+quedan sin numeración única, sin estado `broken`, sin duración/progreso y sin reasignación de bus.
+Añadir un helper `Show::for_each_cue(fn)` (lista recursiva + cues propias de `button_layout`) y
+enrutar por él estos sitios (todos verificados):
+
+- `Show::find_cue` y `Show::duplicate_numbers` (`show.cpp:45,116-130`).
+- `Engine::validate_all` (`engine.cpp:700-702`) — estado `broken` de las cues propias.
+- `next_auto_number` y el chequeo de número duplicado de `edit_cue` (`bridge_commands.cpp:42,154-164`)
+  — unicidad global de número (`diseno.md:21`).
+- `remove_bus`: la recolección de cues afectadas (`bridge_commands.cpp:250-258`) y el reasignado de
+  `params.bus` en `RemoveBusCommand::apply` — una cue de audio propia puede referenciar un bus.
+- `collect_durations` / `collect_naturals` del snapshot (`bridge_snapshot.cpp:23-37,74-76`).
+
+Operaciones que **siguen siendo solo de listas** (las cues propias solo se mutan vía `set_button`,
+nunca por estos): `locate` / `take_cue` / `insert_cue` / `erase_cue` / `list_of` / `select` /
+`remove_cue` / `move_cue` / `renumber`.
+
+### Numeración de la cue propia
+
+- Se crea con número único de show vía `next_auto_number` (una vez enrutado por la travesía
+  unificada, no colisiona con las de lista).
+- Excluida de `renumber` (que opera sobre el top-level de una lista; la cue propia no está en
+  ninguna): sin cambio, cae fuera por no estar en la lista.
+- El botón muestra número + nombre; en la cue propia el número es informativo (no secuenciado).
 
 ## 2. Serialización
 
@@ -76,6 +105,8 @@ Fuera:
 - Cambia claves del JSON del show. Aceptado por el usuario (proyecto temprano, casi sin shows en
   circulación). Los `.spectra` de test (`host/data/test-show.spectra:85`) y la fixture del
   `dev_server` se actualizan.
+- El snapshot del host **reutiliza `show_to_json`** (`bridge_snapshot.cpp:62`): el mismo cambio de
+  serialización propaga `button_layout`+dims a la persistencia y al snapshot. Nada de builder aparte.
 
 ## 3. Comandos (undoables)
 
@@ -84,17 +115,23 @@ Toda edición del show es un comando reversible en el core (patrón command, `di
 - `set_button_grid` — filas/cols/páginas del show.
 - `set_button` — muta un slot; el bridge lo expone con un discriminador de acción:
   - `assign_ref` — coloca en (page,row,col) un botón que referencia `cue_id`.
-  - `create` — crea en (page,row,col) un botón con cue propia nueva de cue-type `type` (params por
-    defecto del descriptor).
+  - `create` — crea en (page,row,col) un botón con cue propia nueva de cue-type `type`. Reusa el
+    mecanismo de `add_cue`: `registry().find(type)->default_params()` + número auto
+    (`bridge_commands.cpp:124-134`), pero la guarda en el slot, no en una lista.
   - `move` — mueve un botón de una celda a otra; celda destino ocupada = **swap**.
-  - `remove` — quita el botón de la rejilla; si es propio, borra su cue (sin huérfanos) tras parar
-    sus instancias vivas (como `remove_cue`).
+  - `remove` — quita el botón de la rejilla; si es propio, borra su cue (sin huérfanos).
   - `set_key` — asigna/limpia la tecla del slot; resolución de conflicto: si la tecla ya está en
     otro slot del show, se libera del anterior.
-- Editar la cue propia de un botón reutiliza **`edit_cue`** (es una cue findable). [A verificar en el
-  plan: `edit_cue` localiza/reemplaza la cue; debe cubrir también cues de `button_layout`, no solo
-  las de listas.]
-- `preview_cue` sobre una cue propia funciona igual si `find_cue` la resuelve.
+- **Parada de instancias en apply/undo**: `SetButtonCommand` declara la cue propia en
+  `cues_removed_on_apply()` (acción `remove`) y en `cues_removed_on_revert()` (acción `create`), para
+  que `Engine::execute_command`/`undo` paren sus instancias vivas antes de borrarla
+  (`engine.cpp:649-654,663-668`). Verificado que el mecanismo tolera cues no-de-lista (`list_of`
+  nulo → salta el arreglo de playhead, `stop(id)` corre igual).
+- Editar la cue propia reutiliza **`edit_cue`** sin cambios: `edit_cue` hace `find_cue(after.id)` y
+  `EditCueCommand` reemplaza vía `find_cue` (`bridge_commands.cpp:150`, `commands.h:64`) — con el
+  `find_cue` ampliado, alcanza la cue embebida. El chequeo de número duplicado de `edit_cue` se
+  enruta por la travesía unificada (§1).
+- `preview_cue` sobre una cue propia funciona igual (resuelve por `find_cue`, `engine.cpp:102`).
 
 ## 4. Layout en ventana
 
@@ -136,6 +173,9 @@ ni a localStorage).
 - Estado en vivo: sonando + barra de progreso (keyed por id de cue, igual que la lista).
 - Badges broken / disarmed.
 - Sin label personalizado en v1.
+- **Referencia colgante**: si se borra la cue referenciada, `cue_ref` queda sin resolver
+  (`find_cue` → null; `play_cue` no-op). v1: el botón se pinta como no-resuelto/broken, no se
+  autoborra. Las cues propias no tienen este caso (viven en el botón).
 
 ## 8. Teclas locales del panel
 
@@ -149,28 +189,41 @@ ni a localStorage).
 
 ## 9. Inspector
 
-- Al seleccionar un botón en Edit: sección "Action Button" encima del inspector normal:
-  - cue asignada (nombre); si es referencia, indicación de a qué lista apunta.
-  - captura de tecla.
-  - "Remove" (quita de la rejilla).
-- Si el botón es **propio**: debajo, el inspector normal de esa cue (identidad, tiempos, params por
-  descriptor) — es una cue editable.
-- Si el botón es **referencia**: editar sus params se hace sobre la cue en su lista (el botón solo
-  apunta).
+**Hueco grave verificado.** Hoy el `Inspector` toma la cue del **playhead dentro de `list.cues`**
+(`inspector.js:195-196`). Una cue propia de botón (no está en ninguna lista, no tiene playhead)
+**nunca** podría mostrarse así, y `engine.select` usa `list_of` (`engine.cpp:69`) → no-op para cues
+propias, y para referencias movería el playhead de la lista al pulsar en Edit. Por eso:
+
+- **Selección de botón = estado UI-local** (slot seleccionado: page/row/col), no `engine.select`.
+- El `Inspector` resuelve su cue así: si hay botón seleccionado, la cue del botón (propia = la cue
+  embebida de `st.show.button_layout`; referencia = `find` por id en todas las listas); si no,
+  la del playhead (comportamiento actual). Hay que generalizar `inspector.js:195-196` para aceptar
+  una cue de fuente distinta al playhead.
+- Sección "Action Button" (visible con botón seleccionado): cue asignada (nombre; si es referencia,
+  a qué lista apunta), captura de tecla, "Remove".
+- Botón **propio**: debajo, el inspector normal de esa cue (editable; los `edit_cue` viajan y
+  aterrizan vía `find_cue` ampliado).
+- Botón **referencia**: editar params actúa sobre la cue en su lista (el botón solo apunta).
 
 ## Arquitectura / archivos
 
 Core (C++):
-- `show.h`: `ButtonSlot` (rename + `key` + payload `cue_ref`/`cue`), `Show::button_layout` +
-  `button_rows/cols/pages`, `find_cue` amplía a botones.
+- `show.h`/`show.cpp`: `ButtonSlot` (rename + `key` + payload `cue_ref`/`cue`), `Show::button_layout`
+  + `button_rows/cols/pages`; helper `Show::for_each_cue`; `find_cue` y `duplicate_numbers` enrutados
+  por él.
+- `engine.cpp`: `validate_all` enrutado por `for_each_cue` (broken de cues propias).
 - `show_io.cpp`: serialización nueva (a nivel de show).
-- Comandos: `SetButtonCommand`, `SetButtonGridCommand` (patrón command existente); reutilizar
-  `edit_cue`/`remove_cue`/`play_cue`/`preview_cue` para las cues propias.
+- `commands.h`/comandos: `SetButtonCommand`, `SetButtonGridCommand` (patrón command existente), con
+  `cues_removed_on_apply/revert` para la cue propia; `RemoveBusCommand::apply` enrutado por
+  `for_each_cue`. `edit_cue`/`play_cue`/`preview_cue` sirven a las cues propias sin cambio (vía
+  `find_cue`).
 
 Host:
-- `bridge_commands.cpp`: comandos `set_button` (con discriminador de acción) y `set_button_grid`.
-- Snapshot: arrastra `button_layout` + dims (la serialización del show ya los lleva). Verificar que
-  el snapshot del host emite la nueva forma.
+- `bridge_commands.cpp`: comandos `set_button` (con discriminador de acción) y `set_button_grid`;
+  `next_auto_number`, el chequeo de número de `edit_cue` y la recolección de `remove_bus` enrutados
+  por `for_each_cue`.
+- `bridge_snapshot.cpp`: `collect_durations`/`collect_naturals` incluyen las cues propias (recorren
+  solo `lists` hoy, `:74-76`). `show_to_json` ya arrastra `button_layout`+dims al snapshot (`:62`).
 - `host/data/test-show.spectra` y `host/tools/dev_server.py`: fixtures actualizadas (botones de
   referencia y propios, dims, páginas).
 
@@ -189,7 +242,8 @@ UI:
 
 - Tests core (TDD): rename, `find_cue` con cue propia, comandos `set_button`/`set_button_grid`
   (colocar/mover/swap/remove/create/set_key) con undo, serialización round-trip (referencia y
-  propia).
+  propia). Travesía unificada: número único global con cues propias, `validate_all` marca broken una
+  cue propia, `remove_bus` reasigna una cue de audio propia, parada de instancias al remove/undo.
 - Tests host (TDD): comandos de bridge, snapshot con la nueva forma.
 - Tests node del módulo puro `action_buttons.mjs`.
 - Sonda CDP offline contra `dev_server.py`: render de rejilla y páginas, Edit/Play, arrastre desde
@@ -200,6 +254,29 @@ UI:
 - Smoke manual del usuario en OBS al final: disparo real (audio a oído, vídeo a vista), botón propio
   (crear una acción de audio suelta y dispararla), teclas con foco, persistencia del layout de
   botones en el show file (save/open) y de la columna en localStorage.
+
+## Huecos cerrados (verificados contra el código)
+
+Caza de huecos leyendo el código, no el doc. Cerrados:
+
+1. **Travesía unificada (central).** `find_cue`, `duplicate_numbers`, `validate_all`,
+   `next_auto_number`, el chequeo de número de `edit_cue`, `remove_bus` y `collect_durations/naturals`
+   recorren solo `lists`. Sin incluir las cues propias, estas quedan sin broken, sin duración/progreso,
+   sin unicidad de número y sin reasignación de bus. Fix: helper `Show::for_each_cue` (§1).
+2. **Reuso por `find_cue`.** trigger/preview/duration/edit/revalidate resuelven por `find_cue`
+   (`engine.cpp:85,102,330,336,623,732`): ampliarlo los habilita para cues propias sin tocarlos.
+3. **Snapshot = `show_to_json`** (`bridge_snapshot.cpp:62`): un solo cambio de serialización sirve a
+   persistencia y snapshot.
+4. **Parada de instancias** al borrar/undo de cue propia vía `cues_removed_on_apply/revert`
+   (`engine.cpp:649-668`), mecanismo verificado tolerante a cues no-de-lista.
+5. **Inspector (grave).** Toma la cue del playhead en `list.cues` (`inspector.js:195-196`); no puede
+   mostrar una cue propia. Fix: selección UI-local del botón + resolución de cue independiente del
+   playhead (§9).
+6. **`select` no vale para botones** (`engine.cpp:69`, `list_of`): la selección es UI-local.
+7. **`create` reusa `add_cue`** (`default_params` + auto-número, `bridge_commands.cpp:124-134`).
+8. **Referencia colgante** al borrar la cue referenciada: botón no-resuelto, no autoborrado (§7).
+9. **`execute_command` emite `show_edited`** (`engine.cpp:656`): el resync repinta botones tras cada
+   `set_button`.
 
 ## Deviación de diseno.md (a actualizar al cierre)
 
