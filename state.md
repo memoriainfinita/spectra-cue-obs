@@ -47,6 +47,20 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
   Navegar fresco (`Page.navigate`) antes de cada gesto de arrastre.
 - Ventana baja recorta filas fuera del `.cuelist` (scroll propio); usar `--window-size 1400,1400`.
 
+### Sondas CDP contra el CEF VIVO de OBS (para bugs que no reproducen offline)
+
+Método del precedente (sesiones 16 y 32), la única vía para bugs específicos del CEF de OBS:
+- Relanzar OBS con el flag: `obs64.exe --disable-updater --remote-debugging-port=9222` (CWD en
+  `...\bin\64bit`). El obs-browser expone DevTools en `:9222`.
+- El websocket al target necesita `suppress_origin=True` (CEF 127 rechaza el handshake por Origin).
+  Target por título "Spectra", url `http://127.0.0.1:<puerto-bridge>/`.
+- El `dev_server.py` stock **no sirve** para bugs de refresco: no muta el snapshot ni emite `show_edited`.
+  Usar el bridge fiel `scratchpad/dev_server_faithful.py` para el camino real offline.
+- Capturar excepciones a nivel protocolo (sobrevive recargas): `Runtime.exceptionThrown`. Ver
+  `scratchpad/obs_listen.py`. El `window.__errs` in-page se pierde si la página recarga.
+- OJO caché CEF: `http_response` no manda cabeceras de caché; recargar con `Page.reload{ignoreCache:true}`
+  o el panel puede correr JS viejo pese a redesplegar.
+
 ### Plugin OBS (spectra-obs.dll)
 
 Reusa los deps ya descargados de la PoC en `poc/.deps/`: obs-studio 31.1.1 + obs-deps/qt6
@@ -93,14 +107,20 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     (ver abajo). Superficie única de show; cada botón dispara una cue con play_cue, referenciada o propia
     (cue detached embebida). Spec `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`,
     plan `docs/superpowers/plans/2026-07-11-spectra-action-buttons.md`
-  - [ ] **BUG (sesión 31): crear botón con `+` no muestra la cue nueva en vivo** (recarga manual sí la
-    muestra). Mismo síntoma que el bug de create que arreglé quitando el `ref` del `<select>`
-    (`action_buttons.js`); el fix pasó la sonda CDP offline contra el dev_server con diagnóstico, pero el
-    usuario **sigue viéndolo en OBS real**. Posible: el resync por `show_edited` del bridge real difiere,
-    o queda otra vía de reconciliación de Preact sin resolver. **Investigar con contexto limpio.**
-  - [ ] **BUG (sesión 31): entrar/salir de modo Edit a veces DUPLICA el botón `+` de añadir página.**
-    Apunta a reconciliación de children del panel sin `key` (la barra de páginas / add-page). Probablemente
-    la misma clase de raíz que el bug de create. Revisar keys en `.ab-grid` cells y en `.ab-pages`.
+  - [ ] **BUG Action Buttons (crear botón no aparece + flood de `+` de páginas al alternar Edit) —
+    CAUSA RAÍZ CAPTURADA sesión 32, fix aplicado NO confirmado.** Un solo bug, no dos. Excepción real
+    capturada por CDP en el CEF de OBS: `DOMException: Failed to execute 'insertBefore' on 'Node'` en el
+    diff de Preact, `draw (app.js:521)`. **Misma clase que el commit `2be25ed` (sesión 16)**: un render
+    falla a mitad de diff → vdom↔DOM se desincroniza → **cada `draw` siguiente re-lanza** → el botón no
+    se pinta y cada clic/toggle acumula un `+` de página. Detonante **específico del CEF de OBS
+    (Chromium 127) + el `<select>` nativo del create**; NO reproduce en Chrome/navegador ni conduciendo
+    por CDP sintético (solo el pick manual del desplegable lo dispara). Ver entrada de sesión 32.
+    - Fix aplicado sesión 32 (desplegado, `md5` MATCH): `key` en todas las listas dinámicas de
+      `action_buttons.js` (celdas `page-r-c`, botones de página `pg-i`, `ab-addpage`, header/grid-config/grid).
+    - **Verificación CDP sintética limpia (0 excepciones, create OK, toggles sin duplicar) pero el usuario
+      dice "sigue igual" en prueba MANUAL.** Sin resolver: (a) caché del CEF sirviendo JS viejo, o (b) las
+      `key` no bastan para el detonante del `<select>` nativo. OBS se cerró antes de comprobar el código en
+      vivo. **Arrancar la próxima sesión por aquí (ver plan en sesión 32).**
 - [ ] Gap-check diseño vs código (sesión 26), en orden de importancia:
   1. Fade cues sin UI: el core ejecuta el tipo `fade` (tests en `test_fades.cpp`) pero el
      desplegable "Add cue" solo ofrece tipos registrados por el host; sin campos de inspector
@@ -153,6 +173,71 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-21 (2026-07-01 a 2026-07-08) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-11 — Sesión 32: causa raíz de los bugs de Action Buttons CAPTURADA (insertBefore en CEF); fix de keys sin confirmar
+
+Petición del usuario: no asumir nada; dos sesiones enteras (5h) sin encontrar el origen apunta a una
+asunción falsa en la doc. Debugging sistemático (systematic-debugging).
+
+**Asunciones de la doc DESMONTADAS con evidencia:**
+- "Las sondas CDP offline de sesión 31 verificaron el fix" — **imposible**: el `dev_server.py` stock ante
+  `set_button` solo guarda `LAST_POST`, **no muta el snapshot ni emite `show_edited`** (`dev_server.py:153-171`).
+  El camino real `show_edited→resync→applySnapshot→render` nunca se ejercitó offline. Verificación inválida.
+- "Reconciliación keyless como causa" (interpretación de sesión 31) — no reproducía ni forzándola.
+- Escribí un **dev_server fiel** (`scratchpad/dev_server_faithful.py`, :8766) que sí muta el snapshot y emite
+  `show_edited` como el bridge, con la forma exacta de la owned cue (`cue_to_json`, `show_io.cpp:162-183` +
+  `default_params` de image). Aun así: **create OK, sin flood, sin errores offline.** El bug NO reproduce
+  offline por más fiel que sea el entorno (confirmado también con Chrome de sistema).
+
+**Descartado con evidencia (leyendo código + log de OBS):** despliegue obsoleto (desplegado==repo byte a byte,
+`md5` de 8 archivos MATCH; dll actual Jul-11 14:05); mecánica de refresco (log de OBS: solo 3 `show_edited`,
+sin storm; `add_cue` normal refresca por la misma vía; `execute_command` emite `show_edited` `engine.cpp:656`;
+SSE lo reenvía `bridge_events.cpp:8-22`); cuelgue por probe (`avformat_open_input("")` falla rápido,
+`real_obs_backend.cpp:160`); serialización de la owned cue.
+
+**Método que funcionó (el del precedente, sesiones 15-16):** CDP contra el CEF **vivo de OBS**. Relancé OBS
+(Steam, `C:\Program Files (x86)\Steam\steamapps\common\OBS Studio\bin\64bit\obs64.exe`) con
+`--remote-debugging-port=9222`; el websocket necesita `suppress_origin=True` (CEF 127 rechaza el Origin);
+target por título "Spectra". Listener de excepciones a nivel protocolo en `scratchpad/obs_listen.py`.
+
+**CAUSA RAÍZ (capturada del CEF real, el usuario reprodujo manualmente):**
+`DOMException: Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be
+inserted is not a child of this node.` — fallo de **reconciliación de Preact en el commit al DOM**, no una
+excepción de JS en un componente. Stack: `draw (app.js:521)` ← `setUi (app.js:19)` ← handler de
+`ActionButtonsPanel`. **Idéntico patrón al commit `2be25ed` (sesión 16, "inputs 21→854 vía insertBefore"):**
+un render falla a mitad de diff → vdom↔DOM se desincroniza → cada `draw` posterior re-lanza → el botón nuevo
+no se pinta y **cada clic/toggle acumula un `+` de página**. Detonante: **CEF de OBS (Chromium 127) + el
+`<select>` nativo del create**; NO lo dispara el pick sintético por CDP (mi create automático en OBS funcionó),
+solo el desplegable nativo manual. La hardening "error boundary en `draw()`" anotada en `2be25ed` **nunca se
+implementó** (`draw` en `app.js:521` sigue sin try/catch).
+
+**Fixes aplicados y desplegados (`md5` MATCH), UI-only sin rebuild de dll:**
+- `key` en todas las listas dinámicas de `action_buttons.js`: celdas (`page-r-c`, misma clave en ambas ramas
+  de `cell()` para actualizar en sitio), botones de página (`pg-i`), `ab-addpage`, y header/grid-config/grid.
+- Signo invertido del divisor cues↔botones: `onButtonsResizeDown` (`app.js`) pasa de `ev.clientX - startX`
+  a `startX - ev.clientX` (como el inspector; arrastrar izquierda ensancha la columna de botones).
+
+**Estado sin cerrar:** verificación CDP **sintética** tras el fix = limpia (0 excepciones, create OK, 6 toggles
+`addpage=1`, nodos estables). PERO **el usuario dice "sigue igual" en prueba MANUAL**, y sospecha caché.
+Sin resolver por cierre de OBS: (a) el CEF sirve JS viejo (probable — `http_response` en `bridge_routes.cpp:72-81`
+**no manda Cache-Control/Last-Modified/ETag**; mi verificación usó `Page.reload{ignoreCache:true}`, la del
+usuario quizá no), o (b) las `key` no bastan para el detonante del `<select>` nativo.
+
+**Plan próxima sesión (arrancar por aquí):**
+1. **Resolver caché primero (canary):** relanzar OBS con `--remote-debugging-port=9222`, recargar el panel
+   cache-busted, comprobar que el `app.js` en ejecución tiene el signo del divisor arreglado. El divisor es
+   trivial y seguro: si sigue al revés tras recarga limpia → es CACHÉ (los fixes nunca llegan al panel vivo,
+   explicaría 2-3 sesiones de "fixes que no cuajan") → añadir cabeceras no-cache a `http_response` (rebuild dll)
+   o cache-bust de los módulos. Si el divisor ya va bien pero el create sigue roto → las keys no bastan.
+2. Si el código es actual y sigue roto: capturar la **PRIMERA** excepción (el origen, no la cascada) durante
+   un create **manual** desde panel limpio: resetear `window.__errs`, un solo create con el desplegable, leer
+   el stack de origen → nombra el detonante real (probable: el `<select>` desmontado durante su propio
+   change/blur, `action_buttons.js` ramas de create).
+3. Implementar el **error boundary en `draw()`** (la hardening de `2be25ed` nunca hecha) como red robusta.
+
+Herramientas reusables en scratchpad: `dev_server_faithful.py` (:8766, bridge fiel), `obs_listen.py`
+(CDP→OBS :9222, captura de excepciones), `obs_verify.py`/`obs_probe.py` (conducción del panel por CDP).
+Sin commits de código verificado como funcional: el fix de keys + divisor está desplegado pero NO confirmado.
 
 ### 2026-07-09 — Sesión 22: 3c reordenado y 3c-3 (editor timeline) diseñado y planificado
 

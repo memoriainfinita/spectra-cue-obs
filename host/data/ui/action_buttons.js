@@ -63,24 +63,24 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
   // Button keys are handled by the global window keydown (app.js) so they fire
   // whenever the app is focused, not only when this panel has focus.
   return html`<div class=${"ab-panel" + (editing ? " editing" : "")}>
-    <div class="ab-header">
+    <div key="ab-header" class="ab-header">
       <span class="ab-title">${S.panel_buttons}</span>
       <button class=${editing ? "" : "active"} onClick=${() => setUi({ abEdit: false, abCreating: null, abSelected: null })}>${S.btn_play}</button>
       <button class=${editing ? "active" : ""} onClick=${() => setUi({ abEdit: true })}>${S.btn_edit}</button>
       <span class="ab-pages">
         ${Array.from({ length: pages }, (_, i) => html`
-          <button class=${i === page ? "active" : ""} onClick=${() => setUi({ abPage: i, abCreating: null, abSelected: null })}>${i + 1}</button>`)}
-        ${editing ? html`<button class="ab-addpage" title=${S.btn_add_page}
+          <button key=${"pg-" + i} class=${i === page ? "active" : ""} onClick=${() => setUi({ abPage: i, abCreating: null, abSelected: null })}>${i + 1}</button>`)}
+        ${editing ? html`<button key="ab-addpage" class="ab-addpage" title=${S.btn_add_page}
           onClick=${() => postGrid({ pages: pages + 1 })}>${S.btn_add_page}</button>` : null}
       </span>
     </div>
-    ${editing ? html`<div class="ab-grid-config">
+    ${editing ? html`<div key="ab-grid-config" class="ab-grid-config">
       <label>${S.btn_grid_rows}<input type="number" min="1" max="16" value=${rows}
         onChange=${(e) => { const v = parseInt(e.target.value, 10); if (v >= 1) postGrid({ rows: v }); }} /></label>
       <label>${S.btn_grid_cols}<input type="number" min="1" max="16" value=${cols}
         onChange=${(e) => { const v = parseInt(e.target.value, 10); if (v >= 1) postGrid({ cols: v }); }} /></label>
     </div>` : null}
-    <div class="ab-grid" style=${`grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)`}>
+    <div key="ab-grid" class="ab-grid" style=${`grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)`}>
       ${cells}
     </div>
   </div>`;
@@ -100,8 +100,12 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
     ui.abCreating.page === page && ui.abCreating.row === r && ui.abCreating.col === c;
 
   // Empty cell in Edit: a ＋ opens a type picker that posts set_button create.
+  // key is stable per cell position (same key on the filled branch below) so
+  // Preact updates a cell in place instead of tearing DOM down — without it,
+  // keyless reconciliation desyncs and throws insertBefore in OBS's CEF.
+  const cellKey = page + "-" + r + "-" + c;
   if (editing && !slot) {
-    return html`<div class=${cls} data-r=${r} data-c=${c}>
+    return html`<div key=${cellKey} class=${cls} data-r=${r} data-c=${c}>
       ${creating
         ? html`<select class="ab-typepick"
             onChange=${(e) => { const t = e.target.value;
@@ -124,7 +128,7 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
     : (cue ? () => postCmd("play_cue", { cue_id: cue.id }) : null);
   const onContextMenu = !editing && slot
     ? (e) => { e.preventDefault(); if (cue) postCmd("stop_cue", { cue_id: cue.id }); } : null;
-  return html`<div class=${cls} data-r=${r} data-c=${c}
+  return html`<div key=${cellKey} class=${cls} data-r=${r} data-c=${c}
       style=${color ? `--ab-tint:${color}` : ""} onPointerDown=${onDown}
       onClick=${onClick} onContextMenu=${onContextMenu}>
     ${editing && slot ? html`<button class="ab-remove" title=${S.btn_remove}

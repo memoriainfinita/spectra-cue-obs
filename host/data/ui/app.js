@@ -485,7 +485,9 @@ function onInspectorResizeDown(e) {
 function onButtonsResizeDown(e) {
   e.preventDefault();
   const startX = e.clientX, startW = uiState.layout.buttonsWidth;
-  const move = (ev) => setLayout({ buttonsWidth: clampButtonsWidth(startW + (ev.clientX - startX)) }, false);
+  // Divider sits on the LEFT edge of the buttons column (same as the inspector),
+  // so dragging left must GROW it: startX - clientX, not clientX - startX.
+  const move = (ev) => setLayout({ buttonsWidth: clampButtonsWidth(startW + (startX - ev.clientX)) }, false);
   const up = () => {
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", up);
