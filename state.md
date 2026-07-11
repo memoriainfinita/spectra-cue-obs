@@ -173,6 +173,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   `<select>` nativo corrompe el commit de Preact en el CEF; hoy los del inspector funcionan y el
   usuario decidió dejarlos)
 - [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
+- [ ] Cues a más de un bus: hoy una cue de audio referencia un solo bus (`params.bus`); poder
+  enviarla a varios buses a la vez. Toca modelo de params, attach/mezcla del host y UI del
+  inspector. Petición del usuario (sesión 34)
 - [ ] Sesión de análisis "ejes de extensibilidad de spectra" (brainstorming + spec propia): el usuario
   quiere que los plugins de terceros puedan añadir no solo cue-types (único eje hoy, `diseno.md` §2)
   sino también superficies de UI y funcionalidad de core. Preguntas de fondo: UI de terceros sin romper
