@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -126,6 +127,41 @@ public:
 private:
     int rows_, cols_, pages_;
     int br_{0}, bc_{0}, bp_{0};
+};
+
+// Full-replace of the Action Buttons layout, undoable (spec §3, §4). Owned
+// button cues that disappear (removed or overwritten) are reported so the
+// Engine stops their live instances. before/after are supplied by the caller
+// (mirrors RemoveBusCommand's affected list) because the Engine queries
+// cues_removed_on_apply() before apply() runs.
+class SetButtonCommand : public Command {
+public:
+    SetButtonCommand(std::string label, std::vector<ButtonSlot> before,
+                     std::vector<ButtonSlot> after)
+        : label_(std::move(label)), before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override { show.button_layout = after_; }
+    void revert(Show& show) override { show.button_layout = before_; }
+    std::string label() const override { return label_; }
+    std::vector<std::string> cues_removed_on_apply() const override {
+        return owned_lost(before_, after_);
+    }
+    std::vector<std::string> cues_removed_on_revert() const override {
+        return owned_lost(after_, before_);
+    }
+
+private:
+    static std::vector<std::string> owned_lost(const std::vector<ButtonSlot>& from,
+                                               const std::vector<ButtonSlot>& to) {
+        std::set<std::string> kept;
+        for (const auto& s : to) if (s.cue) kept.insert(s.cue->id);
+        std::vector<std::string> lost;
+        for (const auto& s : from)
+            if (s.cue && kept.find(s.cue->id) == kept.end()) lost.push_back(s.cue->id);
+        return lost;
+    }
+    std::string label_;
+    std::vector<ButtonSlot> before_;
+    std::vector<ButtonSlot> after_;
 };
 
 class AddBusCommand : public Command {

@@ -4,7 +4,11 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/commands.h>
 #include <spectra/cue_number.h>
+#include <spectra/engine.h>
 #include <spectra/show.h>
+
+#include "fake_cue_type.h"
+#include "simulated_clock.h"
 
 using namespace spectra;
 
@@ -54,4 +58,45 @@ TEST_CASE("SetButtonGridCommand sets and reverts grid dims", "[action-buttons]")
     REQUIRE(s.button_rows == 4);
     REQUIRE(s.button_cols == 6);
     REQUIRE(s.button_pages == 1);
+}
+
+TEST_CASE("SetButtonCommand replaces layout and undoes", "[action-buttons]") {
+    Show s;
+    UndoStack st;
+    std::vector<ButtonSlot> after(1);
+    after[0].page = 0; after[0].row = 0; after[0].col = 0; after[0].cue_ref = "c1";
+    st.execute(std::make_unique<SetButtonCommand>("Assign button",
+                                                  std::vector<ButtonSlot>{}, after), s);
+    REQUIRE(s.button_layout.size() == 1);
+    REQUIRE(s.button_layout[0].cue_ref == "c1");
+    st.undo(s);
+    REQUIRE(s.button_layout.empty());
+}
+
+TEST_CASE("SetButtonCommand reports owned cues removed on apply", "[action-buttons]") {
+    ButtonSlot own; own.cue = Cue::make("9", "audio"); own.cue->id = "own1";
+    std::vector<ButtonSlot> before = {own};
+    std::vector<ButtonSlot> after;  // button removed
+    SetButtonCommand cmd("Remove button", before, after);
+    REQUIRE(cmd.cues_removed_on_apply() == std::vector<std::string>{"own1"});
+    // Reverting the removal re-adds own1, so nothing is removed on revert.
+    REQUIRE(cmd.cues_removed_on_revert().empty());
+}
+
+TEST_CASE("removing an owned button stops its live instance", "[action-buttons]") {
+    SimulatedClock clock; CueTypeRegistry registry; EventBus bus;
+    auto fake = std::make_shared<FakeCueType>();
+    registry.register_type(fake);
+    fake->instance_duration = Ms{100000};
+    Engine engine{clock, registry, bus};
+    ButtonSlot own; own.cue = Cue::make("9", "fake"); own.cue->id = "own1";
+    engine.show().button_layout.push_back(own);
+    engine.trigger("own1", TriggerMode::direct);
+    REQUIRE(engine.live_count("own1") == 1);
+    std::vector<ButtonSlot> before = engine.show().button_layout;
+    std::vector<ButtonSlot> after;  // button removed
+    engine.execute_command(
+        std::make_unique<SetButtonCommand>("Remove button", before, after));
+    clock.advance(Ms{1}); engine.tick();  // reap the stopped instance
+    REQUIRE(engine.live_count("own1") == 0);
 }
