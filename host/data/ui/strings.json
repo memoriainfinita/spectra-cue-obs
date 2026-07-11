@@ -43,6 +43,8 @@
   "f_retrigger": "Retrigger",
   "f_armed": "Armed",
   "f_group_mode": "Group mode",
+  "f_playlist_repeat": "Repeat",
+  "f_playlist_shuffle": "Shuffle",
   "add_cue": "Add…",
   "delete_cue": "Delete",
   "renumber": "Renumber",

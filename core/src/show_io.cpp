@@ -177,6 +177,8 @@ nlohmann::json cue_to_json(const Cue& c) {
     if (c.fade_in) j["fade_in"] = fade_to_json(*c.fade_in);
     if (c.fade_out) j["fade_out"] = fade_to_json(*c.fade_out);
     j["group_mode"] = group_mode_name(c.group_mode);
+    if (c.playlist_repeat) j["playlist_repeat"] = true;
+    if (c.playlist_shuffle) j["playlist_shuffle"] = true;
     j["children"] = nlohmann::json::array();
     for (const Cue& child : c.children) j["children"].push_back(cue_to_json(child));
     j["params"] = c.params;
@@ -201,6 +203,8 @@ Cue cue_from_json(const nlohmann::json& j) {
     if (j.contains("fade_in")) c.fade_in = fade_from_json(j["fade_in"]);
     if (j.contains("fade_out")) c.fade_out = fade_from_json(j["fade_out"]);
     c.group_mode = group_mode_from(j.value("group_mode", "none"));
+    c.playlist_repeat = j.value("playlist_repeat", false);
+    c.playlist_shuffle = j.value("playlist_shuffle", false);
     for (const auto& child : j.value("children", nlohmann::json::array()))
         c.children.push_back(cue_from_json(child));
     c.params = j.value("params", nlohmann::json::object());

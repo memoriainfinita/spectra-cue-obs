@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <numeric>
 
 #include <spectra/events.h>
 #include <spectra/sequence.h>
@@ -205,6 +206,23 @@ void Engine::begin(const LivePtr& live) {
     if (cue.post_wait == Ms{0}) postwait_elapsed(serial);
 }
 
+// Play order for one full pass. Sequential unless the group shuffles; a
+// reshuffle avoids starting the new pass with `boundary` (the child that
+// just ended) so repeat never plays the same cue twice in a row.
+void Engine::build_playlist_order(const LivePtr& live, const Cue& g,
+                                  std::size_t boundary) {
+    auto& order = live->playlist_order;
+    order.resize(g.children.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    if (g.playlist_shuffle && order.size() > 1) {
+        std::shuffle(order.begin(), order.end(), rng_);
+        if (order.front() == boundary) {
+            std::size_t other = 1 + rng_() % (order.size() - 1);
+            std::swap(order.front(), order[other]);
+        }
+    }
+}
+
 void Engine::begin_group(const LivePtr& live) {
     const Cue& g = live->snapshot;
     if (g.children.empty()) {
@@ -221,7 +239,8 @@ void Engine::begin_group(const LivePtr& live) {
         break;
     case GroupMode::playlist:
         live->playlist_index = 0;
-        start_instance(g.children[0], live->serial, live->preview);
+        build_playlist_order(live, g, g.children.size());  // no boundary to avoid yet
+        start_instance(g.children[live->playlist_order[0]], live->serial, live->preview);
         break;
     case GroupMode::start_first_enter:
         start_instance(g.children[0], live->serial, live->preview);
@@ -284,10 +303,18 @@ void Engine::child_done(std::uint64_t group_serial) {
         break;
     case GroupMode::playlist:
         ++group->playlist_index;
-        if (group->playlist_index < g.children.size())
-            start_instance(g.children[group->playlist_index], group->serial, group->preview);
-        else
+        if (group->playlist_index < g.children.size()) {
+            start_instance(g.children[group->playlist_order[group->playlist_index]],
+                           group->serial, group->preview);
+        } else if (g.playlist_repeat) {
+            std::size_t boundary = group->playlist_order.back();
+            build_playlist_order(group, g, boundary);
+            group->playlist_index = 0;
+            start_instance(g.children[group->playlist_order[0]], group->serial,
+                           group->preview);
+        } else {
             handle_finished(group);
+        }
         break;
     case GroupMode::start_first_enter:
     case GroupMode::start_first_exit:
@@ -356,6 +383,7 @@ std::optional<Ms> Engine::duration_of_cue(const Cue& cue) const {
             return longest;
         }
         case GroupMode::playlist: {
+            if (cue.playlist_repeat) return std::nullopt;  // loops until stopped
             Ms sum{0};
             for (const Cue& ch : cue.children) {
                 auto d = duration_of_cue(ch);

@@ -91,6 +91,13 @@ function BasicsTab({ cue }) {
         ${["timeline", "start_first_enter", "start_first_exit", "playlist"].map((v) =>
           html`<option value=${v}>${v.replaceAll("_", " ")}</option>`)}
       </select></label>` : null}
+    ${cue.group_mode === "playlist" ? html`
+      <label>${S.f_playlist_repeat}<input type="checkbox" class="pl-repeat"
+        checked=${cue.playlist_repeat === true}
+        onChange=${(e) => commit(cue, { playlist_repeat: e.target.checked })} /></label>
+      <label>${S.f_playlist_shuffle}<input type="checkbox" class="pl-shuffle"
+        checked=${cue.playlist_shuffle === true}
+        onChange=${(e) => commit(cue, { playlist_shuffle: e.target.checked })} /></label>` : null}
   </div>`;
 }
 

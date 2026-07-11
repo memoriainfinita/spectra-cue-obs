@@ -75,6 +75,8 @@ struct Cue {
     std::optional<FadeSpec> fade_in;
     std::optional<FadeSpec> fade_out;
     GroupMode group_mode{GroupMode::none};
+    bool playlist_repeat{false};    // playlist groups: loop until stopped
+    bool playlist_shuffle{false};   // playlist groups: random order, one full pass at a time
     std::vector<Cue> children;      // groups only, recursive
     nlohmann::json params;          // opaque cue-type section (spec §3)
 

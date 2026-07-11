@@ -31,6 +31,8 @@ Show sample_show() {
     a.params = {{"volume", 0.8}};
     Cue g = Cue::make("2", "group");
     g.group_mode = GroupMode::timeline;
+    g.playlist_repeat = true;
+    g.playlist_shuffle = true;
     g.children.push_back(Cue::make("2.1", "video"));
     list.cues.push_back(a);
     list.cues.push_back(g);
@@ -71,7 +73,13 @@ TEST_CASE("show json round-trip preserves everything but execution state", "[sho
 
     const Cue& g = r.lists[0].cues[1];
     REQUIRE(g.group_mode == GroupMode::timeline);
+    REQUIRE(g.playlist_repeat);
+    REQUIRE(g.playlist_shuffle);
     REQUIRE(g.children.size() == 1);
+
+    const Cue& plain = r.lists[0].cues[0];
+    REQUIRE_FALSE(plain.playlist_repeat);   // default stays false
+    REQUIRE_FALSE(plain.playlist_shuffle);
 }
 
 TEST_CASE("unknown cue-type and unknown fields survive intact", "[show_json]") {

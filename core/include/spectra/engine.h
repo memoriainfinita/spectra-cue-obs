@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <utility>
@@ -129,6 +130,7 @@ private:
         std::uint64_t parent_serial{0};  // group instance that started this
         int children_pending{0};         // group bookkeeping (task 10)
         std::size_t playlist_index{0};   // group bookkeeping (task 10)
+        std::vector<std::size_t> playlist_order;  // child play order, one pass
         bool fading_out{false};          // stop() is ramping this instance out
         bool paused{false};              // per-cue or global pause is holding it
         Ms elapsed{0};   // timeline group playhead accumulator (spec 3c-3 §5)
@@ -140,6 +142,7 @@ private:
                            bool out_of_sequence = false);
     void begin(const LivePtr& live);           // actual start (after pre-wait)
     void begin_group(const LivePtr& live);
+    void build_playlist_order(const LivePtr& live, const Cue& g, std::size_t boundary);
     void handle_finished(const LivePtr& live);
     void postwait_elapsed(std::uint64_t serial);
     std::string next_after(const std::string& cue_id);
@@ -168,6 +171,7 @@ private:
     Show show_;
     std::vector<LivePtr> live_;
     std::uint64_t next_serial_{1};
+    std::mt19937 rng_{std::random_device{}()};  // playlist shuffle order
     Ms panic_fade_{500};
     Ms panic_until_{0};
     bool transport_paused_{false};
