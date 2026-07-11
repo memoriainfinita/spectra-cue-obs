@@ -7,7 +7,7 @@ import json, subprocess, time, urllib.request, socket, sys, os
 import websocket
 
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
-URL = "http://127.0.0.1:8766/"
+URL = "http://127.0.0.1:8765/"
 PORT = 9333
 PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile")
 
@@ -122,7 +122,7 @@ def main():
         out["addpage_after_each_addpage_click"] = addpage_after_click
         out["page_number_btns"] = page_btn_counts
         out["server_pages"] = json.load(urllib.request.urlopen(
-            "http://127.0.0.1:8766/api/snapshot"))["show"]["button_pages"]
+            "http://127.0.0.1:8765/api/snapshot"))["show"]["button_pages"]
         # toggle after having added pages
         toggle_after = []
         for i in range(4):
@@ -149,15 +149,17 @@ def main():
         })()""")
         out["create_click"] = clicked
         time.sleep(0.15)
-        # a select should now be in that cell; pick 'audio' and fire change
+        # the type picker (plain buttons since the CEF select fix) should now be
+        # in that cell; click the 'image' type button
         picked = ev(ws, """(() => {
           const cell = [...document.querySelectorAll('.ab-cell')]
             .find(c => c.dataset.r === '0' && c.dataset.c === '1');
-          const sel = cell && cell.querySelector('select.ab-typepick');
-          if (!sel) return 'no-select';
-          sel.value = 'image';
-          sel.dispatchEvent(new Event('change', { bubbles: true }));
-          return 'ok';
+          const pick = cell && cell.querySelector('.ab-typepick');
+          if (!pick) return 'no-typepick';
+          const b = [...pick.querySelectorAll('button.ab-type')]
+            .find(x => x.textContent.trim() === 'image');
+          if (!b) return 'no-image-btn';
+          b.click(); return 'ok';
         })()""")
         out["type_pick"] = picked
         # wait for show_edited -> resync -> applySnapshot -> render
@@ -179,7 +181,7 @@ def main():
                    html: cell.innerHTML.slice(0, 120) };
         })()""")
         # confirm the snapshot really has 3 buttons (server mutated + emitted)
-        snap = json.load(urllib.request.urlopen("http://127.0.0.1:8766/api/snapshot"))
+        snap = json.load(urllib.request.urlopen("http://127.0.0.1:8765/api/snapshot"))
         out["server_button_count"] = len(snap["show"]["button_layout"])
         out["BUG1_reproduced"] = (filled_live or 0) < (out["filled_before"] or 0) + 1
 

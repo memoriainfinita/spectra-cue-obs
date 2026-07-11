@@ -103,18 +103,21 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
   // key is stable per cell position (same key on the filled branch below) so
   // Preact updates a cell in place instead of tearing DOM down — without it,
   // keyless reconciliation desyncs and throws insertBefore in OBS's CEF.
+  // The picker is plain buttons, NOT a native <select>: interacting with a
+  // native select inside OBS's CEF corrupts the render commit (insertBefore
+  // DOMException mid-diff) and the panel stays broken until a page reload.
   const cellKey = page + "-" + r + "-" + c;
   if (editing && !slot) {
     return html`<div key=${cellKey} class=${cls} data-r=${r} data-c=${c}>
       ${creating
-        ? html`<select class="ab-typepick"
-            onChange=${(e) => { const t = e.target.value;
-              if (t) postCmd("set_button", { action: "create", page, row: r, col: c, type: t });
-              setUi({ abCreating: null }); }}
-            onBlur=${() => setUi({ abCreating: null })}>
-            <option value="" selected disabled>${S.btn_create_action}</option>
-            ${types.map((t) => html`<option value=${t}>${t}</option>`)}
-          </select>`
+        ? html`<div class="ab-typepick">
+            ${types.map((t) => html`<button key=${"tp-" + t} class="ab-type"
+              onClick=${(e) => { e.stopPropagation();
+                postCmd("set_button", { action: "create", page, row: r, col: c, type: t });
+                setUi({ abCreating: null }); }}>${t}</button>`)}
+            <button key="tp-cancel" class="ab-type ab-type-cancel"
+              onClick=${(e) => { e.stopPropagation(); setUi({ abCreating: null }); }}>×</button>
+          </div>`
         : html`<button class="ab-create" title=${S.btn_create_action}
             onClick=${(e) => { e.stopPropagation(); setUi({ abCreating: { page, row: r, col: c } }); }}>＋</button>`}
     </div>`;

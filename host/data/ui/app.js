@@ -521,7 +521,20 @@ function App({ st }) {
   </div>`;
 }
 
-function draw(st) { render(html`<${App} st=${st} />`, document.getElementById("root")); }
+// Error boundary: a render that throws mid-commit leaves Preact's vdom out of
+// sync with the DOM, and every later draw paints wrong or re-throws until the
+// page reloads. On failure, tear the root down and remount from scratch.
+function draw(st) {
+  const root = document.getElementById("root");
+  try {
+    render(html`<${App} st=${st} />`, root);
+  } catch (e) {
+    console.error("draw failed; remounting", e);
+    try { render(null, root); } catch (_) { /* vdom already inconsistent */ }
+    root.replaceChildren();
+    render(html`<${App} st=${st} />`, root);
+  }
+}
 
 function currentFlatCues(st) {
   const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
