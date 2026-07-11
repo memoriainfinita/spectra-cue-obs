@@ -55,9 +55,13 @@ Método del precedente (sesiones 16 y 32), la única vía para bugs específicos
 - El websocket al target necesita `suppress_origin=True` (CEF 127 rechaza el handshake por Origin).
   Target por título "Spectra", url `http://127.0.0.1:<puerto-bridge>/`.
 - El `dev_server.py` stock **no sirve** para bugs de refresco: no muta el snapshot ni emite `show_edited`.
-  Usar el bridge fiel `scratchpad/dev_server_faithful.py` para el camino real offline.
+  Usar el bridge fiel `tools/debug/dev_server_faithful.py` para el camino real offline.
 - Capturar excepciones a nivel protocolo (sobrevive recargas): `Runtime.exceptionThrown`. Ver
-  `scratchpad/obs_listen.py`. El `window.__errs` in-page se pierde si la página recarga.
+  `tools/debug/obs_listen.py`. El `window.__errs` in-page se pierde si la página recarga.
+- Herramientas verificadas persistidas en `tools/debug/` (sesión 33): `obs_listen.py` (listener de
+  excepciones), `obs_probe.py`/`obs_verify.py` (conducción del panel por CDP), `dev_server_faithful.py`
+  (:8766), `probe.py`. Puerto del bridge real: efímero, se saca de la url del target CDP; token:
+  `window.SPECTRA_TOKEN` (leerlo por `Runtime.evaluate`). NO reescribirlas de cero.
 - OJO caché CEF: `http_response` no manda cabeceras de caché; recargar con `Page.reload{ignoreCache:true}`
   o el panel puede correr JS viejo pese a redesplegar.
 
@@ -235,8 +239,9 @@ usuario quizá no), o (b) las `key` no bastan para el detonante del `<select>` n
    change/blur, `action_buttons.js` ramas de create).
 3. Implementar el **error boundary en `draw()`** (la hardening de `2be25ed` nunca hecha) como red robusta.
 
-Herramientas reusables en scratchpad: `dev_server_faithful.py` (:8766, bridge fiel), `obs_listen.py`
-(CDP→OBS :9222, captura de excepciones), `obs_verify.py`/`obs_probe.py` (conducción del panel por CDP).
+Herramientas reusables: `dev_server_faithful.py` (:8766, bridge fiel), `obs_listen.py`
+(CDP→OBS :9222, captura de excepciones), `obs_verify.py`/`obs_probe.py` (conducción del panel por CDP)
+— persistidas en `tools/debug/` en sesión 33 (antes morían con el scratchpad por-sesión).
 Sin commits de código verificado como funcional: el fix de keys + divisor está desplegado pero NO confirmado.
 
 ### 2026-07-09 — Sesión 22: 3c reordenado y 3c-3 (editor timeline) diseñado y planificado
