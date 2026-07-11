@@ -181,6 +181,8 @@ td.actions button:hover { color: var(--text); }
 .ab-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ab-key { position: absolute; top: 2px; right: 3px; font-size: 10px; color: var(--accent);
   border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; background: var(--panel); }
+/* linked (cue_ref) marker: owned cues have no badge */
+.ab-ref { position: absolute; bottom: 2px; right: 4px; font-size: 10px; color: var(--dim); }
 .ab-prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--running); }
 .ab-create { background: transparent; border: none; color: var(--dim); font-size: 20px; cursor: pointer; }
 .ab-panel.editing .ab-cell.empty:hover .ab-create { color: var(--accent); }

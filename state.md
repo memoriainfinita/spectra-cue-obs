@@ -60,10 +60,11 @@ Método del precedente (sesiones 16 y 32), la única vía para bugs específicos
   El snapshot muta entre sondas: reiniciar el server entre pruebas.
 - Capturar excepciones a nivel protocolo (sobrevive recargas): `Runtime.exceptionThrown`. Ver
   `tools/debug/obs_listen.py`. El `window.__errs` in-page se pierde si la página recarga.
-- Herramientas verificadas persistidas en `tools/debug/` (sesión 33): `obs_listen.py` (listener de
-  excepciones), `obs_probe.py`/`obs_verify.py` (conducción del panel por CDP), `probe.py`.
-  Puerto del bridge real: efímero, se saca de la url del target CDP; token:
-  `window.SPECTRA_TOKEN` (leerlo por `Runtime.evaluate`). NO reescribirlas de cero.
+- Herramientas verificadas persistidas en `tools/debug/` (sesión 33): `obs_listen.py` (excepciones
+  in-page), `obs_netlisten.py` (listener a nivel de protocolo: red + cuerpos de snapshot + SSE +
+  navegaciones + crashes; sobrevive recargas — el que cerró el caso del select), `probe.py` (sonda
+  offline del panel contra dev_server). Puerto del bridge real: efímero, se saca de la url del target
+  CDP; token: `window.SPECTRA_TOKEN` (leerlo por `Runtime.evaluate`). NO reescribirlas de cero.
 - OJO caché CEF: `http_response` no manda cabeceras de caché; recargar con `Page.reload{ignoreCache:true}`
   o el panel puede correr JS viejo pese a redesplegar.
 

@@ -324,7 +324,8 @@ function NextActionCell({ cue, commitCue }) {
     return html`<td onDblClick=${(e) => {
       e.stopPropagation();
       setEditing({ cueId: cue.id, field: "next_action", width: e.currentTarget.offsetWidth });
-    }}>${(cue.next_action || "").replaceAll("_", " ")}</td>`;
+    }}>${!cue.next_action || cue.next_action === "do_nothing"
+          ? "" : cue.next_action.replaceAll("_", " ")}</td>`;
   const freeze = ed.width
     ? `width:${ed.width}px;max-width:${ed.width}px;box-sizing:border-box;` : "";
   return html`<td style=${freeze}><select class="cell-edit" value=${cue.next_action}

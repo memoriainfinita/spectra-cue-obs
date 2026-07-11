@@ -11,18 +11,27 @@ export function setStrings(s) { S = s; }
 const DRAG_THRESHOLD = 4;
 
 // Move/swap drag from a filled cell (Edit mode). On drop over another cell,
-// post set_button move; a drop outside the grid is a no-op.
-function onCellPointerDown(e, page, r, c) {
+// post set_button move; a drop outside the grid is a no-op. While dragging,
+// the hovered cell gets the same drop-target highlight as a cuelist drag.
+function onCellPointerDown(e, page, r, c, setUi) {
   if (e.button !== 0) return;
-  if (e.target.closest(".ab-remove, .ab-create, select")) return;
+  if (e.target.closest(".ab-remove, .ab-create, .ab-typepick")) return;
   const startX = e.clientX, startY = e.clientY;
   let dragging = false;
+  let overRC = null;
   const move = (ev) => {
     if (!dragging) {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
       dragging = true;
       document.body.classList.add("dragging");
     }
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    const dst = el && el.closest(".ab-cell");
+    const rc = dst && !(+dst.dataset.r === r && +dst.dataset.c === c)
+      ? { r: +dst.dataset.r, c: +dst.dataset.c } : null;
+    if ((rc && overRC && rc.r === overRC.r && rc.c === overRC.c) || (!rc && !overRC)) return;
+    overRC = rc;
+    setUi({ drag: rc ? { abCell: rc } : null });
   };
   const up = (ev) => {
     cleanup();
@@ -37,6 +46,7 @@ function onCellPointerDown(e, page, r, c) {
     document.body.classList.remove("dragging");
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", up);
+    setUi({ drag: null });
   }
   document.addEventListener("pointermove", move);
   document.addEventListener("pointerup", up);
@@ -123,7 +133,7 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
     </div>`;
   }
 
-  const onDown = editing && slot ? (e) => onCellPointerDown(e, page, r, c) : null;
+  const onDown = editing && slot ? (e) => onCellPointerDown(e, page, r, c, setUi) : null;
   // Play mode: left-click fires (dangling cells inert). Edit mode: click selects
   // the button so the inspector can configure it.
   const onClick = editing
@@ -138,6 +148,7 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
         onClick=${(e) => { e.stopPropagation(); postCmd("set_button", { action: "remove", page, row: r, col: c }); }}>×</button>` : null}
     ${cue ? html`<span class="ab-num">${cue.number || ""}</span>
                  <span class="ab-name">${cue.name || cue.type}</span>` : null}
+    ${slot && slot.cue_ref ? html`<span class="ab-ref" title=${S.btn_ref}>⛓</span>` : null}
     ${slot && slot.key ? html`<span class="ab-key">${slot.key}</span>` : null}
     ${live && live.progress > 0 ? html`<div class="ab-prog" style=${`width:${(live.progress*100).toFixed(1)}%`}></div>` : null}
   </div>`;
