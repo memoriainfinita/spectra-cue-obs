@@ -699,33 +699,21 @@ void Engine::mark_broken(const std::string& cue_id, const std::string& reason) {
 
 void Engine::validate_all() {
     broken_.clear();
-    for (auto& list : show_.lists) {
-        std::function<void(const std::vector<Cue>&)> walk = [&](const std::vector<Cue>& cues) {
-            for (const Cue& c : cues) {
-                if (c.group_mode != GroupMode::none) {
-                    walk(c.children);
-                    continue;
-                }
-                if (c.type == "fade") {
-                    if (!show_.find_cue(c.target))
-                        mark_broken(c.id, "fade target not found");
-                    continue;
-                }
-                CueType* type = registry_.find(c.type);
-                if (!type) {
-                    mark_broken(c.id, "unknown cue-type: " + c.type);
-                } else {
-                    bool ok = false;
-                    try {
-                        ok = type->validate(c);
-                    } catch (...) {
-                    }
-                    if (!ok) mark_broken(c.id, "validation failed");
-                }
-            }
-        };
-        walk(list.cues);
-    }
+    show_.for_each_cue([&](Cue& c) {
+        if (c.group_mode != GroupMode::none) return;  // groups carry no target
+        if (c.type == "fade") {
+            if (!show_.find_cue(c.target)) mark_broken(c.id, "fade target not found");
+            return;
+        }
+        CueType* type = registry_.find(c.type);
+        if (!type) {
+            mark_broken(c.id, "unknown cue-type: " + c.type);
+        } else {
+            bool ok = false;
+            try { ok = type->validate(c); } catch (...) {}
+            if (!ok) mark_broken(c.id, "validation failed");
+        }
+    });
 }
 
 void Engine::revalidate_cue(const std::string& id) {

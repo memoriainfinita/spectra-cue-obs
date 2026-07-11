@@ -100,3 +100,26 @@ TEST_CASE("removing an owned button stops its live instance", "[action-buttons]"
     clock.advance(Ms{1}); engine.tick();  // reap the stopped instance
     REQUIRE(engine.live_count("own1") == 0);
 }
+
+namespace {
+class PathValType : public CueType {
+public:
+    std::string id() const override { return "pathval"; }
+    PropertyDescriptor descriptor() const override { return {}; }
+    bool validate(const Cue& c) const override { return !c.target.empty(); }
+    std::unique_ptr<CueInstance> create_instance(const Cue&, CueTypeCallbacks) override {
+        return nullptr;
+    }
+};
+}  // namespace
+
+TEST_CASE("validate_all marks a broken owned button cue", "[action-buttons]") {
+    SimulatedClock clock; CueTypeRegistry registry; EventBus bus;
+    registry.register_type(std::make_shared<PathValType>());
+    Engine engine{clock, registry, bus};
+    ButtonSlot own; own.cue = Cue::make("9", "pathval"); own.cue->id = "own1";
+    own.cue->target = "";  // invalid
+    engine.show().button_layout.push_back(own);
+    engine.validate_all();
+    REQUIRE(engine.is_broken("own1"));
+}
