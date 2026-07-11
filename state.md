@@ -88,12 +88,19 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     `docs/poc-media-in-point.md`). Media in/out en el inspector (out derivado → `duration_ms`),
     duración/progreso restan el in-point, handle izquierdo pinchado, persistencia verificada.
     Smoke manual recorrido por el usuario: **todo OK. 3c-3b cerrado** (sesión 25)
-  - [ ] 3c-2 Action Buttons (antes "cart") — spec+plan escritos sesión 29, caza de huecos verificada
-    contra el código y plegada al plan sesión 30, **listo para ejecución inline la próxima sesión (T1)**.
-    Superficie única de show (no por lista); cada botón dispara una cue con play_cue, referenciada o
-    **propia (cue detached embebida en el botón)**; vista incorporada, no plugin. Spec
-    `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`, plan
-    `docs/superpowers/plans/2026-07-11-spectra-action-buttons.md` (15 tareas TDD)
+  - [~] 3c-2 Action Buttons (antes "cart") — **ejecutado sesión 31** (15 tareas TDD + grid-config UI,
+    17 commits, plugin compilado e instalado). Smoke del usuario: mayormente OK, **dos bugs abiertos**
+    (ver abajo). Superficie única de show; cada botón dispara una cue con play_cue, referenciada o propia
+    (cue detached embebida). Spec `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`,
+    plan `docs/superpowers/plans/2026-07-11-spectra-action-buttons.md`
+  - [ ] **BUG (sesión 31): crear botón con `+` no muestra la cue nueva en vivo** (recarga manual sí la
+    muestra). Mismo síntoma que el bug de create que arreglé quitando el `ref` del `<select>`
+    (`action_buttons.js`); el fix pasó la sonda CDP offline contra el dev_server con diagnóstico, pero el
+    usuario **sigue viéndolo en OBS real**. Posible: el resync por `show_edited` del bridge real difiere,
+    o queda otra vía de reconciliación de Preact sin resolver. **Investigar con contexto limpio.**
+  - [ ] **BUG (sesión 31): entrar/salir de modo Edit a veces DUPLICA el botón `+` de añadir página.**
+    Apunta a reconciliación de children del panel sin `key` (la barra de páginas / add-page). Probablemente
+    la misma clase de raíz que el bug de create. Revisar keys en `.ab-grid` cells y en `.ab-pages`.
 - [ ] Gap-check diseño vs código (sesión 26), en orden de importancia:
   1. Fade cues sin UI: el core ejecuta el tipo `fade` (tests en `test_fades.cpp`) pero el
      desplegable "Add cue" solo ofrece tipos registrados por el host; sin campos de inspector
@@ -555,3 +562,57 @@ Hallazgos, todos plegados al plan (commit de docs):
   en la tecla manejada por robustez futura. Anotado en Task 13.
 
 Decisión del usuario: **implementar inline la próxima sesión** (T1). Cierre con commit de docs.
+
+### 2026-07-11 — Sesión 31: 3c-2 Action Buttons ejecutado (15 tareas + grid-config), smoke con 2 bugs abiertos
+
+Plan 3c-2 ejecutado inline (executing-plans), directo en master, un commit por tarea. 17 commits: 15
+del plan + grid-config UI + fix de smoke. Suites: core 507→529, host 461→478, node 7 nuevos
+(action_buttons.test.mjs). Verificación offline por CDP contra `dev_server.py` en todas las tareas de UI.
+
+Core (T1-T6): `CartSlot`→`ButtonSlot` movido de `CueList` a `Show` (`button_layout`+dims, show_io v3);
+`Show::for_each_cue` (listas recursivas + owned cues) con `find_cue`/`duplicate_numbers` cubriéndolas;
+`SetButtonGridCommand`; `SetButtonCommand`; `validate_all` y `RemoveBusCommand` vía `for_each_cue`.
+Host (T7-T9): comandos `set_button_grid` y `set_button` (assign_ref/create/move/remove/set_key), con
+`next_auto_number`/edit dup-check/remove_bus-affected re-enrutados a `for_each_cue`; snapshot de duraciones
+sobre owned cues. UI (T10-T14): `action_buttons.mjs` puro (7 tests node), panel + tercera columna
+redimensionable, edición (drag desde lista, crear, mover/intercambiar, eliminar), play (click dispara,
+click-derecho para, teclas locales), sección de inspector con selección UI-local del botón.
+
+**Tres correcciones de diseño del plan** (las cazas de sesiones 29-30 no las pillaron):
+1. **T4 [MEDIO]**: el engine consulta `cues_removed_on_apply()` **antes** de `apply()` (`engine.cpp:649`
+   antes de 655), así el `SetButtonCommand(label, after)` del plan devolvía vacío en el primer execute y
+   **no detenía la instancia de una owned cue eliminada**. Cambiado a `(label, before, after)` como
+   `RemoveBusCommand`; el bridge (T8) pasa `engine.show().button_layout` como before.
+2. **v3 bump**: rompía tres aserciones de versión en `test_show_v2.cpp` (líneas 8/22/50) no mencionadas.
+3. **Grid-config UI** (aprobado por el usuario, AskUserQuestion): `set_button_grid` estaba en el bridge sin
+   nada que lo llamara; añadido inputs filas/cols + botón añadir-página en la cabecera de Edit. Cierra la
+   decisión de sesión 29 ("rejilla configurable + páginas").
+
+Plugin compilado (RelWithDebInfo; un `LNK1163` de `test_video_cue.obj` corrupto se arregló borrando el
+.obj y recompilando — ajeno a los cambios), dll anterior archivada, dll + UI + test-show v3 copiados a
+`%ProgramData%`, OBS relanzado (cierre limpio con `CloseMainWindow`). Plugin carga OK
+(`[spectra-host] spectra host loaded 0.1.0`).
+
+Smoke del usuario: mayormente OK. Tres feedbacks; **arreglados y verificados por CDP** (commit
+`fix(ui): Action Buttons smoke feedback`, UI redesplegada sin rebuild de dll):
+- **Botón nuevo no aparecía en vivo**: el `ref=${el=>el.focus()}` del `<select>` de crear (función nueva por
+  render + efecto focus) corrompía la reconciliación de Preact de esa celda — la función `cell` **devolvía**
+  el vnode `filled` correcto pero el DOM no se commiteaba (cazado instrumentando rama-decidida vs DOM real).
+  Quitado el ref → filled 2→3 en vivo offline. **PERO el usuario sigue viéndolo en OBS real** (ver BUG en TODO).
+- **Teclas solo con panel enfocado**: movido el manejo del `onKeyDown` local del panel al `keydown` global
+  de window (`app.js`); disparan con la app enfocada en Play. Verificado con foco en fila de cues.
+- **Feedback de arrastre débil**: la celda destino se resalta (`drop-target`, borde de acento) durante el
+  arrastre de una cue. Verificado a mitad de gesto.
+
+**Parado por el usuario para investigar con contexto limpio.** Dos bugs abiertos (ver TODO): (1) create no
+refresca en vivo en OBS real pese al fix del ref; (2) entrar/salir de Edit duplica el botón `+` de añadir
+página. Ambos apuntan a reconciliación de children del panel sin `key` — investigar holísticamente
+(keys en `.ab-grid` y `.ab-pages`, y el resync real del bridge vs el dev_server).
+
+Trampa de sondas CDP nueva (aplicada al arnés del scratchpad): el headless cachea módulos ES; añadido
+`Network.setCacheDisabled(true)` en connect (misma clase que la trampa de sesión 25). El dev_server con
+estado `SNAPSHOT` persistente entre sondas confunde el diagnóstico de refresco: reiniciarlo entre pruebas.
+
+Deviación pendiente de aplicar a `diseno.md` al cerrar del todo (anotada en el spec, sesión 29): §4 el cart
+ya no es "misma cue list, distinta presentación" sino superficie de show con acciones propias; §3 layout a
+nivel de show. **No aplicada aún** (el slice no está cerrado: quedan los 2 bugs).
