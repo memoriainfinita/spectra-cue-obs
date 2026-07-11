@@ -113,20 +113,13 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     (ver abajo). Superficie única de show; cada botón dispara una cue con play_cue, referenciada o propia
     (cue detached embebida). Spec `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`,
     plan `docs/superpowers/plans/2026-07-11-spectra-action-buttons.md`
-  - [ ] **BUG Action Buttons (crear botón no aparece + flood de `+` de páginas al alternar Edit) —
-    CAUSA RAÍZ CAPTURADA sesión 32, fix aplicado NO confirmado.** Un solo bug, no dos. Excepción real
-    capturada por CDP en el CEF de OBS: `DOMException: Failed to execute 'insertBefore' on 'Node'` en el
-    diff de Preact, `draw (app.js:521)`. **Misma clase que el commit `2be25ed` (sesión 16)**: un render
-    falla a mitad de diff → vdom↔DOM se desincroniza → **cada `draw` siguiente re-lanza** → el botón no
-    se pinta y cada clic/toggle acumula un `+` de página. Detonante **específico del CEF de OBS
-    (Chromium 127) + el `<select>` nativo del create**; NO reproduce en Chrome/navegador ni conduciendo
-    por CDP sintético (solo el pick manual del desplegable lo dispara). Ver entrada de sesión 32.
-    - Fix aplicado sesión 32 (desplegado, `md5` MATCH): `key` en todas las listas dinámicas de
-      `action_buttons.js` (celdas `page-r-c`, botones de página `pg-i`, `ab-addpage`, header/grid-config/grid).
-    - **Verificación CDP sintética limpia (0 excepciones, create OK, toggles sin duplicar) pero el usuario
-      dice "sigue igual" en prueba MANUAL.** Sin resolver: (a) caché del CEF sirviendo JS viejo, o (b) las
-      `key` no bastan para el detonante del `<select>` nativo. OBS se cerró antes de comprobar el código en
-      vivo. **Arrancar la próxima sesión por aquí (ver plan en sesión 32).**
+  - [x] **BUG Action Buttons (crear botón no aparece + flood de `+` de páginas) — RESUELTO sesión 33**
+    (commit `ad16d74`), smoke del usuario OK. Causa raíz confirmada en vivo: la interacción manual con el
+    `<select>` nativo en el CEF de OBS corrompe el commit de Preact (`insertBefore` a mitad de diff) →
+    vdom↔DOM desincronizados → todo render posterior pinta mal hasta recargar. Fix: picker de tipos con
+    botones (sin select nativo) + error boundary en `draw()` (re-monta el root si un commit lanza; la
+    hardening pendiente de `2be25ed`). Las `key` de sesión 32 se quedan (correctas, pero no eran el fix).
+    Detalle del diagnóstico en History sesión 33.
 - [ ] Gap-check diseño vs código (sesión 26), en orden de importancia:
   1. Fade cues sin UI: el core ejecuta el tipo `fade` (tests en `test_fades.cpp`) pero el
      desplegable "Add cue" solo ofrece tipos registrados por el host; sin campos de inspector
@@ -179,6 +172,48 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-21 (2026-07-01 a 2026-07-08) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-11 — Sesión 33: bug de Action Buttons RESUELTO (select nativo en CEF); tooling persistido
+
+Apertura: 3 sesiones de contexto gastadas en el bug; preocupación del usuario por cambios-relleno y por
+la memoria de conexión OBS/backend (20 min perdidos reconectando). Acciones de infraestructura:
+- Recuerdo `spectra-obs-cdp-backend-recipe` escrito (receta verificada contra código; grados de
+  verificación explícitos). Herramientas de sondas persistidas del scratchpad por-sesión (morían entre
+  sesiones) a `tools/debug/` (commit `2d71dae`).
+- `dev_server_faithful.py` fusionado en `host/tools/dev_server.py` tras verificarlo en ejecución
+  (sonda HTTP 13/13: mutación set_button/set_button_grid + SSE `show_edited`, stock intacto) y borrado
+  (commit `2e23e3c`). Límite anotado: no invertir más en fidelidad del dev_server; bugs de CEF solo
+  reproducen en OBS vivo.
+
+Canary de caché (plan sesión 32) respondido en minutos: el CEF corría el código actual (divisor OK
+manual + `Debugger.getScriptSource` con las keys y sin el focus-ref) → **no era caché; las keys no
+eran el fix**.
+
+Diagnóstico en el CEF vivo (CDP :9222), descartando eslabón a eslabón con evidencia:
+- Comando y bridge sanos: el create manual siempre llegó (`button_layout` mutado en server).
+- Render sano: tras `Page.reload` el botón aparece.
+- Tubería viva sana: create sintético por fetch → SSE `show_edited` → resync → DOM actualiza (espía
+  EventSource + logger de fetch in-page).
+- Listener CDP a nivel de protocolo (red+navegaciones+crash+excepciones, sobrevive recargas;
+  `tools/debug/` + scratchpad `obs_netlisten2.py` con captura de cuerpos): en la reproducción manual
+  el panel RECIBE el snapshot correcto (`slots=1` capturado con `Network.getResponseBody`) pero el DOM
+  no lo pinta, y la excepción `insertBefore` **seguía ocurriendo pese a las keys**, la primera vez al
+  interactuar con el `<select>` (antes del create). Pistas falsas descartadas por el camino: caché
+  HTTP del snapshot (fetch plano == no-store), carrera FIFO en `engine_.post` (orden correcto leído
+  en `bridge_server.cpp:127-161`), `resync`/`applySnapshot` (código correcto; Play/Edit re-render
+  probó que el store no tenía el dato).
+
+**Causa raíz confirmada:** interacción manual con el `<select>` nativo en CEF 127 corrompe el commit
+de Preact → primera excepción `insertBefore` → vdom↔DOM desincronizados → todo render posterior pinta
+mal (botón invisible, `+` duplicado) hasta recargar la página. Solo el gesto humano sobre el menú
+nativo lo dispara (ni Chrome ni CDP sintético).
+
+**Fix (commit `ad16d74`, UI-only):** picker de tipos con botones planos (fuera el select nativo) +
+error boundary en `draw()` (si un commit lanza: `render(null)` + `replaceChildren` + re-render; la
+hardening anotada en `2be25ed` que nunca se implementó). Verificado offline (probe.py adaptado:
+create en vivo 2→3, addpage estable, 0 errores) y desplegado con recarga cache-busted. **Smoke del
+usuario en OBS: "va perfectamente".** Con esto el slice 3c-2 queda funcionalmente completo (pendiente
+solo la deviación de `diseno.md` anotada en sesión 29).
 
 ### 2026-07-11 — Sesión 32: causa raíz de los bugs de Action Buttons CAPTURADA (insertBefore en CEF); fix de keys sin confirmar
 
