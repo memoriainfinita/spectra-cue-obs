@@ -1,30 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra/commands.h>
 
-#include <functional>
-
 #include <spectra/cue_number.h>
 
 namespace spectra {
 
-namespace {
-void for_each_cue(std::vector<Cue>& cues, const std::function<void(Cue&)>& fn) {
-    for (Cue& c : cues) {
-        fn(c);
-        for_each_cue(c.children, fn);
-    }
-}
-}  // namespace
-
 void RemoveBusCommand::apply(Show& show) {
     reassigned_.clear();
-    for (auto& list : show.lists)
-        for_each_cue(list.cues, [this](Cue& c) {
-            if (c.params.contains("bus") && c.params["bus"] == bus_id_) {
-                c.params["bus"] = kMainBusId;
-                reassigned_.push_back(c.id);
-            }
-        });
+    show.for_each_cue([this](Cue& c) {
+        if (c.params.contains("bus") && c.params["bus"] == bus_id_) {
+            c.params["bus"] = kMainBusId;
+            reassigned_.push_back(c.id);
+        }
+    });
     for (std::size_t i = 0; i < show.buses.size(); ++i) {
         if (show.buses[i].id == bus_id_) {
             index_ = i;

@@ -123,3 +123,17 @@ TEST_CASE("validate_all marks a broken owned button cue", "[action-buttons]") {
     engine.validate_all();
     REQUIRE(engine.is_broken("own1"));
 }
+
+TEST_CASE("RemoveBusCommand reassigns an owned audio button cue", "[action-buttons]") {
+    Show s;
+    s.buses.push_back(Bus::main());
+    Bus fx; fx.id = "bus-fx"; fx.name = "FX"; s.buses.push_back(fx);
+    ButtonSlot own; own.cue = Cue::make("9", "audio"); own.cue->id = "own1";
+    own.cue->params["bus"] = "bus-fx";
+    s.button_layout = {own};
+    UndoStack st;
+    st.execute(std::make_unique<RemoveBusCommand>("bus-fx", std::vector<std::string>{}), s);
+    REQUIRE(s.find_cue("own1")->params["bus"] == std::string(kMainBusId));
+    st.undo(s);
+    REQUIRE(s.find_cue("own1")->params["bus"] == "bus-fx");
+}
