@@ -67,16 +67,27 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
     e.preventDefault(); e.stopPropagation();
     postCmd("play_cue", { cue_id: cue.id });
   };
+  const pages = show.button_pages || 1;
+  const postGrid = (patch) => postCmd("set_button_grid",
+    { rows, cols, pages, ...patch });
   return html`<div class=${"ab-panel" + (editing ? " editing" : "")} tabindex="0" onKeyDown=${onPanelKey}>
     <div class="ab-header">
       <span class="ab-title">${S.panel_buttons}</span>
       <button class=${editing ? "" : "active"} onClick=${() => setUi({ abEdit: false, abCreating: null, abSelected: null })}>${S.btn_play}</button>
       <button class=${editing ? "active" : ""} onClick=${() => setUi({ abEdit: true })}>${S.btn_edit}</button>
       <span class="ab-pages">
-        ${Array.from({ length: show.button_pages || 1 }, (_, i) => html`
+        ${Array.from({ length: pages }, (_, i) => html`
           <button class=${i === page ? "active" : ""} onClick=${() => setUi({ abPage: i, abCreating: null, abSelected: null })}>${i + 1}</button>`)}
+        ${editing ? html`<button class="ab-addpage" title=${S.btn_add_page}
+          onClick=${() => postGrid({ pages: pages + 1 })}>${S.btn_add_page}</button>` : null}
       </span>
     </div>
+    ${editing ? html`<div class="ab-grid-config">
+      <label>${S.btn_grid_rows}<input type="number" min="1" max="16" value=${rows}
+        onChange=${(e) => { const v = parseInt(e.target.value, 10); if (v >= 1) postGrid({ rows: v }); }} /></label>
+      <label>${S.btn_grid_cols}<input type="number" min="1" max="16" value=${cols}
+        onChange=${(e) => { const v = parseInt(e.target.value, 10); if (v >= 1) postGrid({ cols: v }); }} /></label>
+    </div>` : null}
     <div class="ab-grid" style=${`grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)`}>
       ${cells}
     </div>
