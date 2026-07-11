@@ -88,8 +88,11 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     `docs/poc-media-in-point.md`). Media in/out en el inspector (out derivado → `duration_ms`),
     duración/progreso restan el in-point, handle izquierdo pinchado, persistencia verificada.
     Smoke manual recorrido por el usuario: **todo OK. 3c-3b cerrado** (sesión 25)
-  - [ ] 3c-2 cart (rejilla de botones + layout en el .spectra) — como vista web incorporada,
-    no como plugin (decisión sesión 22)
+  - [ ] 3c-2 Action Buttons (antes "cart") — spec+plan escritos sesión 29, **listo para ejecución
+    inline la próxima sesión**. Superficie única de show (no por lista); cada botón dispara una cue
+    con play_cue, referenciada o **propia (cue detached embebida en el botón)**; vista incorporada,
+    no plugin. Spec `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`, plan
+    `docs/superpowers/plans/2026-07-11-spectra-action-buttons.md` (15 tareas TDD)
 - [ ] Gap-check diseño vs código (sesión 26), en orden de importancia:
   1. Fade cues sin UI: el core ejecuta el tipo `fade` (tests en `test_fades.cpp`) pero el
      desplegable "Add cue" solo ofrece tipos registrados por el host; sin campos de inspector
@@ -459,3 +462,50 @@ al arrastrar se seleccionaba el texto de la tabla → fix acotado al gesto (`bod
 none }`, clase puesta al superar el umbral y quitada en cleanup; cubre soltar y Escape; `60f9f41`),
 CDP-verificado y redesplegado. Usuario validó: perfecto. **Slice cerrado.** Siguiente: 3c-2 cart
 (vista web incorporada, no plugin).
+
+### 2026-07-11 — Sesión 29: 3c-2 Action Buttons — brainstorming, spec, caza de huecos y plan
+
+Sin código tocado; solo spec/plan/docs. Descubierto al abrir: el core **ya traía** `CartSlot`/
+`cart_layout` (modelo + serialización + snapshot vía `show_to_json`), pero sin comando que lo mutara.
+
+Brainstorming (superpowers:brainstorming). El usuario cuestionó plugin vs core: resuelto que el cart
+**no es plugin** (el eje de plugins es solo cue-types; no aporta cue-type ni verbo; "plugin de UI"
+sería rediseño mayor) ni del motor — es **vista incorporada respaldada por el show file**. Decisiones
+(AskUserQuestion): teclas **locales del panel** (no hotkeys globales de OBS, eso es Plan 4); layout
+**tres columnas `CueList | Action Buttons | Inspector`** redimensionables/ocultables (orden fijado por
+el usuario: inspector a la derecha para configurar los botones); **modo Edit/Play** con toggle;
+naming **"Action Buttons"/"button"** en UI + **renombrar el modelo interno** (`cart_layout`→
+`button_layout`, `CartSlot`→`ButtonSlot`); **rejilla configurable + páginas**; **clic dispara,
+clic-derecho para**.
+
+Giro importante del usuario: los botones deben poder ser **independientes de las cues** (un audio/
+vídeo/comando que no está en ninguna lista). Resuelto sin inventar ejecutor: un botón es siempre una
+cue disparada con `play_cue`, **referenciada** (`cue_ref`) o **propia** (cue detached embebida en el
+botón, editable con el inspector normal). El motor la ejecuta si `find_cue` la resuelve. Segunda
+decisión (AskUserQuestion): superficie **única de show** (no por lista) → el modelo se mueve de
+`CueList` a `Show`. MIDI concreto queda para un cue-type MIDI futuro (Plan 4); el modelo del botón lo
+soporta en cuanto exista.
+
+Spec escrito → `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md` (commit `f1c464f`).
+
+Caza de huecos a petición del usuario (leyendo el código, no el doc). Nueve cerrados (commit `fa0ae8d`),
+el central: las cues propias deben entrar en **toda travesía de cues del show** (`find_cue`,
+`duplicate_numbers`, `validate_all`, `next_auto_number`, dup-check de `edit_cue`, `remove_bus`,
+duraciones del snapshot) o quedan sin broken/duración/número único/reasignación de bus → helper
+`Show::for_each_cue`. El grave de UI: el `Inspector` toma la cue del playhead en `list.cues`
+(`inspector.js:195-196`), no puede mostrar una cue propia → selección UI-local del botón + resolución
+independiente del playhead. A favor (verificado): `trigger/preview/duration/edit/revalidate` resuelven
+por `find_cue` (habilitar cues propias sin tocarlos); snapshot reusa `show_to_json`; `execute_command`
+emite `show_edited` y para instancias de `cues_removed_on_apply`.
+
+Plan escrito con superpowers:writing-plans → `docs/superpowers/plans/2026-07-11-spectra-action-buttons.md`
+(commit `8c5ad1e`): 15 tareas TDD, un commit por tarea. Arnés verificado leyendo el código real
+(`test_bus_commands.cpp` para comandos a nivel Show/UndoStack, `test_robustness.cpp` Fixture para
+engine + FakeCueType, `bridge_snapshot.cpp:62` show_to_json, `commands.cpp` for_each_cue local). T1-6
+core (modelo+serialización, for_each_cue, SetButton/SetButtonGrid, validate_all, RemoveBus), T7-9 host
+(bridge + snapshot), T10 `action_buttons.mjs` puro con tests node, T11-14 UI (panel, tercera columna,
+Edit/Play, teclas, sección inspector), T15 smoke + build.
+
+Deviación anotada en el spec (a aplicar a `diseno.md` al cerrar el slice): §4 el cart ya no es "misma
+cue list, distinta presentación" sino superficie de show con acciones propias; §3 layout a nivel de
+show. Decisión del usuario: **ejecutar inline la próxima sesión** (patrón de todos los slices).
