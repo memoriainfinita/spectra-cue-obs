@@ -45,7 +45,21 @@ bool locate_in(const std::vector<Cue>& cues, const std::string& id,
 Cue* Show::find_cue(const std::string& id) {
     for (auto& l : lists)
         if (Cue* hit = find_in(l.cues, id)) return hit;
+    for (auto& s : button_layout)
+        if (s.cue && s.cue->id == id) return &*s.cue;
     return nullptr;
+}
+
+void Show::for_each_cue(const std::function<void(Cue&)>& fn) {
+    std::function<void(std::vector<Cue>&)> walk = [&](std::vector<Cue>& cues) {
+        for (Cue& c : cues) { fn(c); walk(c.children); }
+    };
+    for (auto& l : lists) walk(l.cues);
+    for (auto& s : button_layout) if (s.cue) fn(*s.cue);
+}
+
+void Show::for_each_cue(const std::function<void(const Cue&)>& fn) const {
+    const_cast<Show*>(this)->for_each_cue([&](Cue& c) { fn(c); });
 }
 
 const Cue* Show::find_cue(const std::string& id) const {
@@ -114,15 +128,9 @@ std::optional<Cue> Show::take_cue(const std::string& cue_id) {
 }
 
 std::vector<std::string> Show::duplicate_numbers() const {
-    // number string -> ids carrying it, across every list and group level
+    // number string -> ids carrying it, across every list, group level and owned cue
     std::map<std::string, std::vector<std::string>> by_number;
-    std::function<void(const std::vector<Cue>&)> walk = [&](const std::vector<Cue>& cues) {
-        for (const Cue& c : cues) {
-            by_number[c.number.str()].push_back(c.id);
-            walk(c.children);
-        }
-    };
-    for (const auto& l : lists) walk(l.cues);
+    for_each_cue([&](const Cue& c) { by_number[c.number.str()].push_back(c.id); });
     std::vector<std::string> out;
     for (const auto& [number, ids] : by_number)
         if (ids.size() > 1) out.insert(out.end(), ids.begin(), ids.end());

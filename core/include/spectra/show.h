@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -80,6 +81,10 @@ struct Show {
     std::optional<CueLocation> locate(const std::string& cue_id) const;
     bool insert_cue(const CueLocation& loc, Cue cue);
     std::optional<Cue> take_cue(const std::string& cue_id);
+
+    // Visits every list cue (recursive) then every owned button cue.
+    void for_each_cue(const std::function<void(Cue&)>& fn);
+    void for_each_cue(const std::function<void(const Cue&)>& fn) const;
     // Ids of cues whose number collides with another cue's (numbers are
     // unique per show, spec §1). A warning for the UI, not broken.
     std::vector<std::string> duplicate_numbers() const;
