@@ -57,7 +57,17 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
       const cue = slot ? resolveButtonCue(show, slot) : null;
       cells.push(cell(st, ui, setUi, page, r, c, slot, cue, editing, types));
     }
-  return html`<div class=${"ab-panel" + (editing ? " editing" : "")}>
+  const onPanelKey = (e) => {
+    if (editing) return;
+    if (e.key === " " || e.key === "Escape") return;   // reserved GO/Panic (global)
+    const slot = layout.find((s) => s.page === page && s.key && s.key === e.key);
+    if (!slot) return;
+    const cue = resolveButtonCue(show, slot);
+    if (!cue) return;
+    e.preventDefault(); e.stopPropagation();
+    postCmd("play_cue", { cue_id: cue.id });
+  };
+  return html`<div class=${"ab-panel" + (editing ? " editing" : "")} tabindex="0" onKeyDown=${onPanelKey}>
     <div class="ab-header">
       <span class="ab-title">${S.panel_buttons}</span>
       <button class=${editing ? "" : "active"} onClick=${() => setUi({ abEdit: false, abCreating: null })}>${S.btn_play}</button>
@@ -98,8 +108,13 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
   }
 
   const onDown = editing && slot ? (e) => onCellPointerDown(e, page, r, c) : null;
+  // Play mode: left-click fires, right-click stops; dangling cells are inert.
+  const onClick = !editing && cue ? () => postCmd("play_cue", { cue_id: cue.id }) : null;
+  const onContextMenu = !editing && slot
+    ? (e) => { e.preventDefault(); if (cue) postCmd("stop_cue", { cue_id: cue.id }); } : null;
   return html`<div class=${cls} data-r=${r} data-c=${c}
-      style=${color ? `--ab-tint:${color}` : ""} onPointerDown=${onDown}>
+      style=${color ? `--ab-tint:${color}` : ""} onPointerDown=${onDown}
+      onClick=${onClick} onContextMenu=${onContextMenu}>
     ${editing && slot ? html`<button class="ab-remove" title=${S.btn_remove}
         onClick=${(e) => { e.stopPropagation(); postCmd("set_button", { action: "remove", page, row: r, col: c }); }}>×</button>` : null}
     ${cue ? html`<span class="ab-num">${cue.number || ""}</span>
