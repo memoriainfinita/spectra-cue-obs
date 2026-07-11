@@ -118,7 +118,7 @@ Tres piezas con fronteras duras. Motor agnóstico: la frontera con OBS la impone
 
 - Un show = un archivo JSON legible (`.spectra`), schema versionado (`format_version`) con migraciones hacia adelante desde el día uno
 - JSON por robustez: diffs en git, inspección a mano, recuperación manual
-- Contenido: cue lists completas + sección opaca por cue-type (cada cue-type serializa lo suyo) + layout por cue list (posición de cada botón en la rejilla del cart, páginas)
+- Contenido: cue lists completas + sección opaca por cue-type (cada cue-type serializa lo suyo) + layout de Action Buttons a nivel de show (dims de la rejilla, páginas, posición de cada botón; incluye las cues propias de botones detached)
 - Un solo show abierto a la vez
 - Media por ruta: relativa al show file cuando el archivo está en su carpeta (show portable)
 - Target inexistente al cargar → cue `broken`; nunca fallo de carga por archivo movido
@@ -136,7 +136,7 @@ Principio: vista sin estado propio; muestra el stream de eventos del core, edita
 | Cue list (principal) | Tabla estilo QLab: número, nombre, target, pre-wait, duración, post-wait, next action. Playhead visible, estado en vivo por fila (progreso, armed/broken), groups plegables en árbol |
 | Editor timeline | Para groups en modo timeline: pistas horizontales, cue hija = bloque posicionado por offset (pre-wait) con longitud = duración; arrastrar mueve el offset, coherente con la vista de lista. Regla, zoom, playhead animado |
 | Inspector | Cue seleccionada: pestañas básicas (identidad, tiempos, next action) + pestañas declaradas por el cue-type vía descriptor de propiedades. Botón de preview (ejecuta la cue fuera de secuencia). Relink de media en cues broken: rediálogo de archivo por cue y relink por carpeta ("buscar aquí los que falten") |
-| Cart | Rejilla de botones; cada botón dispara una cue, sin playhead ni next actions. Misma cue list, distinta presentación (dualismo validado por LiSP) |
+| Action Buttons | Superficie única de show (no por cue list): rejilla de botones con páginas y dims configurables. Cada botón dispara una cue con `play_cue`, referenciada (`cue_ref`) o propia (cue detached embebida en el botón, editable en el inspector normal). Sin playhead ni next actions. Modo Edit/Play con toggle |
 | Transporte | Barra fija: GO, Panic/Stop-all, pausa global, indicador de show cargado/modificado |
 
 Stack: HTML/JS en panel CEF (validado en PoC). Framework concreto: decisión del plan de implementación, no condiciona el diseño.

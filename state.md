@@ -109,10 +109,11 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     `docs/poc-media-in-point.md`). Media in/out en el inspector (out derivado → `duration_ms`),
     duración/progreso restan el in-point, handle izquierdo pinchado, persistencia verificada.
     Smoke manual recorrido por el usuario: **todo OK. 3c-3b cerrado** (sesión 25)
-  - [~] 3c-2 Action Buttons (antes "cart") — **ejecutado sesión 31** (15 tareas TDD + grid-config UI,
-    17 commits, plugin compilado e instalado). Smoke del usuario: mayormente OK, **dos bugs abiertos**
-    (ver abajo). Superficie única de show; cada botón dispara una cue con play_cue, referenciada o propia
-    (cue detached embebida). Spec `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`,
+  - [x] 3c-2 Action Buttons (antes "cart") — **ejecutado sesión 31** (15 tareas TDD + grid-config UI,
+    17 commits, plugin compilado e instalado), bugs de CEF resueltos en sesión 33, deviación de
+    `diseno.md` aplicada en sesión 34: **cerrado**. Superficie única de show; cada botón dispara una
+    cue con play_cue, referenciada o propia (cue detached embebida).
+    Spec `docs/superpowers/specs/2026-07-11-spectra-action-buttons-design.md`,
     plan `docs/superpowers/plans/2026-07-11-spectra-action-buttons.md`
   - [x] **BUG Action Buttons (crear botón no aparece + flood de `+` de páginas) — RESUELTO sesión 33**
     (commit `ad16d74`), smoke del usuario OK. Causa raíz confirmada en vivo: la interacción manual con el
@@ -216,8 +217,9 @@ nativo lo dispara (ni Chrome ni CDP sintético).
 error boundary en `draw()` (si un commit lanza: `render(null)` + `replaceChildren` + re-render; la
 hardening anotada en `2be25ed` que nunca se implementó). Verificado offline (probe.py adaptado:
 create en vivo 2→3, addpage estable, 0 errores) y desplegado con recarga cache-busted. **Smoke del
-usuario en OBS: "va perfectamente".** Con esto el slice 3c-2 queda funcionalmente completo (pendiente
-solo la deviación de `diseno.md` anotada en sesión 29).
+usuario en OBS: "va perfectamente".** Con esto el slice 3c-2 queda funcionalmente completo. La
+deviación de `diseno.md` anotada en sesión 29 se aplicó en sesión 34 (§3 layout a nivel de show,
+§4 fila Cart → Action Buttons): **3c-2 cerrado del todo.**
 
 **Segunda parte (pulido a petición del usuario, todo UI-only, smoke OK "va perfecto"):**
 - Commit `53d0529`: resaltado `drop-target` también al mover botones dentro de la rejilla (antes solo
@@ -762,6 +764,6 @@ Trampa de sondas CDP nueva (aplicada al arnés del scratchpad): el headless cach
 `Network.setCacheDisabled(true)` en connect (misma clase que la trampa de sesión 25). El dev_server con
 estado `SNAPSHOT` persistente entre sondas confunde el diagnóstico de refresco: reiniciarlo entre pruebas.
 
-Deviación pendiente de aplicar a `diseno.md` al cerrar del todo (anotada en el spec, sesión 29): §4 el cart
-ya no es "misma cue list, distinta presentación" sino superficie de show con acciones propias; §3 layout a
-nivel de show. **No aplicada aún** (el slice no está cerrado: quedan los 2 bugs).
+Deviación de `diseno.md` (anotada en el spec, sesión 29): §4 el cart ya no es "misma cue list, distinta
+presentación" sino superficie de show con acciones propias; §3 layout a nivel de show. **Aplicada en
+sesión 34.**
