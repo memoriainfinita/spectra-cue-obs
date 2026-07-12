@@ -4,6 +4,8 @@
 #include <chrono>
 
 #include <nlohmann/json.hpp>
+#include <spectra/cue.h>
+#include <spectra/show.h>
 
 namespace spectra::host {
 
@@ -66,8 +68,11 @@ void EventLogger::writer_loop() {
     }
 }
 
-void EventLogger::refresh_index(const spectra::Show& /*show*/) {
-    // Filled in Task 3.
+void EventLogger::refresh_index(const spectra::Show& show) {
+    index_.clear();
+    show.for_each_cue([this](const spectra::Cue& c) {
+        index_[c.id] = CueRef{true, c.number.str(), c.name};
+    });
 }
 
 void EventLogger::on_event(const spectra::Event& e) {
@@ -89,8 +94,14 @@ void EventLogger::on_event(const spectra::Event& e) {
         j["t"] = t;
         j["rel"] = t - t0_ms_;
         j["ev"] = spectra::event_type_name(e.type);
+        if (!e.cue_id.empty()) {
+            auto it = index_.find(e.cue_id);
+            if (it != index_.end() && it->second.found) {
+                j["cue"] = it->second.number;
+                j["name"] = it->second.name;
+            }
+        }
         if (!e.message.empty()) j["msg"] = e.message;
-        // cue / name added in Task 3.
 
         // error_handler_t::replace: invalid UTF-8 in a cue name / error message
         // is substituted, not thrown (dump() would otherwise throw type_error).
