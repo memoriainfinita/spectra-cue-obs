@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-11
+last_updated: 2026-07-12
 ---
 
 # plugin spectra v0 — State
@@ -126,8 +126,11 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   1. Fade cues sin UI: el core ejecuta el tipo `fade` (tests en `test_fades.cpp`) pero el
      desplegable "Add cue" solo ofrece tipos registrados por el host; sin campos de inspector
      para sus params ni para fade in/out por cue (pendiente verificación fina)
-  2. Preview sin botón: verbo en core (`engine.cpp:101`) + comando `preview_cue` en bridge +
-     string "Preview" en `strings.json`; ningún componente de la UI lo llama
+  2. ~~Preview sin botón~~ — RESUELTO sesión 35 (commit `048cbcd`): el ▶ de fila (`play_cue` →
+     `trigger direct`) ya cubre la audición fuera de secuencia; el verbo `preview` (idéntico
+     salvo que apilaba instancias ignorando retrigger) se eliminó de core/bridge/strings por
+     decisión del usuario. `Live::preview` renombrado a `out_of_sequence`. El dll desplegado
+     aún lleva `preview_cue`; desaparece en el próximo rebuild+deploy
   3. Varias cue lists sin superficie: modelo sí (`Show.lists`, `set_active_list`); sin comando
      de bridge ni UI para crear listas o cambiar la activa
   4. Relink por carpeta ("buscar aquí los que falten"): no existe; solo relink por cue editando
@@ -143,8 +146,33 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   y ocultables, target middle-ellipsis, y drag & drop para reordenar y meter/sacar cues de grupos.
   Ejecutado inline sesión 28 (8 tareas UI-only + fix de selección de texto), smoke del usuario OK.
   Columnas redimensionables descartadas (autoajustan)
-- [ ] Slice "fades UI": crear fade cues desde la UI y editar sus params + fade in/out por cue en
-  el inspector (= gap-check nº 1; el core ya lo ejecuta, `test_fades.cpp`)
+- [ ] Slice "fades UI" (= gap-check nº 1), partido en sesión 35:
+  - [x] A: fade cues desde la UI — ejecutado sesión 35 (commit `626cac7`) y **generalizado a
+    cue `control` por decisión del usuario** (commit `7735bd6`): un solo tipo de cue de
+    modificación con `action` = fade (default) / start / stop / pause / resume sobre otra cue.
+    Acciones instantáneas terminan la cue al momento; fade conserva `begin_fade` y sus campos
+    (param aclarado a "Fade parameter (blank = auto)", to, curve, stop_target) solo se muestran
+    con acción fade vía `show_when` genérico en el descriptor (el inspector lo honra).
+    `ControlCueType` metadata-only, kind `cue` (picker dropdown.js → `cue.target`),
+    `curve_from_json` acepta string plano, columna Target resuelve número·nombre.
+    dev_server refleja ahora `select` y `edit_cue`. Sondas CDP offline 7/7.
+    Smoke del usuario OK ("funciona todo"). Ampliación pedida tras el smoke (commit
+    `11cc723`): **start con Duration fuerza fade-in en el target** (se inyecta en el
+    snapshot de la instancia vía `trigger_cue`, el show no se toca; Curve visible también
+    en start, `show_when` acepta listas). Plugin desplegado (backup `.20260712-022758.bak`),
+    OBS relanzado. Pulido posterior (commit `b058300`): campo "Fade time" en la sección
+    control (kind genérico `duration` = mismo valor que Duration en Basics, decisión del
+    usuario: "es más claro así") visible en fade y start, y label "Param to fade
+    (volume/opacity; blank = auto)". **Smoke del usuario: todo OK ("funciona todo
+    perfectamente")**. Aclarado al usuario: el fade de la acción fade nunca depende de los
+    fades propios del target (rampa directa); `stop_target` es el tick que evita
+    imágenes/vídeos vivos a opacidad 0
+  - [x] B: fade in/out por cue — ejecutado sesión 35 (commit `aea5427`, UI-only): toda la
+    tubería ya existía (audio/vídeo/imagen aplican `fade_in` al arrancar — verificado en
+    código, la nota anterior de que faltaba era errónea —, el engine rampa `fade_out` al
+    parar); solo faltaban los campos. Dos TimeFields en Basics commitean
+    `fade_in`/`fade_out {duration_ms}` (vacío = sin clave = sin fade), ocultos para grupos
+    y control cues. Sonda CDP 4/4. Smoke del usuario OK
 - [x] Slice "playlist repeat/shuffle" — **ejecutado sesión 34** (commit `b5ecf14`): flags
   `playlist_repeat`/`playlist_shuffle` en Cue, permutación por pasada sin repetir en la frontera,
   duración indefinida con repeat, checkboxes en el inspector. Smoke del usuario OK
@@ -173,6 +201,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   `<select>` nativo corrompe el commit de Preact en el CEF; hoy los del inspector funcionan y el
   usuario decidió dejarlos)
 - [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
+- [ ] Revisar next actions (petición sesión 35): (1) el pre-wait de una cue se respeta siempre
+  que se dispara — ¿qué aporta entonces distinguir `trigger_after_postwait`?; (2) las etiquetas
+  no aclaran que "after end/postwait" se refiere a la cue ACTUAL (la que lleva el next action),
+  no a la anterior — el usuario lo lee al revés; (3) utilidad dudosa de `select_after_*`.
+  Revisar semántica real en engine (`handle_finished`/`postwait_elapsed`) y renombrar labels
+  o simplificar el set
 - [ ] Cues a más de un bus: hoy una cue de audio referencia un solo bus (`params.bus`); poder
   enviarla a varios buses a la vez. Toca modelo de params, attach/mezcla del host y UI del
   inspector. Petición del usuario (sesión 34)
@@ -188,6 +222,41 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-21 (2026-07-01 a 2026-07-08) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-12 — Sesión 35: tanda de TODOs sencillos — preview fuera, cue de control, fades UI cerrado
+
+Tanda a petición del usuario ("los más sencillos, uno a uno, sin spec ni plan"), TDD por pieza,
+un commit por pieza, sonda CDP offline por cada cambio de UI. Todo con smoke del usuario OK.
+
+- **Preview eliminado** (`048cbcd`): gap-check nº 2 resuelto por eliminación — el ▶ de fila
+  (`play_cue` → `trigger direct`) ya cubría la audición; `preview` solo añadía apilar instancias
+  ignorando retrigger. Decisión del usuario: quitarlo. `Live::preview` renombrado a
+  `out_of_sequence` (el flag es esencial: lo usan la propagación a hijos de grupo, la no-selección
+  en start_first_enter y la supresión de next actions).
+- **Fade cue → cue de control** (gap-check nº 1, slice "fades UI" cerrado entero):
+  - `626cac7`: fade cue expuesta en la UI (FadeCueType metadata-only; el engine ya ejecutaba
+    `begin_fade`). Corrección de rumbo del usuario: quería una cue de modificación genérica.
+  - `7735bd6`: tipo `control` con `action` fade/start/stop/pause/resume (`begin_control`;
+    instantáneas terminan al momento). `show_when` genérico en descriptor (el inspector lo honra),
+    kind `cue` (picker con dropdown.js → `cue.target`), `curve_from_json` acepta string plano,
+    columna Target resuelve número·nombre. Sin migración (no existían shows con fades).
+  - `11cc723`: start+Duration fuerza fade-in en el target (inyección en el snapshot de la
+    instancia vía `trigger_cue`, refactor de `trigger`; el show no se toca). Petición del usuario:
+    poder relanzar con fundido cues que no tienen fades propios.
+  - `b058300`: campo "Fade time" en la sección control (kind genérico `duration` = mismo valor
+    que Duration de Basics; "así es más claro" — usuario) y label "Param to fade (volume/opacity;
+    blank = auto)".
+- **Fade in/out por cue** (`aea5427`, UI-only): la tubería entera ya existía (audio/vídeo/imagen
+  aplican `fade_in` al arrancar; el engine rampa `fade_out` al parar) — solo faltaban los dos
+  TimeFields en Basics. La nota de sesión previa que decía que faltaba en audio/vídeo era errónea.
+- **dev_server extendido**: refleja `select` y `edit_cue` (necesario para sondear el inspector
+  y la UI condicional offline). Trampa de sonda: commits de inspector via
+  `dispatchEvent(new FocusEvent('blur'))`, no `blur()`.
+
+Suites finales: core 601 aserciones (162 casos), host 501 (122). Cuatro despliegues de dll
+(backups `.20260712-002531/-020759/-022758/-023242.bak`), OBS relanzado en cada uno.
+TODO nuevo: revisar next actions (semántica/labels/utilidad de select_after). Próxima sesión:
+documentar backend o varias cue lists.
 
 ### 2026-07-11 — Sesión 34: deviación de diseno.md aplicada (3c-2 cerrado) + tanda quirúrgica (3 slices)
 
