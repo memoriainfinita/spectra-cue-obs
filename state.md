@@ -211,13 +211,15 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (regla sesión 33: el
   `<select>` nativo corrompe el commit de Preact en el CEF; hoy los del inspector funcionan y el
   usuario decidió dejarlos)
-- [ ] Documentar el backend y sus capacidades (ObsBackend / RealObsBackend / bridge / cue-types) para referencia rápida en futuras sesiones — revisar contra el código real, no contra los planes
-- [ ] Revisar next actions (petición sesión 35): (1) el pre-wait de una cue se respeta siempre
-  que se dispara — ¿qué aporta entonces distinguir `trigger_after_postwait`?; (2) las etiquetas
-  no aclaran que "after end/postwait" se refiere a la cue ACTUAL (la que lleva el next action),
-  no a la anterior — el usuario lo lee al revés; (3) utilidad dudosa de `select_after_*`.
-  Revisar semántica real en engine (`handle_finished`/`postwait_elapsed`) y renombrar labels
-  o simplificar el set
+- [x] Documentar el backend — **hecho sesión 37**: `docs/backend.md` (capas, hilos, seam
+  ObsBackend Real/Fake, ChannelPool, BusManager, 4 cue-types + contrato CueType, bridge
+  rutas/token/comandos/snapshot/eventos, ciclo de vida). Verificado contra el código real
+- [x] Revisar next actions (petición sesión 35) — **resuelto sesión 37** (commit `c26dc6a`):
+  eliminados `select_after_postwait`/`select_after_end` del core (GO ya mueve el playhead, eran
+  redundantes y lo tiraban hacia atrás); shows viejos con esos valores cargan como `do_nothing`.
+  Set final 3 valores. Labels renombradas a nomenclatura QLab (decisión del usuario): campo
+  `Continue`, valores `Do not continue` / `Auto-continue` (=`trigger_after_postwait`) /
+  `Auto-follow` (=`trigger_after_end`). Smoke del usuario OK
 - [ ] Cues a más de un bus: hoy una cue de audio referencia un solo bus (`params.bus`); poder
   enviarla a varios buses a la vez. Toca modelo de params, attach/mezcla del host y UI del
   inspector. Petición del usuario (sesión 34)
@@ -233,6 +235,34 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-33 (2026-07-01 a 2026-07-11) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-12 — Sesión 37: mantenimiento de History + next actions simplificadas + doc del backend
+
+Apertura: archivado de History (sesiones 22-33 movidas a `.archive/state-history-2026-07.md`,
+commit `cc5b473`); state.md de 921→331 líneas. Tanda quirúrgica de TODOs (petición del usuario,
+"uno a uno").
+
+- **Next actions simplificadas** (`c26dc6a`, TDD): decisión del usuario (AskUserQuestion) —
+  eliminar `select_after_postwait`/`select_after_end` del core (enum `cue.h`, `show_io.cpp`,
+  `engine.cpp`). Razón: el GO ya adelanta el playhead, así que los `select_after_*` eran
+  redundantes y además lo tiraban hacia atrás si el operador lo había movido. Shows viejos que
+  los lleven cargan como `do_nothing` (test RED→GREEN en `test_show_json.cpp`; el test de
+  sequencer de select se retiró con la feature). `trigger_after_postwait` se queda (auto-continue
+  clásico, ancla al post-wait que corre desde el arranque; `trigger_after_end` ancla al fin real).
+  Verificado: core 625 / host 505 verdes, sonda CDP offline en verde. Tras el smoke OK del usuario,
+  **renombrado de labels a nomenclatura QLab** (petición del usuario, UI-only `strings.json`):
+  campo `Next action`→`Continue`; `Do not continue` / `Auto-continue` / `Auto-follow`. QLab llama
+  al campo "Continue mode" con esos tres valores; términos estándar de cues de teatro, no marca.
+- **Doc del backend** (`docs/backend.md`): referencia trazada al código real (no a los planes) —
+  capas core/host/seam/UI, hilos (engine ~5 ms vs Qt main), `ObsBackend` (Real toca libobs con
+  mix de buses por callback del clock member; Fake para tests), ChannelPool, BusManager, los 4
+  cue-types registrados (`audio`/`video`/`image`/`control`) + contrato `CueType`/`CueInstance`,
+  bridge (rutas, token `X-Spectra-Token`/`?token=`, lista de comandos, snapshot, eventos SSE),
+  ciclo de vida de `plugin_main` (orden crítico de unload).
+
+Plugin recompilado por el cambio de core (dll 22:14, backup `.20260712-221624.bak`), desplegado,
+OBS relanzado; strings del renombrado copiadas aparte (UI-only). **Smoke del usuario: "funciona
+todo perfectamente".**
 
 ### 2026-07-12 — Sesión 36: tanda quirúrgica — relink automático + hotkeys de transporte
 
