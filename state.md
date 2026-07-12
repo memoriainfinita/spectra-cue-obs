@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-12
+last_updated: 2026-07-12 (sesión 36)
 ---
 
 # plugin spectra v0 — State
@@ -132,13 +132,24 @@ recopiar (el dll queda bloqueado mientras OBS corre).
      decisión del usuario. `Live::preview` renombrado a `out_of_sequence`. El dll desplegado
      aún lleva `preview_cue`; desaparece en el próximo rebuild+deploy
   3. Varias cue lists sin superficie: modelo sí (`Show.lists`, `set_active_list`); sin comando
-     de bridge ni UI para crear listas o cambiar la activa
-  4. Relink por carpeta ("buscar aquí los que falten"): no existe; solo relink por cue editando
-     el target (revalida broken, `bridge_commands.cpp:169`)
+     de bridge ni UI para crear listas o cambiar la activa. **Aplazado (decisión sesión 36):
+     una sola lista por show por ahora; cuando toque será solo bridge+UI, sin migración**
+  4. ~~Relink por carpeta~~ — RESUELTO sesión 36 (commit `81b3c1c`) como **relink automático
+     estilo QLab**: al cargar, todo target de media inexistente se busca por nombre de archivo
+     bajo la carpeta del show (recursivo; gana el menos profundo, luego alfabético), sin input
+     del usuario. El show abre dirty para que el guardado persista el fix; cada relink va al
+     log de OBS. Sin match → broken como antes. Smoke del usuario OK
   5. Logging propio de spectra (eventos de ejecución timestamped, diseño §5): solo `obs_log`
   6. Matriz de niveles por canal (crosspoints) y slices con play count propio: simplificado a
-     bus + volumen master ("legacy v1 matrix" en `audio_params.cpp`)
-  7. Teclado "todo asignable": Space/Escape hardcodeados en `app.js`
+     bus + volumen master ("legacy v1 matrix" en `audio_params.cpp`). Pensarla junto al TODO
+     "cues a más de un bus", no por separado
+  7. ~~Teclado "todo asignable"~~ — RESUELTO sesión 36 (commit `417414c`): transporte completo
+     en hotkeys de OBS (GO/PANIC/PAUSE ya existían; añadidos "Spectra: Select previous/next
+     cue" → `Engine::select_next/select_prev`, mismo orden aplanado que las flechas del panel).
+     El panel conserva Space/Escape/flechas como default. Sin categoría propia en Ajustes →
+     Atajos: los hotkeys frontend no la admiten (verificado en el código fuente de OBS;
+     libobs rechaza sources privadas como registerer) — decisión del usuario: prefijo
+     "Spectra:". Smoke del usuario OK
 - [x] Mini-slice "UI fixes" (sesión 26, commit `116cc8f`): colores en filas (tinte + franja),
   target última columna, doble click edita celdas, tiempos `m:ss.mmm` (timefmt.mjs).
   Verificado por CDP offline; **pendiente smoke del usuario en OBS** (ya relanzado con la UI nueva)
@@ -222,6 +233,35 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-21 (2026-07-01 a 2026-07-08) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-12 — Sesión 36: tanda quirúrgica — relink automático + hotkeys de transporte
+
+Revisión de los 5 gap-checks restantes contra el código. Decisiones del usuario: varias cue
+lists aplazado (una lista por show por ahora); relink y teclado, quirúrgicos con brainstorming
+previo (sin spec/plan). TDD por pieza, un commit por pieza, ambos smoke OK ("funciona
+perfectamente los dos").
+
+- **Relink automático de media** (`81b3c1c`): corrección de rumbo del usuario durante el
+  brainstorming — nada de diálogos ni operación por carpeta: los archivos se esperan en la
+  carpeta del show y el relink es automático, como QLab. Core: `relink_missing_media` en
+  `load_show` (búsqueda recursiva por nombre de archivo; menos profundo gana, luego alfabético;
+  `LoadResult.relinked` informa). Host: `open_show_on_engine` marca dirty si hubo relinks
+  (el guardado persiste el fix) y saca la lista; `bridge_server` la loguea con `obs_log`.
+  El relink por cue ya existía (Browse… del inspector revalida broken) — el usuario no lo conocía.
+- **Hotkeys select prev/next** (`417414c`): `Engine::select_next/select_prev` (DFS aplanado
+  como las flechas del panel, clamp en extremos, sin playhead arranca en la primera),
+  registrados como hotkeys frontend "Spectra: Select previous/next cue". Petición del usuario
+  de categoría propia en Ajustes → Atajos investigada contra el código fuente de OBS
+  (`LoadHotkeySettings`, `obs-hotkey.c`): los hotkeys frontend se pintan planos sin encabezado,
+  y el encabezado por source exige source pública (libobs rechaza privadas) — el hack de la
+  source dummy pública exigiría además persistir bindings a mano. Decisión del usuario:
+  prefijo "Spectra:" (contiguos + filtrables) y sin hack. Los defaults del panel
+  (Space/Escape/flechas) se quedan como están.
+
+Suites: core 613→623 aserciones (168 casos), host 505 (123). Plugin desplegado (backup
+`.20260712-035709.bak`), OBS relanzado. Gap-check: quedan logging propio (nº 5) y crosspoints
+(nº 6, fusionar con multi-bus). Nota: state.md supera las ~400 líneas; toca proponer archivado
+de History en una próxima apertura.
 
 ### 2026-07-12 — Sesión 35: tanda de TODOs sencillos — preview fuera, cue de control, fades UI cerrado
 
