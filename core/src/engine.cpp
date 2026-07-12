@@ -85,18 +85,24 @@ void Engine::set_active_list(const std::string& list_id) {
 void Engine::trigger(const std::string& cue_id, TriggerMode mode) {
     Cue* cue = show_.find_cue(cue_id);
     if (!cue) return;
-    if (live_count(cue_id) > 0) {
-        switch (cue->retrigger) {
+    trigger_cue(*cue, mode);
+}
+
+// The cue may be a modified copy (a control cue forcing a fade-in): the
+// instance snapshots it, the show is never touched.
+void Engine::trigger_cue(const Cue& cue, TriggerMode mode) {
+    if (live_count(cue.id) > 0) {
+        switch (cue.retrigger) {
         case RetriggerPolicy::ignore:
             return;
         case RetriggerPolicy::restart:
-            hard_stop(cue_id);  // restart cuts, it never waits for fade_out
+            hard_stop(cue.id);  // restart cuts, it never waits for fade_out
             break;
         case RetriggerPolicy::new_instance:
             break;
         }
     }
-    start_instance(*cue, 0, /*out_of_sequence=*/mode == TriggerMode::direct);
+    start_instance(cue, 0, /*out_of_sequence=*/mode == TriggerMode::direct);
 }
 
 Engine::LivePtr Engine::start_instance(const Cue& cue, std::uint64_t parent_serial,
@@ -253,7 +259,21 @@ void Engine::begin_control(const LivePtr& live) {
     // parameter below. The instant actions end the control cue at once.
     const std::string action = cue.params.value("action", "fade");
     if (action != "fade") {
-        if (action == "start") trigger(cue.target, TriggerMode::direct);
+        if (action == "start") {
+            if (const Cue* t = show_.find_cue(cue.target)) {
+                Cue copy = *t;
+                // Duration on the control cue forces a fade-in on the target,
+                // whether or not the target has one of its own.
+                if (cue.duration_override && *cue.duration_override > Ms{0}) {
+                    FadeSpec fs;
+                    fs.duration = *cue.duration_override;
+                    if (cue.params.contains("curve"))
+                        fs.curve = curve_from_json(cue.params["curve"]);
+                    copy.fade_in = fs;
+                }
+                trigger_cue(copy, TriggerMode::direct);
+            }
+        }
         else if (action == "stop") stop(cue.target);
         else if (action == "pause") pause(cue.target);
         else if (action == "resume") resume(cue.target);

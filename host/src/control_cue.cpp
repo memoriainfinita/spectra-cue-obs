@@ -14,9 +14,10 @@ spectra::PropertyDescriptor ControlCueType::descriptor() const {
         {"param", "Fade parameter (blank = auto)", "string",
          {{"show_when", {{"action", "fade"}}}}},
         {"to", "Fade to", "fader", {{"show_when", {{"action", "fade"}}}}},
+        // Curve also shapes the fade-in that a start with a duration forces.
         {"curve", "Curve", "enum",
          {{"values", {"linear", "ease_in", "ease_out", "s_curve"}},
-          {"show_when", {{"action", "fade"}}}}},
+          {"show_when", {{"action", {"fade", "start"}}}}}},
         {"stop_target", "Stop target at end", "bool",
          {{"show_when", {{"action", "fade"}}}}},
     };

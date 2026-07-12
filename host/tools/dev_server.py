@@ -120,7 +120,7 @@ DESCRIPTORS = {
          "extra": {"show_when": {"action": "fade"}}},
         {"key": "curve", "label": "Curve", "kind": "enum",
          "extra": {"values": ["linear", "ease_in", "ease_out", "s_curve"],
-                   "show_when": {"action": "fade"}}},
+                   "show_when": {"action": ["fade", "start"]}}},
         {"key": "stop_target", "label": "Stop target at end", "kind": "bool",
          "extra": {"show_when": {"action": "fade"}}}]},
 }

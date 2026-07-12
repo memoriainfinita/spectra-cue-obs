@@ -146,6 +146,7 @@ private:
     void postwait_elapsed(std::uint64_t serial);
     std::string next_after(const std::string& cue_id);
     void begin_control(const LivePtr& live);
+    void trigger_cue(const Cue& cue, TriggerMode mode);   // cue may be a modified copy
     std::string default_fade_param_of(const std::string& cue_id) const;
     void hard_stop(const std::string& cue_id);
     void finish_if_complete(const LivePtr& live);

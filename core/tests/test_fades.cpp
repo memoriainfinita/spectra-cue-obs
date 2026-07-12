@@ -128,6 +128,20 @@ TEST_CASE("control cue actions drive the target transport", "[fades]") {
         REQUIRE(f.engine.live_count(a.id) == 1);
         REQUIRE(f.engine.live_count(ctl.id) == 0);
         REQUIRE(f.engine.show().active_list()->playhead_cue_id == a.id);
+        // No duration on the control cue: the target starts as configured.
+        REQUIRE_FALSE(f.fake->last_cue.fade_in.has_value());
+    }
+    SECTION("start with a duration forces a fade-in on the target") {
+        ctl.params = {{"action", "start"}, {"curve", "ease_in"}};
+        ctl.duration_override = Ms{1500};
+        f.engine.trigger(ctl.id);
+        f.step(Ms{0});
+        REQUIRE(f.engine.live_count(a.id) == 1);
+        REQUIRE(f.fake->last_cue.fade_in.has_value());
+        REQUIRE(f.fake->last_cue.fade_in->duration == Ms{1500});
+        REQUIRE(f.fake->last_cue.fade_in->curve.shape == Curve::Shape::ease_in);
+        // The forced fade lives on the instance snapshot only, never the show.
+        REQUIRE_FALSE(f.engine.show().find_cue(a.id)->fade_in.has_value());
     }
     SECTION("pause and resume act on the target") {
         f.engine.trigger(a.id);

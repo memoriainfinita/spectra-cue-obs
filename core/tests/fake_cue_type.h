@@ -76,6 +76,7 @@ public:
         rec->start_result = start_result;
         owned.push_back(rec);
         last = rec.get();
+        last_cue = cue;   // snapshot handed to the instance (fade_in overrides etc.)
         created.push_back(rec.get());
         return std::make_unique<FakeProxy>(rec);
     }
@@ -85,6 +86,7 @@ public:
     bool start_result{true};
     std::optional<spectra::Ms> instance_duration{spectra::Ms{1000}};
     FakeInstance* last{nullptr};
+    spectra::Cue last_cue;
     std::vector<FakeInstance*> created;
     std::vector<std::shared_ptr<FakeInstance>> owned;
 };

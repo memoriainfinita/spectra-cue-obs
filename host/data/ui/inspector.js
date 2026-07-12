@@ -132,11 +132,15 @@ function cueOptions(show, selfId) {
 }
 
 // show_when in a descriptor's extra hides the field unless the cue's params
-// match (e.g. fade settings only while action == "fade").
+// match (e.g. fade settings only while action == "fade"). A list value means
+// any of those values.
 function propVisible(cue, prop) {
   const sw = prop.extra && prop.extra.show_when;
   if (!sw) return true;
-  return Object.entries(sw).every(([k, v]) => (cue.params || {})[k] === v);
+  return Object.entries(sw).every(([k, v]) => {
+    const cur = (cue.params || {})[k];
+    return Array.isArray(v) ? v.includes(cur) : cur === v;
+  });
 }
 
 function TypeField({ cue, prop, buses, st, store }) {

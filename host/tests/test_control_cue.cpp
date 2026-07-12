@@ -17,9 +17,13 @@ TEST_CASE("control cue type exposes metadata for the UI") {
     // target_cue is the cue-picker convention (inspector commits cue.target)
     REQUIRE(d.properties[0].kind == "cue");
     REQUIRE(d.properties[1].extra["values"].size() == 5);
-    // fade-only settings hide behind action == fade
-    for (size_t i = 2; i < d.properties.size(); ++i)
-        REQUIRE(d.properties[i].extra["show_when"]["action"] == "fade");
+    // fade settings hide behind action == fade; curve also shows for start
+    // (it shapes the forced fade-in)
+    REQUIRE(d.properties[2].extra["show_when"]["action"] == "fade");
+    REQUIRE(d.properties[3].extra["show_when"]["action"] == "fade");
+    REQUIRE(d.properties[4].extra["show_when"]["action"]
+            == nlohmann::json({"fade", "start"}));
+    REQUIRE(d.properties[5].extra["show_when"]["action"] == "fade");
 
     auto p = t.default_params();
     REQUIRE(p["action"] == "fade");
