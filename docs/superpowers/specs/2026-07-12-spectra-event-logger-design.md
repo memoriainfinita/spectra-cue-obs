@@ -39,10 +39,17 @@ detalle completo va al archivo propio.
 
 Colaboradores (inyectados en el constructor):
 - `EventBus&` — al que se suscribe.
-- Un resolver `std::function<CueRef(const std::string& cue_id)>` que devuelve número y nombre de
-  la cue (`CueRef` vacío si no existe). En producción captura el engine y lee `engine.show()`; en
-  tests se mockea trivialmente. Ver Threading para por qué la resolución es segura.
 - El path del archivo de log.
+- Un `Poster` opcional `std::function<void(std::function<void(const spectra::Show&)>)>` que ejecuta
+  su lambda con el `Show&` en el hilo del engine. En producción se cablea a
+  `g_engine->post([fn](Engine& e){ fn(e.show()); })`, el mismo patrón que usa `BusManager`
+  (`plugin_main.cpp:131`, `bus_manager.cpp:27`), porque `EngineThread` no expone el `Engine`
+  (todo acceso va por `post()`). En tests es opcional (`{}`).
+
+Resolución `cue_id` → número/nombre: el logger NO lee el show en cada evento. Mantiene un índice
+`unordered_map<id, CueRef>` que reconstruye vía el `Poster` al recibir `show_loaded`/`show_edited`.
+Cada evento resuelve leyendo ese índice. `CueRef` = `{bool found; std::string number; std::string name;}`.
+En tests, `refresh_index(show)` se llama directamente para poblar el índice sin engine.
 
 ## Threading
 
@@ -51,14 +58,19 @@ must hand off to their own thread and never block." La escritura a disco NO pued
 del engine (reloj ~5 ms de tiempo real).
 
 Reparto:
-- **En el callback del bus (hilo del engine)**: filtrar spam, resolver `cue_id` → número/nombre
-  (lectura del show segura: mismo patrón que `BusManager`, que corre en el hilo del engine),
-  capturar `t` (epoch ms) y calcular `rel`, formatear la línea JSONL completa (string). Todo O(n)
-  barato, sin I/O.
+- **En el callback del bus (hilo del engine)**: filtrar spam; en `show_loaded`/`show_edited`
+  disparar el refresco del índice vía el `Poster` (corre en el hilo del engine, rápido); resolver
+  `cue_id` leyendo el índice cacheado; capturar `t` (epoch ms) y calcular `rel`; formatear la línea
+  JSONL completa (string). Todo barato, sin I/O.
 - **Hand-off**: empujar el string ya formateado a una cola protegida por mutex + condition_variable
   y notificar. No bloquea.
 - **Hilo escritor propio del `EventLogger`**: espera en la cola, escribe cada línea al archivo con
   flush. Aquí vive todo el I/O.
+
+Estructuras y sus dueños de hilo:
+- `index_` (id→CueRef) y `t0_`: solo los toca el hilo del engine (listener y refresco del poster,
+  ambos en ese hilo) → sin mutex.
+- Cola de líneas: única estructura compartida (hilo del engine → hilo escritor) → mutex + cv.
 
 Cierre: el destructor se desuscribe del bus PRIMERO, luego señaliza fin al hilo escritor, hace
 join, vacía la cola y cierra el archivo.
@@ -122,6 +134,7 @@ Suite de host, sin OBS ni Qt (el `EventLogger` es C++ puro):
 - Inyectar eventos por un `EventBus` real y verificar las líneas JSONL escritas a un path temporal
   (tras drenar la cola / destruir el logger para forzar el flush+join).
 - Filtrado de spam (`cue_progress`, `bus_level`).
-- Enriquecimiento `cue_id` → número/nombre vía un resolver mockeado.
+- Enriquecimiento `cue_id` → número/nombre: llamar `refresh_index(show)` con un show de prueba y
+  verificar que un evento con ese `cue_id` sale con `cue`/`name`.
 - Regla de `rel`: eventos antes y después de un `show_loaded`.
 - Degradado a no-op ante path inválido.
