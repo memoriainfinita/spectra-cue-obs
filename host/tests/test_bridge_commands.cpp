@@ -7,6 +7,7 @@
 #include "fake_obs_backend.h"
 
 #include <filesystem>
+#include <fstream>
 
 using namespace spectra;
 using namespace spectra::host;
@@ -349,6 +350,27 @@ TEST_CASE("open_show guards dirty and force overrides") {
     REQUIRE(open_show_on_engine(f.ctx, path, true, false).ok);
     REQUIRE(f.session.show_path == path);
     REQUIRE_FALSE(f.engine.show_modified());
+}
+
+TEST_CASE("open_show relinks moved media and opens dirty") {
+    EngineFixture f;
+    auto dir = scratch_dir() / "relink";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "media");
+    std::ofstream(dir / "media" / "boom.wav") << "x";
+
+    f.engine.load_show(two_cue_show());
+    f.engine.show().active_list()->cues[0].target = (dir / "media" / "boom.wav").string();
+    auto path = dir / "show.spectra";
+    REQUIRE(apply_command(f.ctx, {{"cmd", "save_show"}, {"path", path.string()}}).ok);
+
+    std::filesystem::create_directories(dir / "moved");
+    std::filesystem::rename(dir / "media" / "boom.wav", dir / "moved" / "boom.wav");
+
+    REQUIRE(open_show_on_engine(f.ctx, path, /*force=*/true, /*from_autosave=*/false).ok);
+    REQUIRE(std::filesystem::path(f.engine.show().active_list()->cues[0].target)
+                .lexically_normal() == (dir / "moved" / "boom.wav").lexically_normal());
+    REQUIRE(f.engine.show_modified());   // relinked targets differ from the saved file
 }
 
 TEST_CASE("a show restored from autosave opens dirty") {

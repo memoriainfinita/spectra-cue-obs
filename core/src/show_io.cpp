@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 #include <spectra/curve.h>
 
@@ -139,6 +140,46 @@ void resolve_media(std::vector<Cue>& cues, const fs::path& dir) {
         resolve_media(c.children, dir);
     }
 }
+
+namespace {
+
+// Shallowest match wins; alphabetical (generic string) breaks depth ties.
+std::optional<fs::path> find_by_filename(const fs::path& root, const fs::path& filename) {
+    std::optional<fs::path> best;
+    int best_depth = 0;
+    std::error_code ec;
+    fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec);
+    for (fs::recursive_directory_iterator end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec) || it->path().filename() != filename) continue;
+        int depth = it.depth();
+        if (!best || depth < best_depth ||
+            (depth == best_depth && it->path().generic_string() < best->generic_string())) {
+            best = it->path();
+            best_depth = depth;
+        }
+    }
+    return best;
+}
+
+void relink_missing_media(std::vector<Cue>& cues, const fs::path& dir,
+                          std::vector<RelinkEntry>& out) {
+    for (Cue& c : cues) {
+        if (is_path_like(c.target)) {
+            fs::path t(c.target);
+            std::error_code ec;
+            if (!fs::exists(t.is_absolute() ? t : dir / t, ec) && t.has_filename()) {
+                if (auto found = find_by_filename(dir, t.filename())) {
+                    std::string fixed = found->lexically_normal().string();
+                    out.push_back({c.id, c.target, fixed});
+                    c.target = std::move(fixed);
+                }
+            }
+        }
+        relink_missing_media(c.children, dir, out);
+    }
+}
+
+}  // namespace
 
 bool write_atomic(const nlohmann::json& j, const fs::path& path) {
     fs::path tmp(path.string() + ".tmp");
@@ -313,7 +354,10 @@ LoadResult load_show(const fs::path& path) {
         return result;
     }
     result.show = std::move(parsed.show);
-    for (auto& l : result.show.lists) resolve_media(l.cues, path.parent_path());
+    for (auto& l : result.show.lists) {
+        resolve_media(l.cues, path.parent_path());
+        relink_missing_media(l.cues, path.parent_path(), result.relinked);
+    }
     result.ok = true;
     return result;
 }

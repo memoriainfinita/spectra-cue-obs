@@ -332,13 +332,16 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
 }
 
 CommandResult open_show_on_engine(BridgeContext& ctx, const std::filesystem::path& path,
-                                  bool force, bool from_autosave) {
+                                  bool force, bool from_autosave,
+                                  std::vector<spectra::RelinkEntry>* relinked) {
     if (ctx.engine.show_modified() && !force) return {false, "unsaved_changes"};
     auto res = spectra::load_show(from_autosave ? spectra::autosave_path(path) : path);
     if (!res.ok) return {false, res.error.empty() ? "load failed" : res.error};
     ctx.engine.load_show(std::move(res.show));
     if (ctx.session) ctx.session->show_path = path;   // the real path, not the autosave
-    if (from_autosave) ctx.engine.mark_external_dirty();   // differs from the saved file
+    if (from_autosave || !res.relinked.empty())
+        ctx.engine.mark_external_dirty();   // differs from the saved file
+    if (relinked) *relinked = std::move(res.relinked);
     if (auto* list = ctx.engine.show().active_list())
         if (!list->cues.empty()) ctx.engine.select(list->cues.front().id);
     return {true, {}};

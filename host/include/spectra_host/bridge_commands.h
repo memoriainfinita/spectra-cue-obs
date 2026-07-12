@@ -3,8 +3,10 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
+#include <spectra/show_io.h>   // RelinkEntry
 
 namespace spectra { class Engine; }
 
@@ -39,8 +41,12 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body);
 
 // Load + Engine::load_show + playhead to the first cue of the active list
 // (user decision). Runs on the engine thread. Guards land in Task 9.
+// Media targets missing on disk come back relinked by filename under the show
+// folder (core load_show); a relinked show opens dirty so saving persists the
+// fix. `relinked` (optional) receives what changed, for logging.
 CommandResult open_show_on_engine(BridgeContext& ctx, const std::filesystem::path& path,
-                                  bool force, bool from_autosave);
+                                  bool force, bool from_autosave,
+                                  std::vector<spectra::RelinkEntry>* relinked = nullptr);
 
 // Path resolution: explicit arg > session path > {false,"need_path"} (the
 // transport opens Save As and re-posts). Writes from the engine thread —

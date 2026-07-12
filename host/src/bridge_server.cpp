@@ -216,7 +216,11 @@ void BridgeServer::begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::js
     }
     engine_.post([this, sock, path, force, from_autosave](spectra::Engine& e) {
         BridgeContext ctx{e, buses_, session_};
-        CommandResult r = open_show_on_engine(ctx, path, force, from_autosave);
+        std::vector<spectra::RelinkEntry> relinked;
+        CommandResult r = open_show_on_engine(ctx, path, force, from_autosave, &relinked);
+        for (const auto& rl : relinked)
+            obs_log(LOG_INFO, "spectra: relinked cue %s: %s -> %s", rl.cue_id.c_str(),
+                    rl.old_target.c_str(), rl.new_target.c_str());
         QMetaObject::invokeMethod(this, [this, sock, r] { respond(sock, r); },
                                   Qt::QueuedConnection);
     });

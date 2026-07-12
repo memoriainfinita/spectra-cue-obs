@@ -112,6 +112,98 @@ TEST_CASE("media inside the show folder is stored relative and resolved on load"
     REQUIRE(fs::exists(r.show.lists[0].cues[0].target));
 }
 
+TEST_CASE("a missing media target is relinked by filename under the show folder", "[show_files]") {
+    TempDir t;
+    fs::path p = t.dir / "demo.spectra";
+    fs::create_directories(t.dir / "media");
+    std::ofstream(t.dir / "media" / "intro.wav") << "x";
+
+    Show s = one_cue_show();
+    s.lists[0].cues[0].target = (t.dir / "media" / "intro.wav").string();
+    save_show(s, p);
+
+    // The file moves elsewhere inside the show folder.
+    fs::create_directories(t.dir / "sfx" / "deep");
+    fs::rename(t.dir / "media" / "intro.wav", t.dir / "sfx" / "deep" / "intro.wav");
+
+    auto r = load_show(p);
+    REQUIRE(r.ok);
+    REQUIRE(fs::path(r.show.lists[0].cues[0].target).lexically_normal() ==
+            (t.dir / "sfx" / "deep" / "intro.wav").lexically_normal());
+    REQUIRE(r.relinked.size() == 1);
+    REQUIRE(r.relinked[0].cue_id == r.show.lists[0].cues[0].id);
+}
+
+TEST_CASE("relink prefers the shallowest match, then alphabetical", "[show_files]") {
+    TempDir t;
+    fs::path p = t.dir / "demo.spectra";
+    fs::create_directories(t.dir / "media");
+    std::ofstream(t.dir / "media" / "intro.wav") << "x";
+
+    Show s = one_cue_show();
+    s.lists[0].cues[0].target = (t.dir / "media" / "intro.wav").string();
+    save_show(s, p);
+    fs::remove(t.dir / "media" / "intro.wav");
+
+    fs::create_directories(t.dir / "a" / "deep");
+    std::ofstream(t.dir / "a" / "deep" / "intro.wav") << "x";   // deeper: loses
+    fs::create_directories(t.dir / "c");
+    std::ofstream(t.dir / "c" / "intro.wav") << "x";            // shallow, after "b"
+    fs::create_directories(t.dir / "b");
+    std::ofstream(t.dir / "b" / "intro.wav") << "x";            // shallow, first: wins
+
+    auto r = load_show(p);
+    REQUIRE(r.ok);
+    REQUIRE(fs::path(r.show.lists[0].cues[0].target).lexically_normal() ==
+            (t.dir / "b" / "intro.wav").lexically_normal());
+}
+
+TEST_CASE("a missing media target with no match stays put and reports nothing", "[show_files]") {
+    TempDir t;
+    fs::path p = t.dir / "demo.spectra";
+    fs::create_directories(t.dir / "media");
+    std::ofstream(t.dir / "media" / "intro.wav") << "x";
+
+    Show s = one_cue_show();
+    s.lists[0].cues[0].target = (t.dir / "media" / "intro.wav").string();
+    save_show(s, p);
+    fs::remove(t.dir / "media" / "intro.wav");
+
+    auto r = load_show(p);
+    REQUIRE(r.ok);
+    REQUIRE(r.relinked.empty());
+    REQUIRE(r.show.lists[0].cues[0].target == "media/intro.wav");
+}
+
+TEST_CASE("relink reaches cues nested inside groups", "[show_files]") {
+    TempDir t;
+    fs::path p = t.dir / "demo.spectra";
+    fs::create_directories(t.dir / "media");
+    std::ofstream(t.dir / "media" / "hit.wav") << "x";
+
+    Show s;
+    s.name = "g";
+    CueList l;
+    l.id = "l1";
+    Cue g = Cue::make("1", "group");
+    Cue child = Cue::make("1.1", "audio");
+    child.target = (t.dir / "media" / "hit.wav").string();
+    g.children.push_back(child);
+    l.cues.push_back(g);
+    s.lists.push_back(l);
+    s.active_list_id = "l1";
+    save_show(s, p);
+
+    fs::create_directories(t.dir / "moved");
+    fs::rename(t.dir / "media" / "hit.wav", t.dir / "moved" / "hit.wav");
+
+    auto r = load_show(p);
+    REQUIRE(r.ok);
+    REQUIRE(fs::path(r.show.lists[0].cues[0].children[0].target).lexically_normal() ==
+            (t.dir / "moved" / "hit.wav").lexically_normal());
+    REQUIRE(r.relinked.size() == 1);
+}
+
 TEST_CASE("targets that are cue ids are never touched by path logic", "[show_files]") {
     TempDir t;
     fs::path p = t.dir / "demo.spectra";
