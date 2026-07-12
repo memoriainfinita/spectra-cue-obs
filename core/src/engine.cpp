@@ -78,6 +78,35 @@ void Engine::select(const std::string& cue_id) {
     bus_.emit(e);
 }
 
+namespace {
+// Depth-first flatten of the active list: group headers, then their children
+// (the panel's arrow keys walk the same order).
+void flatten_ids(const std::vector<Cue>& cues, std::vector<std::string>& out) {
+    for (const Cue& c : cues) {
+        out.push_back(c.id);
+        flatten_ids(c.children, out);
+    }
+}
+}  // namespace
+
+void Engine::select_step(int step) {
+    CueList* list = show_.active_list();
+    if (!list || list->cues.empty()) return;
+    std::vector<std::string> flat;
+    flatten_ids(list->cues, flat);
+    std::ptrdiff_t cur = -1;
+    for (std::size_t i = 0; i < flat.size(); ++i)
+        if (flat[i] == list->playhead_cue_id) { cur = static_cast<std::ptrdiff_t>(i); break; }
+    std::ptrdiff_t next = cur < 0 ? 0 : cur + step;   // no playhead: start at the top
+    if (next < 0) next = 0;
+    if (next >= static_cast<std::ptrdiff_t>(flat.size()))
+        next = static_cast<std::ptrdiff_t>(flat.size()) - 1;
+    if (next != cur) select(flat[static_cast<std::size_t>(next)]);
+}
+
+void Engine::select_next() { select_step(1); }
+void Engine::select_prev() { select_step(-1); }
+
 void Engine::set_active_list(const std::string& list_id) {
     if (show_.find_list(list_id)) show_.active_list_id = list_id;
 }

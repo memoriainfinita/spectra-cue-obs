@@ -51,6 +51,8 @@ spectra::host::BridgeServer* g_bridge = nullptr;
 obs_hotkey_id g_go_hotkey = OBS_INVALID_HOTKEY_ID;
 obs_hotkey_id g_panic_hotkey = OBS_INVALID_HOTKEY_ID;
 obs_hotkey_id g_pause_hotkey = OBS_INVALID_HOTKEY_ID;
+obs_hotkey_id g_prev_hotkey = OBS_INVALID_HOTKEY_ID;
+obs_hotkey_id g_next_hotkey = OBS_INVALID_HOTKEY_ID;
 
 // Frontend hotkeys (design §7). Pure engine commands; pause state is read on
 // the engine thread (no plugin-side bool to desync from the UI's commands).
@@ -79,6 +81,12 @@ static void on_pause_hotkey(void*, obs_hotkey_id, obs_hotkey_t*, bool pressed) {
         obs_log(LOG_INFO, "spectra: PAUSE toggle (hotkey)");
         hotkey_pause_toggle();
     }
+}
+static void on_prev_hotkey(void*, obs_hotkey_id, obs_hotkey_t*, bool pressed) {
+    if (pressed && g_engine) g_engine->post([](Engine& e) { e.select_prev(); });
+}
+static void on_next_hotkey(void*, obs_hotkey_id, obs_hotkey_t*, bool pressed) {
+    if (pressed && g_engine) g_engine->post([](Engine& e) { e.select_next(); });
 }
 
 bool obs_module_load(void) {
@@ -151,6 +159,10 @@ void obs_module_post_load(void) {
         obs_hotkey_register_frontend("spectra_panic", "Spectra: PANIC", on_panic_hotkey, nullptr);
     g_pause_hotkey =
         obs_hotkey_register_frontend("spectra_pause", "Spectra: PAUSE toggle", on_pause_hotkey, nullptr);
+    g_prev_hotkey = obs_hotkey_register_frontend("spectra_select_prev", "Spectra: Select previous cue",
+                                                 on_prev_hotkey, nullptr);
+    g_next_hotkey = obs_hotkey_register_frontend("spectra_select_next", "Spectra: Select next cue",
+                                                 on_next_hotkey, nullptr);
 
     // CEF dock, per PoC (docs/poc-resultados.md), pointed at the bridge URL.
     g_cef = obs_browser_init_panel();
@@ -182,6 +194,8 @@ void obs_module_unload(void) {
     if (g_go_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_go_hotkey);
     if (g_panic_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_panic_hotkey);
     if (g_pause_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_pause_hotkey);
+    if (g_prev_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_prev_hotkey);
+    if (g_next_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_next_hotkey);
     // Order matters (spec: shutdown order + BridgeServer lifetime contract):
     // sockets and bus subscription down first, then the engine joins (a lambda
     // mid-run that captured the bridge/buses still finds them alive), then delete —

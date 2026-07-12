@@ -56,6 +56,8 @@ public:
 
     void go();                                  // GO on the active list
     void select(const std::string& cue_id);     // move that list's playhead
+    void select_next();   // playhead one step down the flattened tree (clamps;
+    void select_prev();   // no playhead: next selects the first cue)
     void set_active_list(const std::string& list_id);
 
     void trigger(const std::string& cue_id, TriggerMode mode = TriggerMode::sequence);
@@ -117,6 +119,8 @@ public:
     EngineSnapshot snapshot() const;
 
 private:
+    void select_step(int step);
+
     struct Live {
         std::uint64_t serial{0};
         std::string cue_id;

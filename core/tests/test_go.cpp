@@ -61,6 +61,49 @@ TEST_CASE("GO fires the playhead cue and advances the playhead", "[go]") {
     REQUIRE(f.fake->created.size() == 2);
 }
 
+TEST_CASE("select_next and select_prev walk the flattened tree and clamp", "[go]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue g = Cue::make("2", "group");
+    g.group_mode = GroupMode::playlist;
+    g.children.push_back(Cue::make("2.1", "fake"));
+    g.children.push_back(Cue::make("2.2", "fake"));
+    f.engine.show().active_list()->cues.push_back(g);
+    Cue& last = f.add_cue("3");
+    auto playhead = [&] { return f.engine.show().active_list()->playhead_cue_id; };
+    const Cue& gg = f.engine.show().active_list()->cues[1];
+
+    f.engine.select(a.id);
+    f.engine.select_next();
+    REQUIRE(playhead() == gg.id);                 // into the group header
+    f.engine.select_next();
+    REQUIRE(playhead() == gg.children[0].id);     // then its children
+    f.engine.select_next();
+    REQUIRE(playhead() == gg.children[1].id);
+    f.engine.select_next();
+    REQUIRE(playhead() == last.id);               // out of the group
+    f.engine.select_next();
+    REQUIRE(playhead() == last.id);               // clamps at the end
+
+    f.engine.select_prev();
+    REQUIRE(playhead() == gg.children[1].id);
+    f.engine.select_prev();
+    f.engine.select_prev();
+    f.engine.select_prev();
+    REQUIRE(playhead() == a.id);
+    f.engine.select_prev();
+    REQUIRE(playhead() == a.id);                  // clamps at the start
+}
+
+TEST_CASE("select_next with no playhead selects the first cue", "[go]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    f.add_cue("2");
+    REQUIRE(f.engine.show().active_list()->playhead_cue_id.empty());
+    f.engine.select_next();
+    REQUIRE(f.engine.show().active_list()->playhead_cue_id == a.id);
+}
+
 TEST_CASE("select moves the playhead and emits playhead_moved", "[go]") {
     Fixture f;
     Cue& a = f.add_cue("1");
