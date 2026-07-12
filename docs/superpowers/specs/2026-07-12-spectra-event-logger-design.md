@@ -109,8 +109,10 @@ El resto de `EventType` se loguean.
   abrir, igual que se hace hoy para el dir de `settings.json` (`plugin_main.cpp:105`).
 - `show_loaded` reinicia `t0` (ver regla de `rel`) y queda registrado como línea, delimitando el
   show dentro del archivo.
-- Cierre ordenado en el unload de `plugin_main`, dentro del orden crítico (desuscribir del bus
-  antes de destruir el bus/engine).
+- Cierre ordenado siguiendo el contrato del `BridgeServer`: `shutdown()` (desuscribir del bus)
+  ANTES de `g_engine.reset()`, y destrucción (join del escritor + cerrar archivo) DESPUÉS del join
+  del engine — un evento in-flight (`events.h:71-72`) puede llegar tras el unsubscribe, y el logger
+  debe seguir vivo para encolarlo.
 - Sin retención automática en v1.
 
 ## Consumption
@@ -119,14 +121,16 @@ El resto de `EventType` se loguean.
 - En vivo / IA: el bridge ya emite estos eventos por SSE; el archivo es el registro persistente.
 - Autores de plugins: formato estable y parseable.
 
-## Errors and robustness
-
-- Si el archivo no se puede abrir al arrancar, el logger degrada a no-op (una sola advertencia a
-  `obs_log`): la suscripción al bus no se realiza, o el callback retorna sin encolar. El log nunca
-  puede tumbar el show (regla `diseno.md` §5: "el show nunca se detiene por un error").
-- Un fallo de escritura en el hilo escritor no propaga excepción al engine ni al hilo Qt: se
-  registra una vez y el escritor sigue drenando la cola (o para, sin afectar al resto).
-- Escritura con flush por línea, para que un crash no pierda las últimas líneas.
+- El `EventLogger` es C++ puro (sin OBS): no llama `obs_log` desde dentro. El reporte a `obs_log`
+  (archivo abierto / deshabilitado) lo hace `plugin_main` mirando `active()` tras construirlo.
+- Si el archivo no se puede abrir al arrancar, el logger degrada a no-op: no se suscribe al bus y
+  no arranca el hilo escritor. `active()` devuelve `false` y `plugin_main` lo avisa a `obs_log`.
+- `on_event` corre en el hilo del engine dentro de `emit()`: va envuelto en `try/catch(...)` y el
+  `dump()` usa `error_handler_t::replace`, de modo que UTF-8 inválido en un nombre/mensaje se
+  sustituye en vez de lanzar. Ninguna excepción escapa al motor (regla `diseno.md` §5).
+- Un fallo de escritura en el hilo escritor no propaga excepción (el `ofstream` degrada a fail
+  state sin lanzar); el escritor sigue drenando la cola sin afectar al resto.
+- Escritura con flush por lote, para que un crash no pierda las últimas líneas.
 
 ## Testing
 

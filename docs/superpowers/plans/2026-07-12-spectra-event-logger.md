@@ -141,6 +141,12 @@ public:
     EventLogger(const EventLogger&) = delete;
     EventLogger& operator=(const EventLogger&) = delete;
 
+    // Unsubscribe from the bus. Idempotent. Must be called BEFORE the engine
+    // thread joins (like BridgeServer::shutdown), so no in-flight event reaches
+    // a half-destroyed logger; the object itself (queue, file, writer) stays
+    // alive until the destructor, which runs AFTER the engine join.
+    void shutdown();
+
     bool active() const { return active_; }
 
     // Rebuilds the id -> CueRef index from `show`. Called on the engine thread
@@ -208,8 +214,12 @@ EventLogger::EventLogger(spectra::EventBus& bus, std::filesystem::path path,
     subscription_ = bus_.subscribe([this](const spectra::Event& e) { on_event(e); });
 }
 
+void EventLogger::shutdown() {
+    if (subscription_) { bus_.unsubscribe(subscription_); subscription_ = 0; }
+}
+
 EventLogger::~EventLogger() {
-    if (subscription_) bus_.unsubscribe(subscription_);
+    shutdown();  // idempotent: safe whether or not shutdown() was already called
     {
         std::lock_guard<std::mutex> lk(queue_mutex_);
         stopping_ = true;
@@ -355,22 +365,29 @@ void EventLogger::on_event(const spectra::Event& e) {
     if (e.type == EventType::cue_progress || e.type == EventType::bus_level)
         return;  // per-tick spam
 
-    const std::int64_t t = now_ms();
-    if (e.type == EventType::show_loaded) {
-        t0_ms_ = t;
-        if (poster_) poster_([this](const spectra::Show& s) { refresh_index(s); });
-    } else if (e.type == EventType::show_edited) {
-        if (poster_) poster_([this](const spectra::Show& s) { refresh_index(s); });
+    // Runs on the engine thread inside emit(): must never throw (diseno.md §5).
+    try {
+        const std::int64_t t = now_ms();
+        if (e.type == EventType::show_loaded) {
+            t0_ms_ = t;
+            if (poster_) poster_([this](const spectra::Show& s) { refresh_index(s); });
+        } else if (e.type == EventType::show_edited) {
+            if (poster_) poster_([this](const spectra::Show& s) { refresh_index(s); });
+        }
+
+        nlohmann::json j;
+        j["t"] = t;
+        j["rel"] = t - t0_ms_;
+        j["ev"] = spectra::event_type_name(e.type);
+        if (!e.message.empty()) j["msg"] = e.message;
+        // cue / name added in Task 3.
+
+        // error_handler_t::replace: invalid UTF-8 in a cue name / error message
+        // is substituted, not thrown (dump() would otherwise throw type_error).
+        enqueue(j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+    } catch (...) {
+        // Never let the logger take down the engine thread.
     }
-
-    nlohmann::json j;
-    j["t"] = t;
-    j["rel"] = t - t0_ms_;
-    j["ev"] = spectra::event_type_name(e.type);
-    if (!e.message.empty()) j["msg"] = e.message;
-    // cue / name added in Task 3.
-
-    enqueue(j.dump());
 }
 ```
 
@@ -395,12 +412,14 @@ git commit -m "feat(host): EventLogger JSONL formatting, spam filter, rel rule"
 - Modify: `host/tests/test_event_logger.cpp` (nuevo caso)
 
 **Interfaces:**
-- Consumes: `spectra::Show` (`core/include/spectra/show.h`), su miembro `std::vector<Cue> cues`; `spectra::Cue` (`core/include/spectra/cue.h`: `id`, `number`, `name`, y `std::vector<Cue> children` para grupos, línea 80); `CueNumber::str()` para renderizar el número (`cue_number.h:17`).
+- Consumes: `spectra::Show::for_each_cue(const std::function<void(const Cue&)>&) const` (`show.h:88`), que "visits every list cue (recursive) then every owned button cue" — recorre todas las listas y las button cues embebidas, sin recursión manual; `spectra::Cue` (`cue.h`: `id`, `number`, `name`); `CueNumber::str()` (`cue_number.h:17`).
 - Produces: cada evento con `cue_id` presente en el índice escribe además `cue` (número) y `name`.
 
-- [ ] **Step 1: Confirm the Show member for the top-level cue list**
+Nota de modelo (confirmado en `show.h`): `Show` NO tiene un `cues` plano. Tiene `std::vector<CueList> lists` (`show.h:65`) y cada `CueList` tiene `std::vector<Cue> cues` (`show.h:56`). Por eso el índice se construye con `for_each_cue`, no recorriendo `show.cues`.
 
-Read `core/include/spectra/show.h` y confirmar el nombre del vector de cues de nivel superior (el plan asume `show.cues`). `Cue::children` y `CueNumber::str()` ya están confirmados contra el código. Ajustar el Step 3 solo si el miembro de `Show` difiere.
+- [ ] **Step 1: Confirm for_each_cue**
+
+`Show::for_each_cue` (`show.h:87-88`), `Cue::{id,number,name}` (`cue.h:62-64`) y `CueNumber::str()` (`cue_number.h:17`) ya están confirmados contra el código. No hay suposiciones pendientes en este task.
 
 - [ ] **Step 2: Write the failing test**
 
@@ -415,11 +434,13 @@ TEST_CASE("EventLogger enriches events with cue number and name") {
     auto path = temp_log_path("enrich");
     {
         EventLogger logger(bus, path, {});
-        Show show;
         Cue c = Cue::make("3", "audio");
         c.name = "Intro music";
         const std::string id = c.id;
-        show.cues.push_back(c);
+        Show show;
+        CueList list;                       // Show holds lists, not a flat cues vector
+        list.cues.push_back(c);
+        show.lists.push_back(list);
         logger.refresh_index(show);         // direct call, no engine
 
         Event started; started.type = EventType::cue_started; started.cue_id = id;
@@ -438,19 +459,11 @@ TEST_CASE("EventLogger enriches events with cue number and name") {
 Reemplazar `refresh_index` en `host/src/event_logger.cpp` (añadir `#include <spectra/show.h>` y `#include <spectra/cue.h>`):
 
 ```cpp
-namespace {
-void index_cues(const std::vector<spectra::Cue>& cues,
-                std::unordered_map<std::string, CueRef>& out) {
-    for (const spectra::Cue& c : cues) {
-        out[c.id] = CueRef{true, c.number.str(), c.name};
-        if (!c.children.empty()) index_cues(c.children, out);
-    }
-}
-}  // namespace
-
 void EventLogger::refresh_index(const spectra::Show& show) {
     index_.clear();
-    index_cues(show.cues, index_);
+    show.for_each_cue([this](const spectra::Cue& c) {
+        index_[c.id] = CueRef{true, c.number.str(), c.name};
+    });
 }
 ```
 
@@ -466,7 +479,7 @@ En `on_event`, tras construir `j["ev"]` y antes del `msg`, añadir la resolució
     }
 ```
 
-`Cue::children` (`cue.h:80`) y `CueNumber::str()` (`cue_number.h:17`) están confirmados contra el código.
+`for_each_cue` (`show.h:88`) ya recorre todas las listas (recursivo por grupos) y las button cues embebidas; `CueNumber::str()` (`cue_number.h:17`) confirmado. Sin recursión manual.
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -544,15 +557,23 @@ Reemplazar el bloque de telemetría inline (`host/src/plugin_main.cpp:139-148`) 
 
 Asegurar los includes `<ctime>` y `<filesystem>` (este último ya presente en el archivo).
 
-- [ ] **Step 3: Destroy the logger first in unload**
+- [ ] **Step 3: Hook into the unload order (mirror the BridgeServer contract)**
 
-En `obs_module_unload` (o el punto de teardown), destruir `g_logger` ANTES de destruir `g_engine`/`g_bus`, para que se desuscriba y cierre el archivo mientras el bus sigue vivo:
+El contrato de orden actual (`plugin_main.cpp:199-207`): el bridge se DESUSCRIBE primero, pero se DESTRUYE después de `g_engine.reset()`, porque el engine sigue emitiendo hasta el join y un evento in-flight puede tocar un suscriptor (`events.h:71-72`: "an unsubscribed listener may still see one in-flight event"). El logger debe seguir el MISMO patrón: `shutdown()` (unsubscribe) antes del join; destrucción (join writer + close) después.
+
+En `obs_module_unload`, modificar el bloque de teardown así:
 
 ```cpp
-    g_logger.reset();   // unsubscribe + flush + join, before engine/bus teardown
+    if (g_bridge) g_bridge->shutdown();          // sockets + bus subscription down
+    if (g_logger) g_logger->shutdown();          // logger bus subscription down too
+    if (g_engine) g_engine.reset();              // join; in-flight posts see live bridge/buses/logger
+    if (g_bridge) { delete g_bridge; g_bridge = nullptr; }
+    g_logger.reset();                            // join writer + close file, AFTER the engine join
+    g_buses.reset();
+    g_pool.reset();
 ```
 
-Colocarlo en el orden crítico documentado del unload (antes del reset de `g_engine`).
+Razón: entre los `shutdown()` y el `g_engine.reset()`, el hilo del engine puede ejecutar un último `on_event` → `enqueue`; el logger sigue vivo (solo desuscrito), así que la cola y el archivo existen. Recién tras el join (no más eventos) se destruye el logger.
 
 - [ ] **Step 4: Compile the plugin**
 
