@@ -11,7 +11,11 @@ spectra::PropertyDescriptor ControlCueType::descriptor() const {
         {"target_cue", "Target cue", "cue", {}},
         {"action", "Action", "enum",
          {{"values", {"fade", "start", "stop", "pause", "resume"}}}},
-        {"param", "Fade parameter (blank = auto)", "string",
+        // kind "duration" edits the cue's duration override (the fade/ramp
+        // time); it is the same value as Duration in Basics, surfaced here.
+        {"fade_time", "Fade time", "duration",
+         {{"show_when", {{"action", {"fade", "start"}}}}}},
+        {"param", "Param to fade (volume/opacity; blank = auto)", "string",
          {{"show_when", {{"action", "fade"}}}}},
         {"to", "Fade to", "fader", {{"show_when", {{"action", "fade"}}}}},
         // Curve also shapes the fade-in that a start with a duration forces.

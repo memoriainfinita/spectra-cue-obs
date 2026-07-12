@@ -13,17 +13,21 @@ TEST_CASE("control cue type exposes metadata for the UI") {
     std::vector<std::string> keys;
     for (const auto& p : d.properties) keys.push_back(p.key);
     REQUIRE(keys == std::vector<std::string>{
-        "target_cue", "action", "param", "to", "curve", "stop_target"});
-    // target_cue is the cue-picker convention (inspector commits cue.target)
+        "target_cue", "action", "fade_time", "param", "to", "curve", "stop_target"});
+    // target_cue is the cue-picker convention (inspector commits cue.target);
+    // fade_time edits the cue's duration override
     REQUIRE(d.properties[0].kind == "cue");
     REQUIRE(d.properties[1].extra["values"].size() == 5);
-    // fade settings hide behind action == fade; curve also shows for start
-    // (it shapes the forced fade-in)
-    REQUIRE(d.properties[2].extra["show_when"]["action"] == "fade");
-    REQUIRE(d.properties[3].extra["show_when"]["action"] == "fade");
-    REQUIRE(d.properties[4].extra["show_when"]["action"]
+    REQUIRE(d.properties[2].kind == "duration");
+    // fade settings hide behind action == fade; fade_time and curve also show
+    // for start (they shape the forced fade-in)
+    REQUIRE(d.properties[2].extra["show_when"]["action"]
             == nlohmann::json({"fade", "start"}));
-    REQUIRE(d.properties[5].extra["show_when"]["action"] == "fade");
+    REQUIRE(d.properties[3].extra["show_when"]["action"] == "fade");
+    REQUIRE(d.properties[4].extra["show_when"]["action"] == "fade");
+    REQUIRE(d.properties[5].extra["show_when"]["action"]
+            == nlohmann::json({"fade", "start"}));
+    REQUIRE(d.properties[6].extra["show_when"]["action"] == "fade");
 
     auto p = t.default_params();
     REQUIRE(p["action"] == "fade");

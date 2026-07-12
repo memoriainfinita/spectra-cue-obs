@@ -213,6 +213,16 @@ function TypeField({ cue, prop, buses, st, store }) {
             }
           }}>${S.browse}</button>
         </span></label>`;
+    case "duration":
+      // Edits the cue's duration override (same value as Duration in Basics),
+      // surfaced in the type section (e.g. control's fade/ramp time).
+      return html`<label>${prop.label}<${TimeField} id=${cue.id + ":" + prop.key}
+        valueMs=${cue.duration_ms != null ? cue.duration_ms : null}
+        onCommit=${(ms) => {
+          const patch = { ...cue };
+          if (ms != null) patch.duration_ms = ms; else delete patch.duration_ms;
+          postCmd("edit_cue", { cue: patch });
+        }} /></label>`;
     case "cue":
       // Custom dropdown, never a native <select> (CEF corrupts its commit).
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
