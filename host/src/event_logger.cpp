@@ -3,6 +3,8 @@
 
 #include <chrono>
 
+#include <nlohmann/json.hpp>
+
 namespace spectra::host {
 
 namespace {
@@ -68,8 +70,34 @@ void EventLogger::refresh_index(const spectra::Show& /*show*/) {
     // Filled in Task 3.
 }
 
-void EventLogger::on_event(const spectra::Event& /*e*/) {
-    // Filled in Task 2.
+void EventLogger::on_event(const spectra::Event& e) {
+    using spectra::EventType;
+    if (e.type == EventType::cue_progress || e.type == EventType::bus_level)
+        return;  // per-tick spam
+
+    // Runs on the engine thread inside emit(): must never throw (diseno.md §5).
+    try {
+        const std::int64_t t = now_ms();
+        if (e.type == EventType::show_loaded) {
+            t0_ms_ = t;
+            if (poster_) poster_([this](const spectra::Show& s) { refresh_index(s); });
+        } else if (e.type == EventType::show_edited) {
+            if (poster_) poster_([this](const spectra::Show& s) { refresh_index(s); });
+        }
+
+        nlohmann::json j;
+        j["t"] = t;
+        j["rel"] = t - t0_ms_;
+        j["ev"] = spectra::event_type_name(e.type);
+        if (!e.message.empty()) j["msg"] = e.message;
+        // cue / name added in Task 3.
+
+        // error_handler_t::replace: invalid UTF-8 in a cue name / error message
+        // is substituted, not thrown (dump() would otherwise throw type_error).
+        enqueue(j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+    } catch (...) {
+        // Never let the logger take down the engine thread.
+    }
 }
 
 }  // namespace spectra::host
