@@ -47,7 +47,7 @@ TEST_CASE("fade cue fades every live instance of its target", "[fades]") {
     Fixture f;
     Cue& a = f.add_cue("1");
     a.retrigger = RetriggerPolicy::new_instance;
-    Cue& fd = f.add_cue("2", "fade");
+    Cue& fd = f.add_cue("2", "control");
     fd.target = a.id;
     fd.duration_override = 400ms;
     fd.params = {{"param", "volume"}, {"to", 0.1}, {"stop_target", false}};
@@ -71,7 +71,7 @@ TEST_CASE("fade cue fades every live instance of its target", "[fades]") {
 TEST_CASE("fade cue with empty param uses the target type default", "[fades]") {
     Fixture f;
     Cue& a = f.add_cue("1");
-    Cue& fd = f.add_cue("2", "fade");
+    Cue& fd = f.add_cue("2", "control");
     fd.target = a.id;
     fd.duration_override = 100ms;
     fd.params = {{"param", ""}, {"to", 0.0}};
@@ -83,7 +83,7 @@ TEST_CASE("fade cue with empty param uses the target type default", "[fades]") {
 TEST_CASE("stop_target stops the target when the fade ends", "[fades]") {
     Fixture f;
     Cue& a = f.add_cue("1");
-    Cue& fd = f.add_cue("2", "fade");
+    Cue& fd = f.add_cue("2", "control");
     fd.target = a.id;
     fd.duration_override = 200ms;
     fd.params = {{"param", "volume"}, {"to", 0.0}, {"stop_target", true}};
@@ -97,13 +97,47 @@ TEST_CASE("stop_target stops the target when the fade ends", "[fades]") {
 TEST_CASE("fade cue with no live target finishes immediately", "[fades]") {
     Fixture f;
     Cue& a = f.add_cue("1");
-    Cue& fd = f.add_cue("2", "fade");
+    Cue& fd = f.add_cue("2", "control");
     fd.target = a.id;
     fd.duration_override = 200ms;
     fd.params = {{"param", "volume"}, {"to", 0.0}};
     f.engine.trigger(fd.id);
     f.step(0ms);
     REQUIRE(f.engine.live_count(fd.id) == 0);
+}
+
+TEST_CASE("control cue actions drive the target transport", "[fades]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& ctl = f.add_cue("2", "control");
+    ctl.target = a.id;
+
+    SECTION("stop stops the target and the control cue ends at once") {
+        f.engine.trigger(a.id);
+        ctl.params = {{"action", "stop"}};
+        f.engine.trigger(ctl.id);
+        f.step(Ms{0});
+        REQUIRE(f.engine.live_count(a.id) == 0);
+        REQUIRE(f.engine.live_count(ctl.id) == 0);
+    }
+    SECTION("start fires the target out of sequence") {
+        f.engine.select(a.id);
+        ctl.params = {{"action", "start"}};
+        f.engine.trigger(ctl.id);
+        f.step(Ms{0});
+        REQUIRE(f.engine.live_count(a.id) == 1);
+        REQUIRE(f.engine.live_count(ctl.id) == 0);
+        REQUIRE(f.engine.show().active_list()->playhead_cue_id == a.id);
+    }
+    SECTION("pause and resume act on the target") {
+        f.engine.trigger(a.id);
+        ctl.params = {{"action", "pause"}};
+        f.engine.trigger(ctl.id);
+        REQUIRE(f.engine.is_paused(a.id));
+        ctl.params = {{"action", "resume"}};
+        f.engine.trigger(ctl.id);
+        REQUIRE_FALSE(f.engine.is_paused(a.id));
+    }
 }
 
 TEST_CASE("stop with fade_out ramps then stops", "[fades]") {

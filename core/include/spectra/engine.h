@@ -145,7 +145,7 @@ private:
     void handle_finished(const LivePtr& live);
     void postwait_elapsed(std::uint64_t serial);
     std::string next_after(const std::string& cue_id);
-    void begin_fade(const LivePtr& live);
+    void begin_control(const LivePtr& live);
     std::string default_fade_param_of(const std::string& cue_id) const;
     void hard_stop(const std::string& cue_id);
     void finish_if_complete(const LivePtr& live);

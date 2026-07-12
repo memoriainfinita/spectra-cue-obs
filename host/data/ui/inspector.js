@@ -114,6 +114,14 @@ function cueOptions(show, selfId) {
   return out;
 }
 
+// show_when in a descriptor's extra hides the field unless the cue's params
+// match (e.g. fade settings only while action == "fade").
+function propVisible(cue, prop) {
+  const sw = prop.extra && prop.extra.show_when;
+  if (!sw) return true;
+  return Object.entries(sw).every(([k, v]) => (cue.params || {})[k] === v);
+}
+
 function TypeField({ cue, prop, buses, st, store }) {
   // Conventions: kind "file" on key "file" and kind "cue" both edit cue.target.
   const isTarget = prop.key === "file" || prop.kind === "cue";
@@ -250,7 +258,7 @@ export function Inspector({ st, store, abSelected }) {
       <${BasicsTab} cue=${cue} /></details>
     ${!isGroup && desc ? html`<details open><summary>${cue.type}</summary>
       <div class="insp-fields">
-        ${desc.properties.map((p) =>
+        ${desc.properties.filter((p) => propVisible(cue, p)).map((p) =>
           html`<${TypeField} cue=${cue} prop=${p} buses=${st.show.buses || []}
                              st=${st} store=${store} />`)}
         ${desc.properties.some((p) => p.key === "media_in_ms")

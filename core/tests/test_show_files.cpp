@@ -116,9 +116,9 @@ TEST_CASE("targets that are cue ids are never touched by path logic", "[show_fil
     TempDir t;
     fs::path p = t.dir / "demo.spectra";
     Show s = one_cue_show();
-    Cue fadeCue = Cue::make("2", "fade");
-    fadeCue.target = s.lists[0].cues[0].id;
-    s.lists[0].cues.push_back(fadeCue);
+    Cue ctlCue = Cue::make("2", "control");
+    ctlCue.target = s.lists[0].cues[0].id;
+    s.lists[0].cues.push_back(ctlCue);
     save_show(s, p);
     auto r = load_show(p);
     REQUIRE(r.show.lists[0].cues[1].target == s.lists[0].cues[0].id);

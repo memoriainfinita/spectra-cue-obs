@@ -79,7 +79,7 @@ TEST_CASE("validate_all marks and clears broken cues", "[robustness]") {
     Fixture f;
     Cue& a = f.add_cue("1");
     Cue& u = f.add_cue("2", "no-such-type");
-    Cue& fd = f.add_cue("3", "fade");
+    Cue& fd = f.add_cue("3", "control");
     fd.target = "missing-cue-id";
 
     f.fake->valid = false;

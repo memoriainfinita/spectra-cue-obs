@@ -5,13 +5,13 @@
 
 namespace spectra::host {
 
-// Metadata-only type: the engine runs fade cues itself (begin_fade) and
+// Metadata-only type: the engine runs control cues itself (begin_control) and
 // validates their target against the show, so create_instance never runs.
-// Registering it puts "fade" in /api/descriptors, which is what drives the
-// Add menu and the inspector fields.
-class FadeCueType : public spectra::CueType {
+// Registering it puts "control" in /api/descriptors, which is what drives the
+// Add menu and the inspector.
+class ControlCueType : public spectra::CueType {
 public:
-    std::string id() const override { return "fade"; }
+    std::string id() const override { return "control"; }
     spectra::PropertyDescriptor descriptor() const override;
     bool validate(const spectra::Cue& cue) const override;
     nlohmann::json default_params() const override;

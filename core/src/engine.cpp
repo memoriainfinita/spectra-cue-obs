@@ -136,8 +136,8 @@ void Engine::begin(const LivePtr& live) {
 
     if (cue.group_mode != GroupMode::none) {
         begin_group(live);  // task 10; until then groups end immediately
-    } else if (cue.type == "fade") {
-        begin_fade(live);
+    } else if (cue.type == "control") {
+        begin_control(live);
     } else if (cue.armed) {
         if (CueType* type = registry_.find(cue.type)) {
             CueTypeCallbacks cb;
@@ -192,9 +192,9 @@ void Engine::begin(const LivePtr& live) {
         }
     }
 
-    if (!live->media && cue.group_mode == GroupMode::none && cue.type != "fade") {
+    if (!live->media && cue.group_mode == GroupMode::none && cue.type != "control") {
         // Disarmed or typeless: nothing plays, the cue ends at once.
-        // Fade cues have no media of their own and end on their timer.
+        // Control cues have no media of their own; begin_control ends them.
         handle_finished(live);
     }
     if (cue.post_wait == Ms{0}) postwait_elapsed(serial);
@@ -247,8 +247,19 @@ void Engine::begin_group(const LivePtr& live) {
     }
 }
 
-void Engine::begin_fade(const LivePtr& live) {
+void Engine::begin_control(const LivePtr& live) {
     const Cue& cue = live->snapshot;
+    // Transport actions on the target cue; "fade" (the default) ramps a
+    // parameter below. The instant actions end the control cue at once.
+    const std::string action = cue.params.value("action", "fade");
+    if (action != "fade") {
+        if (action == "start") trigger(cue.target, TriggerMode::direct);
+        else if (action == "stop") stop(cue.target);
+        else if (action == "pause") pause(cue.target);
+        else if (action == "resume") resume(cue.target);
+        handle_finished(live);
+        return;
+    }
     Ms duration = cue.duration_override.value_or(Ms{0});
     std::string param = cue.params.value("param", "");
     if (param.empty()) param = default_fade_param_of(cue.target);
@@ -723,8 +734,8 @@ void Engine::validate_all() {
     broken_.clear();
     show_.for_each_cue([&](Cue& c) {
         if (c.group_mode != GroupMode::none) return;  // groups carry no target
-        if (c.type == "fade") {
-            if (!show_.find_cue(c.target)) mark_broken(c.id, "fade target not found");
+        if (c.type == "control") {
+            if (!show_.find_cue(c.target)) mark_broken(c.id, "control target not found");
             return;
         }
         CueType* type = registry_.find(c.type);
@@ -743,7 +754,7 @@ void Engine::revalidate_cue(const std::string& id) {
     if (!c) return;
     bool ok = true;   // groups carry no target; treat as valid
     if (c->group_mode == GroupMode::none) {
-        if (c->type == "fade") {
+        if (c->type == "control") {
             ok = show_.find_cue(c->target) != nullptr;
         } else if (CueType* type = registry_.find(c->type)) {
             try { ok = type->validate(*c); } catch (...) { ok = false; }

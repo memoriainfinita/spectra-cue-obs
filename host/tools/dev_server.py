@@ -51,11 +51,12 @@ SNAPSHOT = {
                       "children": [],
                       # existing in-point: a left-drag can both advance and restore it
                       "params": {"bus": "main", "volume": 1.0, "media_in_ms": 500}}]}
-                 ,{"id": "f1", "number": "4", "name": "Fade out intro", "type": "fade",
+                 ,{"id": "f1", "number": "4", "name": "Fade out intro", "type": "control",
                   "target": "c1", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
                   "children": [],
-                  "params": {"param": "", "to": 0.0, "curve": "linear", "stop_target": True}}]}]},
+                  "params": {"action": "fade", "param": "", "to": 0.0,
+                             "curve": "linear", "stop_target": True}}]}]},
     # g1b preselected: the inspector shows a media cue (Media in/out fields) and
     # the Timeline tab still resolves via the ancestor group (option B).
     "live": [], "playheads": {"L": "g1b"}, "active_list_id": "L",
@@ -109,14 +110,30 @@ DESCRIPTORS = {
          "extra": {"values": ["top_left", "center", "bottom_right"]}},
         {"key": "fill", "label": "Fill mode", "kind": "enum",
          "extra": {"values": ["fit", "fill", "stretch"]}}]},
-    "fade": {"schema_version": 1, "default_fade_param": None, "properties": [
+    "control": {"schema_version": 1, "default_fade_param": None, "properties": [
         {"key": "target_cue", "label": "Target cue", "kind": "cue", "extra": {}},
-        {"key": "param", "label": "Parameter (blank = target default)", "kind": "string", "extra": {}},
-        {"key": "to", "label": "Fade to", "kind": "fader", "extra": {}},
+        {"key": "action", "label": "Action", "kind": "enum",
+         "extra": {"values": ["fade", "start", "stop", "pause", "resume"]}},
+        {"key": "param", "label": "Fade parameter (blank = auto)", "kind": "string",
+         "extra": {"show_when": {"action": "fade"}}},
+        {"key": "to", "label": "Fade to", "kind": "fader",
+         "extra": {"show_when": {"action": "fade"}}},
         {"key": "curve", "label": "Curve", "kind": "enum",
-         "extra": {"values": ["linear", "ease_in", "ease_out", "s_curve"]}},
-        {"key": "stop_target", "label": "Stop target at end", "kind": "bool", "extra": {}}]},
+         "extra": {"values": ["linear", "ease_in", "ease_out", "s_curve"],
+                   "show_when": {"action": "fade"}}},
+        {"key": "stop_target", "label": "Stop target at end", "kind": "bool",
+         "extra": {"show_when": {"action": "fade"}}}]},
 }
+
+def _replace_cue(cues, cue):
+    for i, c in enumerate(cues):
+        if c.get("id") == cue.get("id"):
+            cues[i] = {**c, **cue}
+            return True
+        if _replace_cue(c.get("children", []), cue):
+            return True
+    return False
+
 
 def _same(s, p, r, c):
     return s.get("page") == p and s.get("row") == r and s.get("col") == c
@@ -268,6 +285,12 @@ class H(http.server.SimpleHTTPRequestHandler):
                 # Reflect the playhead like the bridge does, so probes can put
                 # any fixture cue in the inspector.
                 SNAPSHOT["playheads"]["L"] = cmd.get("cue_id", "")
+                GENERATION += 1
+            elif cmd.get("cmd") == "edit_cue":
+                # Reflect edits so conditional UI (show_when) re-renders offline.
+                for lst in SNAPSHOT["show"]["lists"]:
+                    if _replace_cue(lst["cues"], cmd.get("cue", {})):
+                        break
                 GENERATION += 1
         if cmd.get("cmd") == "undo":
             resp["data"] = {"undo_label": None, "redo_label": "Add cue 3"}
