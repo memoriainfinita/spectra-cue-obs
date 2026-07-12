@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-12 (sesión 36)
+last_updated: 2026-07-12 (sesión 38)
 ---
 
 # plugin spectra v0 — State
@@ -123,9 +123,10 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     hardening pendiente de `2be25ed`). Las `key` de sesión 32 se quedan (correctas, pero no eran el fix).
     Detalle del diagnóstico en History sesión 33.
 - [ ] Gap-check diseño vs código (sesión 26), en orden de importancia:
-  1. Fade cues sin UI: el core ejecuta el tipo `fade` (tests en `test_fades.cpp`) pero el
-     desplegable "Add cue" solo ofrece tipos registrados por el host; sin campos de inspector
-     para sus params ni para fade in/out por cue (pendiente verificación fina)
+  1. ~~Fade cues sin UI~~ — RESUELTO sesión 35 (slice "fades UI", commits `626cac7` /
+     `7735bd6` / `aea5427`): cue `control` (fade/start/stop/pause/resume) en el picker, y
+     campos fade in/out por cue (`TimeField` en Basics, `inspector.js`). Verificado en código
+     sesión 37: `ControlCueType` registrado, `fade_in`/`fade_out` commitean en el inspector
   2. ~~Preview sin botón~~ — RESUELTO sesión 35 (commit `048cbcd`): el ▶ de fila (`play_cue` →
      `trigger direct`) ya cubre la audición fuera de secuencia; el verbo `preview` (idéntico
      salvo que apilaba instancias ignorando retrigger) se eliminó de core/bridge/strings por
@@ -139,7 +140,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
      bajo la carpeta del show (recursivo; gana el menos profundo, luego alfabético), sin input
      del usuario. El show abre dirty para que el guardado persista el fix; cada relink va al
      log de OBS. Sin match → broken como antes. Smoke del usuario OK
-  5. Logging propio de spectra (eventos de ejecución timestamped, diseño §5): solo `obs_log`
+  5. Logging propio de spectra (eventos timestamped, diseño §5): **spec + plan listos (sesión 38),
+     pendiente ejecución inline**. Spec `docs/superpowers/specs/2026-07-12-spectra-event-logger-design.md`,
+     plan `docs/superpowers/plans/2026-07-12-spectra-event-logger.md` (5 tareas TDD). Diseño:
+     `EventLogger` host C++ puro suscrito al bus, escribe JSONL por sesión (`t`/`rel`/`ev`/`cue`/`name`/`msg`)
+     con hilo escritor propio (el hilo del engine no bloquea) e índice cacheado id→núm/nombre refrescado
+     por el poster. Divergencia con §5 (post-mortem → observabilidad) registrada en el spec
   6. Matriz de niveles por canal (crosspoints) y slices con play count propio: simplificado a
      bus + volumen master ("legacy v1 matrix" en `audio_params.cpp`). Pensarla junto al TODO
      "cues a más de un bus", no por separado
@@ -235,6 +241,41 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-33 (2026-07-01 a 2026-07-11) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-12 — Sesión 38: gap-check nº 1 cerrado en el registro + diseño del event logger (nº 5)
+
+Sesión de diseño, sin código de producción. Dos cosas:
+
+- **Gap-check nº 1 (fades UI)**: el usuario notó que parecía hecho. Verificado en código
+  (`ControlCueType` registrado en `plugin_main.cpp`; `fade_in`/`fade_out` commitean en
+  `inspector.js:78-92`, ocultos para grupos y control cues). Era un descuido de redacción: el slice
+  "fades UI" (= nº 1) estaba cerrado en sesión 35 pero el punto de la lista quedó sin tachar. Tachado
+  con traza a los commits.
+- **Event logger (gap-check nº 5)**: brainstorming → spec → plan.
+  - Propósito (decisión del usuario): canal observable de lo que la app hace por dentro, para tres
+    consumidores — debug propio/asistido por IA, autores de cue-types de terceros, y una IA que opere
+    la app. Divergencia con diseño §5 (que lo pedía como post-mortem) registrada en el spec.
+  - Decisiones del usuario: V1 = eventos que el engine YA emite, enriquecidos con número/nombre de cue,
+    sin tocar el core; un archivo por sesión de OBS.
+  - Diseño: `EventLogger` host en C++ puro (testeable sin Qt/OBS), suscrito al `EventBus`, escribe
+    JSONL con hilo escritor propio (el hilo del engine nunca bloquea, `engine_thread.h:15-16`); índice
+    id→(número,nombre) cacheado y refrescado vía el poster en `show_loaded`/`show_edited` (patrón
+    `BusManager`, porque `EngineThread` encapsula el `Engine`).
+  - Búsqueda web (a petición del usuario): `OBSInfoWriter` (partouf) es el precedente directo y valida
+    el enfoque (archivo strftime propio + timestamps relativos al arranque). Alternativa
+    `base_set_log_handler` evaluada y descartada (es global — captura todo OBS — y texto, no eventos
+    estructurados; el `EventBus` tipado es superior).
+  - Huecos cerrados en spec/plan durante el diseño: no-bloqueo del hilo del engine (hilo escritor),
+    resolución cue vía índice cacheado (no leer el show por evento), ruta `obs_module_config_path("logs")`,
+    orden de teardown (contrato del `BridgeServer`: `shutdown()` antes del join, destruir después),
+    modelo real del `Show` (`for_each_cue`, no `show.cues` — que no existe), `dump()` con
+    `error_handler_t::replace` + try/catch (UTF-8 inválido lanzaría en el hilo del engine), y que el
+    logger es C++ puro (el reporte a `obs_log` lo hace `plugin_main` mirando `active()`).
+  - Commits: `f749c9f`, `0bf1ea6`, `bf67640` (spec), `eeae81f`, `9d6d05d` (plan).
+
+Próxima sesión: **ejecución inline del plan del event logger** (5 tareas TDD). Tras el smoke OK,
+cerrar gap-check nº 5 en el TODO y añadir entrada en History. Quedan abiertos crosspoints (nº 6,
+fusionar con multi-bus) y logging ya en marcha.
 
 ### 2026-07-12 — Sesión 37: mantenimiento de History + next actions simplificadas + doc del backend
 
