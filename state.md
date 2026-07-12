@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-12 (sesión 38)
+last_updated: 2026-07-12 (sesión 39)
 ---
 
 # plugin spectra v0 — State
@@ -140,12 +140,15 @@ recopiar (el dll queda bloqueado mientras OBS corre).
      bajo la carpeta del show (recursivo; gana el menos profundo, luego alfabético), sin input
      del usuario. El show abre dirty para que el guardado persista el fix; cada relink va al
      log de OBS. Sin match → broken como antes. Smoke del usuario OK
-  5. Logging propio de spectra (eventos timestamped, diseño §5): **spec + plan listos (sesión 38),
-     pendiente ejecución inline**. Spec `docs/superpowers/specs/2026-07-12-spectra-event-logger-design.md`,
-     plan `docs/superpowers/plans/2026-07-12-spectra-event-logger.md` (5 tareas TDD). Diseño:
-     `EventLogger` host C++ puro suscrito al bus, escribe JSONL por sesión (`t`/`rel`/`ev`/`cue`/`name`/`msg`)
-     con hilo escritor propio (el hilo del engine no bloquea) e índice cacheado id→núm/nombre refrescado
-     por el poster. Divergencia con §5 (post-mortem → observabilidad) registrada en el spec
+  5. ~~Logging propio de spectra~~ — RESUELTO sesión 39 (5 tareas TDD, 4 commits): `EventLogger`
+     host C++ puro suscrito al bus escribe JSONL por sesión (`t`/`rel`/`ev`/`cue`/`name`/`msg`) con
+     hilo escritor propio (el hilo del engine no bloquea) e índice cacheado id→núm/nombre refrescado
+     por el poster en `show_loaded`/`show_edited`. Sustituye la telemetría inline de `plugin_main`
+     (que queda reducida a breadcrumb de errores en `obs_log`). Ruta:
+     `obs_module_config_path("logs")` = `%APPDATA%\obs-studio\plugin_config\spectra-obs\logs\`.
+     Spec `docs/superpowers/specs/2026-07-12-spectra-event-logger-design.md`, plan
+     `docs/superpowers/plans/2026-07-12-spectra-event-logger.md`. Smoke del usuario OK (show real
+     cargado, grupos y cues disparados, `rel` reset en `show_loaded`, enriquecimiento correcto, sin spam)
   6. Matriz de niveles por canal (crosspoints) y slices con play count propio: simplificado a
      bus + volumen master ("legacy v1 matrix" en `audio_params.cpp`). Pensarla junto al TODO
      "cues a más de un bus", no por separado
@@ -241,6 +244,38 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-33 (2026-07-01 a 2026-07-11) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-12 — Sesión 39: event logger ejecutado (gap-check nº 5 cerrado)
+
+Ejecución inline del plan del event logger (5 tareas TDD, un commit por task). Interfaces del plan
+verificadas contra el código antes de arrancar (bus, `Show::for_each_cue const`, `Engine::show()`,
+`Cue::make`, orden de teardown de `plugin_main`) — todo coincidía.
+
+- **Tasks 1-3** (`event_logger.h/.cpp` + `test_event_logger.cpp`, host puro sin Qt/OBS): esqueleto
+  con apertura de archivo y degradado a no-op ante path inválido; formateo JSONL con filtro de spam
+  (`cue_progress`/`bus_level`) y regla de `rel` (t0 = creación del logger, reset en `show_loaded`);
+  enriquecimiento `cue_id`→número/nombre vía índice cacheado (`refresh_index` con `for_each_cue`).
+  Hilo escritor propio (mutex+cv), `dump()` con `error_handler_t::replace` + try/catch (el hilo del
+  engine nunca lanza). 5 casos EventLogger, suite host 521 aserciones (128 casos) verde.
+- **Task 4** (`plugin_main.cpp`): global `g_logger`, construcción tras `g_engine`/`set_poster` con
+  poster `g_engine->post([fn](Engine& e){ fn(e.show()); })`; ruta `obs_module_config_path("logs")`
+  con nombre `spectra-%Y%m%d-%H%M%S.log`; telemetría inline sustituida por breadcrumb de solo
+  errores en `obs_log`. Orden de unload replicando el contrato del `BridgeServer`: `shutdown()`
+  (unsubscribe) antes del join del engine, `g_logger.reset()` (join escritor + close) después.
+- **Task 5** (despliegue): dll recompilado (RelWithDebInfo), archivado
+  (`spectra-obs.dll.20260712-234143.bak`), desplegado, OBS (Steam) relanzado. Verificación propia
+  dirigiendo el bridge por HTTP (token extraído del `index.html` servido): add_cue→edit_cue→go→panic
+  escribió `cue_started`/`cue_stopped` enriquecidos con número y nombre.
+
+Desviaciones del plan corregidas: include de Catch (`<catch2/catch_amalgamated.hpp>`, no
+`<catch_amalgamated.hpp>`); ruta real del log es `plugin_config\spectra-obs\logs\`, no `plugins\...`.
+
+**Smoke del usuario: "va todo perfectamente".** El log de su sesión real registró `show_loaded`
+con `rel:0`, cues y grupos disparados con número+nombre resueltos, `cue_started`/`cue_finished`
+emparejados, sin una sola línea de spam. Observación al usuario: número de cue `3` duplicado en su
+show (dos cue_ids con el mismo número; el modelo lo permite como aviso).
+
+Gap-check restantes: nº 3 (varias cue lists, aplazado) y nº 6 (crosspoints, fusionar con multi-bus).
 
 ### 2026-07-12 — Sesión 38: gap-check nº 1 cerrado en el registro + diseño del event logger (nº 5)
 
