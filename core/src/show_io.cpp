@@ -16,8 +16,6 @@ const char* next_action_name(NextAction a) {
     case NextAction::do_nothing: return "do_nothing";
     case NextAction::trigger_after_postwait: return "trigger_after_postwait";
     case NextAction::trigger_after_end: return "trigger_after_end";
-    case NextAction::select_after_postwait: return "select_after_postwait";
-    case NextAction::select_after_end: return "select_after_end";
     }
     return "do_nothing";
 }
@@ -25,8 +23,6 @@ const char* next_action_name(NextAction a) {
 NextAction next_action_from(const std::string& s) {
     if (s == "trigger_after_postwait") return NextAction::trigger_after_postwait;
     if (s == "trigger_after_end") return NextAction::trigger_after_end;
-    if (s == "select_after_postwait") return NextAction::select_after_postwait;
-    if (s == "select_after_end") return NextAction::select_after_end;
     return NextAction::do_nothing;
 }
 

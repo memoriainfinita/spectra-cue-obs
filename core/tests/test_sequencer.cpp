@@ -66,18 +66,6 @@ TEST_CASE("trigger_after_end fires the next cue when media finishes", "[sequence
     REQUIRE(f.engine.live_count(b.id) == 1);
 }
 
-TEST_CASE("select actions move the playhead without firing", "[sequencer]") {
-    Fixture f;
-    Cue& a = f.add_cue("1");
-    Cue& b = f.add_cue("2");
-    a.next_action = NextAction::select_after_end;
-    f.engine.select(a.id);
-    f.engine.go();  // playhead advances to b by GO itself
-    f.fake->created[0]->finish();
-    REQUIRE(f.engine.live_count(b.id) == 0);
-    REQUIRE(f.engine.show().active_list()->playhead_cue_id == b.id);
-}
-
 TEST_CASE("duration_override stops media and counts as end", "[sequencer]") {
     Fixture f;
     Cue& a = f.add_cue("1");

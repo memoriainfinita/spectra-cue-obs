@@ -43,6 +43,19 @@ Show sample_show() {
 }
 }  // namespace
 
+TEST_CASE("legacy select_after next actions load as do_nothing", "[show_json]") {
+    Show s = sample_show();
+    nlohmann::json j = show_to_json(s);
+    j["lists"][0]["cues"][0]["next_action"] = "select_after_end";
+    auto r1 = show_from_json(j);
+    REQUIRE(r1.ok);
+    REQUIRE(r1.show.lists[0].cues[0].next_action == NextAction::do_nothing);
+    j["lists"][0]["cues"][0]["next_action"] = "select_after_postwait";
+    auto r2 = show_from_json(j);
+    REQUIRE(r2.ok);
+    REQUIRE(r2.show.lists[0].cues[0].next_action == NextAction::do_nothing);
+}
+
 TEST_CASE("show json round-trip preserves everything but execution state", "[show_json]") {
     Show s = sample_show();
     auto result = show_from_json(show_to_json(s));

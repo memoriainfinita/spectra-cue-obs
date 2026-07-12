@@ -93,9 +93,8 @@ function BasicsTab({ cue }) {
         }} /></label>` : null}
     <label>${S.f_next}<select value=${cue.next_action}
       onChange=${(e) => commit(cue, { next_action: e.target.value })}>
-      ${["do_nothing", "trigger_after_postwait", "trigger_after_end",
-         "select_after_postwait", "select_after_end"].map((v) =>
-        html`<option value=${v}>${v.replaceAll("_", " ")}</option>`)}
+      ${["do_nothing", "trigger_after_postwait", "trigger_after_end"].map((v) =>
+        html`<option value=${v}>${S["na_" + v] || v.replaceAll("_", " ")}</option>`)}
     </select></label>
     <label>${S.f_retrigger}<select value=${cue.retrigger}
       onChange=${(e) => commit(cue, { retrigger: e.target.value })}>

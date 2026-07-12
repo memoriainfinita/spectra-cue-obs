@@ -466,9 +466,6 @@ void Engine::handle_finished(const LivePtr& live) {
         if (cue.next_action == NextAction::trigger_after_end) {
             std::string next = next_after(live->cue_id);
             if (!next.empty()) trigger(next);
-        } else if (cue.next_action == NextAction::select_after_end) {
-            std::string next = next_after(live->cue_id);
-            if (!next.empty()) select(next);
         }
     }
     finish_if_complete(live);
@@ -483,9 +480,6 @@ void Engine::postwait_elapsed(std::uint64_t serial) {
         if (cue.next_action == NextAction::trigger_after_postwait) {
             std::string next = next_after(live->cue_id);
             if (!next.empty()) trigger(next);
-        } else if (cue.next_action == NextAction::select_after_postwait) {
-            std::string next = next_after(live->cue_id);
-            if (!next.empty()) select(next);
         }
     }
     finish_if_complete(live);

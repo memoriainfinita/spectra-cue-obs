@@ -311,8 +311,8 @@ function EditCell({ cue, field, display, start, onCommit, tdStyle }) {
     }} /></td>`;
 }
 
-const NEXT_ACTIONS = ["do_nothing", "trigger_after_postwait", "trigger_after_end",
-                      "select_after_postwait", "select_after_end"];
+const NEXT_ACTIONS = ["do_nothing", "trigger_after_postwait", "trigger_after_end"];
+const nextActionLabel = (v) => S["na_" + v] || v.replaceAll("_", " ");
 
 // Next-action cell: double-click opens the custom dropdown (native <select>
 // interaction corrupts the Preact commit in OBS's CEF). do_nothing shows blank.
@@ -320,8 +320,8 @@ function NextActionCell({ cue, commitCue }) {
   const val = cue.next_action || "do_nothing";
   return html`<td class="next"><${Dropdown} id=${"next:" + cue.id} className="dd-cell"
     openOn="dblclick" value=${val}
-    buttonLabel=${val === "do_nothing" ? "" : val.replaceAll("_", " ")}
-    options=${NEXT_ACTIONS.map((v) => ({ value: v, label: v.replaceAll("_", " ") }))}
+    buttonLabel=${val === "do_nothing" ? "" : nextActionLabel(val)}
+    options=${NEXT_ACTIONS.map((v) => ({ value: v, label: nextActionLabel(v) }))}
     onChange=${(v) => commitCue({ next_action: v })} /></td>`;
 }
 

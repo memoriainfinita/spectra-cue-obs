@@ -15,13 +15,13 @@
 
 namespace spectra {
 
-// Next action, 5 values; subsumes the classic auto-continue/follow pair (spec §1).
+// Next action; the classic auto-continue/follow pair (spec §1). The
+// select_after_* variants were dropped (GO already advances the playhead);
+// old shows carrying them load as do_nothing.
 enum class NextAction {
     do_nothing,
     trigger_after_postwait,
     trigger_after_end,
-    select_after_postwait,
-    select_after_end,
 };
 
 // What firing an already-playing cue does (spec §1).
