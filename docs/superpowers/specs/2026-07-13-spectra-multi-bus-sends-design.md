@@ -124,8 +124,14 @@ host verifiquen "esta cue mandó a A a 1.0 y a B a 0.5" sin OBS.
   (`FadeRamp`/`update`/`arm_volume_fade`) rampe el **master**, no un send. Los trims por-bus se fijan
   una vez en el attach y no los toca el fade.
 - Send a bus inexistente: `resolve` cae a main con warning (contrato actual, `bus_manager.h:38-40`),
-  nunca rompe la cue. Si dos sends caen al mismo bus tras el fallback, se atienden como dos entradas
-  al mismo bus (aceptable; el warning avisa).
+  nunca rompe la cue.
+- **Dedup por bus resuelto antes de adjuntar**: si dos sends resuelven al mismo bus (envíos manuales
+  al mismo destino, o dos buses inexistentes que caen ambos a main por el fallback), se adjunta uno
+  solo — se queda el último. Sin dedup, adjuntar el mismo `(bus, member)` dos veces en el real
+  registra dos callbacks de captura y activa el hijo dos veces → el audio del source se suma dos
+  veces en ese bus, y la clave `(bus, member)` del `capture_ctx_` colisiona. La UI ya evita añadir
+  duplicados (`+` deshabilitado si el bus ya está), pero el fallback a main puede colarlos igual, así
+  que la dedup vive en el host, no solo en la UI.
 
 Fades: el mecanismo no cambia. `fade_in` rampa el master 0→1 (cada send sube 0→su nivel
 proporcionalmente); `fade_out` rampa el master→0. El control cue con acción fade sigue haciendo
@@ -136,9 +142,17 @@ master.
 
 - Nuevo tipo de propiedad en el descriptor: `"sends"` (declarativo, el inspector lo honra), en
   lugar del `"bus"` de hoy (`audio_cue.cpp:92`, y el equivalente de vídeo).
-- Render en `inspector.js`: filas `bus (dropdown de buses del show) + fader en dB`, botón `+` para
-  añadir un send (default: primer bus no usado; deshabilitado si están todos usados), papelera para
-  quitar la fila. "Volume" de arriba sigue siendo el master.
+- Render en `inspector.js`: filas `bus (picker) + fader en dB`, botón `+` para añadir un send
+  (default: primer bus no usado; deshabilitado si están todos usados), papelera para quitar la fila.
+  "Volume" de arriba sigue siendo el master.
+- El picker de bus de cada send usa el `Dropdown` propio (`dropdown.js`), **no `<select>` nativo**:
+  el `<select>` nativo corrompe el commit de Preact en el CEF (regla sesión 33; hoy `case "bus"`
+  todavía lo usa, `inspector.js:230`, y `case "cue"` ya migró por eso). Los pickers de send se crean
+  y destruyen dinámicamente (filas que aparecen/desaparecen), el escenario de máximo riesgo de ese
+  bug. Cierra de paso el TODO diferido de migrar los selects del inspector para este campo.
+- El fader de cada send reusa el componente `fader` actual, que topa en unity (`inspector.js:165`):
+  el trim solo **atenúa** (0 dB máx, nada de ganancia por encima de unity). Coherente con el resto de
+  faders del proyecto.
 - Trim en dB en la UI, lineal en el modelo (misma conversión que los faders de bus).
 - Commit vía `edit_cue` como el resto de params (opacos). Los buses disponibles ya están en el
   snapshot.
@@ -158,6 +172,8 @@ master.
   - Fake backend registra sends por (bus, member) con gain; `audio_cue`/`video_cue` atacan N buses
     con sus trims; `final = master × trim` en la mezcla verificado sobre el fake.
   - `stop()` detacha de todos los buses.
+  - Dedup: dos sends al mismo bus (y dos buses inexistentes que caen a main) → un solo attach a ese
+    bus con el nivel del último.
 - **UI**: sonda CDP offline contra `dev_server` — añadir un send, quitar un send, editar un fader,
   y verificar el `edit_cue` resultante (params con la lista `sends` correcta). Requiere que
   `dev_server` refleje el nuevo tipo de propiedad.
@@ -170,4 +186,6 @@ master.
 - Sin mute/balance por send en v1 (quitar send = borrar fila; ampliable si se pide).
 - `default_fade_param` sigue `"volume"` = master (no rompe el control cue ni los fades).
 - Nuevo send por defecto = primer bus no usado; `+` deshabilitado si todos los buses están en la
-  lista (evita duplicados accidentales; un duplicado manual no rompe, solo suma dos entradas).
+  lista. La UI evita duplicados, pero la dedup autoritativa vive en el host (ver Host — cue instances).
+- Picker de bus del send con `Dropdown` propio, no `<select>` nativo (regla CEF sesión 33).
+- Fader de send topa en unity: el trim solo atenúa.
