@@ -15,6 +15,8 @@
   "col_postwait": "Post",
   "col_next": "Next",
   "pick_cue": "(no target)",
+  "f_fade_in": "Fade in",
+  "f_fade_out": "Fade out",
   "badge_broken": "broken",
   "badge_disarmed": "disarmed",
   "play": "Play",

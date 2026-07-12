@@ -74,6 +74,23 @@ function BasicsTab({ cue }) {
     <label>${S.f_postwait}<${TimeField} id=${cue.id + ":post"}
       valueMs=${cue.post_wait_ms}
       onCommit=${(ms) => commit(cue, { post_wait_ms: ms == null ? 0 : ms })} /></label>
+    ${(!cue.group_mode || cue.group_mode === "none") && cue.type !== "control" ? html`
+      <label>${S.f_fade_in}<${TimeField} id=${cue.id + ":fin"}
+        valueMs=${cue.fade_in ? cue.fade_in.duration_ms : null}
+        onCommit=${(ms) => {
+          const patch = { ...cue };
+          if (ms != null && ms > 0) patch.fade_in = { duration_ms: ms };
+          else delete patch.fade_in;   // absent key = no fade (cue_from_json)
+          postCmd("edit_cue", { cue: patch });
+        }} /></label>
+      <label>${S.f_fade_out}<${TimeField} id=${cue.id + ":fout"}
+        valueMs=${cue.fade_out ? cue.fade_out.duration_ms : null}
+        onCommit=${(ms) => {
+          const patch = { ...cue };
+          if (ms != null && ms > 0) patch.fade_out = { duration_ms: ms };
+          else delete patch.fade_out;
+          postCmd("edit_cue", { cue: patch });
+        }} /></label>` : null}
     <label>${S.f_next}<select value=${cue.next_action}
       onChange=${(e) => commit(cue, { next_action: e.target.value })}>
       ${["do_nothing", "trigger_after_postwait", "trigger_after_end",
