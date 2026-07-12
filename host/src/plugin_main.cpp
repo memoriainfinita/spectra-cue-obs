@@ -2,6 +2,7 @@
 // Core and host headers FIRST: the core has a private Engine::emit method, and
 // Qt defines `emit` as a keyword macro. Parsing the core headers before any Qt
 // header (include guards keep them parsed once) avoids that macro collision.
+#include <ctime>
 #include <fstream>
 #include <memory>
 #include <string>
@@ -10,6 +11,7 @@
 #include <spectra_host/app_settings.h>
 #include <spectra_host/audio_cue.h>
 #include <spectra_host/control_cue.h>
+#include <spectra_host/event_logger.h>
 #include <spectra_host/image_cue.h>
 #include <spectra_host/video_cue.h>
 #include <spectra_host/bridge_commands.h>
@@ -48,6 +50,7 @@ SessionState g_session;
 QTimer* g_autosave_timer = nullptr;
 QCef* g_cef = nullptr;
 spectra::host::BridgeServer* g_bridge = nullptr;
+std::unique_ptr<spectra::host::EventLogger> g_logger;
 obs_hotkey_id g_go_hotkey = OBS_INVALID_HOTKEY_ID;
 obs_hotkey_id g_panic_hotkey = OBS_INVALID_HOTKEY_ID;
 obs_hotkey_id g_pause_hotkey = OBS_INVALID_HOTKEY_ID;
@@ -136,15 +139,39 @@ void obs_module_post_load(void) {
         g_engine->post([fade](Engine& e) { e.set_panic_fade(fade); });
     }
 
-    // Telemetry: log engine events (skip the per-tick progress spam).
+    // Own event log: one JSONL file per session under the config dir's logs/.
+    {
+        char* dir = obs_module_config_path("logs");
+        std::filesystem::path logs_dir = dir ? dir : "";
+        if (dir) bfree(dir);
+        std::error_code ec;
+        if (!logs_dir.empty()) std::filesystem::create_directories(logs_dir, ec);
+
+        std::time_t now = std::time(nullptr);
+        std::tm tm{};
+        localtime_s(&tm, &now);
+        char stamp[32];
+        std::strftime(stamp, sizeof(stamp), "spectra-%Y%m%d-%H%M%S.log", &tm);
+        std::filesystem::path log_path = logs_dir.empty() ? "" : logs_dir / stamp;
+
+        spectra::host::EventLogger::Poster poster =
+            [](std::function<void(const spectra::Show&)> fn) {
+                if (g_engine) g_engine->post([fn = std::move(fn)](spectra::Engine& e) {
+                    fn(e.show());
+                });
+            };
+        g_logger = std::make_unique<spectra::host::EventLogger>(g_bus, log_path, poster);
+        if (g_logger->active())
+            obs_log(LOG_INFO, "spectra: event log at %s", log_path.string().c_str());
+        else
+            obs_log(LOG_WARNING, "spectra: event log disabled (could not open file)");
+    }
+
+    // Reduced breadcrumb in the OBS log: only errors/broken.
     g_bus.subscribe([](const Event& e) {
-        if (e.type == EventType::cue_progress) return;
         if (e.type == EventType::cue_error || e.type == EventType::cue_broken)
             obs_log(LOG_WARNING, "spectra: %s cue=%s %s", event_type_name(e.type),
                     e.cue_id.c_str(), e.message.c_str());
-        else
-            obs_log(LOG_INFO, "spectra: event %s cue=%s", event_type_name(e.type),
-                    e.cue_id.c_str());
     });
 
     g_bridge = new spectra::host::BridgeServer(*g_engine, g_bus, g_registry,
@@ -201,8 +228,10 @@ void obs_module_unload(void) {
     // mid-run that captured the bridge/buses still finds them alive), then delete —
     // Qt drops queued invocations pending on a destroyed QObject.
     if (g_bridge) g_bridge->shutdown();          // sockets + bus subscription down
-    if (g_engine) g_engine.reset();              // join; in-flight posts see live bridge + buses
+    if (g_logger) g_logger->shutdown();          // logger bus subscription down too
+    if (g_engine) g_engine.reset();              // join; in-flight posts see live bridge/buses/logger
     if (g_bridge) { delete g_bridge; g_bridge = nullptr; }
+    g_logger.reset();                            // join writer + close file, AFTER the engine join
     g_buses.reset();                             // destroys remaining source-buses
     g_pool.reset();
     obs_log(LOG_INFO, "spectra host unloaded");
