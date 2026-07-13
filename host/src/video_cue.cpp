@@ -127,7 +127,7 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
     d.default_fade_param = "opacity";
     d.properties = {
         {"file", "Video file", "file", {{"filters", "*.mp4 *.mkv *.mov *.webm"}}},
-        {"bus", "Audio bus", "bus", {}},
+        {"sends", "Sends", "sends", {}},
         {"volume", "Volume", "fader", {}},
         {"loop", "Loop", "bool", {}},
         {"rate", "Speed (1 = normal)", "number", {{"min", 0.1}, {"max", 2.0}}},
@@ -147,7 +147,8 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
 
 nlohmann::json VideoCueType::default_params() const {
     return {{"loop", false}, {"rate", 1.0},
-            {"bus", spectra::kMainBusId}, {"volume", 1.0},
+            {"sends", nlohmann::json::array({{{"bus", spectra::kMainBusId}, {"level", 1.0}}})},
+            {"volume", 1.0},
             {"x", 0.0}, {"y", 0.0}, {"scale", 1.0}, {"rotation", 0.0},
             {"opacity", 1.0}, {"anchor", "center"}, {"fill", "fit"}};
 }

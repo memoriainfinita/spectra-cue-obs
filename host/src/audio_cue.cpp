@@ -100,7 +100,7 @@ spectra::PropertyDescriptor AudioCueType::descriptor() const {
     d.default_fade_param = "volume";
     d.properties = {
         {"file", "Audio file", "file", {{"filters", "*.wav *.mp3 *.flac *.ogg *.m4a"}}},
-        {"bus", "Audio bus", "bus", {}},
+        {"sends", "Sends", "sends", {}},
         {"volume", "Volume", "fader", {}},
         {"loop", "Loop", "bool", {}},
         {"rate", "Speed (1 = normal)", "number", {{"min", 0.1}, {"max", 2.0}}},
@@ -111,7 +111,8 @@ spectra::PropertyDescriptor AudioCueType::descriptor() const {
 
 nlohmann::json AudioCueType::default_params() const {
     return {{"loop", false}, {"rate", 1.0},
-            {"bus", spectra::kMainBusId}, {"volume", 1.0}};
+            {"sends", nlohmann::json::array({{{"bus", spectra::kMainBusId}, {"level", 1.0}}})},
+            {"volume", 1.0}};
 }
 
 bool AudioCueType::validate(const spectra::Cue& cue) const {

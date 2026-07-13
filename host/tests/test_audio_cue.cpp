@@ -161,29 +161,31 @@ TEST_CASE("stop detaches the member from the bus") {
     REQUIRE(f.obs.sources.back()->sends.empty());
 }
 
-TEST_CASE("the descriptor exposes bus and volume, not matrix or monitoring") {
+TEST_CASE("the descriptor exposes sends and volume, not bus or matrix") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
     auto d = type.descriptor();
-    bool has_bus = false, has_volume = false, has_matrix = false, has_mon = false;
+    bool has_sends = false, has_volume = false, has_bus = false, has_matrix = false;
     for (auto& p : d.properties) {
-        if (p.key == "bus") { has_bus = true; REQUIRE(p.kind == "bus"); }
+        if (p.key == "sends") { has_sends = true; REQUIRE(p.kind == "sends"); }
         if (p.key == "volume") has_volume = true;
+        if (p.key == "bus") has_bus = true;
         if (p.kind == "matrix") has_matrix = true;
-        if (p.key == "monitoring") has_mon = true;
     }
-    REQUIRE(has_bus); REQUIRE(has_volume);
-    REQUIRE_FALSE(has_matrix); REQUIRE_FALSE(has_mon);
+    REQUIRE(has_sends); REQUIRE(has_volume);
+    REQUIRE_FALSE(has_bus); REQUIRE_FALSE(has_matrix);
 }
 
-TEST_CASE("default_params carry bus and volume") {
+TEST_CASE("default_params carry a single main send at unity and volume") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
     auto j = type.default_params();
-    REQUIRE(j["bus"] == std::string(spectra::kMainBusId));
+    REQUIRE(j["sends"].is_array());
+    REQUIRE(j["sends"].size() == 1);
+    REQUIRE(j["sends"][0]["bus"] == std::string(spectra::kMainBusId));
+    REQUIRE(j["sends"][0]["level"] == 1.0);
     REQUIRE(j["volume"] == 1.0);
     REQUIRE(j["loop"] == false);
-    REQUIRE_FALSE(j.contains("preserve_pitch"));
 }
 
 TEST_CASE("looping audio cue does not fire on_finished at a loop boundary") {

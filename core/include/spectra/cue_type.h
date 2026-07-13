@@ -20,7 +20,7 @@ class Cue;  // defined in spectra/cue.h (task 6)
 struct PropertySpec {
     std::string key;
     std::string label;
-    std::string kind;  // "number" | "bool" | "string" | "enum" | "file" | "bus"
+    std::string kind;  // "number" | "bool" | "string" | "enum" | "file" | "bus" | "sends"
     nlohmann::json extra;  // kind-specific: min/max, enum values, file filters...
 };
 

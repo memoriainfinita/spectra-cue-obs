@@ -106,10 +106,10 @@ TEST_CASE("descriptors_json lists every registered type") {
     REQUIRE(j.contains("audio"));
     REQUIRE(j["audio"]["schema_version"] == 1);
     REQUIRE(j["audio"]["default_fade_param"] == "volume");
-    bool has_bus_kind = false;
+    bool has_sends_kind = false;
     for (auto& p : j["audio"]["properties"])
-        if (p["kind"] == "bus") has_bus_kind = true;
-    REQUIRE(has_bus_kind);
+        if (p["kind"] == "sends") has_sends_kind = true;
+    REQUIRE(has_sends_kind);
 }
 
 TEST_CASE("snapshot carries natural durations ignoring overrides") {
