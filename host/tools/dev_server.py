@@ -20,7 +20,7 @@ SNAPSHOT = {
                  {"page": 0, "row": 0, "col": 0, "cue_ref": "c1"},
                  {"page": 0, "row": 1, "col": 2, "key": "q",
                   "cue": {"id": "own1", "number": "9", "name": "Blip", "type": "audio",
-                          "params": {"file": "beep.wav", "bus": "main"}}}],
+                          "params": {"file": "beep.wav", "sends": [{"bus": "main", "level": 1.0}]}}}],
              "buses": [
                  {"id": "main", "name": "Main", "volume": 1.0, "mute": False,
                   "routing": {"tracks": 63, "monitoring": "none"}},
@@ -32,11 +32,11 @@ SNAPSHOT = {
                   "target": "audio/loop.wav", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
                   "color": 16746496,
-                  "children": [], "params": {"bus": "main", "volume": 1.0}},
+                  "children": [], "params": {"sends": [{"bus": "main", "level": 1.0}], "volume": 1.0}},
                  {"id": "c2", "number": "2", "name": "Titles", "type": "video",
                   "target": "video/clip.mp4", "pre_wait_ms": 500, "post_wait_ms": 0,
                   "next_action": "trigger_after_end", "armed": True, "group_mode": "none",
-                  "children": [], "params": {"bus": "main", "volume": 1.0}}
+                  "children": [], "params": {"sends": [{"bus": "main", "level": 1.0}], "volume": 1.0}}
                  ,{"id": "g1", "number": "3", "name": "Scene", "type": "group",
                   "target": "", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "timeline",
@@ -44,13 +44,13 @@ SNAPSHOT = {
                      {"id": "g1a", "number": "3.1", "name": "Bed", "type": "audio",
                       "target": "audio/loop.wav", "pre_wait_ms": 0, "post_wait_ms": 0,
                       "next_action": "do_nothing", "armed": True, "group_mode": "none",
-                      "children": [], "params": {"bus": "main", "volume": 1.0}},
+                      "children": [], "params": {"sends": [{"bus": "main", "level": 1.0}], "volume": 1.0}},
                      {"id": "g1b", "number": "3.2", "name": "Hit", "type": "audio",
                       "target": "audio/loop.wav", "pre_wait_ms": 1000, "post_wait_ms": 0,
                       "next_action": "do_nothing", "armed": True, "group_mode": "none",
                       "children": [],
                       # existing in-point: a left-drag can both advance and restore it
-                      "params": {"bus": "main", "volume": 1.0, "media_in_ms": 500}}]}
+                      "params": {"sends": [{"bus": "main", "level": 1.0}], "volume": 1.0, "media_in_ms": 500}}]}
                  ,{"id": "f1", "number": "4", "name": "Fade out intro", "type": "control",
                   "target": "c1", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
@@ -76,7 +76,7 @@ DESCRIPTORS = {
     "audio": {"schema_version": 1, "default_fade_param": "volume", "properties": [
         {"key": "file", "label": "Audio file", "kind": "file",
          "extra": {"filters": "*.wav *.mp3 *.flac *.ogg *.m4a"}},
-        {"key": "bus", "label": "Audio bus", "kind": "bus", "extra": {}},
+        {"key": "sends", "label": "Sends", "kind": "sends", "extra": {}},
         {"key": "volume", "label": "Volume", "kind": "fader", "extra": {}},
         {"key": "loop", "label": "Loop", "kind": "bool", "extra": {}},
         {"key": "rate", "label": "Speed (1 = normal)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}},
@@ -84,7 +84,7 @@ DESCRIPTORS = {
     "video": {"schema_version": 1, "default_fade_param": "opacity", "properties": [
         {"key": "file", "label": "Video file", "kind": "file",
          "extra": {"filters": "*.mp4 *.mkv *.mov *.webm"}},
-        {"key": "bus", "label": "Audio bus", "kind": "bus", "extra": {}},
+        {"key": "sends", "label": "Sends", "kind": "sends", "extra": {}},
         {"key": "volume", "label": "Volume", "kind": "fader", "extra": {}},
         {"key": "loop", "label": "Loop", "kind": "bool", "extra": {}},
         {"key": "rate", "label": "Speed (1 = normal)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}},
@@ -155,8 +155,8 @@ def apply_set_button(cmd):
         # Owned cue mirrors the bridge cue_to_json shape (show_io.cpp:162-183);
         # params = default_params of the type.
         default_params = {
-            "audio": {"file": "", "bus": "main", "volume": 1.0, "loop": False, "rate": 1.0},
-            "video": {"file": "", "bus": "main", "volume": 1.0, "loop": False, "rate": 1.0,
+            "audio": {"file": "", "sends": [{"bus": "main", "level": 1.0}], "volume": 1.0, "loop": False, "rate": 1.0},
+            "video": {"file": "", "sends": [{"bus": "main", "level": 1.0}], "volume": 1.0, "loop": False, "rate": 1.0,
                       "x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0,
                       "anchor": "center", "fill": "fit"},
             "image": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0,

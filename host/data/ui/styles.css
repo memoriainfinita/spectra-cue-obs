@@ -99,6 +99,14 @@ td.actions button:hover { color: var(--text); }
 .fader-field { display: flex; align-items: center; gap: 8px; }
 .fader-field input[type="range"] { flex: 1; }
 .fader-db { width: 64px; font-family: monospace; color: var(--dim); text-align: right; }
+.sends { display: flex; flex-direction: column; gap: 4px; }
+.send-row { display: flex; align-items: center; gap: 6px; }
+.send-row .fader-field { flex: 1; }
+.send-rm { flex: 0 0 auto; background: var(--row); color: var(--dim);
+  border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 1px 7px; }
+.send-add { align-self: flex-start; background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 3px 8px; }
+.send-add:disabled { opacity: 0.4; cursor: default; }
 .file-field { display: flex; gap: 4px; }
 .file-field button { background: var(--row); color: var(--text);
   border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 3px 8px; }

@@ -232,6 +232,39 @@ function TypeField({ cue, prop, buses, st, store }) {
         onChange=${(e) => set(e.target.value)}>
         ${buses.map((b) => html`<option value=${b.id}>${b.name}</option>`)}
       </select></label>`;
+    case "sends": {
+      // One row per send: a bus Dropdown (never a native <select>, CEF corrupts
+      // its commit) + a unity dB fader. The whole array commits through set.
+      const sends = Array.isArray(value) ? value : [];
+      const used = new Set(sends.map((s) => s.bus));
+      const free = buses.find((b) => !used.has(b.id));
+      const commitSends = (next) => set(next);
+      const addRow = () => free && commitSends([...sends, { bus: free.id, level: 1.0 }]);
+      const rmRow = (i) => commitSends(sends.filter((_, k) => k !== i));
+      const setBus = (i, id) => commitSends(sends.map((s, k) => (k === i ? { ...s, bus: id } : s)));
+      const setLvl = (i, v) => commitSends(sends.map((s, k) => (k === i ? { ...s, level: v } : s)));
+      return html`<label>${prop.label}
+        <div class="sends">
+          ${sends.map((s, i) => html`
+            <div class="send-row">
+              <${Dropdown} id=${cue.id + ":send:" + i}
+                value=${s.bus} placeholder=${S.pick_bus || "Bus"}
+                options=${buses.map((b) => ({ value: b.id, label: b.name }))}
+                onChange=${(id) => setBus(i, id)} />
+              <span class="fader-field">
+                <input type="range" min="0" max="1" step="0.005"
+                  value=${volToPos(s.level == null ? 1 : s.level)}
+                  onInput=${(e) => { const d = e.target.nextElementSibling;
+                    if (d) d.textContent = toDb(posToVol(parseFloat(e.target.value))); }}
+                  onChange=${(e) => setLvl(i, posToVol(parseFloat(e.target.value)))} />
+                <span class="fader-db">${toDb(s.level == null ? 1 : s.level)}</span>
+              </span>
+              <button class="send-rm" title="Remove send" onClick=${() => rmRow(i)}>x</button>
+            </div>`)}
+          <button class="send-add" disabled=${!free} onClick=${addRow}>+ send</button>
+        </div>
+      </label>`;
+    }
     default:
       // Unknown kind (third-party cue-type): show, never break (spec 3b §C).
       return html`<label>${prop.label}<pre class="ro-json">${JSON.stringify(value, null, 1)}</pre></label>`;
