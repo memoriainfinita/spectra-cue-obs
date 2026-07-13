@@ -3,6 +3,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <spectra_host/channel_pool.h>
 #include <spectra_host/fade_ramp.h>
@@ -36,7 +37,19 @@ public:
     // Bus mode (spec 3b §A): the source is a private bus member, no channel.
     bool create_for_bus(const std::string& name, const MediaSettings& settings,
                         std::function<void()> on_ended);
-    void attach_to_bus(SourceHandle bus, float gain);
+    // Bus mode: attach this member to one send bus with its trim. Call once per send.
+    void attach_send(SourceHandle bus, float trim) {
+        if (!handle_ || !bus) return;
+        buses_.push_back(bus);
+        obs_.attach_to_bus(bus, handle_);
+        obs_.set_send_gain(bus, handle_, trim);
+    }
+    // Master volume of the member (multiplies every send). Fades ramp this.
+    void set_master(float v) {
+        if (!handle_) return;
+        obs_.set_source_master(handle_, v);
+        last_volume_ = v;
+    }
     SourceHandle handle() const { return handle_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
     // Apply the media in-point (after attach): pause the backing media (this opens
@@ -57,7 +70,7 @@ public:
 
     void set_volume(float v) {
         if (!handle_) return;
-        if (bus_) obs_.set_member_gain(handle_, v); else obs_.set_volume(handle_, v);
+        if (!buses_.empty()) obs_.set_source_master(handle_, v); else obs_.set_volume(handle_, v);
         last_volume_ = v;
     }
     float volume() const { return static_cast<float>(last_volume_); }
@@ -72,7 +85,7 @@ public:
     void update(spectra::Ms engine_now) {
         if (paused_ || !handle_ || !vol_.active()) return;
         double v = vol_.advance(engine_now);
-        if (bus_) obs_.set_member_gain(handle_, static_cast<float>(v));
+        if (!buses_.empty()) obs_.set_source_master(handle_, static_cast<float>(v));
         else obs_.set_volume(handle_, static_cast<float>(v));
         last_volume_ = v;
     }
@@ -82,7 +95,7 @@ private:
     ChannelPool* pool_{nullptr};
     int channel_{-1};
     SourceHandle handle_{};
-    SourceHandle bus_{};
+    std::vector<SourceHandle> buses_;   // send buses this member is attached to
     Ms start_ms_{0};   // media in-point, applied once after activation
     bool paused_{false};
     double last_volume_{1.0};

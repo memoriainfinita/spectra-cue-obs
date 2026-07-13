@@ -78,35 +78,55 @@ TEST_CASE("create_for_bus acquires no channel") {
     REQUIRE(pool.acquire().has_value());
 }
 
-TEST_CASE("attach_to_bus records membership, silences the direct path and sets gain") {
+TEST_CASE("MediaPlayback attaches to multiple send buses and detaches all on stop") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);                 // bus mode (no channel)
+    MediaSettings s; s.file = "a.wav";
+    REQUIRE(mp.create_for_bus("spectra_audio", s, {}));
+    SourceHandle busA{reinterpret_cast<void*>(0x100)};
+    SourceHandle busB{reinterpret_cast<void*>(0x200)};
+    // NOTE: use real bus handles from a BusManager in integration; here we only
+    // check attach/detach bookkeeping on the created member.
+    mp.attach_send(busA, 1.0f);
+    mp.attach_send(busB, 0.25f);
+    mp.set_master(0.5f);
+    auto* rec = obs.sources.back().get();
+    REQUIRE(rec->sends.at(busA.ptr) == Catch::Approx(1.0f));
+    REQUIRE(rec->sends.at(busB.ptr) == Catch::Approx(0.25f));
+    REQUIRE(rec->master == Catch::Approx(0.5f));
+    mp.stop();
+    REQUIRE(rec->sends.empty());
+}
+
+TEST_CASE("attach_send records membership, silences the direct path and sets trim") {
     FakeObsBackend obs;
     ChannelPool pool(10, 11);
     SourceHandle bus = obs.create_bus("Bus", {});
     MediaPlayback mp(obs, pool);
     MediaSettings s; s.file = "a.wav";
     REQUIRE(mp.create_for_bus("m", s, {}));
-    mp.attach_to_bus(bus, 0.5f);
+    mp.attach_send(bus, 0.5f);
     auto* rec = obs.rec(mp.handle());
     REQUIRE(rec->bus == bus);
     REQUIRE(rec->track_mask == 0);
     REQUIRE(rec->monitoring == MonitoringType::none);
-    REQUIRE(rec->member_gain == Catch::Approx(0.5f));
+    REQUIRE(rec->sends.at(bus.ptr) == Catch::Approx(0.5f));
 }
 
-TEST_CASE("volume ops after attach ramp the member gain, not the source volume") {
+TEST_CASE("volume fade after attach ramps the master, not the source volume") {
     FakeObsBackend obs;
     ChannelPool pool(10, 11);
     SourceHandle bus = obs.create_bus("Bus", {});
     MediaPlayback mp(obs, pool);
     MediaSettings s; s.file = "a.wav";
     REQUIRE(mp.create_for_bus("m", s, {}));
-    mp.attach_to_bus(bus, 1.0f);
+    mp.attach_send(bus, 1.0f);
     auto* rec = obs.rec(mp.handle());
     float before = rec->volume;
     mp.arm_volume_fade(1.0f, 0.0f, spectra::Curve{}, spectra::Ms{100});
     mp.update(spectra::Ms{0});
     mp.update(spectra::Ms{100});
-    REQUIRE(rec->member_gain == Catch::Approx(0.0f));
+    REQUIRE(rec->master == Catch::Approx(0.0f));
     REQUIRE(rec->volume == before);   // untouched: the mix owns the cue volume
 }
 
@@ -118,10 +138,10 @@ TEST_CASE("stop detaches the member and releases the source") {
         MediaPlayback mp(obs, pool);
         MediaSettings s; s.file = "a.wav";
         REQUIRE(mp.create_for_bus("m", s, {}));
-        mp.attach_to_bus(bus, 1.0f);
+        mp.attach_send(bus, 1.0f);
     }   // destructor stops
     REQUIRE(obs.sources.back()->released);
-    REQUIRE_FALSE(obs.sources.back()->bus);   // detached before release
+    REQUIRE(obs.sources.back()->sends.empty());   // detached before release
 }
 
 TEST_CASE("channel mode and bus attach coexist (video pattern)") {
@@ -132,8 +152,8 @@ TEST_CASE("channel mode and bus attach coexist (video pattern)") {
     MediaSettings s; s.file = "v.mp4";
     REQUIRE(mp.create("v", s, {}));
     mp.attach_to_channel();
-    mp.attach_to_bus(bus, 1.0f);
+    mp.attach_send(bus, 1.0f);
     auto* rec = obs.rec(mp.handle());
     REQUIRE(rec->channel_assigned);
-    REQUIRE(rec->bus == bus);
+    REQUIRE(rec->sends.count(bus.ptr) == 1);
 }
