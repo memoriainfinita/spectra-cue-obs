@@ -66,3 +66,51 @@ TEST_CASE("seek hits every live instance of the cue", "[seek]") {
     REQUIRE(f.fake->created[0]->seeks.size() == 1);
     REQUIRE(f.fake->created[1]->seeks.size() == 1);
 }
+
+namespace {
+Cue* build_timeline(Fixture& f, Ms child2_off) {
+    Cue g = Cue::make("1", "group");
+    g.group_mode = GroupMode::timeline;
+    g.children.push_back(Cue::make("1.1", "fake"));   // window [0, 1000)
+    Cue c2 = Cue::make("1.2", "fake");
+    c2.pre_wait = child2_off;                          // window [off, off+1000)
+    g.children.push_back(c2);
+    auto* list = f.engine.show().active_list();
+    list->cues.push_back(g);
+    return &list->cues.back();
+}
+}  // namespace
+
+TEST_CASE("seek a timeline group reconciles its children", "[seek]") {
+    Fixture f;
+    Cue* g = build_timeline(f, 2000ms);   // 1.1:[0,1000)  1.2:[2000,3000)
+    f.engine.trigger(g->id);
+    REQUIRE(f.fake->created.size() == 1);              // only 1.1 started
+
+    f.engine.seek(g->id, 2500ms);          // 1.1 past, 1.2 in-window at 500
+    f.step(0ms);                            // reap the stopped instances
+
+    REQUIRE(f.engine.live_count(g->children[0].id) == 0);   // 1.1 stopped
+    REQUIRE(f.engine.live_count(g->children[1].id) == 1);   // 1.2 running
+    REQUIRE(f.fake->created.size() == 2);                   // 1.2 created on start
+    REQUIRE(f.fake->created.back()->seeks.back() == 500ms);
+}
+
+TEST_CASE("seek backward reschedules a future child", "[seek]") {
+    Fixture f;
+    Cue* g = build_timeline(f, 2000ms);
+    f.engine.trigger(g->id);
+    f.engine.seek(g->id, 2500ms);
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(g->children[1].id) == 1);   // 1.2 running
+
+    f.engine.seek(g->id, 0ms);             // back to start
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(g->children[0].id) == 1);   // 1.1 restarted
+    auto st12 = f.engine.live_states(g->children[1].id);
+    REQUIRE(st12.size() == 1);
+    REQUIRE(st12[0] == CueState::pre_waiting);              // 1.2 future again
+
+    f.step(2000ms);                                         // 1.2 fires at its offset
+    REQUIRE(f.engine.live_states(g->children[1].id)[0] == CueState::running);
+}

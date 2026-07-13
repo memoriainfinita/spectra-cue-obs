@@ -147,9 +147,11 @@ private:
     using LivePtr = std::shared_ptr<Live>;
 
     LivePtr start_instance(const Cue& cue, std::uint64_t parent_serial = 0,
-                           bool out_of_sequence = false);
+                           bool out_of_sequence = false,
+                           std::optional<Ms> delay_override = std::nullopt);
     void begin(const LivePtr& live);           // actual start (after pre-wait)
     void begin_group(const LivePtr& live);
+    void seek_group(const LivePtr& group, Ms position);
     void build_playlist_order(const LivePtr& live, const Cue& g, std::size_t boundary);
     void handle_finished(const LivePtr& live);
     void postwait_elapsed(std::uint64_t serial);

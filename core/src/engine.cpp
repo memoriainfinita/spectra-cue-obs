@@ -135,7 +135,8 @@ void Engine::trigger_cue(const Cue& cue, TriggerMode mode) {
 }
 
 Engine::LivePtr Engine::start_instance(const Cue& cue, std::uint64_t parent_serial,
-                                       bool out_of_sequence) {
+                                       bool out_of_sequence,
+                                       std::optional<Ms> delay_override) {
     auto live = std::make_shared<Live>();
     live->serial = next_serial_++;
     live->cue_id = cue.id;
@@ -144,10 +145,11 @@ Engine::LivePtr Engine::start_instance(const Cue& cue, std::uint64_t parent_seri
     live->out_of_sequence = out_of_sequence;
     live_.push_back(live);
 
-    if (cue.pre_wait > Ms{0}) {
+    Ms delay = delay_override.value_or(cue.pre_wait);
+    if (delay > Ms{0}) {
         live->state = CueState::pre_waiting;
         std::uint64_t serial = live->serial;
-        timeline_.schedule_in(cue.pre_wait, [this, serial] {
+        timeline_.schedule_in(delay, [this, serial] {
             if (auto l = by_serial(serial))
                 if (l->state == CueState::pre_waiting) begin(l);
         }, serial);  // owner tag: per-cue pause suspends this timer
@@ -280,6 +282,52 @@ void Engine::begin_group(const LivePtr& live) {
         start_instance(g.children[0], live->serial, live->out_of_sequence);
         break;
     }
+}
+
+void Engine::seek_group(const LivePtr& group, Ms T) {
+    const Cue& g = group->snapshot;
+    // Guard the pending count so a child_done during teardown can't finish the
+    // group mid-reconciliation; the real count is set at the end.
+    group->children_pending = static_cast<int>(g.children.size()) + 1;
+
+    auto live_children = children_of(group->serial);
+    auto find_live = [&](const std::string& id) -> LivePtr {
+        for (auto& c : live_children)
+            if (c->cue_id == id && c->state != CueState::done) return c;
+        return nullptr;
+    };
+
+    int pending = 0;
+    for (const Cue& child : g.children) {
+        Ms off = child.pre_wait;
+        auto d = duration_of_cue(child);
+        bool past = d && (off + *d <= T);
+        bool in_window = (T >= off) && (!d || T < off + *d);
+        LivePtr inst = find_live(child.id);
+
+        if (in_window) {
+            if (inst && inst->media && inst->state == CueState::running) {
+                inst->media->seek(T - off);            // playing: reposition in place
+            } else {
+                if (inst) stop_now(inst);              // pre-waiting/media-less: rebuild
+                auto started = start_instance(child, group->serial,
+                                              group->out_of_sequence, Ms{0});
+                if (started->media) started->media->seek(T - off);
+            }
+            ++pending;
+        } else if (past) {
+            if (inst) stop_now(inst);
+        } else {  // future: off > T
+            if (inst) stop_now(inst);
+            start_instance(child, group->serial, group->out_of_sequence, off - T);
+            ++pending;
+        }
+    }
+
+    group->elapsed = T;
+    group->last_now = timeline_.now();
+    group->children_pending = pending;
+    if (pending == 0) handle_finished(group);
 }
 
 void Engine::begin_control(const LivePtr& live) {
@@ -624,6 +672,12 @@ void Engine::seek(const std::string& cue_id, Ms position) {
     if (!total) return;                       // indefinite: no scale, no-op
     if (position < Ms{0}) position = Ms{0};
     if (position > *total) position = *total;
+    const Cue* cue = show_.find_cue(cue_id);
+    if (cue && cue->group_mode == GroupMode::timeline) {
+        for (auto& g : live_of(cue_id))
+            if (g->state != CueState::done) seek_group(g, position);
+        return;
+    }
     for (auto& l : live_of(cue_id)) {
         if (l->state == CueState::done) continue;
         if (l->media) l->media->seek(position);
