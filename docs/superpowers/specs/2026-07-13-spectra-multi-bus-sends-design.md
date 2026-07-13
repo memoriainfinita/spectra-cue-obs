@@ -81,6 +81,28 @@ de una cue nueva trae un send a `main` a unity.
 
 Sin migración de archivo a disco: shows viejos cargan y, al guardarse, persisten `sends`.
 
+## Bus removal (core + host)
+
+Hoy el borrado de bus se apoya en el campo `bus` único, en dos sitios que hay que mover a `sends`:
+
+- **Core — `RemoveBusCommand`** (`core/src/commands.cpp:9-13,31-32`): hoy reescribe
+  `c.params["bus"] = main` para las cues del bus borrado y guarda las reasignaciones para el undo.
+  Pasa a: por cada cue, **quitar del array `sends` la entrada cuyo `bus` es el borrado** (drop,
+  decisión del usuario). El comando registra para el undo `{cue_id, entrada_send, índice}` de cada
+  fila quitada y `revert()` las reinserta en su posición.
+- **Host — detección de afectadas** (`bridge_commands.cpp:234-236`): hoy junta las cues con
+  `params["bus"] == id` para parar sus instancias vivas. Pasa a: cue afectada si **algún** send
+  apunta al bus borrado.
+
+Regla de drop (decisión del usuario, "lo mejor para la app"): se quita solo el send del bus borrado;
+los demás sends de la cue quedan intactos con su nivel. Si era el único send, la cue queda sin envío
+(silenciosa) hasta que se le añada otro — veraz y recuperable. No se reasigna a main: reasignar
+movería audio a la PA en silencio (peligroso en vivo) y forzaría fusión/dedup con un main existente.
+El master de la cue no se toca.
+
+Esto invalida el "Core: ninguno" de una versión previa de este spec: `RemoveBusCommand` es core y
+cambia. Es el único cambio de core (el modelo de `Cue`/`params` sigue siendo JSON opaco).
+
 ## Backend (seam + real + fake)
 
 El trim pasa de "una ganancia por source" a "una ganancia por (bus, member)".
@@ -140,8 +162,11 @@ master.
 
 ## UI — inspector
 
-- Nuevo tipo de propiedad en el descriptor: `"sends"` (declarativo, el inspector lo honra), en
-  lugar del `"bus"` de hoy (`audio_cue.cpp:92`, y el equivalente de vídeo).
+- Nuevo tipo de propiedad (kind) en el descriptor: `"sends"` (declarativo, el inspector lo honra), en
+  lugar del `"bus"` de hoy. En **los dos** cue-types: `audio_cue.cpp:92` y `video_cue.cpp:119`. El
+  `default_params` de ambos (`audio_cue.cpp:103`, `video_cue.cpp:139`) cambia de `{"bus": main}` a
+  `{"sends": [{"bus": "main", "level": 1.0}]}`. El comentario de kinds válidos en `cue_type.h:23`
+  suma `"sends"`.
 - Render en `inspector.js`: filas `bus (picker) + fader en dB`, botón `+` para añadir un send
   (default: primer bus no usado; deshabilitado si están todos usados), papelera para quitar la fila.
   "Volume" de arriba sigue siendo el master.
@@ -165,7 +190,10 @@ master.
 
 ## Testing
 
-- **Core**: ninguno. `params` es JSON opaco; el modelo del core no cambia.
+- **Core** (`RemoveBusCommand`, único cambio de core): borrar un bus quita el send a ese bus de cada
+  cue (audio, vídeo y cue embebida de botón), deja los demás sends intactos, y el undo los restaura en
+  su posición. Reescribir los tests de reasignación que hoy afirman `params["bus"] == main`
+  (`test_bus_commands`, `test_action_buttons`) a la semántica de `sends`.
 - **Host**:
   - Migración en `audio_params_from_cue` y vídeo: `sends` explícito se respeta; `bus` viejo → un
     send a ese bus a 1.0; ni `sends` ni `bus` → un send a main.
@@ -189,3 +217,5 @@ master.
   lista. La UI evita duplicados, pero la dedup autoritativa vive en el host (ver Host — cue instances).
 - Picker de bus del send con `Dropdown` propio, no `<select>` nativo (regla CEF sesión 33).
 - Fader de send topa en unity: el trim solo atenúa.
+- Borrar un bus **quita** el send a ese bus (drop), no lo reasigna a main (evita reruteo silencioso a
+  la PA en vivo y fusiones de nivel ambiguas). Decisión del usuario.
