@@ -75,19 +75,51 @@ TEST_CASE("audio cue validates file existence and reports descriptor") {
     std::filesystem::remove(tmp);
 }
 
-TEST_CASE("an audio cue starts as a private member of its bus, no channel") {
+TEST_CASE("an audio cue sends to its bus with the master applied") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
     spectra::Cue c = spectra::Cue::make("1", "audio");
     c.target = "a.wav";
-    c.params = {{"bus", "bus-fx"}, {"volume", 0.4}};
+    c.params = {{"volume", 0.4},
+                {"sends", {{{"bus", "bus-fx"}, {"level", 1.0}}}}};
     auto inst = type.create_instance(c, {});
     REQUIRE(inst->start());
     auto* member = f.member();
-    REQUIRE(member->bus == f.buses.resolve("bus-fx"));
-    REQUIRE(member->member_gain == Catch::Approx(0.4f));
+    SourceHandle fx = f.buses.resolve("bus-fx");
+    REQUIRE(member->sends.at(fx.ptr) == Catch::Approx(1.0f));   // send trim
+    REQUIRE(member->master == Catch::Approx(0.4f));             // master = volume
     REQUIRE_FALSE(member->channel_assigned);
     REQUIRE(f.pool.acquire().has_value());   // pool untouched by audio cues
+}
+
+TEST_CASE("an audio cue sends to two buses at their own levels") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"volume", 1.0},
+                {"sends", {{{"bus", "main"}, {"level", 1.0}},
+                           {{"bus", "bus-fx"}, {"level", 0.25}}}}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    auto* member = f.member();
+    REQUIRE(member->sends.at(f.buses.resolve("main").ptr) == Catch::Approx(1.0f));
+    REQUIRE(member->sends.at(f.buses.resolve("bus-fx").ptr) == Catch::Approx(0.25f));
+}
+
+TEST_CASE("two sends to the same resolved bus dedup, last level wins") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"volume", 1.0},
+                {"sends", {{{"bus", "bus-fx"}, {"level", 0.5}},
+                           {{"bus", "bus-fx"}, {"level", 0.2}}}}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    auto* member = f.member();
+    REQUIRE(member->sends.size() == 1);
+    REQUIRE(member->sends.at(f.buses.resolve("bus-fx").ptr) == Catch::Approx(0.2f));
 }
 
 TEST_CASE("an unknown bus falls back to main instead of breaking the cue") {
@@ -95,13 +127,13 @@ TEST_CASE("an unknown bus falls back to main instead of breaking the cue") {
     AudioCueType type(f.obs, f.buses);
     spectra::Cue c = spectra::Cue::make("1", "audio");
     c.target = "a.wav";
-    c.params = {{"bus", "bus-ghost"}};
+    c.params = {{"sends", {{{"bus", "bus-ghost"}, {"level", 1.0}}}}};
     auto inst = type.create_instance(c, {});
     REQUIRE(inst->start());
-    REQUIRE(f.member()->bus == f.buses.resolve("main"));
+    REQUIRE(f.member()->sends.count(f.buses.resolve("main").ptr) == 1);
 }
 
-TEST_CASE("fade_in ramps the member gain from silence to the cue volume") {
+TEST_CASE("fade_in ramps the master from silence to the cue volume") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
     spectra::Cue c = spectra::Cue::make("1", "audio");
@@ -111,10 +143,10 @@ TEST_CASE("fade_in ramps the member gain from silence to the cue volume") {
     auto inst = type.create_instance(c, {});
     REQUIRE(inst->start());
     auto* member = f.member();
-    REQUIRE(member->member_gain == Catch::Approx(0.0f));
+    REQUIRE(member->master == Catch::Approx(0.0f));
     inst->update(spectra::Ms{0});
     inst->update(spectra::Ms{100});
-    REQUIRE(member->member_gain == Catch::Approx(0.8f));
+    REQUIRE(member->master == Catch::Approx(0.8f));
 }
 
 TEST_CASE("stop detaches the member from the bus") {
@@ -126,7 +158,7 @@ TEST_CASE("stop detaches the member from the bus") {
     REQUIRE(inst->start());
     inst->stop();
     REQUIRE(f.obs.sources.back()->released);
-    REQUIRE_FALSE(f.obs.sources.back()->bus);
+    REQUIRE(f.obs.sources.back()->sends.empty());
 }
 
 TEST_CASE("the descriptor exposes bus and volume, not matrix or monitoring") {
@@ -168,28 +200,28 @@ TEST_CASE("looping audio cue does not fire on_finished at a loop boundary") {
     REQUIRE_FALSE(finished);              // suppressed for looping cues
 }
 
-TEST_CASE("audio instance ramps member gain across update ticks and freezes on pause") {
+TEST_CASE("audio instance ramps the master across update ticks and freezes on pause") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
     auto inst = type.create_instance(make_audio("a.wav"), CueTypeCallbacks{});
     REQUIRE(inst->start());
     auto* member = f.member();
-    member->member_gain = 1.0f;
+    member->master = 1.0f;
 
     inst->fade_to("volume", 0.0, spectra::Curve{}, std::chrono::milliseconds{100});
 
     inst->update(std::chrono::milliseconds{0});     // t=0
-    REQUIRE(member->member_gain == Catch::Approx(1.0f));
+    REQUIRE(member->master == Catch::Approx(1.0f));
     inst->update(std::chrono::milliseconds{50});     // t=0.5 linear
-    REQUIRE(member->member_gain == Catch::Approx(0.5f).margin(0.01));
+    REQUIRE(member->master == Catch::Approx(0.5f).margin(0.01));
 
     inst->pause();
     inst->update(std::chrono::milliseconds{80});      // ignored: paused
     inst->resume();
     inst->update(std::chrono::milliseconds{130});      // reseat tick: no advance, t stays 0.5
-    REQUIRE(member->member_gain == Catch::Approx(0.5f).margin(0.01));
+    REQUIRE(member->master == Catch::Approx(0.5f).margin(0.01));
     inst->update(std::chrono::milliseconds{180});      // +50 active -> t=1.0
-    REQUIRE(member->member_gain == Catch::Approx(0.0f).margin(0.01));
+    REQUIRE(member->master == Catch::Approx(0.0f).margin(0.01));
 }
 
 TEST_CASE("audio instance reports progress from media time") {

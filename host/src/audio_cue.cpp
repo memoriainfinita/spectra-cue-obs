@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <utility>
+#include <vector>
 
 namespace spectra::host {
 
@@ -36,10 +38,19 @@ public:
                       : std::function<void()>([cb] { if (cb.on_finished) cb.on_finished(); });
         if (!mp_.create_for_bus("spectra_audio", s, std::move(on_ended)))
             return false;
-        SourceHandle bus = buses_.resolve(params_.bus);
-        if (!bus) return false;   // no main bus either -> start fails, cue broken
         bool fading = params_.fade_in && params_.fade_in->duration > Ms{0};
-        mp_.attach_to_bus(bus, fading ? 0.0f : params_.volume);
+        // Dedup sends by resolved bus (fallback to main can collide); last wins.
+        std::vector<std::pair<SourceHandle, float>> resolved;
+        for (const auto& snd : params_.sends) {
+            SourceHandle bus = buses_.resolve(snd.bus);
+            if (!bus) continue;
+            bool replaced = false;
+            for (auto& r : resolved) if (r.first == bus) { r.second = snd.level; replaced = true; break; }
+            if (!replaced) resolved.push_back({bus, snd.level});
+        }
+        if (resolved.empty()) return false;   // no bus at all -> cue broken
+        for (auto& [bus, trim] : resolved) mp_.attach_send(bus, trim);
+        mp_.set_master(fading ? 0.0f : params_.volume);
         mp_.apply_in_point();
         if (fading)
             mp_.arm_volume_fade(0.0f, params_.volume, params_.fade_in->curve,
