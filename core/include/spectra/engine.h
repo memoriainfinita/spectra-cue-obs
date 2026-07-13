@@ -186,6 +186,9 @@ private:
     Ms panic_fade_{500};
     Ms panic_until_{0};
     bool transport_paused_{false};
+    // Load to Time: a single transient start offset for the playhead cue,
+    // applied at begin() and cleared on start or playhead move. Never serialized.
+    std::optional<std::pair<std::string, Ms>> armed_;
     std::set<std::string> broken_;
     Logger* logger_{nullptr};
     std::function<void(std::function<void()>)> marshal_{

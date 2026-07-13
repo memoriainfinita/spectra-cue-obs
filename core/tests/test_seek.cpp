@@ -114,3 +114,40 @@ TEST_CASE("seek backward reschedules a future child", "[seek]") {
     f.step(2000ms);                                         // 1.2 fires at its offset
     REQUIRE(f.engine.live_states(g->children[1].id)[0] == CueState::running);
 }
+
+TEST_CASE("Load to Time arms a stopped leaf and GO starts from the offset", "[seek]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    f.engine.select(a.id);
+    f.engine.seek(a.id, 400ms);            // no live instance -> arm
+    REQUIRE(f.engine.live_count(a.id) == 0);
+    f.engine.go();                          // fires the playhead cue (a)
+    REQUIRE(f.fake->created.size() == 1);
+    REQUIRE(f.fake->created[0]->seeks.size() == 1);
+    REQUIRE(f.fake->created[0]->seeks[0] == 400ms);
+}
+
+TEST_CASE("Load to Time arms a stopped timeline group", "[seek]") {
+    Fixture f;
+    Cue* g = build_timeline(f, 2000ms);
+    f.engine.select(g->id);
+    f.engine.seek(g->id, 2500ms);          // arm at 2500
+    REQUIRE(f.engine.live_count(g->id) == 0);
+    f.engine.trigger(g->id);
+    f.step(0ms);                            // reap the 1.1 started-then-stopped
+    REQUIRE(f.engine.live_count(g->children[0].id) == 0);   // 1.1 past
+    REQUIRE(f.engine.live_count(g->children[1].id) == 1);   // 1.2 in-window
+    REQUIRE(f.fake->created.back()->seeks.back() == 500ms);
+}
+
+TEST_CASE("moving the playhead clears an armed offset", "[seek]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& b = f.add_cue("2");
+    f.engine.select(a.id);
+    f.engine.seek(a.id, 400ms);            // arm a
+    f.engine.select(b.id);                  // move playhead -> clears
+    f.engine.select(a.id);
+    f.engine.trigger(a.id);
+    REQUIRE(f.fake->created[0]->seeks.empty());   // no armed seek applied
+}

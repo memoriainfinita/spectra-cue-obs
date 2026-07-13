@@ -55,6 +55,7 @@ void Engine::go() {
     if (!list || list->playhead_cue_id.empty()) return;
     std::string fired = list->playhead_cue_id;
     list->playhead_cue_id = next_in_sequence(*list, fired);
+    if (armed_ && armed_->first != fired) armed_.reset();
     {
         Event e;
         e.type = EventType::playhead_moved;
@@ -70,6 +71,7 @@ void Engine::select(const std::string& cue_id) {
     CueList* list = show_.list_of(cue_id);
     if (!list) return;
     list->playhead_cue_id = cue_id;
+    if (armed_ && armed_->first != cue_id) armed_.reset();
     Event e;
     e.type = EventType::playhead_moved;
     e.cue_id = cue_id;
@@ -218,6 +220,10 @@ void Engine::begin(const LivePtr& live) {
                 live->media.reset();
             }
         }
+        if (live->media && armed_ && armed_->first == cue.id) {
+            live->media->seek(armed_->second);
+            armed_.reset();
+        }
         if (live->media && cue.duration_override) {
             timeline_.schedule_in(*cue.duration_override, [this, serial] {
                 if (auto l = by_serial(serial)) {
@@ -266,7 +272,13 @@ void Engine::begin_group(const LivePtr& live) {
         live->elapsed = Ms{0};
         live->last_now = timeline_.now();
         live->children_pending = static_cast<int>(g.children.size());
-        for (const Cue& child : g.children) start_instance(child, live->serial, live->out_of_sequence);
+        for (const Cue& child : g.children)
+            start_instance(child, live->serial, live->out_of_sequence);
+        if (armed_ && armed_->first == g.id) {
+            Ms at = armed_->second;
+            armed_.reset();
+            seek_group(live, at);
+        }
         break;
     case GroupMode::playlist:
         live->playlist_index = 0;
@@ -672,6 +684,12 @@ void Engine::seek(const std::string& cue_id, Ms position) {
     if (!total) return;                       // indefinite: no scale, no-op
     if (position < Ms{0}) position = Ms{0};
     if (position > *total) position = *total;
+
+    bool has_live = false;
+    for (auto& l : live_of(cue_id))
+        if (l->state != CueState::done) { has_live = true; break; }
+    if (!has_live) { armed_ = {cue_id, position}; return; }   // Load to Time
+
     const Cue* cue = show_.find_cue(cue_id);
     if (cue && cue->group_mode == GroupMode::timeline) {
         for (auto& g : live_of(cue_id))
