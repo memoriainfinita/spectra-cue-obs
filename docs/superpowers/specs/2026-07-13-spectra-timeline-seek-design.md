@@ -52,8 +52,20 @@ void Engine::seek(const std::string& cue_id, Ms position);
   reposiciona nada.
 
 El seek nunca es comando de undo: es transporte, como GO/pause (`engine.h:79`). El progreso
-de la UI se deriva como hoy — `elapsed/total` para grupos (`engine.cpp:35-47`),
-`media_time/duration` para hojas — así que la barra se recalcula sola tras el seek.
+de la UI se recalcula solo tras el seek, por los caminos que ya existen:
+- **Grupo timeline**: el `tick` emite `cue_progress` desde `elapsed/total` (`engine.cpp:35-47`);
+  fijar `elapsed = position` basta.
+- **Cue hoja**: el cue-type de media calcula prog+posición desde `media_time` en su `update` y
+  lo emite por `on_progress` (`audio_cue.cpp:73-81`, `video_cue.cpp:95-103`, cableado en
+  `engine.cpp:184-196`); tras reposicionar la fuente, el siguiente `update` emite la posición
+  nueva.
+
+**Posición fuera de rango**: `seek` la clampa a `[0, total]` (total = `cue_duration(cue_id)`).
+Si la cue tiene duración indefinida (`total == nullopt`): sin escala, el seek es no-op (la UI
+tampoco ofrece scrub sin duración finita).
+
+**Múltiples instancias vivas** (retrigger apilado): `seek` reposiciona **todas** las instancias
+vivas de `cue_id` a la misma posición.
 
 ## Seek de una cue hoja: el gate
 
@@ -96,27 +108,66 @@ Para cada hijo, con `off = pre_wait` (offset en la regla) y `dur = duración efe
 
 Después: `elapsed = T`, `last_now = timeline_.now()`.
 
+### Estrategia y manejo de timers
+
+Regla: **parar hijos que no encajan y (re)arrancar los que sí, relativo a T; seekear en sitio
+las hojas vivas que siguen en ventana** (para no cortar el audio con un stop+recreate en un
+seek pequeño).
+
+Por cada hijo del grupo:
+
+1. Si tiene instancia viva y queda **fuera** de ventana tras T (pasado o futuro): `stop_now`.
+   Parar un hijo en pre-wait neutraliza su `begin` programado sin `cancel` explícito — el lambda
+   hace `by_serial(serial)` y no-op si la instancia fue reapeada (`engine.cpp:150-152`).
+2. Si tiene instancia viva hoja y sigue **en ventana**: no se recrea; `seek(T − off)`.
+3. Si **no** tiene instancia viva y queda en/tras ventana:
+   - `off > T` (futuro): arrancar el hijo con delay = `off − T` en vez de su `pre_wait`.
+   - `off ≤ T < off+dur` (en ventana): arrancar ya (delay 0) y `seek(T − off)`.
+   - pasado: no arrancar.
+
+Mecanismo requerido: `start_instance` hoy usa `cue.pre_wait` (`engine.cpp:147`). La
+reconciliación necesita arrancar un hijo con un delay distinto — una variante de
+`start_instance` (o un parámetro `delay_override`) que programe el `begin` a ese delay. El
+`serial` del grupo no cambia; solo se recrean/recolocan los timers de los hijos.
+
+### Casos de hijo
+
 - **Image en ventana**: se muestra (arranca si no estaba); `seek` no-op.
 - **Loop / abierto**: si `off ≤ T`, suena; `seek(T − off)` cae en la primera vuelta (el loop
   desde in-point conserva su limitación conocida, ya en TODO; este slice no la toca).
-- Los timers pendientes del grupo (pre-waits de hijos) se recolocan: el `serial` del grupo no
-  cambia, solo se reprograman sus `schedule_in` al nuevo T.
-- Subgrupos anidados dentro del timeline: un hijo grupo se trata como cualquier hijo por su
-  ventana `[off, off+dur)`; arrancarlo/pararlo usa los caminos de instancia de grupo ya
-  existentes. Su reconciliación interna no forma parte de v1 (se posiciona al inicio de su
-  ventana, no a un punto interno).
+- **Subgrupo anidado**: se trata como cualquier hijo por su ventana `[off, off+dur)`;
+  arrancarlo/pararlo usa los caminos de instancia de grupo existentes. Su reconciliación
+  interna no forma parte de v1: se posiciona al inicio de su ventana, no a un punto interno.
 
 ## Load to Time (offset transitorio)
 
-Estado en el engine, fuera del modelo del show:
+Estado en el engine, fuera del modelo del show.
 
-- Un mapa `cue_id → Ms` de offsets armados en el engine (transitorio).
-- `seek` sobre una cue parada escribe el offset; `begin()` del arranque normal (GO o trigger)
-  lo lee y, tras crear la instancia hoja, llama `seek(offset)` antes de la primera reproducción
-  audible; para un grupo, arranca con `elapsed = offset` y reconcilia hijos a T = offset.
-- Se limpia el offset de `cue_id` cuando esa cue arranca, y cuando el playhead se mueve a otra
-  cue (`select`/GO que cambia el playhead).
-- No se serializa. `save_show` no lo toca.
+**Slot único, no mapa.** Solo se arma la cue del playhead (la UI únicamente pinta la pista de
+armado sobre la fila del playhead parada). Basta con
+`std::optional<std::pair<std::string, Ms>> armed_` (cue_id + offset). Coincide con QLab (una
+sola cue en standby a la vez) y evita casos de borde de un mapa.
+
+**Escribir**: `seek(cue_id, position)` sobre una cue **sin instancia viva** guarda
+`armed_ = {cue_id, position}` en vez de reposicionar.
+
+**Aplicar en el arranque** (GO o trigger de esa cue), leyendo `armed_` cuando el `cue_id`
+coincide, y limpiándolo tras aplicarlo:
+
+- **Cue hoja**: tras el `start()` de la instancia (que ya aplicó el in-point,
+  `audio_cue.cpp:54`/`video_cue.cpp:48`), el engine llama `media->seek(offset)`. El `seek`
+  reposiciona por encima del in-point (suma `start_ms_`), sin conflicto: el offset es
+  tiempo de reproducción desde el inicio audible.
+- **Grupo timeline**: `begin_group` arranca con `elapsed = offset` y reconcilia hijos a
+  `T = offset` (mismo camino que un seek en vivo), en lugar de `elapsed = 0`.
+
+**Limpiar** `armed_`:
+- al arrancar la cue armada (aplicado arriba),
+- al mover el playhead a otra cue (`select` o el GO que cambia `playhead_cue_id`,
+  `engine.cpp:56,72`).
+
+**Panic** no lo limpia (no mueve el playhead; el offset armado sobrevive para el siguiente
+ensayo). No se serializa: `save_show` no lo toca.
 
 ## Comando de bridge
 
@@ -149,6 +200,12 @@ Dos affordances, ambos emiten `seek_cue` al soltar y reusan el mismo primitivo.
     instancia). Un indicador muestra el tiempo/posición destino.
 - Sin duración finita (`duration == null`): sin scrub (no hay escala). Coherente con el
   playhead del timeline, que solo aparece con `total != null` (`timeline.js:170-171`).
+- **Armado (Load to Time)**: la pista sobre una fila parada solo se pinta para la cue del
+  playhead (slot único `armed_`). Otras filas paradas no muestran pista.
+- **Fila que es hijo de un grupo timeline**: arrastrar su barra emite `seek_cue` sobre el
+  hijo, que reposiciona **esa** fuente en aislado — no reconcilia el grupo. La coordinación
+  con el padre es por la regla del timeline. Aceptado en v1 (el hijo suena desde el punto
+  nuevo hasta que su timer de duración, programado al arrancar el grupo, lo pare).
 
 ### Regla del timeline (`timeline.js`, grupo enfocado)
 
@@ -164,10 +221,12 @@ Dos affordances, ambos emiten `seek_cue` al soltar y reusan el mismo primitivo.
   - Seek de grupo a T con hijos en las tres situaciones (pasado parado, futuro reprogramado a
     `off−T`, presente arrancado y seekeado a `T−off`).
   - `elapsed` queda en T; el progreso emitido tras un tick refleja T/total.
-  - Load to Time: seek sobre grupo parado arma offset; el siguiente trigger arranca con
-    `elapsed = offset`; el offset se limpia al arrancar y al mover el playhead.
+  - Load to Time: seek sobre grupo parado arma `armed_`; el siguiente trigger arranca con
+    `elapsed = offset`; el offset se limpia al arrancar. Un `select`/GO a otra cue lo limpia;
+    un panic no.
   - Seek de cue hoja viva llama `seek` en su instancia con `T` (verificable con una instancia
-    fake que registre la llamada).
+    fake que registre la llamada); con varias instancias vivas, todas reciben `seek`.
+  - Clamp: `position` fuera de `[0, total]` se recorta; con `total` indefinido, `seek` es no-op.
 - **Host** (`fake_obs_backend.h`): `MediaPlayback::seek` emite `pause_backing` + `seek_media`
   (con `start_ms_` sumado) + `resume_backing` en orden; respeta `was_paused` (sin resume si
   estaba pausada).
