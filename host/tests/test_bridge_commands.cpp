@@ -418,18 +418,18 @@ TEST_CASE("bus commands: add, edit, remove; main is protected") {
     REQUIRE(f.engine.show().find_bus(id) != nullptr);
 }
 
-TEST_CASE("remove_bus reassigns routed cues and stops their instances") {
+TEST_CASE("remove_bus drops sends and stops their instances") {
     EngineFixture f;
     Show s = two_cue_show();
     Bus fx; fx.id = "bus-fx"; fx.name = "FX";
     s.buses.push_back(fx);
-    s.lists[0].cues[0].params["bus"] = "bus-fx";
+    s.lists[0].cues[0].params["sends"] = {{{"bus", "bus-fx"}, {"level", 1.0}}};
     f.engine.load_show(std::move(s));
     f.engine.trigger("c1");                                   // playing through the bus
     REQUIRE(apply_command(f.ctx, {{"cmd", "remove_bus"}, {"bus_id", "bus-fx"}}).ok);
     f.engine.tick();                                          // reap the stopped instance
     REQUIRE(f.engine.live_count("c1") == 0);                  // stopped first
-    REQUIRE(f.engine.show().find_cue("c1")->params["bus"] == std::string(kMainBusId));
+    REQUIRE(f.engine.show().find_cue("c1")->params["sends"].empty());
 }
 
 TEST_CASE("set_bus_level goes through the BusManager and is not undoable") {
@@ -537,7 +537,7 @@ TEST_CASE("remove_bus stops a live owned button cue on the removed bus", "[actio
     Show s = two_cue_show();
     Bus fx; fx.id = "bus-fx"; fx.name = "FX"; s.buses.push_back(fx);
     ButtonSlot own; own.cue = Cue::make("9", "hold"); own.cue->id = "own1";
-    own.cue->params["bus"] = "bus-fx";
+    own.cue->params["sends"] = {{{"bus", "bus-fx"}, {"level", 1.0}}};
     s.button_layout = {own};
     f.engine.load_show(std::move(s));
     f.engine.trigger("own1", TriggerMode::direct);

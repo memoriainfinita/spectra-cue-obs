@@ -232,8 +232,10 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             if (!engine.show().find_bus(id)) return {false, "no such bus"};
             std::vector<std::string> affected;
             engine.show().for_each_cue([&](const spectra::Cue& c) {
-                if (c.params.contains("bus") && c.params["bus"] == id)
-                    affected.push_back(c.id);
+                auto it = c.params.find("sends");
+                if (it == c.params.end() || !it->is_array()) return;
+                for (const auto& s : *it)
+                    if (s.contains("bus") && s["bus"] == id) { affected.push_back(c.id); return; }
             });
             engine.execute_command(
                 std::make_unique<spectra::RemoveBusCommand>(id, std::move(affected)));
