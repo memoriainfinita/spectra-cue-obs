@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <utility>
+#include <vector>
 
 namespace spectra::host {
 
@@ -45,10 +47,19 @@ public:
         mp_.attach_to_channel();
         mp_.apply_in_point();
         // Audio through the bus: the direct path is silenced by the attach.
-        SourceHandle bus = buses_.resolve(aparams_.bus);
-        if (!bus) return false;
+        // Dedup sends by resolved bus (fallback to main can collide); last wins.
         bool fading = aparams_.fade_in && aparams_.fade_in->duration > Ms{0};
-        mp_.attach_to_bus(bus, fading ? 0.0f : master_);
+        std::vector<std::pair<SourceHandle, float>> resolved;
+        for (const auto& snd : aparams_.sends) {
+            SourceHandle bus = buses_.resolve(snd.bus);
+            if (!bus) continue;
+            bool replaced = false;
+            for (auto& r : resolved) if (r.first == bus) { r.second = snd.level; replaced = true; break; }
+            if (!replaced) resolved.push_back({bus, snd.level});
+        }
+        if (resolved.empty()) return false;
+        for (auto& [bus, trim] : resolved) mp_.attach_send(bus, trim);
+        mp_.set_master(fading ? 0.0f : master_);
         // fade_in couples opacity + volume from 0 (design 1b, user decision).
         if (fading) {
             obs_.set_opacity(mp_.handle(), 0.0);

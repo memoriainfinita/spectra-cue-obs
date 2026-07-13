@@ -49,14 +49,15 @@ TEST_CASE("a video cue keeps its visual channel and sends audio to the bus") {
     VideoCueType type(f.obs, f.pool, f.buses);
     spectra::Cue c = spectra::Cue::make("1", "video");
     c.target = "v.mp4";
-    c.params = {{"bus", "bus-fx"}, {"volume", 0.5}, {"scale", 0.5}};
+    c.params = {{"volume", 0.5}, {"scale", 0.5},
+                {"sends", {{{"bus", "bus-fx"}, {"level", 1.0}}}}};
     auto inst = type.create_instance(c, {});
     REQUIRE(inst->start());
     auto* member = f.member();
     REQUIRE(member->channel_assigned);              // visual path unchanged
     REQUIRE(member->geometry_set);
-    REQUIRE(member->bus == f.buses.resolve("bus-fx"));
-    REQUIRE(member->member_gain == Catch::Approx(0.5f));
+    REQUIRE(member->sends.at(f.buses.resolve("bus-fx").ptr) == Catch::Approx(1.0f));
+    REQUIRE(member->master == Catch::Approx(0.5f));
 }
 
 TEST_CASE("video start sets geometry before the channel") {
@@ -84,7 +85,7 @@ TEST_CASE("coupled opacity fade ramps opacity and member gain together") {
     inst->update(spectra::Ms{100});
     auto* member = f.member();
     REQUIRE(member->opacity == Catch::Approx(0.0));
-    REQUIRE(member->member_gain == Catch::Approx(0.0f));
+    REQUIRE(member->master == Catch::Approx(0.0f));
 }
 
 TEST_CASE("video fade_to volume leaves opacity untouched") {
@@ -99,6 +100,6 @@ TEST_CASE("video fade_to volume leaves opacity untouched") {
     inst->fade_to("volume", 0.0, Curve{}, std::chrono::milliseconds{100});
     inst->update(std::chrono::milliseconds{0});
     inst->update(std::chrono::milliseconds{100});
-    REQUIRE(member->member_gain == Catch::Approx(0.0f).margin(0.01));
+    REQUIRE(member->master == Catch::Approx(0.0f).margin(0.01));
     REQUIRE(member->opacity == Catch::Approx(0.8).margin(0.01));   // unchanged
 }
