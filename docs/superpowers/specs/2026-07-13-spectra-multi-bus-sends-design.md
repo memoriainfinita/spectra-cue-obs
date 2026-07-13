@@ -1,6 +1,6 @@
 ---
 created: 2026-07-13
-status: draft
+status: approved
 ---
 
 # Spectra Multi-Bus Sends — Design
