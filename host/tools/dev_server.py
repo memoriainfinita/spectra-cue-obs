@@ -59,7 +59,9 @@ SNAPSHOT = {
                              "curve": "linear", "stop_target": True}}]}]},
     # g1b preselected: the inspector shows a media cue (Media in/out fields) and
     # the Timeline tab still resolves via the ancestor group (option B).
-    "live": [], "playheads": {"L": "g1b"}, "active_list_id": "L",
+    # g1b seeded live so its row renders a draggable progress bar (seek probe).
+    "live": [{"cue_id": "g1b", "state": "running", "paused": False}],
+    "playheads": {"L": "g1b"}, "active_list_id": "L",
     "broken": ["c2"], "transport_paused": False,
     # c1 over a minute: the list must render it as m:ss (timefmt probe)
     "durations": {"c1": 83500, "g1a": 3000, "g1b": 3000, "g1": 4000},
@@ -293,6 +295,14 @@ class H(http.server.SimpleHTTPRequestHandler):
                 for lst in SNAPSHOT["show"]["lists"]:
                     if _replace_cue(lst["cues"], cmd.get("cue", {})):
                         break
+                GENERATION += 1
+            elif cmd.get("cmd") == "seek_cue":
+                # Reflect a live progress move so the row bar re-renders offline.
+                cid = cmd.get("cue_id", "")
+                total = SNAPSHOT["durations"].get(cid, 1000)
+                for l in SNAPSHOT["live"]:
+                    if l.get("cue_id") == cid:
+                        l["progress"] = min(1.0, max(0.0, cmd.get("position_ms", 0) / total))
                 GENERATION += 1
         if cmd.get("cmd") == "undo":
             resp["data"] = {"undo_label": None, "redo_label": "Add cue 3"}
