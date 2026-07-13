@@ -130,6 +130,14 @@ TEST_CASE("play_cue fires a cue directly without stacking duplicates") {
     REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "play_cue"}}).ok);   // missing cue_id
 }
 
+TEST_CASE("seek_cue accepts cue_id and position_ms") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<HoldType>());
+    f.engine.load_show(hold_cue_show());
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "seek_cue"}}).ok);   // missing cue_id
+    REQUIRE(apply_command(f.ctx, {{"cmd", "seek_cue"}, {"cue_id", "c1"}, {"position_ms", 500}}).ok);
+}
+
 TEST_CASE("pause_cue and resume_cue act on a single live cue") {
     EngineFixture f;
     f.registry.register_type(std::make_shared<HoldType>());

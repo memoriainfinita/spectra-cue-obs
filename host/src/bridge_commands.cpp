@@ -83,6 +83,12 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             engine.stop(id);
             return {true, {}};
         }
+        if (cmd == "seek_cue") {
+            std::string id = need_cue();
+            if (id.empty()) return {false, "missing cue_id"};
+            engine.seek(id, spectra::Ms{body.value("position_ms", 0)});
+            return {true, {}};
+        }
         // Per-row transport: play fires the cue directly (out of sequence,
         // respecting the cue's retrigger policy), pause/resume act on that
         // cue's live instances only, without touching the transport.
