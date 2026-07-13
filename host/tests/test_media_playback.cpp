@@ -107,7 +107,7 @@ TEST_CASE("attach_send records membership, silences the direct path and sets tri
     REQUIRE(mp.create_for_bus("m", s, {}));
     mp.attach_send(bus, 0.5f);
     auto* rec = obs.rec(mp.handle());
-    REQUIRE(rec->bus == bus);
+    REQUIRE(rec->sends.count(bus.ptr) == 1);
     REQUIRE(rec->track_mask == 0);
     REQUIRE(rec->monitoring == MonitoringType::none);
     REQUIRE(rec->sends.at(bus.ptr) == Catch::Approx(0.5f));

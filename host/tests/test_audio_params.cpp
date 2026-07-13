@@ -44,7 +44,7 @@ TEST_CASE("params default to main bus at full volume") {
     spectra::Cue c = spectra::Cue::make("1", "audio");
     c.target = "a.wav";
     AudioParams p = audio_params_from_cue(c);
-    REQUIRE(p.bus == std::string(spectra::kMainBusId));
+    REQUIRE(p.sends[0].bus == std::string(spectra::kMainBusId));
     REQUIRE(p.volume == Catch::Approx(1.0f));
     REQUIRE(p.file == "a.wav");
 }
@@ -53,7 +53,7 @@ TEST_CASE("bus and volume parse from params") {
     spectra::Cue c = spectra::Cue::make("1", "audio");
     c.params = {{"bus", "bus-fx"}, {"volume", 0.4}};
     AudioParams p = audio_params_from_cue(c);
-    REQUIRE(p.bus == "bus-fx");
+    REQUIRE(p.sends[0].bus == "bus-fx");
     REQUIRE(p.volume == Catch::Approx(0.4f));
 }
 
@@ -62,7 +62,7 @@ TEST_CASE("legacy levels derive the master volume; legacy monitoring is ignored"
     c.params = {{"levels", {{-6.0, -12.0}}}, {"monitoring", "monitor_and_output"}};
     AudioParams p = audio_params_from_cue(c);
     REQUIRE(p.volume == Catch::Approx(std::pow(10.0, -6.0 / 20.0)).epsilon(0.001));
-    REQUIRE(p.bus == std::string(spectra::kMainBusId));
+    REQUIRE(p.sends[0].bus == std::string(spectra::kMainBusId));
 }
 
 TEST_CASE("an explicit volume wins over legacy levels") {

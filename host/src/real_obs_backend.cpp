@@ -371,10 +371,6 @@ void RealObsBackend::detach_from_bus(SourceHandle bus_h, SourceHandle member_h) 
     obs_source_remove_active_child(bus_src, member);
 }
 
-void RealObsBackend::set_member_gain(SourceHandle member, float gain) {
-    if (member) obs_source_set_volume(static_cast<obs_source*>(member.ptr), gain);  // legacy path (master)
-}
-
 void RealObsBackend::set_send_gain(SourceHandle bus, SourceHandle member, float gain) {
     std::lock_guard<std::mutex> lk(bus_mx_);
     auto it = capture_ctx_.find({static_cast<obs_source*>(member.ptr),

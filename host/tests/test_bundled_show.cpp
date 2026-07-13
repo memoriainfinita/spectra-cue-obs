@@ -38,5 +38,5 @@ TEST_CASE("bundled smoke-test show parses and resolves its media") {
     REQUIRE(cues[2].duration_override.has_value());   // image on-screen duration
 
     AudioParams p = audio_params_from_cue(cues[0]);
-    REQUIRE(p.bus == std::string(spectra::kMainBusId));   // legacy params -> main bus
+    REQUIRE(p.sends[0].bus == std::string(spectra::kMainBusId));   // legacy params -> main send
 }

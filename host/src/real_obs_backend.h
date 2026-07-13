@@ -51,7 +51,6 @@ public:
     void destroy_bus(SourceHandle) override;
     void attach_to_bus(SourceHandle bus, SourceHandle member) override;
     void detach_from_bus(SourceHandle bus, SourceHandle member) override;
-    void set_member_gain(SourceHandle member, float gain) override;
     void set_send_gain(SourceHandle bus, SourceHandle member, float gain) override;
     void set_source_master(SourceHandle member, float gain) override;
     float bus_volume(SourceHandle) override;

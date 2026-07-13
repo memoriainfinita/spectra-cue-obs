@@ -25,7 +25,6 @@ struct AudioParams {
     int play_count{1};        // 0 = infinite loop; otherwise plays once
     double rate{1.0};
     bool preserve_pitch{true};
-    std::string bus{spectra::kMainBusId};  // legacy single bus (removed in Task 7)
     std::vector<Send> sends;  // multi-bus sends; each with its own linear trim
     float volume{1.0f};       // master: multiplies every send
     std::optional<spectra::FadeSpec> fade_in;

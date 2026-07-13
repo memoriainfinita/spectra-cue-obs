@@ -98,9 +98,6 @@ public:
     // (audio_mixers 0, monitoring none). Detach reverses it.
     virtual void attach_to_bus(SourceHandle bus, SourceHandle member) = 0;
     virtual void detach_from_bus(SourceHandle bus, SourceHandle member) = 0;
-    // Per-cue volume inside the mix (the member source's own volume, read by the
-    // capture callback). Fades ramp this, never the bus fader.
-    virtual void set_member_gain(SourceHandle member, float gain) = 0;
     // Per-(bus,member) send trim inside that bus's mix (multi-bus, spec 2026-07-13).
     // The same member can be attached to several buses; each send reads its own gain.
     virtual void set_send_gain(SourceHandle bus, SourceHandle member, float gain) = 0;
