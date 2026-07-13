@@ -17,209 +17,42 @@
 - Tests: core `core\build\Debug\spectra-core-tests.exe`; host `host\build\Debug\spectra-host-tests.exe`.
   Build con `C:\Program Files\CMake\bin` antepuesto; rutas absolutas o `-S`/`-B`.
 - `Ms` = `std::chrono::milliseconds` (`spectra::Ms`); literales `std::chrono_literals` (`500ms`).
+- `reap()` (que borra instancias `done`) solo corre en `tick()`. Tras un `seek` sin `tick`, las
+  instancias paradas siguen en `live_`: en los tests, hacer `step(0ms)` antes de leer `live_count`.
+
+**Orden de dependencias:** el contrato del core (`CueInstance::seek` virtual) va en Task 1, antes de
+que Tasks 2-3 (host) lo overrideen. No reordenar.
 
 ---
 
-### Task 1: `MediaPlayback::seek` (host, contra el seam)
+### Task 1: `CueInstance::seek` (contrato) + `Engine::seek` para una cue hoja viva
 
 **Files:**
-- Modify: `host/include/spectra_host/media_playback.h` (junto a `apply_in_point`, ~línea 60)
-- Test: `host/tests/test_media_playback.cpp` (crear si no existe; si existe, añadir casos)
-
-**Interfaces:**
-- Consumes: `ObsBackend::pause_backing/seek_media/resume_backing` (ya usados por `apply_in_point`).
-- Produces: `void MediaPlayback::seek(spectra::Ms t)` — reposiciona la fuente a `t` (tiempo de reproducción desde el inicio audible; suma el in-point interno).
-
-- [ ] **Step 1: Escribir el test que falla**
-
-Si `host/tests/test_media_playback.cpp` no existe, créalo con este contenido; si existe, añade solo el `TEST_CASE`:
-
-```cpp
-// SPDX-License-Identifier: GPL-3.0
-#include <catch2/catch_amalgamated.hpp>
-#include <spectra_host/media_playback.h>
-#include "fake_obs_backend.h"
-
-using namespace spectra;
-using namespace spectra::host;
-using namespace std::chrono_literals;
-
-TEST_CASE("MediaPlayback::seek gates the source and offsets by the in-point", "[media_playback]") {
-    FakeObsBackend obs;
-    MediaPlayback mp(obs);
-    MediaSettings s;
-    s.file = "a.wav";
-    s.start_ms = 200ms;                 // in-point
-    REQUIRE(mp.create_for_bus("m", s, {}));
-    obs.sources.back()->media_ops.clear();   // ignore create/in-point ops
-
-    mp.seek(500ms);
-
-    auto& ops = obs.sources.back()->media_ops;
-    REQUIRE(ops == std::vector<std::string>{"pause", "seek", "resume"});
-    REQUIRE(obs.sources.back()->time == 700ms);   // 500 playback + 200 in-point
-}
-
-TEST_CASE("MediaPlayback::seek leaves a paused source paused", "[media_playback]") {
-    FakeObsBackend obs;
-    MediaPlayback mp(obs);
-    MediaSettings s; s.file = "a.wav";
-    REQUIRE(mp.create_for_bus("m", s, {}));
-    mp.pause();
-    obs.sources.back()->media_ops.clear();
-
-    mp.seek(300ms);
-
-    auto& ops = obs.sources.back()->media_ops;
-    REQUIRE(ops == std::vector<std::string>{"pause", "seek"});   // no resume
-    REQUIRE(obs.sources.back()->paused == true);
-}
-```
-
-Si creas el archivo, añádelo a la lista de fuentes de test en `host/CMakeLists.txt` (busca la lista con `test_media_in_point.cpp` o similar y añade `tests/test_media_playback.cpp`).
-
-- [ ] **Step 2: Compilar y ver que falla**
-
-Run:
-```
-"C:\Program Files\CMake\bin\cmake.exe" --build host/build --config Debug
-```
-Expected: error de compilación `no member named 'seek' in 'MediaPlayback'` (o link error).
-
-- [ ] **Step 3: Implementar `seek`**
-
-En `media_playback.h`, justo tras `apply_in_point()` (que termina en la línea ~65):
-
-```cpp
-    // Reposition to playback time t (0 = first audible frame). Reuses the
-    // in-point gate: pause the backing media so the demux thread honors the
-    // seek without its EOF detector tripping, seek, then resume unless the
-    // instance was already paused. t is offset by the in-point to land on the
-    // real file position, consistent with apply_in_point.
-    void seek(spectra::Ms t) {
-        if (!handle_) return;
-        bool was_paused = paused_;
-        obs_.pause_backing(handle_);
-        obs_.seek_media(handle_, t + start_ms_);
-        if (!was_paused) obs_.resume_backing(handle_);
-    }
-```
-
-- [ ] **Step 4: Compilar y correr los tests**
-
-Run:
-```
-"C:\Program Files\CMake\bin\cmake.exe" --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe "[media_playback]"
-```
-Expected: PASS (2 casos).
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add host/include/spectra_host/media_playback.h host/tests/test_media_playback.cpp host/CMakeLists.txt
-git commit -m "feat(host): MediaPlayback::seek reuses the in-point gate"
-```
-
----
-
-### Task 2: `seek` en AudioCue y VideoCue
-
-**Files:**
-- Modify: `host/src/audio_cue.cpp` (clase `AudioCueInstance`, junto a `pause`/`resume`, ~línea 63)
-- Modify: `host/src/video_cue.cpp` (clase de instancia de vídeo, junto a `pause`/`resume`)
-- Test: `host/tests/test_audio_cue.cpp`
-
-**Interfaces:**
-- Consumes: `MediaPlayback::seek` (Task 1).
-- Produces: `AudioCueInstance::seek` / la instancia de vídeo overridean `CueInstance::seek` reenviando a `mp_.seek`.
-
-- [ ] **Step 1: Escribir el test que falla**
-
-En `host/tests/test_audio_cue.cpp`, añade (ajusta el fixture al patrón existente del archivo — crea el `AudioCueType` con `FakeObsBackend`+`BusManager`, un show con un bus main, e instancia una cue de audio con `media_in`):
-
-```cpp
-TEST_CASE("audio cue seek repositions the backing source", "[audio_cue]") {
-    FakeObsBackend obs;
-    obs.probe_table["a.wav"] = std::chrono::milliseconds{10000};
-    BusManager buses(obs);
-    buses.rebuild({Bus::main()});
-    AudioCueType type(obs, buses);
-
-    Cue cue = Cue::make("1", "audio");
-    cue.target = "a.wav";
-    cue.params["media_in_ms"] = 0;
-    cue.params["sends"] = nlohmann::json::array({{{"bus", spectra::kMainBusId}, {"level", 1.0}}});
-
-    auto inst = type.create_instance(cue, {});
-    REQUIRE(inst->start());
-    // find the media member source (last created non-bus source)
-    for (auto& r : obs.sources) if (!r->is_bus) r->media_ops.clear();
-
-    inst->seek(std::chrono::milliseconds{2500});
-
-    // the member source got a gated seek to 2500
-    bool seen = false;
-    for (auto& r : obs.sources)
-        if (!r->is_bus && r->time == std::chrono::milliseconds{2500}) seen = true;
-    REQUIRE(seen);
-}
-```
-
-Nota: si el fixture del archivo ya construye `AudioCueType`/`BusManager` con un helper, reúsalo en lugar de repetir el arranque.
-
-- [ ] **Step 2: Compilar y ver que falla**
-
-Run:
-```
-"C:\Program Files\CMake\bin\cmake.exe" --build host/build --config Debug
-```
-Expected: error `no member named 'seek'` en la instancia (el método aún no existe; hoy `CueInstance::seek` es no-op por defecto — el test fallaría en el assert, no en compilar, tras Task 3; para que falle YA en host, este test se apoya en el override). Si compila y el assert falla (`seen == false`), también es RED válido.
-
-- [ ] **Step 3: Implementar los overrides**
-
-En `audio_cue.cpp`, tras `resume()` (línea ~63):
-
-```cpp
-    void seek(spectra::Ms position) override { mp_.seek(position); }
-```
-
-En `video_cue.cpp`, en la clase de instancia de vídeo, junto a su `pause`/`resume`, la misma línea:
-
-```cpp
-    void seek(spectra::Ms position) override { mp_.seek(position); }
-```
-
-- [ ] **Step 4: Compilar y correr**
-
-Run:
-```
-"C:\Program Files\CMake\bin\cmake.exe" --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe "[audio_cue]"
-```
-Expected: PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add host/src/audio_cue.cpp host/src/video_cue.cpp host/tests/test_audio_cue.cpp
-git commit -m "feat(host): audio/video cue instances forward seek to MediaPlayback"
-```
-
----
-
-### Task 3: `CueInstance::seek` + `Engine::seek` para una cue hoja
-
-**Files:**
-- Modify: `core/include/spectra/cue_type.h:54` (añadir `virtual void seek`)
+- Modify: `core/include/spectra/cue_type.h:54` (virtual `seek`, default no-op, junto a `update`)
 - Modify: `core/include/spectra/engine.h` (declarar `void seek(...)`)
-- Modify: `core/src/engine.cpp` (implementar `Engine::seek`)
+- Modify: `core/src/engine.cpp` (implementar `Engine::seek` — solo hoja viva)
 - Modify: `core/tests/fake_cue_type.h` (grabar seeks en `FakeInstance`/`FakeProxy`)
 - Test: `core/tests/test_seek.cpp` (crear)
 
 **Interfaces:**
-- Consumes: `Engine::live_of`, `Engine::cue_duration`, `duration_of_cue`.
-- Produces: `void Engine::seek(const std::string& cue_id, Ms position)`. En esta task solo maneja **cue hoja viva**: clampa a `[0, total]` (no-op si `total` indefinido) y llama `media->seek` en toda instancia viva no-done con media. Grupo y armado llegan en Tasks 4-5.
+- Consumes: `Engine::live_of`, `Engine::cue_duration`.
+- Produces:
+  - `virtual void CueInstance::seek(Ms position) {}` (default no-op).
+  - `void Engine::seek(const std::string& cue_id, Ms position)` — en esta task solo maneja **cue
+    hoja viva**: clampa a `[0, total]` (no-op si `total` indefinido) y llama `media->seek` en toda
+    instancia viva no-`done` con media. Grupo y armado llegan en Tasks 4-5.
 
-- [ ] **Step 1: Añadir grabación de seek al fake**
+- [ ] **Step 1: Añadir el virtual al contrato**
+
+En `core/include/spectra/cue_type.h`, tras `update` (línea 54):
+
+```cpp
+    // Reposition playback to `position` (playback time from the audible start).
+    // Default no-op: metadata-only and instant cue-types ignore it.
+    virtual void seek(Ms position) {}
+```
+
+- [ ] **Step 2: Grabar seeks en el fake**
 
 En `core/tests/fake_cue_type.h`, en `FakeInstance` (tras `last_update_`, línea 35):
 
@@ -233,7 +66,7 @@ En `FakeProxy`, tras `update` (línea 51):
     void seek(spectra::Ms position) override { rec_->seeks.push_back(position); }
 ```
 
-- [ ] **Step 2: Escribir el test que falla**
+- [ ] **Step 3: Escribir los tests que fallan**
 
 Crea `core/tests/test_seek.cpp`:
 
@@ -298,8 +131,9 @@ TEST_CASE("seek with indefinite duration is a no-op", "[seek]") {
 TEST_CASE("seek hits every live instance of the cue", "[seek]") {
     Fixture f;
     Cue& a = f.add_cue("1");
+    a.retrigger = RetriggerPolicy::new_instance;    // stack, don't restart in place
     f.engine.trigger(a.id, TriggerMode::direct);
-    f.engine.trigger(a.id, TriggerMode::direct);   // retrigger stacks (2 instances)
+    f.engine.trigger(a.id, TriggerMode::direct);
     REQUIRE(f.fake->created.size() == 2);
     f.engine.seek(a.id, 200ms);
     REQUIRE(f.fake->created[0]->seeks.size() == 1);
@@ -309,7 +143,7 @@ TEST_CASE("seek hits every live instance of the cue", "[seek]") {
 
 Añade `tests/test_seek.cpp` a la lista de tests en `core/CMakeLists.txt` (junto a `test_transport.cpp`).
 
-- [ ] **Step 3: Compilar y ver que falla**
+- [ ] **Step 4: Compilar y ver que falla**
 
 Run:
 ```
@@ -317,9 +151,9 @@ Run:
 ```
 Expected: error `no member named 'seek' in 'Engine'`.
 
-- [ ] **Step 4: Declarar e implementar**
+- [ ] **Step 5: Declarar e implementar `Engine::seek` (solo hoja)**
 
-En `engine.h`, tras `void fade_to(...)` (línea 73-74), declara:
+En `engine.h`, tras `void fade_to(...)` (línea 73-74):
 
 ```cpp
     // Reposition playback. Live leaf: seek its source(s). Live timeline group:
@@ -328,7 +162,7 @@ En `engine.h`, tras `void fade_to(...)` (línea 73-74), declara:
     void seek(const std::string& cue_id, Ms position);
 ```
 
-En `engine.cpp`, añade la implementación (por ahora solo hoja viva; grupo/armado en Tasks 4-5):
+En `engine.cpp`:
 
 ```cpp
 void Engine::seek(const std::string& cue_id, Ms position) {
@@ -343,7 +177,7 @@ void Engine::seek(const std::string& cue_id, Ms position) {
 }
 ```
 
-- [ ] **Step 5: Compilar y correr**
+- [ ] **Step 6: Compilar y correr**
 
 Run:
 ```
@@ -351,11 +185,193 @@ Run:
 ```
 Expected: PASS (4 casos).
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add core/include/spectra/cue_type.h core/include/spectra/engine.h core/src/engine.cpp core/tests/fake_cue_type.h core/tests/test_seek.cpp core/CMakeLists.txt
-git commit -m "feat(core): CueInstance::seek and Engine::seek for live leaf cues"
+git commit -m "feat(core): CueInstance::seek contract and Engine::seek for live leaf cues"
+```
+
+---
+
+### Task 2: `MediaPlayback::seek` (host, contra el seam)
+
+**Files:**
+- Modify: `host/include/spectra_host/media_playback.h` (tras `apply_in_point`, ~línea 65)
+- Test: `host/tests/test_media_playback.cpp` (crear)
+
+**Interfaces:**
+- Consumes: `ObsBackend::pause_backing/seek_media/resume_backing` (ya usados por `apply_in_point`);
+  `create_for_bus` fija `start_ms_` desde `settings.start_ms` (`media_playback.cpp:31`).
+- Produces: `void MediaPlayback::seek(spectra::Ms t)` — reposiciona a `t` (tiempo de reproducción;
+  suma el in-point interno `start_ms_`).
+
+- [ ] **Step 1: Escribir el test que falla**
+
+Crea `host/tests/test_media_playback.cpp`:
+
+```cpp
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <spectra_host/media_playback.h>
+#include "fake_obs_backend.h"
+
+using namespace spectra;
+using namespace spectra::host;
+using namespace std::chrono_literals;
+
+TEST_CASE("MediaPlayback::seek gates the source and offsets by the in-point", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);                    // bus-mode ctor (no channel)
+    MediaSettings s;
+    s.file = "a.wav";
+    s.start_ms = 200ms;                       // in-point
+    REQUIRE(mp.create_for_bus("m", s, {}));
+    obs.sources.back()->media_ops.clear();    // ignore create ops
+
+    mp.seek(500ms);
+
+    auto& ops = obs.sources.back()->media_ops;
+    REQUIRE(ops == std::vector<std::string>{"pause", "seek", "resume"});
+    REQUIRE(obs.sources.back()->time == 700ms);   // 500 playback + 200 in-point
+}
+
+TEST_CASE("MediaPlayback::seek leaves a paused source paused", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav";
+    REQUIRE(mp.create_for_bus("m", s, {}));
+    mp.pause();
+    obs.sources.back()->media_ops.clear();
+
+    mp.seek(300ms);
+
+    auto& ops = obs.sources.back()->media_ops;
+    REQUIRE(ops == std::vector<std::string>{"pause", "seek"});   // no resume
+    REQUIRE(obs.sources.back()->paused == true);
+}
+```
+
+Añade `tests/test_media_playback.cpp` a la lista de fuentes de test en `host/CMakeLists.txt`
+(junto a `test_audio_cue.cpp`).
+
+- [ ] **Step 2: Compilar y ver que falla**
+
+Run:
+```
+"C:\Program Files\CMake\bin\cmake.exe" --build host/build --config Debug
+```
+Expected: error `no member named 'seek' in 'MediaPlayback'`.
+
+- [ ] **Step 3: Implementar `seek`**
+
+En `media_playback.h`, tras `apply_in_point()` (termina ~línea 65):
+
+```cpp
+    // Reposition to playback time t (0 = first audible frame). Reuses the
+    // in-point gate: pause the backing media so the demux thread honors the
+    // seek without its EOF detector tripping, seek, then resume unless the
+    // instance was already paused. t is offset by the in-point to land on the
+    // real file position, consistent with apply_in_point.
+    void seek(spectra::Ms t) {
+        if (!handle_) return;
+        bool was_paused = paused_;
+        obs_.pause_backing(handle_);
+        obs_.seek_media(handle_, t + start_ms_);
+        if (!was_paused) obs_.resume_backing(handle_);
+    }
+```
+
+- [ ] **Step 4: Compilar y correr**
+
+Run:
+```
+"C:\Program Files\CMake\bin\cmake.exe" --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe "[media_playback]"
+```
+Expected: PASS (2 casos).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add host/include/spectra_host/media_playback.h host/tests/test_media_playback.cpp host/CMakeLists.txt
+git commit -m "feat(host): MediaPlayback::seek reuses the in-point gate"
+```
+
+---
+
+### Task 3: `seek` en AudioCue y VideoCue
+
+**Files:**
+- Modify: `host/src/audio_cue.cpp` (clase `AudioCueInstance`, tras `resume`, ~línea 63)
+- Modify: `host/src/video_cue.cpp` (clase de instancia de vídeo, junto a su `pause`/`resume`)
+- Test: `host/tests/test_audio_cue.cpp`
+
+**Interfaces:**
+- Consumes: `MediaPlayback::seek` (Task 2); `CueInstance::seek` virtual (Task 1); `BusFixture`
+  (fixture del archivo: `obs`, `pool`, `events`, `buses` ya reconciliado con main + FX).
+- Produces: `AudioCueInstance::seek` / la instancia de vídeo overridean `CueInstance::seek`
+  reenviando a `mp_.seek`.
+
+- [ ] **Step 1: Escribir el test que falla**
+
+En `host/tests/test_audio_cue.cpp`, añade (reusa el `BusFixture` y `make_audio` del archivo):
+
+```cpp
+TEST_CASE("audio cue instance forwards seek to the backing source", "[audio_cue]") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    Cue cue = make_audio("a.wav");
+    cue.params["media_in_ms"] = 0;
+    cue.params["sends"] = nlohmann::json::array({{{"bus", spectra::kMainBusId}, {"level", 1.0}}});
+
+    auto inst = type.create_instance(cue, {});
+    REQUIRE(inst->start());
+    f.member()->media_ops.clear();            // ignore create/in-point ops
+
+    inst->seek(std::chrono::milliseconds{2500});
+
+    REQUIRE(f.member()->time == std::chrono::milliseconds{2500});
+    REQUIRE(f.member()->media_ops ==
+            std::vector<std::string>{"pause", "seek", "resume"});
+}
+```
+
+- [ ] **Step 2: Compilar y ver que falla**
+
+Run:
+```
+"C:\Program Files\CMake\bin\cmake.exe" --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe "[audio_cue]"
+```
+Expected: FAIL — `CueInstance::seek` es el no-op por defecto (Task 1), así que la fuente no recibe
+ops y los asserts fallan.
+
+- [ ] **Step 3: Implementar los overrides**
+
+En `audio_cue.cpp`, tras `resume()` (línea ~63):
+
+```cpp
+    void seek(spectra::Ms position) override { mp_.seek(position); }
+```
+
+En `video_cue.cpp`, en la clase de instancia de vídeo, junto a su `pause`/`resume`, la misma línea:
+
+```cpp
+    void seek(spectra::Ms position) override { mp_.seek(position); }
+```
+
+- [ ] **Step 4: Compilar y correr**
+
+Run:
+```
+"C:\Program Files\CMake\bin\cmake.exe" --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe "[audio_cue]"
+```
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add host/src/audio_cue.cpp host/src/video_cue.cpp host/tests/test_audio_cue.cpp
+git commit -m "feat(host): audio/video cue instances forward seek to MediaPlayback"
 ```
 
 ---
@@ -368,12 +384,19 @@ git commit -m "feat(core): CueInstance::seek and Engine::seek for live leaf cues
 - Test: `core/tests/test_seek.cpp`
 
 **Interfaces:**
-- Consumes: `children_of`, `stop_now`, `duration_of_cue`, `by_serial`, `timeline_.now()`.
-- Produces: `void Engine::seek_group(const LivePtr& group, Ms T)`; `start_instance` acepta `std::optional<Ms> delay_override` que sustituye a `cue.pre_wait` al programar el `begin`.
+- Consumes: `children_of`, `stop_now`, `duration_of_cue`, `by_serial`, `timeline_.now()`,
+  `handle_finished`.
+- Produces:
+  - `start_instance` acepta `std::optional<Ms> delay_override` que sustituye a `cue.pre_wait` al
+    programar el `begin`.
+  - `void Engine::seek_group(const LivePtr& group, Ms position)` — reconcilia hijos; hoja viva en
+    ventana se seekea en sitio, hoja no-viva/pre-waiting se rearranca, pasado se para, futuro se
+    reprograma a `off - T`.
 
-- [ ] **Step 1: Escribir el test que falla**
+- [ ] **Step 1: Escribir los tests que fallan**
 
-Añade a `core/tests/test_seek.cpp` (reusa el patrón `build_group` de `test_groups.cpp`, aquí inline):
+Añade a `core/tests/test_seek.cpp` (fuera del `namespace` anónimo del fixture; un segundo
+`namespace {}` anónimo es válido y se fusiona):
 
 ```cpp
 namespace {
@@ -392,16 +415,16 @@ Cue* build_timeline(Fixture& f, Ms child2_off) {
 
 TEST_CASE("seek a timeline group reconciles its children", "[seek]") {
     Fixture f;
-    Cue* g = build_timeline(f, 2000ms);   // 1.1: [0,1000)  1.2: [2000,3000)
+    Cue* g = build_timeline(f, 2000ms);   // 1.1:[0,1000)  1.2:[2000,3000)
     f.engine.trigger(g->id);
     REQUIRE(f.fake->created.size() == 1);              // only 1.1 started
 
-    // Seek to 2500: 1.1 is past (stopped), 1.2 is in-window (started + seeked to 500)
-    f.engine.seek(g->id, 2500ms);
+    f.engine.seek(g->id, 2500ms);          // 1.1 past, 1.2 in-window at 500
+    f.step(0ms);                            // reap the stopped instances
 
     REQUIRE(f.engine.live_count(g->children[0].id) == 0);   // 1.1 stopped
     REQUIRE(f.engine.live_count(g->children[1].id) == 1);   // 1.2 running
-    // 1.2 is created index 1; seeked to 2500 - 2000 = 500
+    REQUIRE(f.fake->created.size() == 2);                   // 1.2 created on start
     REQUIRE(f.fake->created.back()->seeks.back() == 500ms);
 }
 
@@ -409,15 +432,19 @@ TEST_CASE("seek backward reschedules a future child", "[seek]") {
     Fixture f;
     Cue* g = build_timeline(f, 2000ms);
     f.engine.trigger(g->id);
-    f.engine.seek(g->id, 2500ms);          // 1.2 now running, 1.1 stopped
-    REQUIRE(f.engine.live_count(g->children[0].id) == 0);
+    f.engine.seek(g->id, 2500ms);
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(g->children[1].id) == 1);   // 1.2 running
 
-    f.engine.seek(g->id, 0ms);             // back to start: 1.1 in-window, 1.2 future
+    f.engine.seek(g->id, 0ms);             // back to start
+    f.step(0ms);
     REQUIRE(f.engine.live_count(g->children[0].id) == 1);   // 1.1 restarted
-    REQUIRE(f.engine.live_count(g->children[1].id) == 0);   // 1.2 pre-waiting again
-    // advancing 2000ms re-fires 1.2 at its offset
-    f.step(2000ms);
-    REQUIRE(f.engine.live_count(g->children[1].id) == 1);
+    auto st12 = f.engine.live_states(g->children[1].id);
+    REQUIRE(st12.size() == 1);
+    REQUIRE(st12[0] == CueState::pre_waiting);              // 1.2 future again
+
+    f.step(2000ms);                                         // 1.2 fires at its offset
+    REQUIRE(f.engine.live_states(g->children[1].id)[0] == CueState::running);
 }
 ```
 
@@ -427,7 +454,7 @@ Run:
 ```
 "C:\Program Files\CMake\bin\cmake.exe" --build core/build --config Debug
 ```
-Expected: FAIL — `seek` sobre el grupo no hace nada (los `live_count` no cuadran).
+Expected: FAIL — `seek` sobre el grupo no reconcilia (los `live_count`/`live_states` no cuadran).
 
 - [ ] **Step 3: `start_instance` con delay override**
 
@@ -439,7 +466,7 @@ En `engine.h`, cambia la firma (línea ~144):
                            std::optional<Ms> delay_override = std::nullopt);
 ```
 
-En `engine.cpp`, en `start_instance`, sustituye el cálculo de la pre-espera (líneas 147-156) para honrar el override:
+En `engine.cpp`, en `start_instance`, sustituye el bloque de pre-espera (líneas 147-156) por:
 
 ```cpp
     Ms delay = delay_override.value_or(cue.pre_wait);
@@ -458,13 +485,13 @@ En `engine.cpp`, en `start_instance`, sustituye el cálculo de la pre-espera (l�
 
 - [ ] **Step 4: Ramificar `seek` a grupo e implementar `seek_group`**
 
-En `engine.h`, declara junto a los helpers privados (tras `begin_group`, línea 147):
+En `engine.h`, declara junto a los helpers privados (tras `begin_group`, línea ~147):
 
 ```cpp
     void seek_group(const LivePtr& group, Ms position);
 ```
 
-En `engine.cpp`, en `Engine::seek`, antes del bucle de hojas, ramifica a grupo:
+En `engine.cpp`, reemplaza el cuerpo de `Engine::seek` por (añade la ramificación a grupo):
 
 ```cpp
 void Engine::seek(const std::string& cue_id, Ms position) {
@@ -472,7 +499,6 @@ void Engine::seek(const std::string& cue_id, Ms position) {
     if (!total) return;
     if (position < Ms{0}) position = Ms{0};
     if (position > *total) position = *total;
-    // Timeline group: reconcile its live instance(s) instead of leaf-seeking.
     const Cue* cue = show_.find_cue(cue_id);
     if (cue && cue->group_mode == GroupMode::timeline) {
         for (auto& g : live_of(cue_id))
@@ -511,9 +537,10 @@ void Engine::seek_group(const LivePtr& group, Ms T) {
         LivePtr inst = find_live(child.id);
 
         if (in_window) {
-            if (inst) {
-                if (inst->media) inst->media->seek(T - off);
+            if (inst && inst->media && inst->state == CueState::running) {
+                inst->media->seek(T - off);            // playing: reposition in place
             } else {
+                if (inst) stop_now(inst);              // pre-waiting/media-less: rebuild
                 auto started = start_instance(child, group->serial,
                                               group->out_of_sequence, Ms{0});
                 if (started->media) started->media->seek(T - off);
@@ -521,7 +548,6 @@ void Engine::seek_group(const LivePtr& group, Ms T) {
             ++pending;
         } else if (past) {
             if (inst) stop_now(inst);
-            // stays stopped, not pending
         } else {  // future: off > T
             if (inst) stop_now(inst);
             start_instance(child, group->serial, group->out_of_sequence, off - T);
@@ -562,9 +588,11 @@ git commit -m "feat(core): timeline group reconciliation in Engine::seek"
 
 **Interfaces:**
 - Consumes: `Engine::seek`, `begin`, `begin_group`, `seek_group`, `select`, `go`.
-- Produces: `std::optional<std::pair<std::string, Ms>> armed_`. `seek` sobre una cue sin instancia viva escribe `armed_`; el arranque de esa cue lo aplica y lo limpia; `select`/`go` a otra cue lo limpian.
+- Produces: `std::optional<std::pair<std::string, Ms>> armed_`. `seek` sobre una cue sin instancia
+  viva escribe `armed_`; el arranque de esa cue lo aplica y lo limpia; `select`/`go` a otra cue lo
+  limpian.
 
-- [ ] **Step 1: Escribir el test que falla**
+- [ ] **Step 1: Escribir los tests que fallan**
 
 Añade a `core/tests/test_seek.cpp`:
 
@@ -586,10 +614,11 @@ TEST_CASE("Load to Time arms a stopped timeline group", "[seek]") {
     Cue* g = build_timeline(f, 2000ms);
     f.engine.select(g->id);
     f.engine.seek(g->id, 2500ms);          // arm at 2500
+    REQUIRE(f.engine.live_count(g->id) == 0);
     f.engine.trigger(g->id);
-    // at arm 2500: 1.1 past (not started), 1.2 in-window started+seeked to 500
-    REQUIRE(f.engine.live_count(g->children[0].id) == 0);
-    REQUIRE(f.engine.live_count(g->children[1].id) == 1);
+    f.step(0ms);                            // reap the 1.1 started-then-stopped
+    REQUIRE(f.engine.live_count(g->children[0].id) == 0);   // 1.1 past
+    REQUIRE(f.engine.live_count(g->children[1].id) == 1);   // 1.2 in-window
     REQUIRE(f.fake->created.back()->seeks.back() == 500ms);
 }
 
@@ -619,13 +648,12 @@ Expected: FAIL (el arranque no aplica ningún offset; `seeks` vacío donde se es
 En `engine.h`, en la sección de miembros privados (junto a `transport_paused_`, ~línea 181):
 
 ```cpp
-    // Load to Time (spec): a single transient start offset for the playhead
-    // cue, applied at begin() and cleared on start or playhead move. Never
-    // serialized.
+    // Load to Time: a single transient start offset for the playhead cue,
+    // applied at begin() and cleared on start or playhead move. Never serialized.
     std::optional<std::pair<std::string, Ms>> armed_;
 ```
 
-En `engine.cpp`, en `Engine::seek`, al principio, si no hay instancia viva de la cue, arma en vez de reposicionar. Sustituye el cuerpo por:
+En `engine.cpp`, reemplaza el cuerpo de `Engine::seek` por (arma si no hay instancia viva):
 
 ```cpp
 void Engine::seek(const std::string& cue_id, Ms position) {
@@ -654,7 +682,8 @@ void Engine::seek(const std::string& cue_id, Ms position) {
 
 - [ ] **Step 4: Aplicar el offset en `begin`/`begin_group`**
 
-En `begin` (leaf branch), tras el bloque que crea la instancia y llama `start()` — después de las líneas 214-217 (donde se maneja el fallo de start) y antes del bloque `if (live->media && cue.duration_override)` (línea 219), inserta:
+En `begin` (rama leaf), tras el bloque que maneja el fallo de start (líneas 214-217) y antes de
+`if (live->media && cue.duration_override)` (línea 219), inserta:
 
 ```cpp
         if (live->media && armed_ && armed_->first == cue.id) {
@@ -663,7 +692,7 @@ En `begin` (leaf branch), tras el bloque que crea la instancia y llama `start()`
         }
 ```
 
-En `begin_group`, en el `case GroupMode::timeline:` (líneas 262-268), aplica el offset armado tras arrancar los hijos. Reemplaza ese case por:
+En `begin_group`, reemplaza el `case GroupMode::timeline:` (líneas 262-268) por:
 
 ```cpp
     case GroupMode::timeline:
@@ -682,19 +711,18 @@ En `begin_group`, en el `case GroupMode::timeline:` (líneas 262-268), aplica el
 
 - [ ] **Step 5: Limpiar el offset al mover el playhead**
 
-En `Engine::select` (línea 69-79), tras fijar `list->playhead_cue_id = cue_id;`:
+En `Engine::select` (línea 69-79), tras `list->playhead_cue_id = cue_id;`:
 
 ```cpp
     if (armed_ && armed_->first != cue_id) armed_.reset();
 ```
 
-En `Engine::go` (línea 53-67), tras calcular `fired` y antes de `trigger(fired)`, limpia si el playhead que se va a mover no es la cue armada. Añade tras la línea `list->playhead_cue_id = next_in_sequence(...)` (línea 57):
+En `Engine::go` (línea 53-67), tras `list->playhead_cue_id = next_in_sequence(*list, fired);`
+(línea 57), añade (conserva el offset de la cue que se dispara, descarta cualquier otro):
 
 ```cpp
     if (armed_ && armed_->first != fired) armed_.reset();
 ```
-
-(La cue `fired` conserva su offset para que `trigger`→`begin` lo aplique; cualquier otro se descarta.)
 
 - [ ] **Step 6: Compilar y correr todo el core**
 
@@ -720,7 +748,7 @@ git commit -m "feat(core): Load to Time armed offset applied at begin"
 - Test: `host/tests/test_bridge_commands.cpp`
 
 **Interfaces:**
-- Consumes: `Engine::seek` (Tasks 3-5), `apply_command`.
+- Consumes: `Engine::seek` (Tasks 1, 4, 5), `apply_command`.
 - Produces: comando `seek_cue` con payload `{cue_id, position_ms}`.
 
 - [ ] **Step 1: Escribir el test que falla**
@@ -842,7 +870,7 @@ git commit -m "test(host): dev_server reflects seek_cue and serves a live cue"
 - Modify: `host/data/ui/styles.css` (cursor/hit-area de la pista de scrub)
 
 **Interfaces:**
-- Consumes: `postCmd` (`/api.js`), `st.live`, `st.durations`, `st.playheads`.
+- Consumes: `postCmd` (`/api.js`), `st.live`, `st.durations`, `st.playheads`, `st.activeListId`.
 - Produces: arrastrar la barra de una fila viva, o la pista de la fila del playhead parada, emite `seek_cue {cue_id, position_ms}` al soltar.
 
 - [ ] **Step 1: Escribir la sonda que falla**
@@ -989,7 +1017,7 @@ En `timeline.js`, en `TimelinePanel`, añade un handler que traduzca x→ms y em
   };
 ```
 
-Cablea el handler en el elemento de la regla. Cambia la línea del `Ruler` dentro del canvas (línea 180) para que el `pointerdown` del canvas/regla lo dispare — añade `onPointerDown=${onRulerDown}` al `.tl-ruler` (en el componente `Ruler`, propaga el handler por prop) o, más simple, al contenedor `.tl-canvas`:
+Cablea el handler en el contenedor del canvas. Cambia la línea de `.tl-canvas` (línea 179):
 
 ```js
       <div class="tl-canvas" style=${`width:${widthPx}px`} onPointerDown=${onRulerDown}>
