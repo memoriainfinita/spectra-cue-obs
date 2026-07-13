@@ -71,21 +71,29 @@ TEST_CASE("EditBusCommand swaps full bus state") {
     REQUIRE(s.find_bus("bus-fx")->routing["tracks"] == 3);
 }
 
-TEST_CASE("RemoveBusCommand reassigns routed cues to main and restores on undo") {
-    Show s = show_with_bus_cues();
-    UndoStack st;
-    st.execute(std::make_unique<RemoveBusCommand>("bus-fx",
-                                                  std::vector<std::string>{"c1", "c2"}),
-               s);
-    REQUIRE(s.find_bus("bus-fx") == nullptr);
-    REQUIRE(s.find_cue("c1")->params["bus"] == std::string(kMainBusId));
-    REQUIRE(s.find_cue("c2")->params["bus"] == std::string(kMainBusId));  // nested in group
-    REQUIRE(s.find_cue("c3")->params["bus"] == "main");                    // untouched
-    st.undo(s);
-    REQUIRE(s.find_bus("bus-fx") != nullptr);
-    REQUIRE(s.find_bus("bus-fx")->volume == 0.5);   // full bus state restored
-    REQUIRE(s.find_cue("c1")->params["bus"] == "bus-fx");
-    REQUIRE(s.find_cue("c2")->params["bus"] == "bus-fx");
+TEST_CASE("RemoveBusCommand drops sends to the removed bus and restores on undo") {
+    Show s;
+    s.buses.push_back(Bus::main());
+    Bus fx; fx.id = "bus-fx"; fx.name = "FX"; s.buses.push_back(fx);
+    Cue a = Cue::make("1", "audio"); a.id = "c1";
+    a.params["sends"] = {{{"bus", "main"}, {"level", 1.0}}, {{"bus", "bus-fx"}, {"level", 0.5}}};
+    Cue b = Cue::make("2", "audio"); b.id = "c2";
+    b.params["sends"] = {{{"bus", "bus-fx"}, {"level", 0.3}}};   // only send is the removed bus
+    CueList l; l.id = "L"; l.cues = {a, b};
+    s.lists = {l}; s.active_list_id = "L";
+    std::vector<std::string> affected{"c1", "c2"};
+    RemoveBusCommand cmd("bus-fx", affected);
+    cmd.apply(s);
+    // c1 keeps only the main send; c2 becomes empty (silent, honest).
+    REQUIRE(s.find_cue("c1")->params["sends"].size() == 1);
+    REQUIRE(s.find_cue("c1")->params["sends"][0]["bus"] == "main");
+    REQUIRE(s.find_cue("c2")->params["sends"].size() == 0);
+    REQUIRE_FALSE(s.find_bus("bus-fx"));
+    cmd.revert(s);
+    REQUIRE(s.find_cue("c1")->params["sends"].size() == 2);
+    REQUIRE(s.find_cue("c2")->params["sends"].size() == 1);
+    REQUIRE(s.find_cue("c2")->params["sends"][0]["level"] == 0.3);
+    REQUIRE(s.find_bus("bus-fx"));
 }
 
 TEST_CASE("RemoveBusCommand restores the bus at its original index") {

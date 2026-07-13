@@ -214,7 +214,8 @@ private:
     std::vector<std::string> affected_;
     std::optional<Bus> removed_;
     std::size_t index_{0};
-    std::vector<std::string> reassigned_;  // cue ids whose params.bus was rewritten
+    struct RemovedSend { std::string cue_id; std::size_t index; nlohmann::json entry; };
+    std::vector<RemovedSend> removed_sends_;   // sends dropped on apply, for revert
 };
 
 class UndoStack {

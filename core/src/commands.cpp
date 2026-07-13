@@ -6,11 +6,17 @@
 namespace spectra {
 
 void RemoveBusCommand::apply(Show& show) {
-    reassigned_.clear();
+    removed_sends_.clear();
     show.for_each_cue([this](Cue& c) {
-        if (c.params.contains("bus") && c.params["bus"] == bus_id_) {
-            c.params["bus"] = kMainBusId;
-            reassigned_.push_back(c.id);
+        auto it = c.params.find("sends");
+        if (it == c.params.end() || !it->is_array()) return;
+        auto& arr = *it;
+        for (std::size_t i = arr.size(); i > 0; --i) {
+            const auto& s = arr[i - 1];
+            if (s.contains("bus") && s["bus"] == bus_id_) {
+                removed_sends_.push_back({c.id, i - 1, s});
+                arr.erase(arr.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            }
         }
     });
     for (std::size_t i = 0; i < show.buses.size(); ++i) {
@@ -28,8 +34,18 @@ void RemoveBusCommand::revert(Show& show) {
         std::size_t at = std::min(index_, show.buses.size());
         show.buses.insert(show.buses.begin() + static_cast<std::ptrdiff_t>(at), *removed_);
     }
-    for (const std::string& id : reassigned_)
-        if (Cue* c = show.find_cue(id)) c->params["bus"] = bus_id_;
+    // apply erased per cue from the back, so removed_sends_ is descending index
+    // per cue; reverse to ascending so reinsertion positions land back correctly.
+    std::vector<RemovedSend> asc(removed_sends_.rbegin(), removed_sends_.rend());
+    for (const auto& rs : asc) {
+        if (Cue* c = show.find_cue(rs.cue_id)) {
+            if (!c->params.contains("sends") || !c->params["sends"].is_array())
+                c->params["sends"] = nlohmann::json::array();
+            auto& arr = c->params["sends"];
+            std::size_t at = std::min(rs.index, arr.size());
+            arr.insert(arr.begin() + static_cast<std::ptrdiff_t>(at), rs.entry);
+        }
+    }
 }
 
 namespace {

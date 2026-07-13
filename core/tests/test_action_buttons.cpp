@@ -124,16 +124,17 @@ TEST_CASE("validate_all marks a broken owned button cue", "[action-buttons]") {
     REQUIRE(engine.is_broken("own1"));
 }
 
-TEST_CASE("RemoveBusCommand reassigns an owned audio button cue", "[action-buttons]") {
+TEST_CASE("RemoveBusCommand drops a send from an owned audio button cue", "[action-buttons]") {
     Show s;
     s.buses.push_back(Bus::main());
     Bus fx; fx.id = "bus-fx"; fx.name = "FX"; s.buses.push_back(fx);
     ButtonSlot own; own.cue = Cue::make("9", "audio"); own.cue->id = "own1";
-    own.cue->params["bus"] = "bus-fx";
+    own.cue->params["sends"] = {{{"bus", "bus-fx"}, {"level", 1.0}}};
     s.button_layout = {own};
     UndoStack st;
     st.execute(std::make_unique<RemoveBusCommand>("bus-fx", std::vector<std::string>{}), s);
-    REQUIRE(s.find_cue("own1")->params["bus"] == std::string(kMainBusId));
+    REQUIRE(s.find_cue("own1")->params["sends"].size() == 0);
     st.undo(s);
-    REQUIRE(s.find_cue("own1")->params["bus"] == "bus-fx");
+    REQUIRE(s.find_cue("own1")->params["sends"].size() == 1);
+    REQUIRE(s.find_cue("own1")->params["sends"][0]["bus"] == "bus-fx");
 }
