@@ -82,6 +82,41 @@ TEST_CASE("level matrix maps to track mask and master volume") {
     REQUIRE(master_volume_from_levels(levels) == Catch::Approx(1.0));  // loudest is 0 dB
 }
 
+TEST_CASE("sends: explicit list is honored") {
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"volume", 0.5},
+                {"sends", {{{"bus", "main"}, {"level", 1.0}},
+                           {{"bus", "bus-fx"}, {"level", 0.25}}}}};
+    AudioParams p = audio_params_from_cue(c);
+    REQUIRE(p.volume == Catch::Approx(0.5f));
+    REQUIRE(p.sends.size() == 2);
+    REQUIRE(p.sends[0].bus == "main");
+    REQUIRE(p.sends[0].level == Catch::Approx(1.0f));
+    REQUIRE(p.sends[1].bus == "bus-fx");
+    REQUIRE(p.sends[1].level == Catch::Approx(0.25f));
+}
+
+TEST_CASE("sends: legacy single bus migrates to one send at unity") {
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.params = {{"bus", "bus-fx"}, {"volume", 0.4}};
+    AudioParams p = audio_params_from_cue(c);
+    REQUIRE(p.volume == Catch::Approx(0.4f));      // volume stays the master
+    REQUIRE(p.sends.size() == 1);
+    REQUIRE(p.sends[0].bus == "bus-fx");
+    REQUIRE(p.sends[0].level == Catch::Approx(1.0f));
+}
+
+TEST_CASE("sends: no bus and no sends defaults to main") {
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    AudioParams p = audio_params_from_cue(c);
+    REQUIRE(p.sends.size() == 1);
+    REQUIRE(p.sends[0].bus == std::string(spectra::kMainBusId));
+    REQUIRE(p.sends[0].level == Catch::Approx(1.0f));
+}
+
 TEST_CASE("audio params parse media in-point") {
     Cue c = Cue::make("1", "audio");
     c.params = {{"media_in_ms", 1500}};

@@ -13,15 +13,21 @@ namespace spectra::host {
 
 constexpr double kMinusInfDb = -96.0;
 
+struct Send {
+    std::string bus{spectra::kMainBusId};
+    float level{1.0f};   // linear trim into the bus, 1.0 = unity
+};
+
 // Routing left the cue (spec 3b §A): monitoring and the level matrix are bus
-// properties now. A cue carries its bus and its master volume inside the mix.
+// properties now. A cue carries its sends and its master volume inside the mix.
 struct AudioParams {
     std::string file;
     int play_count{1};        // 0 = infinite loop; otherwise plays once
     double rate{1.0};
     bool preserve_pitch{true};
-    std::string bus{spectra::kMainBusId};
-    float volume{1.0f};
+    std::string bus{spectra::kMainBusId};  // legacy single bus (removed in Task 7)
+    std::vector<Send> sends;  // multi-bus sends; each with its own linear trim
+    float volume{1.0f};       // master: multiplies every send
     std::optional<spectra::FadeSpec> fade_in;
     spectra::Ms media_in{0};   // in-point into the file (spec 3c-3b)
 };

@@ -19,6 +19,21 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
     p.rate = j.value("rate", 1.0);
     p.preserve_pitch = j.value("preserve_pitch", true);
     p.bus = j.value("bus", std::string(spectra::kMainBusId));
+    // Multi-bus sends (spec 2026-07-13). Migration: an explicit "sends" wins;
+    // a legacy single "bus" becomes one send at unity (volume stays the master);
+    // neither -> one send to main.
+    if (j.contains("sends") && j["sends"].is_array()) {
+        for (const auto& s : j["sends"]) {
+            Send snd;
+            snd.bus = s.value("bus", std::string(spectra::kMainBusId));
+            snd.level = static_cast<float>(s.value("level", 1.0));
+            p.sends.push_back(snd);
+        }
+    } else if (j.contains("bus")) {
+        p.sends.push_back(Send{j.value("bus", std::string(spectra::kMainBusId)), 1.0f});
+    }
+    if (p.sends.empty())
+        p.sends.push_back(Send{std::string(spectra::kMainBusId), 1.0f});
     if (j.contains("volume")) {
         p.volume = static_cast<float>(j["volume"].get<double>());
     } else if (j.contains("levels")) {
