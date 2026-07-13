@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-13 (sesión 40)
+last_updated: 2026-07-13 (sesión 41)
 ---
 
 # plugin spectra v0 — State
@@ -149,9 +149,8 @@ recopiar (el dll queda bloqueado mientras OBS corre).
      Spec `docs/superpowers/specs/2026-07-12-spectra-event-logger-design.md`, plan
      `docs/superpowers/plans/2026-07-12-spectra-event-logger.md`. Smoke del usuario OK (show real
      cargado, grupos y cues disparados, `rel` reset en `show_loaded`, enriquecimiento correcto, sin spam)
-  6. ~~Matriz de niveles por canal (crosspoints)~~ — FUNDIDO con "cues a más de un bus": son la
-     misma feature (un envío cue→bus con su nivel es una fila de la matriz). **Spec+plan hechos
-     sesión 40**, pendiente ejecución inline (ver TODO "cues a más de un bus")
+  6. ~~Matriz de niveles por canal (crosspoints)~~ — RESUELTO sesión 41 (fundido con "cues a más de
+     un bus" y ejecutado con él; ver TODO "cues a más de un bus" y History sesión 41)
   7. ~~Teclado "todo asignable"~~ — RESUELTO sesión 36 (commit `417414c`): transporte completo
      en hotkeys de OBS (GO/PANIC/PAUSE ya existían; añadidos "Spectra: Select previous/next
      cue" → `Engine::select_next/select_prev`, mismo orden aplanado que las flechas del panel).
@@ -229,14 +228,14 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   Set final 3 valores. Labels renombradas a nomenclatura QLab (decisión del usuario): campo
   `Continue`, valores `Do not continue` / `Auto-continue` (=`trigger_after_postwait`) /
   `Auto-follow` (=`trigger_after_end`). Smoke del usuario OK
-- [ ] Cues a más de un bus (+ crosspoints nº6, fundidos): cue de audio/vídeo enviable a N buses,
-  cada envío con su nivel; `volume` de la cue = master. **Spec+plan hechos sesión 40**, pendiente
-  ejecución inline (12 tasks TDD). Spec
-  `docs/superpowers/specs/2026-07-13-spectra-multi-bus-sends-design.md`, plan
-  `docs/superpowers/plans/2026-07-13-spectra-multi-bus-sends.md`. Spike hecho: libobs 31.1.1 aguanta
-  N callbacks de captura por source + active-child refcontado (un decode, N sends). Decisiones del
-  usuario: nivel por envío, master × trim, audio y vídeo, editor de sends en el inspector, borrar bus
-  = drop del send (no reasignar a main). Petición del usuario (sesión 34)
+- [x] Cues a más de un bus (+ crosspoints nº6, fundidos): cue de audio/vídeo enviable a N buses,
+  cada envío con su nivel; `volume` de la cue = master. **Ejecutado sesión 41** (12 tasks TDD, 11
+  commits `6137a63`…`6df6476`). Modelo `sends:[{bus,level}]` + master; migración `bus`→sends; seam
+  `set_send_gain`/`set_source_master` con `capture_ctx_` reindexado a (member,bus) + atomic gain;
+  dedup por bus resuelto en el host; borrar bus = drop del send (core `RemoveBusCommand` + bridge);
+  editor de sends en el inspector (`Dropdown` propio + faders unity). Spec/plan en
+  `docs/superpowers/{specs,plans}/2026-07-13-spectra-multi-bus-sends*`. Smoke del usuario OK
+  ("funciona todo perfectamente")
 - [ ] Sesión de análisis "ejes de extensibilidad de spectra" (brainstorming + spec propia): el usuario
   quiere que los plugins de terceros puedan añadir no solo cue-types (único eje hoy, `diseno.md` §2)
   sino también superficies de UI y funcionalidad de core. Preguntas de fondo: UI de terceros sin romper
@@ -249,6 +248,48 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-33 (2026-07-01 a 2026-07-11) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-13 — Sesión 41: multi-bus sends ejecutado (gap-check nº6 cerrado)
+
+Ejecución inline del plan de multi-bus sends (12 tasks TDD, un commit por task salvo Tasks 3-5 que
+landan juntas). Interfaces verificadas contra el código real antes de cada task.
+
+- **Tasks 1-2** (`6137a63`, `ce380e9`): `AudioParams.sends:[{bus,level}]` + master con migración
+  (`sends` explícito gana; `bus` legacy → un send a unity; ninguno → main), aditiva conservando
+  `bus` para no romper el build. Seam `set_send_gain(bus,member)` + `set_source_master(member)`;
+  fake con `SourceRec.sends` (map bus→trim) + `master`; real backend con `capture_ctx_` reindexado a
+  `(member,bus)` y `CaptureCtx.gain` atomic (audio thread lee, engine escribe), mix `master × trim`.
+- **Tasks 3-5** (`e6a0144`, `26ad82a`, `0f0e7c2`): la API de MediaPlayback (`attach_send`/`set_master`,
+  fade rampa el master; `stop` desadjunta todos los buses) elimina `attach_to_bus`, así que el binario
+  de tests solo linka cuando audio_cue y video_cue migran — las tres tasks se compilan y verifican
+  juntas (como anticipaba el propio plan en Task 5), commits separados. audio/video resuelven+dedupan
+  sends (fallback a main puede colisionar, último gana), attach_send cada uno, set_master.
+- **Task 6** (`c39625e`): descriptor property `sends` (kind `sends`) sustituye a `bus`;
+  `default_params` llevan un send único a main; comentario de kinds en `cue_type.h`.
+- **Task 7** (`eb850b3`): limpieza — fuera `set_member_gain` del seam, mirrors `bus`/`member_gain`
+  del fake, y `AudioParams::bus`.
+- **Tasks 8-9** (`48f41cb`, `ea5c886`): `RemoveBusCommand` (core) hace **drop** de los sends al bus
+  borrado con undo (reinserción en orden ascendente); el bridge detecta las cues afectadas escaneando
+  `params["sends"]`. Borrar un bus deja la cue muda y honesta, no la re-rutea a main.
+- **Task 10**: plugin recompilado (RelWithDebInfo) — el real backend compila con el ctx reindexado.
+- **Task 11** (`6df6476`): editor de sends en el inspector — `case "sends"` en `TypeField` con
+  `Dropdown` propio (no `<select>` nativo, regla CEF s33) + fader dB unity, add/remove, commit del
+  array por `edit_cue`. `dev_server` refleja el descriptor y round-trip de `sends`. CSS y string
+  `pick_bus`. Sonda CDP offline 6/6 (editor presente, add→2 filas+servidor, fader→0.125, remove→1
+  fila, sin errores de Preact).
+
+Desviaciones del plan corregidas sobre la marcha: Task 3 requería migrar 4 tests de MediaPlayback y
+uno de audio_cue no listados (el fade ahora mueve el master, no `member_gain`); Task 6, el test
+`descriptors_json` de bridge_snapshot asertaba kind `bus`; Task 8, el test del plan usaba `s.lists[0]`
+sobre un Show sin listas (añadida una); Task 9, un segundo test de botón por bus también migrado.
+
+Suites finales: core 626 aserciones (168 casos), host 552 (135). Plugin desplegado (backup
+`.20260713-174645.bak`), OBS relanzado. **Smoke del usuario: "funciona todo perfectamente".**
+
+Gap-check: todos cerrados salvo nº3 (varias cue lists, aplazado por decisión — una lista por show).
+
+Nota de mantenimiento (heredada de s40): state.md ~500 líneas, por encima del umbral ~400. Toca
+proponer archivado de History (sesiones 34-38) en la próxima apertura.
 
 ### 2026-07-13 — Sesión 40: diseño de multi-bus sends (spec + plan), sin código de producción
 
