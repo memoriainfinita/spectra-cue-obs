@@ -247,7 +247,7 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 
 ## History
 
-Sesiones 1-33 (2026-07-01 a 2026-07-11) archivadas en `.archive/state-history-2026-07.md`.
+Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
 
 ### 2026-07-13 — Sesión 41: multi-bus sends ejecutado (gap-check nº6 cerrado)
 
@@ -288,9 +288,6 @@ Suites finales: core 626 aserciones (168 casos), host 552 (135). Plugin desplega
 
 Gap-check: todos cerrados salvo nº3 (varias cue lists, aplazado por decisión — una lista por show).
 
-Nota de mantenimiento (heredada de s40): state.md ~500 líneas, por encima del umbral ~400. Toca
-proponer archivado de History (sesiones 34-38) en la próxima apertura.
-
 ### 2026-07-13 — Sesión 40: diseño de multi-bus sends (spec + plan), sin código de producción
 
 Brainstorming → spec → plan para "cues a más de un bus", que absorbe el gap-check nº6 (crosspoints):
@@ -320,9 +317,6 @@ un envío cue→bus con su nivel es una fila de la matriz, así que son la misma
 
 Próxima sesión: **ejecución inline del plan** (12 tasks, con checkpoints). Al cerrar el smoke, tachar
 gap-check nº6 y el TODO "cues a más de un bus", y añadir History.
-
-Nota de mantenimiento: state.md ~455 líneas, por encima del umbral ~400. Proponer archivado de
-History (sesiones 34-37) en la próxima apertura.
 
 ### 2026-07-12 — Sesión 39: event logger ejecutado (gap-check nº 5 cerrado)
 
@@ -355,162 +349,3 @@ emparejados, sin una sola línea de spam. Observación al usuario: número de cu
 show (dos cue_ids con el mismo número; el modelo lo permite como aviso).
 
 Gap-check restantes: nº 3 (varias cue lists, aplazado) y nº 6 (crosspoints, fusionar con multi-bus).
-
-### 2026-07-12 — Sesión 38: gap-check nº 1 cerrado en el registro + diseño del event logger (nº 5)
-
-Sesión de diseño, sin código de producción. Dos cosas:
-
-- **Gap-check nº 1 (fades UI)**: el usuario notó que parecía hecho. Verificado en código
-  (`ControlCueType` registrado en `plugin_main.cpp`; `fade_in`/`fade_out` commitean en
-  `inspector.js:78-92`, ocultos para grupos y control cues). Era un descuido de redacción: el slice
-  "fades UI" (= nº 1) estaba cerrado en sesión 35 pero el punto de la lista quedó sin tachar. Tachado
-  con traza a los commits.
-- **Event logger (gap-check nº 5)**: brainstorming → spec → plan.
-  - Propósito (decisión del usuario): canal observable de lo que la app hace por dentro, para tres
-    consumidores — debug propio/asistido por IA, autores de cue-types de terceros, y una IA que opere
-    la app. Divergencia con diseño §5 (que lo pedía como post-mortem) registrada en el spec.
-  - Decisiones del usuario: V1 = eventos que el engine YA emite, enriquecidos con número/nombre de cue,
-    sin tocar el core; un archivo por sesión de OBS.
-  - Diseño: `EventLogger` host en C++ puro (testeable sin Qt/OBS), suscrito al `EventBus`, escribe
-    JSONL con hilo escritor propio (el hilo del engine nunca bloquea, `engine_thread.h:15-16`); índice
-    id→(número,nombre) cacheado y refrescado vía el poster en `show_loaded`/`show_edited` (patrón
-    `BusManager`, porque `EngineThread` encapsula el `Engine`).
-  - Búsqueda web (a petición del usuario): `OBSInfoWriter` (partouf) es el precedente directo y valida
-    el enfoque (archivo strftime propio + timestamps relativos al arranque). Alternativa
-    `base_set_log_handler` evaluada y descartada (es global — captura todo OBS — y texto, no eventos
-    estructurados; el `EventBus` tipado es superior).
-  - Huecos cerrados en spec/plan durante el diseño: no-bloqueo del hilo del engine (hilo escritor),
-    resolución cue vía índice cacheado (no leer el show por evento), ruta `obs_module_config_path("logs")`,
-    orden de teardown (contrato del `BridgeServer`: `shutdown()` antes del join, destruir después),
-    modelo real del `Show` (`for_each_cue`, no `show.cues` — que no existe), `dump()` con
-    `error_handler_t::replace` + try/catch (UTF-8 inválido lanzaría en el hilo del engine), y que el
-    logger es C++ puro (el reporte a `obs_log` lo hace `plugin_main` mirando `active()`).
-  - Commits: `f749c9f`, `0bf1ea6`, `bf67640` (spec), `eeae81f`, `9d6d05d` (plan).
-
-Próxima sesión: **ejecución inline del plan del event logger** (5 tareas TDD). Tras el smoke OK,
-cerrar gap-check nº 5 en el TODO y añadir entrada en History. Quedan abiertos crosspoints (nº 6,
-fusionar con multi-bus) y logging ya en marcha.
-
-### 2026-07-12 — Sesión 37: mantenimiento de History + next actions simplificadas + doc del backend
-
-Apertura: archivado de History (sesiones 22-33 movidas a `.archive/state-history-2026-07.md`,
-commit `cc5b473`); state.md de 921→331 líneas. Tanda quirúrgica de TODOs (petición del usuario,
-"uno a uno").
-
-- **Next actions simplificadas** (`c26dc6a`, TDD): decisión del usuario (AskUserQuestion) —
-  eliminar `select_after_postwait`/`select_after_end` del core (enum `cue.h`, `show_io.cpp`,
-  `engine.cpp`). Razón: el GO ya adelanta el playhead, así que los `select_after_*` eran
-  redundantes y además lo tiraban hacia atrás si el operador lo había movido. Shows viejos que
-  los lleven cargan como `do_nothing` (test RED→GREEN en `test_show_json.cpp`; el test de
-  sequencer de select se retiró con la feature). `trigger_after_postwait` se queda (auto-continue
-  clásico, ancla al post-wait que corre desde el arranque; `trigger_after_end` ancla al fin real).
-  Verificado: core 625 / host 505 verdes, sonda CDP offline en verde. Tras el smoke OK del usuario,
-  **renombrado de labels a nomenclatura QLab** (petición del usuario, UI-only `strings.json`):
-  campo `Next action`→`Continue`; `Do not continue` / `Auto-continue` / `Auto-follow`. QLab llama
-  al campo "Continue mode" con esos tres valores; términos estándar de cues de teatro, no marca.
-- **Doc del backend** (`docs/backend.md`): referencia trazada al código real (no a los planes) —
-  capas core/host/seam/UI, hilos (engine ~5 ms vs Qt main), `ObsBackend` (Real toca libobs con
-  mix de buses por callback del clock member; Fake para tests), ChannelPool, BusManager, los 4
-  cue-types registrados (`audio`/`video`/`image`/`control`) + contrato `CueType`/`CueInstance`,
-  bridge (rutas, token `X-Spectra-Token`/`?token=`, lista de comandos, snapshot, eventos SSE),
-  ciclo de vida de `plugin_main` (orden crítico de unload).
-
-Plugin recompilado por el cambio de core (dll 22:14, backup `.20260712-221624.bak`), desplegado,
-OBS relanzado; strings del renombrado copiadas aparte (UI-only). **Smoke del usuario: "funciona
-todo perfectamente".**
-
-### 2026-07-12 — Sesión 36: tanda quirúrgica — relink automático + hotkeys de transporte
-
-Revisión de los 5 gap-checks restantes contra el código. Decisiones del usuario: varias cue
-lists aplazado (una lista por show por ahora); relink y teclado, quirúrgicos con brainstorming
-previo (sin spec/plan). TDD por pieza, un commit por pieza, ambos smoke OK ("funciona
-perfectamente los dos").
-
-- **Relink automático de media** (`81b3c1c`): corrección de rumbo del usuario durante el
-  brainstorming — nada de diálogos ni operación por carpeta: los archivos se esperan en la
-  carpeta del show y el relink es automático, como QLab. Core: `relink_missing_media` en
-  `load_show` (búsqueda recursiva por nombre de archivo; menos profundo gana, luego alfabético;
-  `LoadResult.relinked` informa). Host: `open_show_on_engine` marca dirty si hubo relinks
-  (el guardado persiste el fix) y saca la lista; `bridge_server` la loguea con `obs_log`.
-  El relink por cue ya existía (Browse… del inspector revalida broken) — el usuario no lo conocía.
-- **Hotkeys select prev/next** (`417414c`): `Engine::select_next/select_prev` (DFS aplanado
-  como las flechas del panel, clamp en extremos, sin playhead arranca en la primera),
-  registrados como hotkeys frontend "Spectra: Select previous/next cue". Petición del usuario
-  de categoría propia en Ajustes → Atajos investigada contra el código fuente de OBS
-  (`LoadHotkeySettings`, `obs-hotkey.c`): los hotkeys frontend se pintan planos sin encabezado,
-  y el encabezado por source exige source pública (libobs rechaza privadas) — el hack de la
-  source dummy pública exigiría además persistir bindings a mano. Decisión del usuario:
-  prefijo "Spectra:" (contiguos + filtrables) y sin hack. Los defaults del panel
-  (Space/Escape/flechas) se quedan como están.
-
-Suites: core 613→623 aserciones (168 casos), host 505 (123). Plugin desplegado (backup
-`.20260712-035709.bak`), OBS relanzado. Gap-check: quedan logging propio (nº 5) y crosspoints
-(nº 6, fusionar con multi-bus). Nota: state.md supera las ~400 líneas; toca proponer archivado
-de History en una próxima apertura.
-
-### 2026-07-12 — Sesión 35: tanda de TODOs sencillos — preview fuera, cue de control, fades UI cerrado
-
-Tanda a petición del usuario ("los más sencillos, uno a uno, sin spec ni plan"), TDD por pieza,
-un commit por pieza, sonda CDP offline por cada cambio de UI. Todo con smoke del usuario OK.
-
-- **Preview eliminado** (`048cbcd`): gap-check nº 2 resuelto por eliminación — el ▶ de fila
-  (`play_cue` → `trigger direct`) ya cubría la audición; `preview` solo añadía apilar instancias
-  ignorando retrigger. Decisión del usuario: quitarlo. `Live::preview` renombrado a
-  `out_of_sequence` (el flag es esencial: lo usan la propagación a hijos de grupo, la no-selección
-  en start_first_enter y la supresión de next actions).
-- **Fade cue → cue de control** (gap-check nº 1, slice "fades UI" cerrado entero):
-  - `626cac7`: fade cue expuesta en la UI (FadeCueType metadata-only; el engine ya ejecutaba
-    `begin_fade`). Corrección de rumbo del usuario: quería una cue de modificación genérica.
-  - `7735bd6`: tipo `control` con `action` fade/start/stop/pause/resume (`begin_control`;
-    instantáneas terminan al momento). `show_when` genérico en descriptor (el inspector lo honra),
-    kind `cue` (picker con dropdown.js → `cue.target`), `curve_from_json` acepta string plano,
-    columna Target resuelve número·nombre. Sin migración (no existían shows con fades).
-  - `11cc723`: start+Duration fuerza fade-in en el target (inyección en el snapshot de la
-    instancia vía `trigger_cue`, refactor de `trigger`; el show no se toca). Petición del usuario:
-    poder relanzar con fundido cues que no tienen fades propios.
-  - `b058300`: campo "Fade time" en la sección control (kind genérico `duration` = mismo valor
-    que Duration de Basics; "así es más claro" — usuario) y label "Param to fade (volume/opacity;
-    blank = auto)".
-- **Fade in/out por cue** (`aea5427`, UI-only): la tubería entera ya existía (audio/vídeo/imagen
-  aplican `fade_in` al arrancar; el engine rampa `fade_out` al parar) — solo faltaban los dos
-  TimeFields en Basics. La nota de sesión previa que decía que faltaba en audio/vídeo era errónea.
-- **dev_server extendido**: refleja `select` y `edit_cue` (necesario para sondear el inspector
-  y la UI condicional offline). Trampa de sonda: commits de inspector via
-  `dispatchEvent(new FocusEvent('blur'))`, no `blur()`.
-
-Suites finales: core 601 aserciones (162 casos), host 501 (122). Cuatro despliegues de dll
-(backups `.20260712-002531/-020759/-022758/-023242.bak`), OBS relanzado en cada uno.
-TODO nuevo: revisar next actions (semántica/labels/utilidad de select_after). Próxima sesión:
-documentar backend o varias cue lists.
-
-### 2026-07-11 — Sesión 34: deviación de diseno.md aplicada (3c-2 cerrado) + tanda quirúrgica (3 slices)
-
-Apertura: deviación de Action Buttons aplicada a `diseno.md` (§3 layout a nivel de show, §4 fila
-Cart → Action Buttons; commit `61b42e5`) — **3c-2 cerrado del todo**. Pregunta del usuario sobre
-plugins: hoy el único eje de terceros son cue-types; su visión (plugins de UI y de core) quedó
-como TODO "ejes de extensibilidad" con spec propia (commit `94c611a`). "Mostrar HTML" cabe ya como
-cue-type futuro.
-
-Tanda quirúrgica a petición del usuario ("uno a uno, sin specs ni planes"), TDD por pieza, un
-commit por pieza, verificación CDP offline de cada UI:
-- **Playlist repeat/shuffle** (`b5ecf14`): decisiones del usuario — permutación por pasada
-  (rebaraja cada vuelta, la nueva no abre con la que acaba de sonar) y repeat infinito hasta stop.
-  `Live.playlist_order` + `build_playlist_order` (mt19937 del engine), duración indefinida con
-  repeat, flags serializados solo cuando true, checkboxes en inspector para grupos playlist.
-- **Renumerado jerárquico** (`b9184d4`): decisión del usuario — recursivo con dígitos.
-  `child_suffix(k, n)`: ancho por nivel según n, sufijos nunca acaban en '0' (CueNumber normaliza
-  recortando ceros finales → fusionaría ramas anidadas); 10+ hermanos van 01..09, 11..19, ...
-  `RenumberCommand` guarda (id, número) de todo el árbol y revert restaura por find_cue.
-- **Balance L/R de buses** (`3e084b2`): `Bus.balance` -1..+1 en el show file, seam
-  `set_bus_balance`/`bus_balance` en ObsBackend, aplicado en la mezcla del clock member de
-  `spectra_bus` (atenúa el lado contrario; atomic leído en el hilo de audio) — independiente del
-  balance nativo de OBS (su columna gris en props avanzadas es global de OBS, no nos afecta).
-  Sin señal nativa que lo espeje: `set_level` marca dirty él mismo. Slider en el panel de buses
-  (throttle 80 ms como el fader), doble clic centra; `bus_levels` y read-back al guardar lo llevan.
-
-Suites: core 529→585 aserciones (160 casos), host 478→485 (120). Sondas CDP: checkboxes playlist
-(edit_cue correcto por click) y balance (2 sliders, native 0.25 leído, move → balance -0.5,
-dblclick → 0). Trampa menor de sonda: esperar por el elemento concreto, no por `.inspector`
-(timing del primer render). Plugin recompilado, dll archivado (`.20260711-232453.bak`), desplegado,
-OBS relanzado (bridge :57866). **Smoke del usuario: todo OK en las tres piezas.**
-
