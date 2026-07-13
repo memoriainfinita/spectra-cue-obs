@@ -169,6 +169,27 @@ export function TimelinePanel({ st, zoom, setZoom }) {
   const live = st.live[group.id];
   const total = st.durations[group.id];       // finite total => playhead
   const playheadPx = (live && total != null) ? msToPx(live.progress * total, pxPerSec) : null;
+  // Scrub the timeline: click/drag anywhere on the canvas not on a block (blocks
+  // stopPropagation) maps x -> ms and seeks the focused group on release.
+  const onRulerDown = (e) => {
+    if (total == null) return;
+    e.preventDefault();
+    const canvas = e.currentTarget;             // .tl-canvas
+    const rect = canvas.getBoundingClientRect();
+    let ms = 0;
+    const move = (ev) => {
+      const x = Math.max(0, ev.clientX - rect.left);
+      ms = Math.min(total, Math.max(0, pxToMs(x, pxPerSec)));
+    };
+    move(e);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      postCmd("seek_cue", { cue_id: group.id, position_ms: Math.round(ms) });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   return html`<div class="timeline">
     <div class="tl-toolbar">
       <span class="tl-title">${group.number} · ${group.name || S.tab_timeline}</span>
@@ -176,7 +197,7 @@ export function TimelinePanel({ st, zoom, setZoom }) {
       <button title=${S.tl_zoom_in} onClick=${() => setZoom(zoom * 1.5)}>+</button>
     </div>
     <div class="tl-scroll">
-      <div class="tl-canvas" style=${`width:${widthPx}px`}>
+      <div class="tl-canvas" style=${`width:${widthPx}px`} onPointerDown=${onRulerDown}>
         <${Ruler} pxPerSec=${pxPerSec} widthPx=${widthPx} />
         <div class="tl-tracks">
           ${children.map((ch) => html`<${Track} cue=${ch} st=${st} pxPerSec=${pxPerSec} siblings=${children} />`)}

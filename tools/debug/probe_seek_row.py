@@ -65,6 +65,13 @@ def main():
         time.sleep(1.0)
         ws = cdp()
         send(ws, "Runtime.enable")
+        # Disable the disk cache: cdp_profile persists across runs and would
+        # otherwise serve a stale app.js (the documented CEF/Chrome cache trap).
+        send(ws, "Network.enable")
+        send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
+        send(ws, "Page.enable")
+        send(ws, "Page.reload", {"ignoreCache": True})
+        time.sleep(0.8)
         for _ in range(50):
             if ev(ws, "!!document.querySelector('tr.cue')"):
                 break
