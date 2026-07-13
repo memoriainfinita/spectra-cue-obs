@@ -73,6 +73,11 @@ public:
     void fade_to(const std::string& cue_id, const std::string& param, double value,
                  const Curve& curve, Ms duration);
 
+    // Reposition playback. Live leaf: seek its source(s). Live timeline group:
+    // reconcile children (Task 4). Stopped cue: arm a start offset (Task 5).
+    // Transport, never undo.
+    void seek(const std::string& cue_id, Ms position);
+
     void update_cue(const Cue& edited);           // live-safe edit (spec §1)
     void remove_cue(const std::string& cue_id);   // stops instances, then erases
 

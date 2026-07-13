@@ -36,6 +36,7 @@ add_executable(spectra-core-tests
   tests/test_groups.cpp
   tests/test_fades.cpp
   tests/test_transport.cpp
+  tests/test_seek.cpp
   tests/test_robustness.cpp
   tests/test_live_edit.cpp
   tests/test_undo.cpp

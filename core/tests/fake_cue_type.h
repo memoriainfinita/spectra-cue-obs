@@ -33,6 +33,7 @@ public:
     std::vector<FadeCall> fades;
     std::optional<spectra::Ms> dur;
     spectra::Ms last_update_{0};
+    std::vector<spectra::Ms> seeks;
 };
 
 // Non-owning forwarder handed to the engine; the engine owns this and may
@@ -49,6 +50,7 @@ public:
         rec_->fades.push_back({param, value, d});
     }
     void update(spectra::Ms t) override { rec_->last_update_ = t; }
+    void seek(spectra::Ms position) override { rec_->seeks.push_back(position); }
     std::optional<spectra::Ms> duration() const override { return rec_->dur; }
 
 private:

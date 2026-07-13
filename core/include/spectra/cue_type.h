@@ -52,6 +52,9 @@ public:
     // Per-tick heartbeat on the engine thread; engine passes engine time
     // (frozen by global pause). Instances drive fade ramps and progress here.
     virtual void update(Ms engine_now) {}
+    // Reposition playback to `position` (playback time from the audible start).
+    // Default no-op: metadata-only and instant cue-types ignore it.
+    virtual void seek(Ms position) {}
     // Effective duration (rate, play count, slices applied) reported by the
     // cue-type; nullopt = indefinite / unknown (spec §1).
     virtual std::optional<Ms> duration() const = 0;

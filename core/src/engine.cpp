@@ -619,6 +619,17 @@ void Engine::fade_to(const std::string& cue_id, const std::string& param, double
         if (live->media) live->media->fade_to(param, value, curve, duration);
 }
 
+void Engine::seek(const std::string& cue_id, Ms position) {
+    auto total = cue_duration(cue_id);
+    if (!total) return;                       // indefinite: no scale, no-op
+    if (position < Ms{0}) position = Ms{0};
+    if (position > *total) position = *total;
+    for (auto& l : live_of(cue_id)) {
+        if (l->state == CueState::done) continue;
+        if (l->media) l->media->seek(position);
+    }
+}
+
 std::size_t Engine::live_count(const std::string& cue_id) const {
     return live_of(cue_id).size();
 }
