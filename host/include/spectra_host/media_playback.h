@@ -64,6 +64,19 @@ public:
         obs_.resume_backing(handle_);
     }
 
+    // Reposition to playback time t (0 = first audible frame). Reuses the
+    // in-point gate: pause the backing media so the demux thread honors the
+    // seek without its EOF detector tripping, seek, then resume unless the
+    // instance was already paused. t is offset by the in-point to land on the
+    // real file position, consistent with apply_in_point.
+    void seek(spectra::Ms t) {
+        if (!handle_) return;
+        bool was_paused = paused_;
+        obs_.pause_backing(handle_);
+        obs_.seek_media(handle_, t + start_ms_);
+        if (!was_paused) obs_.resume_backing(handle_);
+    }
+
     void stop();
     void pause() { paused_ = true; if (handle_) obs_.pause_backing(handle_); }
     void resume() { paused_ = false; vol_.reseat(); if (handle_) obs_.resume_backing(handle_); }

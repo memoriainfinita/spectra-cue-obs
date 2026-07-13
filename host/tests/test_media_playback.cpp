@@ -5,6 +5,7 @@
 
 using namespace spectra;
 using namespace spectra::host;
+using namespace std::chrono_literals;
 
 TEST_CASE("effective media duration: infinite for loop, scaled by rate otherwise") {
     using ms = std::chrono::milliseconds;
@@ -156,4 +157,35 @@ TEST_CASE("channel mode and bus attach coexist (video pattern)") {
     auto* rec = obs.rec(mp.handle());
     REQUIRE(rec->channel_assigned);
     REQUIRE(rec->sends.count(bus.ptr) == 1);
+}
+
+TEST_CASE("MediaPlayback::seek gates the source and offsets by the in-point", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);                    // bus-mode ctor (no channel)
+    MediaSettings s;
+    s.file = "a.wav";
+    s.start_ms = 200ms;                       // in-point
+    REQUIRE(mp.create_for_bus("m", s, {}));
+    obs.sources.back()->media_ops.clear();    // ignore create ops
+
+    mp.seek(500ms);
+
+    auto& ops = obs.sources.back()->media_ops;
+    REQUIRE(ops == std::vector<std::string>{"pause", "seek", "resume"});
+    REQUIRE(obs.sources.back()->time == 700ms);   // 500 playback + 200 in-point
+}
+
+TEST_CASE("MediaPlayback::seek leaves a paused source paused", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav";
+    REQUIRE(mp.create_for_bus("m", s, {}));
+    mp.pause();
+    obs.sources.back()->media_ops.clear();
+
+    mp.seek(300ms);
+
+    auto& ops = obs.sources.back()->media_ops;
+    REQUIRE(ops == std::vector<std::string>{"pause", "seek"});   // no resume
+    REQUIRE(obs.sources.back()->paused == true);
 }
