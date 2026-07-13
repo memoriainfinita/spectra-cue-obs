@@ -28,7 +28,7 @@
 - Test: `host/tests/test_audio_params.cpp`
 
 **Interfaces:**
-- Produces: `struct AudioParams` con `std::vector<Send> sends;` (sin `std::string bus;`). `struct Send { std::string bus; float level{1.0f}; };`. `audio_params_from_cue(const Cue&) -> AudioParams` puebla `sends` con migración.
+- Produces: `struct AudioParams` con `std::vector<Send> sends;` **añadido** junto al `std::string bus;` existente (aditivo — `bus` se elimina en Task 7 para no romper `audio_cue`/`video_cue`, que aún lo leen hasta Tasks 4-5). `struct Send { std::string bus; float level{1.0f}; };`. `audio_params_from_cue(const Cue&) -> AudioParams` puebla `sends` con migración y sigue poblando `bus`.
 
 - [ ] **Step 1: Write the failing test** — añadir a `host/tests/test_audio_params.cpp`:
 
@@ -74,7 +74,7 @@ TEST_CASE("sends: no bus and no sends defaults to main") {
 Run: `"C:\Program Files\CMake\bin\cmake" --build host/build --config Debug` then `host\build\Debug\spectra-host-tests.exe "sends*"`
 Expected: compile error — `AudioParams` has no member `sends`.
 
-- [ ] **Step 3: Edit `audio_params.h`** — replace the `bus` field with `sends`:
+- [ ] **Step 3: Edit `audio_params.h`** — add `Send` and the `sends` field, **keeping** the existing `bus` field (removed later in Task 7):
 
 ```cpp
 struct Send {
@@ -89,6 +89,7 @@ struct AudioParams {
     int play_count{1};        // 0 = infinite loop; otherwise plays once
     double rate{1.0};
     bool preserve_pitch{true};
+    std::string bus{spectra::kMainBusId};  // legacy single bus (removed in Task 7)
     std::vector<Send> sends;  // multi-bus sends; each with its own linear trim
     float volume{1.0f};       // master: multiplies every send
     std::optional<spectra::FadeSpec> fade_in;
@@ -96,7 +97,7 @@ struct AudioParams {
 };
 ```
 
-- [ ] **Step 4: Edit `audio_params.cpp`** — replace the `p.bus = ...` line with sends parsing + migration (inside `audio_params_from_cue`, after `p.preserve_pitch`):
+- [ ] **Step 4: Edit `audio_params.cpp`** — keep the existing `p.bus = j.value("bus", ...)` line and add sends parsing + migration after it (inside `audio_params_from_cue`, after `p.preserve_pitch`):
 
 ```cpp
     // Multi-bus sends (spec 2026-07-13). Migration: an explicit "sends" wins;
@@ -121,16 +122,14 @@ Keep the existing `volume`/`levels` block unchanged (it still derives the master
 - [ ] **Step 5: Run tests**
 
 Run: `"C:\Program Files\CMake\bin\cmake" --build host/build --config Debug` then `host\build\Debug\spectra-host-tests.exe "sends*"`
-Expected: PASS (3 cases). Then run the full suite: `host\build\Debug\spectra-host-tests.exe` — the audio_cue/video_cue cases that read `p.bus` will NOT compile yet; they are fixed in Tasks 4/5. If the host target fails to link because `audio_cue.cpp`/`video_cue.cpp` reference `p.bus`, proceed — those are updated in Tasks 4/5, and this task's own tests are the gate here. (If preferred, run only `test_audio_params` cases until Task 5 lands.)
+Expected: PASS (3 cases). The full suite still builds green because `bus` is kept additively — `audio_cue`/`video_cue` still read `p.bus` and compile.
 
 - [ ] **Step 6: Commit**
 
 ```bash
 git add host/include/spectra_host/audio_params.h host/src/audio_params.cpp host/tests/test_audio_params.cpp
-git commit -m "feat(host): AudioParams sends list + migration from single bus"
+git commit -m "feat(host): AudioParams sends list + migration (bus kept additively)"
 ```
-
-> Note: `audio_cue.cpp`/`video_cue.cpp` still read `p.bus` and will break the host link until Tasks 4-5. To keep the build green throughout, an implementer may prefer to do Tasks 1, 4, 5 back to back before running the full host suite. Each task's own new tests still gate correctness.
 
 ---
 
@@ -247,10 +246,12 @@ Change the `capture_ctx_` map key to (member, bus):
     std::map<std::pair<obs_source*, obs_source*>, std::unique_ptr<CaptureCtx>> capture_ctx_;  // (member,bus) -> ctx
 ```
 
-- [ ] **Step 6: Edit `real_obs_backend.cpp`** — update `attach_to_bus`, `detach_from_bus`, `destroy_bus`, add new methods, and change the mix. In `attach_to_bus`, key the ctx by the pair and set its gain default:
+- [ ] **Step 6: Edit `real_obs_backend.cpp`** — update `attach_to_bus`, `detach_from_bus`, `destroy_bus`, add new methods, and change the mix. In `attach_to_bus`, the ctx now holds a `std::atomic<float> gain`, so the current aggregate assignment `*ctx = {this, it->second.get(), m.get()};` **will not compile** (atomic is non-copyable). Assign field-by-field, key the ctx by the pair:
 
 ```cpp
-        *ctx = {this, it->second.get(), m.get()};   // gain defaults to 1.0
+        ctx->self = this;
+        ctx->bus = it->second.get();
+        ctx->member = m.get();   // gain stays at its 1.0 default
         // ... clock election unchanged ...
         it->second->members.push_back(std::move(m));
         capture_ctx_[{member, bus_src}] = std::move(ctx);
@@ -678,15 +679,16 @@ git commit -m "feat(host): sends descriptor property + default_params for audio/
 
 ---
 
-### Task 7: Remove legacy set_member_gain + fake mirrors
+### Task 7: Remove legacy set_member_gain + fake mirrors + AudioParams::bus
 
 **Files:**
 - Modify: `host/include/spectra_host/obs_backend.h`
 - Modify: `host/tests/fake_obs_backend.h`
 - Modify: `host/src/real_obs_backend.h`, `host/src/real_obs_backend.cpp`
+- Modify: `host/include/spectra_host/audio_params.h`, `host/src/audio_params.cpp`
 
 **Interfaces:**
-- Produces: `set_member_gain` removed from the seam; fake `SourceRec` drops `bus`/`member_gain` mirrors.
+- Produces: `set_member_gain` removed from the seam; fake `SourceRec` drops `bus`/`member_gain` mirrors; `AudioParams::bus` field and its parse line removed (nothing reads it after Tasks 4-5).
 
 - [ ] **Step 1: Grep for remaining users**
 
@@ -699,16 +701,18 @@ Expected: only the seam/fake/real definitions and any test still using the mirro
 
 - [ ] **Step 4: Remove from real** — delete `set_member_gain` decl in `real_obs_backend.h` and its definition in `real_obs_backend.cpp`.
 
-- [ ] **Step 5: Run tests**
+- [ ] **Step 5: Remove `AudioParams::bus`** — delete the `std::string bus{...};` field from `audio_params.h` and the `p.bus = j.value("bus", ...)` line from `audio_params.cpp` (the migration reads `j["bus"]` directly, not `p.bus`, so migration is unaffected).
+
+- [ ] **Step 6: Run tests**
 
 Run: `"C:\Program Files\CMake\bin\cmake" --build host/build --config Debug` then `host\build\Debug\spectra-host-tests.exe`
 Expected: full host suite PASS.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add host/include/spectra_host/obs_backend.h host/tests/fake_obs_backend.h host/src/real_obs_backend.h host/src/real_obs_backend.cpp
-git commit -m "refactor(host): drop legacy set_member_gain and fake single-bus mirrors"
+git add host/include/spectra_host/obs_backend.h host/tests/fake_obs_backend.h host/src/real_obs_backend.h host/src/real_obs_backend.cpp host/include/spectra_host/audio_params.h host/src/audio_params.cpp
+git commit -m "refactor(host): drop legacy set_member_gain, fake mirrors, AudioParams::bus"
 ```
 
 ---
@@ -934,9 +938,11 @@ git commit -m "fix(host): real backend compiles with per-bus send ctx"
                 options=${buses.map((b) => ({ value: b.id, label: b.name }))}
                 onChange=${(id) => setBus(i, id)} />
               <span class="fader-field">
-                <input type="range" min="0" max="1" step="0.001"
+                <input type="range" min="0" max="1" step="0.005"
                   value=${volToPos(s.level)}
-                  onInput=${(e) => setLvl(i, posToVol(+e.target.value))} />
+                  onInput=${(e) => { const d = e.target.nextElementSibling;
+                    if (d) d.textContent = toDb(posToVol(parseFloat(e.target.value))); }}
+                  onChange=${(e) => setLvl(i, posToVol(parseFloat(e.target.value)))} />
                 <span class="fader-db">${toDb(s.level)}</span>
               </span>
               <button class="send-rm" title="Remove send" onClick=${() => rmRow(i)}>x</button>
