@@ -35,6 +35,32 @@ Cue make_audio(const std::string& file) {
 }
 }  // namespace
 
+TEST_CASE("fake backend records per-bus send gains and master") {
+    FakeObsBackend obs;
+    ChannelPool pool{50, 55};
+    spectra::EventBus events;
+    BusManager buses{obs, pool, events, MonitoringType::none};
+    spectra::Show s;
+    s.buses.push_back(spectra::Bus::main());
+    spectra::Bus fx; fx.id = "bus-fx"; fx.name = "FX"; s.buses.push_back(fx);
+    buses.reconcile(s);
+    SourceHandle main_h = buses.resolve("main");
+    SourceHandle fx_h = buses.resolve("bus-fx");
+    SourceHandle m = obs.create_media_source("m", {}, {});
+    obs.attach_to_bus(main_h, m);
+    obs.attach_to_bus(fx_h, m);
+    obs.set_send_gain(main_h, m, 1.0f);
+    obs.set_send_gain(fx_h, m, 0.25f);
+    obs.set_source_master(m, 0.5f);
+    auto* rec = obs.rec(m);
+    REQUIRE(rec->sends.at(main_h.ptr) == Catch::Approx(1.0f));
+    REQUIRE(rec->sends.at(fx_h.ptr) == Catch::Approx(0.25f));
+    REQUIRE(rec->master == Catch::Approx(0.5f));
+    obs.detach_from_bus(fx_h, m);
+    REQUIRE(rec->sends.count(fx_h.ptr) == 0);
+    REQUIRE(rec->sends.count(main_h.ptr) == 1);
+}
+
 TEST_CASE("audio cue validates file existence and reports descriptor") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);

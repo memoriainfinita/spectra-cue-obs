@@ -101,6 +101,11 @@ public:
     // Per-cue volume inside the mix (the member source's own volume, read by the
     // capture callback). Fades ramp this, never the bus fader.
     virtual void set_member_gain(SourceHandle member, float gain) = 0;
+    // Per-(bus,member) send trim inside that bus's mix (multi-bus, spec 2026-07-13).
+    // The same member can be attached to several buses; each send reads its own gain.
+    virtual void set_send_gain(SourceHandle bus, SourceHandle member, float gain) = 0;
+    // The member's master volume (shared across all its sends). Fades ramp this.
+    virtual void set_source_master(SourceHandle member, float gain) = 0;
     // Native bus state, for the mirror and for save/restore.
     virtual float bus_volume(SourceHandle) = 0;
     virtual void set_bus_volume(SourceHandle, float linear) = 0;

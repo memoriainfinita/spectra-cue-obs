@@ -52,6 +52,8 @@ public:
     void attach_to_bus(SourceHandle bus, SourceHandle member) override;
     void detach_from_bus(SourceHandle bus, SourceHandle member) override;
     void set_member_gain(SourceHandle member, float gain) override;
+    void set_send_gain(SourceHandle bus, SourceHandle member, float gain) override;
+    void set_source_master(SourceHandle member, float gain) override;
     float bus_volume(SourceHandle) override;
     void set_bus_volume(SourceHandle, float) override;
     bool bus_mute(SourceHandle) override;
@@ -80,7 +82,7 @@ private:
         std::vector<std::unique_ptr<Member>> members;
         std::atomic<float> balance{0.0f};   // read by the audio thread mix
     };
-    struct CaptureCtx { RealObsBackend* self; BusState* bus; Member* member; };
+    struct CaptureCtx { RealObsBackend* self; BusState* bus; Member* member; std::atomic<float> gain{1.0f}; };
 
     // The clock member's audio callback drives the mix: it emits the bus output
     // on OBS' real audio clock (ad->timestamp / ad->frames), so no wall-clock
@@ -93,7 +95,7 @@ private:
 
     std::mutex bus_mx_;                 // guards buses_/members/rings (audio threads)
     std::map<obs_source*, std::unique_ptr<BusState>> buses_;
-    std::map<obs_source*, std::unique_ptr<CaptureCtx>> capture_ctx_;   // member -> ctx
+    std::map<std::pair<obs_source*, obs_source*>, std::unique_ptr<CaptureCtx>> capture_ctx_;  // (member,bus) -> ctx
     std::size_t mix_channels_{2};
     std::uint32_t mix_rate_{48000};
 };

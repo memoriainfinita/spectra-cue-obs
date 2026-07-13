@@ -286,7 +286,7 @@ void RealObsBackend::destroy_bus(SourceHandle h) {
         bus = std::move(it->second);
         buses_.erase(it);
         for (auto& m : bus->members) {
-            auto cit = capture_ctx_.find(m->source);
+            auto cit = capture_ctx_.find({m->source, source});
             if (cit != capture_ctx_.end()) {
                 ctxs.push_back(std::move(cit->second));
                 capture_ctx_.erase(cit);
@@ -317,13 +317,15 @@ void RealObsBackend::attach_to_bus(SourceHandle bus_h, SourceHandle member_h) {
         std::lock_guard<std::mutex> lk(bus_mx_);
         auto it = buses_.find(bus_src);
         if (it == buses_.end()) return;
-        *ctx = {this, it->second.get(), m.get()};
+        ctx->self = this;
+        ctx->bus = it->second.get();
+        ctx->member = m.get();   // gain stays at its 1.0 default (non-copyable atomic)
         // First member becomes the bus clock (drives the mix from its callback).
         bool has_clock = false;
         for (auto& mem : it->second->members) if (mem->is_clock) { has_clock = true; break; }
         m->is_clock = !has_clock;
         it->second->members.push_back(std::move(m));
-        capture_ctx_[member] = std::move(ctx);
+        capture_ctx_[{member, bus_src}] = std::move(ctx);
     }
     // Active child so the media decodes; capture feeds the mix; direct path
     // silenced — the member's audio reaches OBS only through the bus.
@@ -341,7 +343,7 @@ void RealObsBackend::detach_from_bus(SourceHandle bus_h, SourceHandle member_h) 
     std::unique_ptr<Member> m;
     {
         std::lock_guard<std::mutex> lk(bus_mx_);
-        auto cit = capture_ctx_.find(member);
+        auto cit = capture_ctx_.find({member, bus_src});
         if (cit != capture_ctx_.end()) {
             ctx = std::move(cit->second);
             capture_ctx_.erase(cit);
@@ -370,6 +372,17 @@ void RealObsBackend::detach_from_bus(SourceHandle bus_h, SourceHandle member_h) 
 }
 
 void RealObsBackend::set_member_gain(SourceHandle member, float gain) {
+    if (member) obs_source_set_volume(static_cast<obs_source*>(member.ptr), gain);  // legacy path (master)
+}
+
+void RealObsBackend::set_send_gain(SourceHandle bus, SourceHandle member, float gain) {
+    std::lock_guard<std::mutex> lk(bus_mx_);
+    auto it = capture_ctx_.find({static_cast<obs_source*>(member.ptr),
+                                 static_cast<obs_source*>(bus.ptr)});
+    if (it != capture_ctx_.end()) it->second->gain.store(gain);
+}
+
+void RealObsBackend::set_source_master(SourceHandle member, float gain) {
     if (member) obs_source_set_volume(static_cast<obs_source*>(member.ptr), gain);
 }
 
@@ -428,7 +441,8 @@ void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
                                      const struct audio_data* audio, bool muted) {
     auto* ctx = static_cast<CaptureCtx*>(param);
     if (!audio->frames) return;
-    float gain = muted ? 0.0f : obs_source_get_volume(source);
+    float master = muted ? 0.0f : obs_source_get_volume(source);
+    float gain = master * ctx->gain.load();   // master × this send's trim
     const std::uint32_t frames = audio->frames;
     const std::size_t chans = ctx->self->mix_channels_;
     bool is_clock = false;

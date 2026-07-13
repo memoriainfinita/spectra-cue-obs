@@ -31,8 +31,10 @@ public:
         std::function<void(float, bool)> on_level;
         bool muted{false};
         float balance{0.0f};
-        SourceHandle bus{};          // member: the bus it is attached to
-        float member_gain{1.0f};
+        std::map<void*, float> sends;   // bus ptr -> send trim (multi-bus)
+        float master{1.0f};             // source master volume
+        SourceHandle bus{};          // last attached bus (single-bus mirror, legacy tests)
+        float member_gain{1.0f};     // last send gain (single-bus mirror, legacy tests)
         bool destroyed{false};       // bus: destroy_bus called
     };
 
@@ -108,15 +110,25 @@ public:
     void destroy_bus(SourceHandle h) override { if (h) { rec(h)->destroyed = true; rec(h)->released = true; } }
     void attach_to_bus(SourceHandle bus, SourceHandle member) override {
         if (!member) return;
-        rec(member)->bus = bus;
+        rec(member)->sends[bus.ptr] = 1.0f;   // default unity until set_send_gain
+        rec(member)->bus = bus;               // mirror
         rec(member)->track_mask = 0;
         rec(member)->monitoring = MonitoringType::none;
     }
-    void detach_from_bus(SourceHandle, SourceHandle member) override {
-        if (member) rec(member)->bus = SourceHandle{};
+    void detach_from_bus(SourceHandle bus, SourceHandle member) override {
+        if (!member) return;
+        rec(member)->sends.erase(bus.ptr);
+        if (rec(member)->bus == bus) rec(member)->bus = SourceHandle{};  // mirror
     }
     void set_member_gain(SourceHandle member, float g) override {
-        if (member) rec(member)->member_gain = g;
+        if (member) { rec(member)->member_gain = g;
+                      if (rec(member)->bus) rec(member)->sends[rec(member)->bus.ptr] = g; }
+    }
+    void set_send_gain(SourceHandle bus, SourceHandle member, float g) override {
+        if (member) { rec(member)->sends[bus.ptr] = g; rec(member)->member_gain = g; }
+    }
+    void set_source_master(SourceHandle member, float g) override {
+        if (member) rec(member)->master = g;
     }
     float bus_volume(SourceHandle h) override { return h ? rec(h)->volume : 0.f; }
     void set_bus_volume(SourceHandle h, float v) override {
