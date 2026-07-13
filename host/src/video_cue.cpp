@@ -73,6 +73,7 @@ public:
     void stop() override { mp_.stop(); }
     void pause() override { paused_ = true; mp_.pause(); }
     void resume() override { paused_ = false; opacity_fade_.reseat(); mp_.resume(); }
+    void seek(spectra::Ms position) override { mp_.seek(position); }
 
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {

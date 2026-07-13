@@ -292,3 +292,21 @@ TEST_CASE("no in-point means no pause/seek choreography") {
     REQUIRE(inst->start());
     REQUIRE(f.member()->media_ops.empty());
 }
+
+TEST_CASE("audio cue instance forwards seek to the backing source", "[audio_cue]") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    Cue cue = make_audio("a.wav");
+    cue.params["media_in_ms"] = 0;
+    cue.params["sends"] = nlohmann::json::array({{{"bus", spectra::kMainBusId}, {"level", 1.0}}});
+
+    auto inst = type.create_instance(cue, {});
+    REQUIRE(inst->start());
+    f.member()->media_ops.clear();            // ignore create/in-point ops
+
+    inst->seek(std::chrono::milliseconds{2500});
+
+    REQUIRE(f.member()->time == std::chrono::milliseconds{2500});
+    REQUIRE(f.member()->media_ops ==
+            std::vector<std::string>{"pause", "seek", "resume"});
+}
