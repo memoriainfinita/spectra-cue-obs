@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-12 (sesión 39)
+last_updated: 2026-07-13 (sesión 40)
 ---
 
 # plugin spectra v0 — State
@@ -149,9 +149,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
      Spec `docs/superpowers/specs/2026-07-12-spectra-event-logger-design.md`, plan
      `docs/superpowers/plans/2026-07-12-spectra-event-logger.md`. Smoke del usuario OK (show real
      cargado, grupos y cues disparados, `rel` reset en `show_loaded`, enriquecimiento correcto, sin spam)
-  6. Matriz de niveles por canal (crosspoints) y slices con play count propio: simplificado a
-     bus + volumen master ("legacy v1 matrix" en `audio_params.cpp`). Pensarla junto al TODO
-     "cues a más de un bus", no por separado
+  6. ~~Matriz de niveles por canal (crosspoints)~~ — FUNDIDO con "cues a más de un bus": son la
+     misma feature (un envío cue→bus con su nivel es una fila de la matriz). **Spec+plan hechos
+     sesión 40**, pendiente ejecución inline (ver TODO "cues a más de un bus")
   7. ~~Teclado "todo asignable"~~ — RESUELTO sesión 36 (commit `417414c`): transporte completo
      en hotkeys de OBS (GO/PANIC/PAUSE ya existían; añadidos "Spectra: Select previous/next
      cue" → `Engine::select_next/select_prev`, mismo orden aplanado que las flechas del panel).
@@ -229,9 +229,14 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   Set final 3 valores. Labels renombradas a nomenclatura QLab (decisión del usuario): campo
   `Continue`, valores `Do not continue` / `Auto-continue` (=`trigger_after_postwait`) /
   `Auto-follow` (=`trigger_after_end`). Smoke del usuario OK
-- [ ] Cues a más de un bus: hoy una cue de audio referencia un solo bus (`params.bus`); poder
-  enviarla a varios buses a la vez. Toca modelo de params, attach/mezcla del host y UI del
-  inspector. Petición del usuario (sesión 34)
+- [ ] Cues a más de un bus (+ crosspoints nº6, fundidos): cue de audio/vídeo enviable a N buses,
+  cada envío con su nivel; `volume` de la cue = master. **Spec+plan hechos sesión 40**, pendiente
+  ejecución inline (12 tasks TDD). Spec
+  `docs/superpowers/specs/2026-07-13-spectra-multi-bus-sends-design.md`, plan
+  `docs/superpowers/plans/2026-07-13-spectra-multi-bus-sends.md`. Spike hecho: libobs 31.1.1 aguanta
+  N callbacks de captura por source + active-child refcontado (un decode, N sends). Decisiones del
+  usuario: nivel por envío, master × trim, audio y vídeo, editor de sends en el inspector, borrar bus
+  = drop del send (no reasignar a main). Petición del usuario (sesión 34)
 - [ ] Sesión de análisis "ejes de extensibilidad de spectra" (brainstorming + spec propia): el usuario
   quiere que los plugins de terceros puedan añadir no solo cue-types (único eje hoy, `diseno.md` §2)
   sino también superficies de UI y funcionalidad de core. Preguntas de fondo: UI de terceros sin romper
@@ -244,6 +249,39 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-33 (2026-07-01 a 2026-07-11) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-13 — Sesión 40: diseño de multi-bus sends (spec + plan), sin código de producción
+
+Brainstorming → spec → plan para "cues a más de un bus", que absorbe el gap-check nº6 (crosspoints):
+un envío cue→bus con su nivel es una fila de la matriz, así que son la misma feature.
+
+- **Decisiones del usuario** (brainstorming): nivel por envío (funde nº6); modelo master × por-envío
+  (el `volume` de la cue sigue siendo el master, no rompe fades ni el control cue); audio y vídeo;
+  editor de sends en el inspector (no matriz global); borrar bus = **drop** del send, no reasignar a
+  main (evita reruteo silencioso a la PA en vivo y fusiones de nivel).
+- **Spike (a petición implícita del enfoque "offline pasa, real falla"):** verificado leyendo el
+  libobs 31.1.1 exacto (`poc/.deps/obs-studio-31.1.1/libobs/obs-source.c`), no el arnés. Dos riesgos
+  despejados: `obs_source_add_audio_capture_callback` hace `da_push_back` sin dedup y dispara todas
+  las callbacks (varias por source con ganancias distintas OK); `obs_source_add_active_child` solo
+  rechaza ciclos y activa por `activate_refs` atómico (mismo source hijo de N buses, refcontado). Un
+  decode, N sends. No se compiló spike runtime: la fuente es incondicional, mayor señal que el arnés.
+- **Spec** (`docs/superpowers/specs/2026-07-13-spectra-multi-bus-sends-design.md`, commits `f2bc2e0`,
+  `85c4695`, `6cfc1fa`, `c1006aa`): modelo `sends:[{bus,level}]` + master; migración del `bus` único;
+  backend seam (`set_send_gain` por (bus,member) + `set_source_master`, `capture_ctx_` reindexado);
+  dedup por bus resuelto en el host; UI con `Dropdown` propio (no `<select>` nativo, regla CEF s33) y
+  fader unity. Huecos cerrados en dos pasadas: el borrado de bus es **core** (`RemoveBusCommand`),
+  invalidó el "Core: ninguno" inicial.
+- **Plan** (`docs/superpowers/plans/2026-07-13-spectra-multi-bus-sends.md`, commits `50bd77d`,
+  `60107f8`): 12 tasks TDD, código completo. Correcciones tras cazar huecos: Task 1 aditiva (conserva
+  `AudioParams::bus` para no romper build hasta Task 7); `CaptureCtx` init campo a campo (el
+  `std::atomic gain` rompe la asignación agregada del código real); fader de send commitea en release,
+  no por frame.
+
+Próxima sesión: **ejecución inline del plan** (12 tasks, con checkpoints). Al cerrar el smoke, tachar
+gap-check nº6 y el TODO "cues a más de un bus", y añadir History.
+
+Nota de mantenimiento: state.md ~455 líneas, por encima del umbral ~400. Proponer archivado de
+History (sesiones 34-37) en la próxima apertura.
 
 ### 2026-07-12 — Sesión 39: event logger ejecutado (gap-check nº 5 cerrado)
 
