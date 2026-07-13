@@ -335,6 +335,20 @@ function targetSpans(target) {
   return html`<span class="t-wrap"><span class="t-start">${target.slice(0, i)}</span><span class="t-end">${target.slice(i)}</span></span>`;
 }
 
+// A row is scrubbable if it has a finite duration and is either live or the
+// standing-by playhead cue (Load to Time on a stopped cue).
+function seekable(cue, st) {
+  const dur = st.durations[cue.id];
+  if (dur == null) return false;
+  const live = st.live[cue.id];
+  const isPlayhead = st.playheads[st.activeListId] === cue.id;
+  return (live && live.progress != null) || isPlayhead;
+}
+function seekPct(cue, st) {
+  const live = st.live[cue.id];
+  return live && live.progress ? (live.progress * 100).toFixed(1) : "0";
+}
+
 function CueRow({ cue, st, depth }) {
   const live = st.live[cue.id];
   const isPlayhead = st.playheads[st.activeListId] === cue.id;
@@ -350,6 +364,28 @@ function CueRow({ cue, st, depth }) {
     const ms = parseTime(v);
     commitCue({ [field]: ms == null ? 0 : ms });
   };
+  // Scrub the row: drag previews the bar; the seek commits on release only.
+  const onSeekDown = (e) => {
+    const dur = st.durations[cue.id];
+    if (dur == null) return;
+    e.preventDefault(); e.stopPropagation();
+    const track = e.currentTarget;
+    const bar = track.querySelector(".progress");
+    const rect = track.getBoundingClientRect();
+    let ratio = 0;
+    const move = (ev) => {
+      ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+      if (bar) bar.style.width = (ratio * 100).toFixed(1) + "%";
+    };
+    move(e);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      postCmd("seek_cue", { cue_id: cue.id, position_ms: Math.round(ratio * dur) });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   return html`
     <tr class=${cls + (uiState.drag && uiState.drag.overId === cue.id ? " drop-" + uiState.drag.zone : "")}
       style=${rowStyle} data-cue-id=${cue.id}
@@ -364,8 +400,9 @@ function CueRow({ cue, st, depth }) {
               onClick=${(e) => { e.stopPropagation(); store.toggleCollapsed(cue.id); }}>
               ${collapsed ? "▸" : "▾"}</span>` : null}
           ${cue.number}
-          ${live && live.progress > 0 ? html`<div class="progress"
-              style=${`width:${(live.progress * 100).toFixed(1)}%`}></div>` : null}`} />
+          ${seekable(cue, st) ? html`<div class="seektrack" onPointerDown=${onSeekDown}>
+              <div class="progress" style=${`width:${seekPct(cue, st)}%`}></div>
+            </div>` : null}`} />
       <${EditCell} cue=${cue} field="name" start=${cue.name}
         onCommit=${(v) => commitCue({ name: v })}
         display=${html`${cue.name}
