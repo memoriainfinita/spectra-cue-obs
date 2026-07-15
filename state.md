@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-15 (sesión 44)
+last_updated: 2026-07-15 (sesión 45)
 ---
 
 # plugin spectra v0 — State
@@ -263,6 +263,45 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-15 — Sesión 45: loop contado / desde in-point ejecutado + barra por-vuelta
+
+Ejecución inline del plan loop-counted/in-point (8 tasks TDD host-only, commits `2c2e537`…`0f57c36`) más
+un mini-slice de UI salido del smoke (barra por-vuelta, commits `32837aa`/`d2e800f`). Interfaces
+verificadas contra el código real antes de cada task; el core no se tocó.
+
+- **Tasks 1-2** (`2c2e537`, `9a7838f`): `effective_media_duration` multiplica la ventana usable por N;
+  mapeo `play_count` en `audio_params` con schema nuevo (`loop` bool + `play_count` finito ≥1) y legacy
+  preservado (shows sin clave `loop`: 0→loop, resto→single).
+- **Task 3** (`5be563c`): motor de loop host-driven en `MediaPlayback`. La señal `media_ended` (hilo OBS)
+  solo incrementa un atómico `pending_ends_`; `update()` (hilo engine) procesa las pasadas: cuenta,
+  `media_restart`+`apply_in_point()` entre vueltas, `on_finished_` solo en el fin verdadero. Guard
+  `handle_ && !done_` cubre la carrera tras `stop()`. El caso nativo infinito-sin-in-point deja el loop a
+  ffmpeg (on_ended nulo).
+- **Tasks 4-5** (`066dcf7`, `c9a0445`): audio y vídeo cablean el loop host-driven (`looping` nativo solo
+  si infinito Y sin in-point), guarda `startable_` (in-point ≥ duración → `start()` false, cue broken sin
+  restart storm), y progreso acumulativo para N finito (evita diente de sierra). Vídeo mantiene geometría
+  y fade de opacidad intactos.
+- **Task 6** (`7e2a2a5`): campo "Play count" (`number`, min 1, `show_when {loop:false}`) en los
+  descriptores audio/vídeo y en `default_params`; reflejado en `dev_server.py`.
+- **Task 7** (`0f57c36`): corregido el comentario de `media_ended` en el real backend; TODOs de loop
+  reencuadrados como hechos (eran límites de implementación, no de ffmpeg).
+- **Mini-slice barra por-vuelta** (feedback del smoke: "en loop se pierde la barra de progreso"). Causa:
+  loop infinito → `duration_` nulo → `seekable()` falso → sin barra (comportamiento previo, no regresión).
+  Fix host (`32837aa`): guardar la ventana de una pasada (`pass_ms_`) y reportar `progress` = fracción
+  dentro de la pasada cuando no hay total finito (resetea cada vuelta); N finito sigue acumulativo. Fix UI
+  (`d2e800f`): `showBar()` dibuja la barra para cualquier cue viva aunque no haya duración; el scrub sigue
+  gated a duración finita (loop no arrastrable, clase `.seektrack.loop` con cursor default). Decisión del
+  usuario: visual-only, no scrubbable.
+
+Gaps críticos cazados en gap-check del plan y respetados: restart fuera del hilo de la señal (atómico);
+progreso acumulativo; guard de in-point≥duración; `done_` contra `media_ended` extra.
+
+Suites finales: core 671 aserciones (181 casos, sin cambios — core intacto), host 615 (156). Plugin
+desplegado 2 veces (backups `.20260715-220730.bak` y `.20260715-225053.bak`), UI (`app.js`/`styles.css`)
+copiada al `data\` instalado, OBS relanzado. **Smoke del usuario OK en ambas rondas** ("funciona todo
+perfectamente" y "va todo perfecto" tras la barra por-vuelta). `preserve_pitch` sigue como único límite
+real de ffmpeg pendiente (TODO propio).
 
 ### 2026-07-15 — Sesión 44: investigación ffmpeg + spike + diseño de loop contado / desde in-point (solo docs)
 
