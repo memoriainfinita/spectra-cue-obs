@@ -301,7 +301,7 @@ TEST_CASE("timeline group emits progress that freezes on pause", "[groups]") {
     REQUIRE(p3 == Catch::Approx(500.0 / 1100.0).margin(0.01));
 }
 
-TEST_CASE("timeline group with an indefinite child emits no progress", "[groups]") {
+TEST_CASE("timeline group with an indefinite child still ticks the playhead position", "[groups]") {
     Fixture f;
     f.fake->instance_duration = std::nullopt;  // children have no finite duration
     std::vector<Event> progress;
@@ -312,7 +312,13 @@ TEST_CASE("timeline group with an indefinite child emits no progress", "[groups]
     std::string gid = g->id;
     f.engine.trigger(gid);
     f.step(300ms);
+    // Total is indefinite, so the fraction stays 0 -- but the playhead position
+    // (elapsed ms) must still be reported so the timeline can draw the red line
+    // even when a child is broken, an image or a loop.
+    Event last{};
     bool any = false;
-    for (auto& e : progress) if (e.cue_id == gid) any = true;
-    REQUIRE_FALSE(any);
+    for (auto& e : progress) if (e.cue_id == gid) { any = true; last = e; }
+    REQUIRE(any);
+    REQUIRE(last.position == 300ms);
+    REQUIRE(last.progress == 0.0);
 }

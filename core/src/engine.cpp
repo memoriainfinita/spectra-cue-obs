@@ -34,17 +34,23 @@ void Engine::tick() {
             // snapshot, so a live edit never jumps the playhead (spec 3c-3 §5).
             if (!l->paused) l->elapsed += t - l->last_now;
             l->last_now = t;
-            if (auto total = duration_of_cue(l->snapshot); total && total->count() > 0) {
-                double p = static_cast<double>(l->elapsed.count()) / total->count();
+            // Emit the playhead position (elapsed ms) every tick, even when the
+            // total is indefinite (a broken, image or looping child): the timeline
+            // playhead tracks absolute ms, so it must show regardless. The
+            // fraction is 0 when there is no finite total to divide by.
+            auto total = duration_of_cue(l->snapshot);
+            double p = 0.0;
+            if (total && total->count() > 0) {
+                p = static_cast<double>(l->elapsed.count()) / total->count();
                 if (p > 1.0) p = 1.0;
-                Event e;
-                e.type = EventType::cue_progress;
-                e.cue_id = l->cue_id;
-                e.progress = p;
-                e.position = l->elapsed;
-                e.time = t;
-                bus_.emit(e);
             }
+            Event e;
+            e.type = EventType::cue_progress;
+            e.cue_id = l->cue_id;
+            e.progress = p;
+            e.position = l->elapsed;
+            e.time = t;
+            bus_.emit(e);
         }
     }
     reap();
@@ -55,7 +61,7 @@ void Engine::go() {
     if (!list || list->playhead_cue_id.empty()) return;
     std::string fired = list->playhead_cue_id;
     list->playhead_cue_id = next_in_sequence(*list, fired);
-    if (armed_ && armed_->first != fired) armed_.reset();
+    if (armed_ && armed_->first != fired) set_armed(std::nullopt);
     {
         Event e;
         e.type = EventType::playhead_moved;
@@ -71,7 +77,7 @@ void Engine::select(const std::string& cue_id) {
     CueList* list = show_.list_of(cue_id);
     if (!list) return;
     list->playhead_cue_id = cue_id;
-    if (armed_ && armed_->first != cue_id) armed_.reset();
+    if (armed_ && armed_->first != cue_id) set_armed(std::nullopt);
     Event e;
     e.type = EventType::playhead_moved;
     e.cue_id = cue_id;
@@ -222,7 +228,7 @@ void Engine::begin(const LivePtr& live) {
         }
         if (live->media && armed_ && armed_->first == cue.id) {
             live->media->seek(armed_->second);
-            armed_.reset();
+            set_armed(std::nullopt);
         }
         if (live->media && cue.duration_override) {
             timeline_.schedule_in(*cue.duration_override, [this, serial] {
@@ -276,7 +282,7 @@ void Engine::begin_group(const LivePtr& live) {
             start_instance(child, live->serial, live->out_of_sequence);
         if (armed_ && armed_->first == g.id) {
             Ms at = armed_->second;
-            armed_.reset();
+            set_armed(std::nullopt);
             seek_group(live, at);
         }
         break;
@@ -688,7 +694,7 @@ void Engine::seek(const std::string& cue_id, Ms position) {
     bool has_live = false;
     for (auto& l : live_of(cue_id))
         if (l->state != CueState::done) { has_live = true; break; }
-    if (!has_live) { armed_ = {cue_id, position}; return; }   // Load to Time
+    if (!has_live) { set_armed(std::make_pair(cue_id, position)); return; }   // Load to Time
 
     const Cue* cue = show_.find_cue(cue_id);
     if (cue && cue->group_mode == GroupMode::timeline) {
@@ -738,6 +744,15 @@ void Engine::emit(EventType type, const std::string& cue_id, const std::string& 
         if (!msg.empty()) line += " (" + msg + ")";
         logger_->log(timeline_.now(), line);
     }
+}
+
+void Engine::set_armed(std::optional<std::pair<std::string, Ms>> a) {
+    armed_ = std::move(a);
+    Event e;
+    e.type = EventType::cue_armed;
+    if (armed_) { e.cue_id = armed_->first; e.position = armed_->second; }
+    e.time = timeline_.now();
+    bus_.emit(e);   // empty cue_id = cleared
 }
 
 void Engine::emit_modified_if_changed(bool was_dirty) {
@@ -903,6 +918,7 @@ EngineSnapshot Engine::snapshot() const {
     snap.broken.assign(broken_.begin(), broken_.end());
     snap.transport_paused = transport_paused_;
     snap.modified = undo_stack_.is_dirty();
+    if (armed_) { snap.armed_cue_id = armed_->first; snap.armed_position = armed_->second; }
     return snap;
 }
 

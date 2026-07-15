@@ -140,6 +140,53 @@ TEST_CASE("Load to Time arms a stopped timeline group", "[seek]") {
     REQUIRE(f.fake->created.back()->seeks.back() == 500ms);
 }
 
+TEST_CASE("timeline group emits playhead position even when indefinite", "[seek]") {
+    Fixture f;
+    f.fake->instance_duration = std::nullopt;   // indefinite children -> indefinite group
+    Cue* g = build_timeline(f, 2000ms);
+    std::vector<Ms> positions;
+    f.bus.subscribe([&](const Event& e) {
+        if (e.type == EventType::cue_progress && e.cue_id == g->id)
+            positions.push_back(e.position);
+    });
+    f.engine.trigger(g->id);
+    f.step(500ms);
+    REQUIRE_FALSE(positions.empty());   // total is null, but the playhead still ticks
+    REQUIRE(positions.back() == 500ms);
+}
+
+TEST_CASE("snapshot exposes the armed offset and clears it on playhead move", "[seek]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& b = f.add_cue("2");
+    f.engine.select(a.id);
+    f.engine.seek(a.id, 400ms);            // arm a (stopped)
+    auto s1 = f.engine.snapshot();
+    REQUIRE(s1.armed_cue_id.has_value());
+    REQUIRE(*s1.armed_cue_id == a.id);
+    REQUIRE(s1.armed_position == 400ms);
+    f.engine.select(b.id);                  // move playhead -> clears
+    REQUIRE_FALSE(f.engine.snapshot().armed_cue_id.has_value());
+}
+
+TEST_CASE("arming and clearing emit cue_armed", "[seek]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& b = f.add_cue("2");
+    std::vector<std::pair<std::string, Ms>> events;
+    f.bus.subscribe([&](const Event& e) {
+        if (e.type == EventType::cue_armed) events.push_back({e.cue_id, e.position});
+    });
+    f.engine.select(a.id);
+    f.engine.seek(a.id, 400ms);            // arm -> cue_armed{a, 400}
+    REQUIRE(events.size() == 1);
+    REQUIRE(events.back().first == a.id);
+    REQUIRE(events.back().second == 400ms);
+    f.engine.select(b.id);                  // clear -> cue_armed{"", 0}
+    REQUIRE(events.size() == 2);
+    REQUIRE(events.back().first.empty());
+}
+
 TEST_CASE("moving the playhead clears an armed offset", "[seek]") {
     Fixture f;
     Cue& a = f.add_cue("1");

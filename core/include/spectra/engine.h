@@ -39,6 +39,10 @@ struct EngineSnapshot {
     std::vector<std::string> broken;
     bool transport_paused{false};
     bool modified{false};
+    // Load to Time: the start offset armed on a stopped cue, if any (spec: Timeline
+    // seek). Lets a reconnecting UI show where GO will start. Never serialized to disk.
+    std::optional<std::string> armed_cue_id;
+    Ms armed_position{0};
 };
 
 class Engine {
@@ -152,6 +156,9 @@ private:
     void begin(const LivePtr& live);           // actual start (after pre-wait)
     void begin_group(const LivePtr& live);
     void seek_group(const LivePtr& group, Ms position);
+    // Set or clear the Load-to-Time armed offset, emitting cue_armed so the UI
+    // mirrors it (empty cue_id = cleared). Single source for every armed_ change.
+    void set_armed(std::optional<std::pair<std::string, Ms>> a);
     void build_playlist_order(const LivePtr& live, const Cue& g, std::size_t boundary);
     void handle_finished(const LivePtr& live);
     void postwait_elapsed(std::uint64_t serial);
