@@ -348,6 +348,13 @@ function seekPct(cue, st) {
   const live = st.live[cue.id];
   return live && live.progress ? (live.progress * 100).toFixed(1) : "0";
 }
+// Show the progress bar whenever the cue is live (running), even with no finite
+// total: an infinite loop reports a per-pass fraction that fills and resets each
+// loop, so you can see it running and where it is. Scrub stays gated on seekable.
+function showBar(cue, st) {
+  const live = st.live[cue.id];
+  return (live && live.progress != null) || seekable(cue, st);
+}
 
 function CueRow({ cue, st, depth }) {
   const live = st.live[cue.id];
@@ -400,7 +407,9 @@ function CueRow({ cue, st, depth }) {
               onClick=${(e) => { e.stopPropagation(); store.toggleCollapsed(cue.id); }}>
               ${collapsed ? "▸" : "▾"}</span>` : null}
           ${cue.number}
-          ${seekable(cue, st) ? html`<div class="seektrack" onPointerDown=${onSeekDown}>
+          ${showBar(cue, st) ? html`<div
+              class=${"seektrack" + (seekable(cue, st) ? "" : " loop")}
+              onPointerDown=${seekable(cue, st) ? onSeekDown : null}>
               <div class="progress" style=${`width:${seekPct(cue, st)}%`}></div>
             </div>` : null}`} />
       <${EditCell} cue=${cue} field="name" start=${cue.name}

@@ -46,6 +46,8 @@ tr.cue .progress { position: absolute; left: 0; bottom: 0; height: 2px;
    double-click editable above it. */
 tr.cue .seektrack { position: absolute; left: 0; right: 0; bottom: 0;
   height: 9px; cursor: ew-resize; }
+/* Infinite loop: the bar is a per-pass running indicator, not scrubbable. */
+tr.cue .seektrack.loop { cursor: default; }
 tr.cue .seektrack .progress { pointer-events: none; }
 .badge { font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-left: 6px; }
 .badge.broken { background: var(--broken); color: #fff; }
