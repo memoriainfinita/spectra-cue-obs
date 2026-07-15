@@ -64,8 +64,10 @@ SNAPSHOT = {
     "armed": None,   # Load to Time target; set by seek_cue on a stopped cue
     "playheads": {"L": "g1b"}, "active_list_id": "L",
     "broken": ["c2"], "transport_paused": False,
-    # c1 over a minute: the list must render it as m:ss (timefmt probe)
-    "durations": {"c1": 83500, "g1a": 3000, "g1b": 3000, "g1": 4000},
+    # c1 over a minute: the list must render it as m:ss (timefmt probe).
+    # g1 has NO entry: its total is indefinite (as if a child were broken), so
+    # the ruler-scrub probe exercises the indefinite-group seek path.
+    "durations": {"c1": 83500, "g1a": 3000, "g1b": 3000},
     "natural_durations": {"c1": 83500, "g1a": 3000, "g1b": 3000},
     "modified": True, "undo_label": "Add cue 3", "redo_label": None,
     "show_path": "C:/shows/demo.spectra",

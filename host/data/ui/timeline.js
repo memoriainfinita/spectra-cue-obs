@@ -177,14 +177,16 @@ export function TimelinePanel({ st, zoom, setZoom }) {
   // Scrub the timeline: click/drag anywhere on the canvas not on a block (blocks
   // stopPropagation) maps x -> ms and seeks the focused group on release.
   const onRulerDown = (e) => {
-    if (total == null) return;
     e.preventDefault();
+    // Clamp to the total when finite; otherwise to the drawn content width, so a
+    // group with an indefinite child (broken/image/loop) is still scrubbable.
+    const maxMs = total != null ? total : contentMs;
     const canvas = e.currentTarget;             // .tl-canvas
     const rect = canvas.getBoundingClientRect();
     let ms = 0;
     const move = (ev) => {
       const x = Math.max(0, ev.clientX - rect.left);
-      ms = Math.min(total, Math.max(0, pxToMs(x, pxPerSec)));
+      ms = Math.min(maxMs, Math.max(0, pxToMs(x, pxPerSec)));
     };
     move(e);
     const up = () => {

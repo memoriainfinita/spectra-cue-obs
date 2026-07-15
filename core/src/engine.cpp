@@ -686,18 +686,22 @@ void Engine::fade_to(const std::string& cue_id, const std::string& param, double
 }
 
 void Engine::seek(const std::string& cue_id, Ms position) {
+    const Cue* cue = show_.find_cue(cue_id);
+    bool is_timeline = cue && cue->group_mode == GroupMode::timeline;
     auto total = cue_duration(cue_id);
-    if (!total) return;                       // indefinite: no scale, no-op
+    // A leaf needs a finite duration to place a seek; a timeline group reconciles
+    // its children at an absolute position, so it stays seekable even when its
+    // total is indefinite (a broken, image or looping child).
+    if (!total && !is_timeline) return;
     if (position < Ms{0}) position = Ms{0};
-    if (position > *total) position = *total;
+    if (total && position > *total) position = *total;
 
     bool has_live = false;
     for (auto& l : live_of(cue_id))
         if (l->state != CueState::done) { has_live = true; break; }
     if (!has_live) { set_armed(std::make_pair(cue_id, position)); return; }   // Load to Time
 
-    const Cue* cue = show_.find_cue(cue_id);
-    if (cue && cue->group_mode == GroupMode::timeline) {
+    if (is_timeline) {
         for (auto& g : live_of(cue_id))
             if (g->state != CueState::done) seek_group(g, position);
         return;

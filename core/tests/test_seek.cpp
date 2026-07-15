@@ -140,6 +140,25 @@ TEST_CASE("Load to Time arms a stopped timeline group", "[seek]") {
     REQUIRE(f.fake->created.back()->seeks.back() == 500ms);
 }
 
+TEST_CASE("an indefinite timeline group is still seekable (arm + reconcile)", "[seek]") {
+    Fixture f;
+    f.fake->instance_duration = std::nullopt;   // a child with no length -> group total indefinite
+    Cue* g = build_timeline(f, 2000ms);
+    REQUIRE(f.engine.cue_duration(g->id) == std::nullopt);
+
+    // Stopped: Load to Time arms (was a no-op before, blocked by the indefinite total).
+    f.engine.select(g->id);
+    f.engine.seek(g->id, 500ms);
+    REQUIRE(f.engine.snapshot().armed_cue_id.has_value());
+    REQUIRE(f.engine.snapshot().armed_position == 500ms);
+
+    // Playing: repositioning reconciles children (1.1's window [0, inf) seeked to 500).
+    f.engine.trigger(g->id);          // applies the armed 500 via seek_group
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(g->children[0].id) == 1);
+    REQUIRE(f.fake->created[0]->seeks.back() == 500ms);
+}
+
 TEST_CASE("timeline group emits playhead position even when indefinite", "[seek]") {
     Fixture f;
     f.fake->instance_duration = std::nullopt;   // indefinite children -> indefinite group

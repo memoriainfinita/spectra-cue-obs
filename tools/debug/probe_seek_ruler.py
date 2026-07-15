@@ -2,7 +2,9 @@
 # CDP probe: click the timeline ruler to seek the focused group. Opens the
 # Timeline tab, clicks the canvas at a known x, and asserts the panel emits
 # seek_cue on the group with position_ms = pxToMs(x). Reuses probe.py's scaffold.
-# Assumes dev_server on :8765 (fixture: g1b playhead -> ancestor group g1, 4000ms).
+# Assumes dev_server on :8765 (fixture: g1b playhead -> ancestor group g1, whose
+# total is indefinite -- no durations entry -- so this also proves an indefinite
+# group, as if a child were broken, stays ruler-scrubbable via the contentMs clamp).
 import json, subprocess, time, urllib.request, socket, os
 import websocket
 
