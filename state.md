@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-15 (sesión 43)
+last_updated: 2026-07-15 (sesión 44)
 ---
 
 # plugin spectra v0 — State
@@ -209,9 +209,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   smoke resuelto en la misma sesión (ver History sesión 43): playhead por ms absolutos (aparece con
   grupo indefinido), feedback de Load to Time (armed en snapshot + evento `cue_armed`), y grupo con
   hijo broken **sí** es seekable. Spec/plan en `docs/superpowers/{specs,plans}/2026-07-13-spectra-timeline-seek*`
-- [ ] Loop desde el in-point: hoy el loop reinicia desde 0 del archivo cada vuelta (limitación de
-  `looping` nativo de ffmpeg_source, sin hook por vuelta). Aceptado en v1 del in-point (slice 3c-3b);
-  implementar bien más adelante (petición del usuario, sesión 23)
+- [ ] Loop desde el in-point + `play_count` finito (N>1) — **diseñado sesión 44, ejecución inline
+  pendiente**. NO eran límites de ffmpeg (verificado en el source + spike en vivo, ver History s44):
+  el loop nativo reinicia a 0 sin hook por vuelta, pero dirigir el loop desde el host vía `media_ended`
+  (restart+seek al in-point) lo resuelve; N infinito = loop, N finito = loop contado. Costura ~44 ms
+  inapreciable. Spec/plan en `docs/superpowers/{specs,plans}/2026-07-15-spectra-loop-counted-in-point*`
+  (8 tasks TDD host-only). Aceptado en v1 del in-point (slice 3c-3b); petición del usuario sesiones 23 y 44
 - [ ] Editor de clip de audio (inspiración Reaper): con un audio seleccionado (no un grupo),
   una pestaña junto a Buses (como Timeline) con la **onda en grande**. Controles: acortar por
   ambos lados (in-point/out-point), fades in/out, loop start y release, y a futuro **keypoints
@@ -248,12 +251,56 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   "sin HTML inyectado", API estable del core sin congelar su evolución, dónde corre la UI de un plugin
   (panel CEF vs dock propio). Hacerla con el motor más asentado; mientras tanto, lo que huela a plugin
   se construye incorporado (patrón cart, sesiones 22/29). Petición del usuario (sesión 34)
-- [ ] `play_count` finito (N>1): diferido desde plan 2. Hoy la UI solo ofrece Loop (bool); el motor sigue sin "reproducir N veces" (ffmpeg_source no lo soporta). Retomar solo si se necesita repetición finita real
-- [ ] Pitch real (preserve_pitch): sin setting en ffmpeg_source (la casilla se quitó del inspector, sesión 20). Buscar otra vía (filtro/plugin de audio) si se quiere pitch preservado al cambiar velocidad
+- [ ] `play_count` finito (N>1): **fundido con "Loop desde el in-point"** (mismo mecanismo host-driven);
+  diseñado sesión 44, ver la entrada de arriba. Nota vieja "ffmpeg_source no lo soporta" era incorrecta:
+  el motor lo cuenta vía `media_ended`, no lo necesita de ffmpeg
+- [ ] Pitch real (preserve_pitch): **límite real de ffmpeg_source confirmado sesión 44** leyendo el
+  source: el `speed` reetiqueta el samplerate (`media.c`), no hay time-stretch y los `ffmpeg_options` son
+  opciones de demux (no filtros, no se puede inyectar `atempo`). Requeriría un filtro de audio de OBS con
+  time-stretch (SoundTouch/Rubber Band) o una ruta de reproducción distinta. Investigación propia aparte
 
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-15 — Sesión 44: investigación ffmpeg + spike + diseño de loop contado / desde in-point (solo docs)
+
+Investigación de las "limitaciones de ffmpeg_source" del TODO, leyendo el source real de OBS 31.1.1
+(`poc/.deps/obs-studio-31.1.1/plugins/obs-ffmpeg/obs-ffmpeg-source.c` y `shared/media-playback/.../media.c`)
+y el código host. Veredicto:
+- **Loop desde in-point** y **play_count N>1**: NO son límites de ffmpeg. El loop nativo reinicia a
+  `start_time` (=0, cableado) y no da hook por vuelta, pero con `looping=false` la señal `media_ended`
+  permite dirigir el loop desde el host. Implementables.
+- **Pitch preservado**: SÍ es límite real. El `speed` reetiqueta el samplerate (`audio.samples_per_sec =
+  sample_rate * speed/100`) → el pitch se desplaza; no hay time-stretch y los `ffmpeg_options` son
+  opciones de demux, no filtros (no se puede inyectar `atempo`). Queda fuera del slice.
+
+**Spike en OBS 32.1.1 vivo** (`tools/debug/spike_loop_seam.lua`, script Lua autónomo sobre un Media
+Source normal, sin tocar spectra; la versión .py no arrancó por config de Python):
+- Modo A (restart + seek al in-point): funciona, reentra exacto en el in-point, costura ~40-50 ms
+  (media ~44). El usuario la juzgó **inapreciable** → no hace falta vía gapless de doble fuente.
+- Modo B (seek+resume sin restart): no re-arma, descartado.
+- Loop nativo: **cero** `media_ended` por vuelta (34 s sobre archivo ~16 s) → los comentarios de código
+  que decían lo contrario están equivocados. Y volvió al principio del audio (ignora el in-point,
+  confirmado de oído).
+
+**Brainstorming → spec → plan** (todo commiteado, sin código de producción):
+- Spec `docs/superpowers/specs/2026-07-15-spectra-loop-counted-in-point-design.md` (commits `42ee3a6`,
+  `235ce81`, `b8ce793`). Gap-check en 2 pasadas: progreso acumulativo para N finito (evita diente de
+  sierra), migración legacy de `play_count` preservada, guarda in-point≥duración → broken, `done_`
+  contra `media_ended` extra, reposición vía `apply_in_point()` (contrato "seek_media solo en pausa").
+- Plan `docs/superpowers/plans/2026-07-15-spectra-loop-counted-in-point.md` (commits `6676501`,
+  `b8ce793`), 8 tasks TDD host-only. **Gap crítico cazado en el gap-check**: el restart no puede correr
+  en el hilo de la señal `media_ended` (carrera con `stop()`/`update()` del hilo engine → use-after-
+  release). Fix: la señal solo incrementa un atómico `pending_ends_`; `MediaPlayback::update()` (hilo
+  engine, tick ≤5 ms, `engine_thread.cpp:41`) procesa las pasadas. Todo el control de la source en un
+  solo hilo.
+
+**Decisión de diseño (bifurcación validada con el usuario)**: conservar el loop nativo gapless solo para
+el caso infinito-sin-in-point; host-driven cuando hay in-point o N finito.
+
+**Próxima sesión: ejecución inline del plan** (8 tasks). Al cerrar el smoke, tachar los dos TODO de abajo
+y añadir History. OBS quedó abierto con el script del spike cargado (throwaway, en `tools/debug/`).
 
 ### 2026-07-15 — Sesión 43: timeline seek ejecutado + feedback de playhead + broken seekable
 
