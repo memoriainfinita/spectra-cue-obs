@@ -103,3 +103,30 @@ TEST_CASE("video fade_to volume leaves opacity untouched") {
     REQUIRE(member->master == Catch::Approx(0.0f).margin(0.01));
     REQUIRE(member->opacity == Catch::Approx(0.8).margin(0.01));   // unchanged
 }
+
+TEST_CASE("finite play_count video cue finishes after N passes") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    Cue c = make_video("v.mp4");
+    c.params = {{"loop", false}, {"play_count", 2}};
+    CueTypeCallbacks cb;
+    int finished = 0;
+    cb.on_finished = [&] { ++finished; };
+    auto inst = type.create_instance(c, std::move(cb));
+    REQUIRE(inst->start());
+    SourceHandle h{f.member()};
+    f.obs.end_media(h); inst->update(std::chrono::milliseconds{0});
+    REQUIRE(finished == 0);
+    f.obs.end_media(h); inst->update(std::chrono::milliseconds{0});
+    REQUIRE(finished == 1);
+}
+
+TEST_CASE("video in-point past the end marks the cue broken") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    f.obs.probe_table["v.mp4"] = std::chrono::milliseconds{1000};
+    Cue c = make_video("v.mp4");
+    c.params = {{"media_in_ms", 1000}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE_FALSE(inst->start());
+}

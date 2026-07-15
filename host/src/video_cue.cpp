@@ -18,26 +18,28 @@ namespace {
 class VideoCueInstance : public spectra::CueInstance {
 public:
     VideoCueInstance(ObsBackend& obs, ChannelPool& pool, BusManager& buses, AudioParams aparams,
-                     GeometryParams geom, std::optional<Ms> duration, spectra::CueTypeCallbacks cb)
+                     GeometryParams geom, std::optional<Ms> duration, spectra::CueTypeCallbacks cb,
+                     bool startable)
         : obs_(obs), mp_(obs, pool), buses_(buses), aparams_(std::move(aparams)), geom_(geom),
-          duration_(duration), cb_(std::move(cb)), last_opacity_(geom.opacity) {}
+          duration_(duration), cb_(std::move(cb)), last_opacity_(geom.opacity), startable_(startable) {}
 
     ~VideoCueInstance() override { mp_.stop(); }
 
     bool start() override {
+        if (!startable_) return false;   // in-point past the end: broken, no restart storm
         MediaSettings s;
         s.file = aparams_.file;
         s.play_count = aparams_.play_count;
-        s.looping = aparams_.play_count == 0;
+        // Native gapless loop only when infinite AND no in-point; otherwise the
+        // host drives the loop (MediaPlayback) so it can reseat to the in-point.
+        s.looping = aparams_.play_count == 0 && aparams_.media_in == Ms{0};
         s.rate = aparams_.rate;
         s.preserve_pitch = aparams_.preserve_pitch;
         s.start_ms = aparams_.media_in;
         auto cb = cb_;
-        std::function<void()> on_ended =
-            s.looping ? std::function<void()>{}
-                      : std::function<void()>([cb] { if (cb.on_finished) cb.on_finished(); });
+        std::function<void()> on_finished = [cb] { if (cb.on_finished) cb.on_finished(); };
         master_ = aparams_.volume;
-        if (!mp_.create("spectra_video", s, std::move(on_ended)))
+        if (!mp_.create("spectra_video", s, std::move(on_finished)))
             return false;
         // Geometry BEFORE the channel (ordering contract): the backend wraps the
         // source in a private scene that must exist when the channel is assigned.
@@ -97,10 +99,14 @@ public:
             if (auto pos = mp_.media_time()) {
                 Ms played = *pos - aparams_.media_in;  // media_time is file-time
                 if (played < Ms{0}) played = Ms{0};
-                double prog = duration_ && duration_->count() > 0
-                                  ? std::min(1.0, static_cast<double>(played.count()) /
-                                                      static_cast<double>(duration_->count()))
-                                  : 0.0;
+                double prog = 0.0;
+                if (duration_ && duration_->count() > 0) {
+                    int n = aparams_.play_count < 1 ? 1 : aparams_.play_count;
+                    double per_pass = static_cast<double>(duration_->count()) / n;
+                    double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
+                    prog = std::min(1.0, (mp_.plays_done() + frac) / n);
+                    played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                }
                 cb_.on_progress(prog, played);
             }
         }
@@ -120,6 +126,7 @@ private:
     double last_opacity_{1.0};
     double master_{1.0};
     FadeRamp opacity_fade_;
+    bool startable_{true};
 };
 }  // namespace
 
@@ -169,9 +176,11 @@ std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
     const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) {
     AudioParams p = audio_params_from_cue(cue);
     GeometryParams g = geometry_params_from_cue(cue);
-    auto dur = effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count, p.media_in);
+    auto base = obs_.probe_duration(p.file);
+    auto dur = effective_media_duration(base, p.rate, p.play_count, p.media_in);
+    bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
     return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur,
-                                              std::move(callbacks));
+                                              std::move(callbacks), startable);
 }
 
 }  // namespace spectra::host
