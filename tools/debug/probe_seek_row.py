@@ -9,7 +9,7 @@ import websocket
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 URL = "http://127.0.0.1:8765/"
 PORT = 9334
-PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile")
+PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile_row")
 CUE = "g1b"   # live media cue seeded in the fixture (duration 3000ms)
 
 

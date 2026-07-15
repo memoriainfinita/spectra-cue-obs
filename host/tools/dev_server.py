@@ -61,6 +61,7 @@ SNAPSHOT = {
     # the Timeline tab still resolves via the ancestor group (option B).
     # g1b seeded live so its row renders a draggable progress bar (seek probe).
     "live": [{"cue_id": "g1b", "state": "running", "paused": False}],
+    "armed": None,   # Load to Time target; set by seek_cue on a stopped cue
     "playheads": {"L": "g1b"}, "active_list_id": "L",
     "broken": ["c2"], "transport_paused": False,
     # c1 over a minute: the list must render it as m:ss (timefmt probe)
@@ -252,8 +253,11 @@ class H(http.server.SimpleHTTPRequestHandler):
                         ev = {"type": "show_edited"}
                         self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
                         self.wfile.flush(); i += 1
-                    if tick % 5 == 0:   # heartbeat pair every 0.5 s, as before
-                        for cid in ("c1", "g1"):
+                    if tick % 5 == 0:   # heartbeat every 0.5 s, as before
+                        # c1 only: a live leaf drives its row progress. g1 stays
+                        # stopped so the Load-to-Time armed playhead can be probed
+                        # (a live group's position would otherwise win over armed).
+                        for cid in ("c1",):
                             ev = {"type": "cue_progress", "cue_id": cid, "list_id": "L",
                                   "message": "", "progress": (i % 40) / 40.0,
                                   "position": i * 100, "time": i * 100}
@@ -289,6 +293,9 @@ class H(http.server.SimpleHTTPRequestHandler):
                 # Reflect the playhead like the bridge does, so probes can put
                 # any fixture cue in the inspector.
                 SNAPSHOT["playheads"]["L"] = cmd.get("cue_id", "")
+                armed = SNAPSHOT.get("armed")
+                if armed and armed.get("cue_id") != cmd.get("cue_id", ""):
+                    SNAPSHOT["armed"] = None    # moving the playhead clears the arm
                 GENERATION += 1
             elif cmd.get("cmd") == "edit_cue":
                 # Reflect edits so conditional UI (show_when) re-renders offline.
@@ -297,12 +304,18 @@ class H(http.server.SimpleHTTPRequestHandler):
                         break
                 GENERATION += 1
             elif cmd.get("cmd") == "seek_cue":
-                # Reflect a live progress move so the row bar re-renders offline.
                 cid = cmd.get("cue_id", "")
+                pos = cmd.get("position_ms", 0)
                 total = SNAPSHOT["durations"].get(cid, 1000)
-                for l in SNAPSHOT["live"]:
-                    if l.get("cue_id") == cid:
-                        l["progress"] = min(1.0, max(0.0, cmd.get("position_ms", 0) / total))
+                live_ids = {l.get("cue_id") for l in SNAPSHOT["live"]}
+                if cid in live_ids:
+                    # Live cue: reflect the progress move so the row bar re-renders.
+                    for l in SNAPSHOT["live"]:
+                        if l.get("cue_id") == cid:
+                            l["progress"] = min(1.0, max(0.0, pos / total))
+                else:
+                    # Stopped cue: Load to Time arms a start offset (timeline playhead).
+                    SNAPSHOT["armed"] = {"cue_id": cid, "position_ms": pos}
                 GENERATION += 1
         if cmd.get("cmd") == "undo":
             resp["data"] = {"undo_label": None, "redo_label": "Add cue 3"}

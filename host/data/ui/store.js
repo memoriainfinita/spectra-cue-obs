@@ -8,7 +8,8 @@ export function createStore() {
     show: null,               // show-file schema (lists[].cues[] tree)
     playheads: {},            // list_id -> cue_id
     activeListId: "",
-    live: {},                 // cue_id -> { state, paused, progress }
+    live: {},                 // cue_id -> { state, paused, progress, position }
+    armed: null,              // Load to Time: { cueId, positionMs } or null
     broken: new Set(),
     transportPaused: false,
     durations: {},            // cue_id -> ms
@@ -44,13 +45,15 @@ export function createStore() {
     },
     applySnapshot(snap) {
       const live = {};
-      for (const l of snap.live) live[l.cue_id] = { state: l.state, paused: l.paused, progress: 0 };
+      for (const l of snap.live)
+        live[l.cue_id] = { state: l.state, paused: l.paused, progress: 0, position: 0 };
       state = {
         ...state,
         show: snap.show,
         playheads: snap.playheads,
         activeListId: snap.active_list_id,
         live,
+        armed: snap.armed ? { cueId: snap.armed.cue_id, positionMs: snap.armed.position_ms } : null,
         broken: new Set(snap.broken),
         transportPaused: snap.transport_paused,
         durations: snap.durations,
@@ -76,9 +79,11 @@ export function createStore() {
           break;
         case "cue_progress":
           // Creates the entry if absent: events are absolute states, so a
-          // missed cue_started self-heals on the next progress tick.
+          // missed cue_started self-heals on the next progress tick. position is
+          // the elapsed ms (drives the timeline playhead even when open-ended).
           live[ev.cue_id] = { state: "running", paused: false,
-                              ...(live[ev.cue_id] || {}), progress: ev.progress };
+                              ...(live[ev.cue_id] || {}),
+                              progress: ev.progress, position: ev.position };
           break;
         case "cue_paused":
           if (live[ev.cue_id]) live[ev.cue_id] = { ...live[ev.cue_id], paused: true };
@@ -94,6 +99,11 @@ export function createStore() {
           const playheads = { ...state.playheads, [ev.list_id]: ev.cue_id };
           state = { ...state, playheads }; notify(); return;
         }
+        case "cue_armed":
+          // Load to Time armed (or cleared, when cue_id is empty).
+          state = { ...state,
+                    armed: ev.cue_id ? { cueId: ev.cue_id, positionMs: ev.position } : null };
+          notify(); return;
         case "transport_paused": state = { ...state, transportPaused: true }; notify(); return;
         case "transport_resumed": state = { ...state, transportPaused: false }; notify(); return;
         case "panic": return;   // cues keep fading; each cue_stopped clears its row

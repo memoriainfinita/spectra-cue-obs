@@ -167,8 +167,13 @@ export function TimelinePanel({ st, zoom, setZoom }) {
     ...children.map((ch) => (ch.pre_wait_ms || 0) + (st.durations[ch.id] || 1000)));
   const widthPx = msToPx(contentMs, pxPerSec) + 40;
   const live = st.live[group.id];
-  const total = st.durations[group.id];       // finite total => playhead
-  const playheadPx = (live && total != null) ? msToPx(live.progress * total, pxPerSec) : null;
+  const total = st.durations[group.id];
+  // Playhead position in absolute ms: the live elapsed while running (works even
+  // when total is indefinite -- a broken/image/loop child), else the armed offset
+  // when this stopped group is the Load-to-Time target (feedback before GO).
+  const armedMs = (st.armed && st.armed.cueId === group.id) ? st.armed.positionMs : null;
+  const phMs = (live && live.position != null) ? live.position : armedMs;
+  const playheadPx = phMs != null ? msToPx(phMs, pxPerSec) : null;
   // Scrub the timeline: click/drag anywhere on the canvas not on a block (blocks
   // stopPropagation) maps x -> ms and seeks the focused group on release.
   const onRulerDown = (e) => {

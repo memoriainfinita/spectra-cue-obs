@@ -9,7 +9,7 @@ import websocket
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 URL = "http://127.0.0.1:8765/"
 PORT = 9335
-PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile")
+PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile_ruler")
 GROUP = "g1"        # ancestor timeline group resolved from the g1b playhead
 PX_PER_SEC = 100    # default zoom; pxToMs(300) = 3000ms
 CLICK_X = 300
