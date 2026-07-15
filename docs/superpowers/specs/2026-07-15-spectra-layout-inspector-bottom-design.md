@@ -58,28 +58,52 @@ Orden: **Inspector | Timeline | Buses**.
 - **Timeline**: disponible solo con grupo timeline seleccionado (`timelineAvailable`), igual que hoy.
 - **Buses**: siempre disponible.
 
-Pestaña por defecto al cargar: **Inspector**.
+Pestaña por defecto al cargar: **Inspector** (`uiState.bottomTab` inicial `"inspector"`; no se persiste, arranca ahí cada carga).
+
+Resolución de la pestaña activa (sustituye la lógica actual de `BottomPanel`, `app.js:497`, que cae a `buses`): honrar `uiState.bottomTab` ∈ {`inspector`, `timeline`, `buses`}; si vale `"timeline"` pero `!timelineAvailable`, caer a **`inspector`** (no a `buses`).
+
+### Modelo de selección (verificado en código)
+
+No hay estado de "selección" separado: la cue que refleja el inspector es el **playhead de la lista activa**, `st.playheads[st.activeListId]` (`inspector.js:300-301`). En modo edición de Action Buttons con un botón seleccionado (`uiState.abSelected`), el inspector muestra la cue de ese botón en su lugar (`inspector.js:294-298`, prop `abSelected` en `app.js:556`).
+
+El playhead cambia por dos vías, ambas emiten `playhead_moved`:
+- **Selección manual**: click de fila → `postCmd("select", …)` (`app.js:400`); flechas ↑/↓ → `postCmd("select", …)` (`app.js:631`).
+- **Avance por transporte**: GO → `postCmd("go")` (`app.js:622`) fija y avanza el playhead.
+
+Como ambas producen el mismo evento, el auto-focus **no puede** engancharse a `playhead_moved` ni a un watcher del estado `playheads`: se dispararía en cada GO durante el show y sacaría al usuario de Buses/Timeline. Debe engancharse en los **sitios de origen** de la selección manual.
 
 ### Comportamiento al cambiar de selección
 
 - Las pestañas por-selección (Inspector, Timeline) reflejan la cue/grupo seleccionado (el inspector ya lo hace por dato; no requiere lógica nueva).
-- **Auto-focus a Inspector** al cambiar de selección **solo si** la pestaña activa es una por-selección (Inspector o Timeline). Si la activa es Buses (global), la selección no cambia de pestaña.
-- Decisión: resuelve el caso de uso de editar rápido sin sacar al usuario del mixer global mientras trabaja en él.
+- **Auto-focus a Inspector** solo en **selección iniciada por el usuario**:
+  - los dos sitios que emiten `select` (click de fila `app.js:400`, navegación con flechas `app.js:631`);
+  - seleccionar un Action Button en modo edición (cambio de `uiState.abSelected` por click del usuario).
+- **Nunca** por `playhead_moved` derivado de GO / transporte (el avance del playhead en reproducción jamás cambia de pestaña).
+- **Guarda**: el cambio a Inspector solo ocurre si la pestaña activa es una por-selección (Inspector o Timeline). Si la activa es Buses (global), la selección manual no cambia de pestaña. Preserva el mixer global mientras el usuario trabaja en él.
 
 ### Cambios de estructura
 
 Retirar del lateral derecho:
 - Columna `Inspector` de `main-row` (`app.js:553-556`).
-- Divisor de ancho del inspector: `onInspectorResizeDown` (`app.js:513-524`), variable CSS `--inspector-w`, uso de `effInspW`.
-- `clampInspectorWidth`, `inspectorWidth`, `inspectorHidden` de `layout.mjs` (constantes INSP_MIN/MAX, campos de `LAYOUT_DEFAULTS`/`parseLayout`/`serializeLayout`). El ocultado del inspector queda subsumido en `bottomHidden` (es una pestaña del panel inferior).
+- Divisor de ancho del inspector: `onInspectorResizeDown` (`app.js:513-524`), variable CSS `--inspector-w`, uso de `effInspW` (`app.js:543-544`).
+- `clampInspectorWidth`, `inspectorWidth`, `inspectorHidden` de `layout.mjs` (constantes INSP_MIN/MAX, campos de `LAYOUT_DEFAULTS`/`parseLayout`/`serializeLayout`).
+- **Botón toggle del inspector**: el view-toggle `toggle_inspector` del Transport (`app.js:260-262`) y su string `S.toggle_inspector` (`strings.json`). Ya no aplica ocultar "solo el inspector": es una pestaña. Conservar `toggle_buttons` y `toggle_bottom` (este último oculta todo el panel inferior). El ocultado del inspector queda subsumido en cambiar de pestaña o en `bottomHidden`.
 
 Añadir en `BottomPanel`:
-- Tercera pestaña `inspector`, renderizando `<Inspector>` (misma prop `abSelected` que hoy recibe para el modo edición de Action Buttons).
-- `uiState.bottomTab` admite `"inspector"`; default inicial `"inspector"`.
+- Tercera pestaña `inspector`, renderizando `<Inspector>` con la misma prop `abSelected` que hoy calcula `App` (`app.js:556`): `(uiState.abEdit && !L.buttonsHidden) ? uiState.abSelected : null`. Esa lógica se traslada al render de la pestaña Inspector dentro de `BottomPanel`.
+- Botón de pestaña Inspector como primero en `bottom-tabs`; `uiState.bottomTab` admite `"inspector"`.
+
+### Interacción con el modo edición de Action Buttons
+
+Con `uiState.abEdit` activo y un botón seleccionado, el inspector muestra la cue del botón. Al vivir el inspector en una pestaña, seleccionar un botón debe **enfocar la pestaña Inspector** (misma regla de auto-focus por acción del usuario), o el usuario no vería la superficie que está editando. Sin esto, editar un botón desde Buses/Timeline no mostraría nada.
 
 ### Reflow del inspector (CSS)
 
-El inspector pasa de columna alta-estrecha (~320px de ancho, alto de ventana) a franja ancha-baja (ancho de ventana, `bottomHeight` ~220px). Sus campos deben reflowar horizontalmente (multi-columna) para aprovechar el ancho y no exigir scroll vertical excesivo. Trabajo de CSS; sin cambios de lógica ni de los componentes de campo.
+El inspector pasa de columna alta-estrecha (`.inspector { width: var(--inspector-w); overflow-y:auto }`, `styles.css:92`) a franja ancha-baja dentro de `.bottom-panel` (ancho completo, alto `bottomHeight` ~220px). Cambios de CSS:
+- Variante de `.inspector` para el panel inferior: `width:auto; flex:1` en lugar del ancho fijo.
+- Reflow horizontal de `.insp-fields` (hoy cada label es `grid-template-columns: 110px 1fr` apilado, `styles.css:102`): disponerlos en varias columnas para aprovechar el ancho y evitar scroll vertical excesivo.
+
+Sin cambios de lógica ni en los componentes de campo.
 
 ### Migración de layout persistido
 
@@ -94,7 +118,12 @@ El inspector pasa de columna alta-estrecha (~320px de ancho, alto de ventana) a 
 ## Testing
 
 - Tests node existentes de `layout.mjs` (clamps/parse/serialize): actualizar a la forma sin `inspectorWidth`/`inspectorHidden`; deben seguir verdes.
-- Sonda CDP offline contra `dev_server`: seleccionar una cue → la pestaña Inspector refleja sus campos; cambiar a Buses y seleccionar otra cue → sigue en Buses (no auto-focus); Timeline disponible solo con grupo timeline.
+- Sonda CDP offline contra `dev_server`, casos clave:
+  - Selección manual de cue (click) estando en Inspector o Timeline → pestaña Inspector con los campos de la cue.
+  - Estando en **Buses**, click en otra cue → **sigue en Buses** (guarda; no auto-focus).
+  - **GO** avanzando el playhead → la pestaña activa **no cambia** (regresión crítica del auto-focus; el evento `playhead_moved` de GO no debe conmutar pestaña).
+  - Pestaña `timeline` con selección no-timeline → cae a **Inspector** (no a Buses).
+  - Modo edición de Action Buttons: seleccionar un botón enfoca Inspector y muestra la cue del botón.
 - Smoke del usuario en OBS.
 
 ## Riesgo
