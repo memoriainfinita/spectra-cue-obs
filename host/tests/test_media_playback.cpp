@@ -201,3 +201,68 @@ TEST_CASE("MediaPlayback::seek leaves a paused source paused", "[media_playback]
     REQUIRE(ops == std::vector<std::string>{"pause", "seek"});   // no resume
     REQUIRE(obs.sources.back()->paused == true);
 }
+
+TEST_CASE("MediaPlayback finite play_count loops then fires on_finished once", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav"; s.play_count = 3; s.start_ms = 200ms;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+    obs.rec(h)->media_ops.clear();
+    obs.end_media(h); mp.update(0ms);       // pass 1 ends -> restart+seek
+    REQUIRE(finished == 0);
+    REQUIRE(obs.rec(h)->time == 200ms);     // reseated to in-point
+    REQUIRE(mp.plays_done() == 1);
+    obs.end_media(h); mp.update(0ms);       // pass 2
+    REQUIRE(finished == 0);
+    obs.end_media(h); mp.update(0ms);       // pass 3 -> true end
+    REQUIRE(finished == 1);
+    obs.end_media(h); mp.update(0ms);       // extra -> no re-fire
+    REQUIRE(finished == 1);
+}
+
+TEST_CASE("MediaPlayback infinite loop with in-point never finishes", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav"; s.play_count = 0; s.looping = false; s.start_ms = 500ms;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+    for (int i = 0; i < 5; ++i) { obs.end_media(h); mp.update(0ms); }
+    REQUIRE(finished == 0);
+    REQUIRE(obs.rec(h)->time == 500ms);
+}
+
+TEST_CASE("MediaPlayback native infinite loop wires no ended signal", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav"; s.play_count = 0; s.looping = true; s.start_ms = 0ms;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    obs.end_media(mp.handle()); mp.update(0ms);   // empty on_ended -> nothing bumped
+    REQUIRE(finished == 0);
+}
+
+TEST_CASE("MediaPlayback single play fires on_finished at first end", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav"; s.play_count = 1;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    obs.end_media(mp.handle()); mp.update(0ms);
+    REQUIRE(finished == 1);
+}
+
+TEST_CASE("MediaPlayback pass end is a no-op after stop", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav"; s.play_count = 3;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto* rec = obs.sources.back().get();
+    mp.stop();                              // releases the handle (handle_ = null)
+    if (rec->on_ended) rec->on_ended();     // media_ended racing after stop: bumps atomic
+    mp.update(0ms);                         // processed on engine thread: handle_ null -> guarded
+    REQUIRE(finished == 0);                 // no crash, no fire
+}

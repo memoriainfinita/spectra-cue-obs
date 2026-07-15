@@ -14,20 +14,30 @@ std::optional<Ms> effective_media_duration(std::optional<Ms> base, double rate, 
 }
 
 bool MediaPlayback::create(const std::string& name, const MediaSettings& s,
-                           std::function<void()> on_ended) {
+                           std::function<void()> on_finished) {
     if (!pool_) return false;                      // channel mode requires a pool
     auto ch = pool_->acquire();
     if (!ch) return false;                         // pool exhausted -> caller marks cue broken
     channel_ = *ch;
-    handle_ = obs_.create_media_source(name, s, std::move(on_ended));
+    play_count_ = s.play_count;
+    on_finished_ = std::move(on_finished);
+    // Native infinite loop (no in-point): let ffmpeg loop gaplessly, no signal.
+    // Otherwise the signal only bumps the atomic; update() (engine thread) loops.
+    std::function<void()> ended =
+        s.looping ? std::function<void()>{} : [this] { pending_ends_.fetch_add(1); };
+    handle_ = obs_.create_media_source(name, s, std::move(ended));
     if (!handle_) { pool_->release(channel_); channel_ = -1; return false; }
     start_ms_ = s.start_ms;
     return true;
 }
 
 bool MediaPlayback::create_for_bus(const std::string& name, const MediaSettings& s,
-                                   std::function<void()> on_ended) {
-    handle_ = obs_.create_media_source(name, s, std::move(on_ended));
+                                   std::function<void()> on_finished) {
+    play_count_ = s.play_count;
+    on_finished_ = std::move(on_finished);
+    std::function<void()> ended =
+        s.looping ? std::function<void()>{} : [this] { pending_ends_.fetch_add(1); };
+    handle_ = obs_.create_media_source(name, s, std::move(ended));
     start_ms_ = s.start_ms;
     return static_cast<bool>(handle_);
 }

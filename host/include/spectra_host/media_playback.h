@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <string>
@@ -31,11 +32,14 @@ public:
     MediaPlayback(const MediaPlayback&) = delete;
     MediaPlayback& operator=(const MediaPlayback&) = delete;
 
+    // on_finished fires once at the true end of the cue (after all passes). The
+    // host drives the loop from the media_ended signal; only a native infinite
+    // loop with no in-point (settings.looping) leaves the loop to ffmpeg.
     bool create(const std::string& name, const MediaSettings& settings,
-                std::function<void()> on_ended);
+                std::function<void()> on_finished);
     // Bus mode (spec 3b §A): the source is a private bus member, no channel.
     bool create_for_bus(const std::string& name, const MediaSettings& settings,
-                        std::function<void()> on_ended);
+                        std::function<void()> on_finished);
     // Bus mode: attach this member to one send bus with its trim. Call once per send.
     void attach_send(SourceHandle bus, float trim) {
         if (!handle_ || !bus) return;
@@ -50,6 +54,7 @@ public:
         last_volume_ = v;
     }
     SourceHandle handle() const { return handle_; }
+    int plays_done() const { return plays_done_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
     // Apply the media in-point (after attach): pause the backing media (this opens
     // the file synchronously), seek while paused (the demux thread honors a paused
@@ -95,6 +100,19 @@ public:
 
     // Advance the volume fade on the engine clock; no-op while paused.
     void update(spectra::Ms engine_now) {
+        // Process media passes that ended since the last tick. The media_ended
+        // signal (OBS thread) only bumped pending_ends_; all source control stays
+        // on this (engine) thread. Reseat to the in-point between passes.
+        for (int n = pending_ends_.exchange(0); n > 0 && handle_ && !done_; --n) {
+            ++plays_done_;
+            if (play_count_ != 0 && plays_done_ >= play_count_) {
+                done_ = true;
+                if (on_finished_) on_finished_();
+            } else {
+                obs_.media_restart(handle_);
+                apply_in_point();
+            }
+        }
         if (paused_ || !handle_ || !vol_.active()) return;
         double v = vol_.advance(engine_now);
         if (!buses_.empty()) obs_.set_source_master(handle_, static_cast<float>(v));
@@ -112,6 +130,11 @@ private:
     bool paused_{false};
     double last_volume_{1.0};
     FadeRamp vol_;
+    int play_count_{1};       // 0 = infinite; drives the host loop
+    int plays_done_{0};
+    bool done_{false};        // true once on_finished_ fired (guards extra passes)
+    std::atomic<int> pending_ends_{0};    // bumped by the media_ended signal (OBS thread)
+    std::function<void()> on_finished_;   // true end of the cue (marshaled by the engine)
 };
 
 }  // namespace spectra::host
