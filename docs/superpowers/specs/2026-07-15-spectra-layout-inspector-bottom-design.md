@@ -66,20 +66,16 @@ Resolución de la pestaña activa (sustituye la lógica actual de `BottomPanel`,
 
 No hay estado de "selección" separado: la cue que refleja el inspector es el **playhead de la lista activa**, `st.playheads[st.activeListId]` (`inspector.js:300-301`). En modo edición de Action Buttons con un botón seleccionado (`uiState.abSelected`), el inspector muestra la cue de ese botón en su lugar (`inspector.js:294-298`, prop `abSelected` en `app.js:556`).
 
-El playhead cambia por dos vías, ambas emiten `playhead_moved`:
-- **Selección manual**: click de fila → `postCmd("select", …)` (`app.js:400`); flechas ↑/↓ → `postCmd("select", …)` (`app.js:631`).
-- **Avance por transporte**: GO → `postCmd("go")` (`app.js:622`) fija y avanza el playhead.
+El playhead cambia por selección manual (click de fila `app.js:400`, flechas ↑/↓ `app.js:631`, ambas `postCmd("select", …)`) y por avance de transporte (GO `app.js:622`). Ambas emiten `playhead_moved` y actualizan `st.playheads`. Como el contenido de las pestañas por-selección sigue ese estado por dato, **no hace falta distinguirlas**: la pestaña activa nunca cambia por sí sola (ver comportamiento sticky), así que el avance por GO solo refresca el contenido, jamás la pestaña.
 
-Como ambas producen el mismo evento, el auto-focus **no puede** engancharse a `playhead_moved` ni a un watcher del estado `playheads`: se dispararía en cada GO durante el show y sacaría al usuario de Buses/Timeline. Debe engancharse en los **sitios de origen** de la selección manual.
+### Comportamiento al cambiar de selección (pestaña sticky)
 
-### Comportamiento al cambiar de selección
+Modelo QLab, confirmado por el usuario desde su uso: al cambiar de cue, **la pestaña activa se mantiene**; solo cambia el contenido para reflejar la nueva selección. Editar en cadena (p.ej. el Timeline de varias cues seguidas) no obliga a re-seleccionar pestaña.
 
-- Las pestañas por-selección (Inspector, Timeline) reflejan la cue/grupo seleccionado (el inspector ya lo hace por dato; no requiere lógica nueva).
-- **Auto-focus a Inspector** solo en **selección iniciada por el usuario**:
-  - los dos sitios que emiten `select` (click de fila `app.js:400`, navegación con flechas `app.js:631`);
-  - seleccionar un Action Button en modo edición (cambio de `uiState.abSelected` por click del usuario).
-- **Nunca** por `playhead_moved` derivado de GO / transporte (el avance del playhead en reproducción jamás cambia de pestaña).
-- **Guarda**: el cambio a Inspector solo ocurre si la pestaña activa es una por-selección (Inspector o Timeline). Si la activa es Buses (global), la selección manual no cambia de pestaña. Preserva el mixer global mientras el usuario trabaja en él.
+- **Sin auto-focus.** La pestaña activa nunca conmuta por un cambio de selección ni por GO.
+- Inspector y Timeline reflejan la selección actual (el inspector ya lo hace por dato; sin lógica nueva).
+- **Único fallback**: si la pestaña activa deja de aplicar a la nueva selección — estás en `timeline` y la nueva selección no tiene grupo timeline (`!timelineAvailable`) — cae a **Inspector**. Es la misma resolución del apartado anterior, no una regla aparte.
+- **Excepción de entrada a edición de Action Buttons**: **entrar** en modo edición de botones (`uiState.abEdit` pasa a true) enfoca Inspector **una vez**. No por cada botón seleccionado: dentro del modo, sticky como todo lo demás. Sin esto, editar un botón desde Buses/Timeline no mostraría nada.
 
 ### Cambios de estructura
 
@@ -92,10 +88,6 @@ Retirar del lateral derecho:
 Añadir en `BottomPanel`:
 - Tercera pestaña `inspector`, renderizando `<Inspector>` con la misma prop `abSelected` que hoy calcula `App` (`app.js:556`): `(uiState.abEdit && !L.buttonsHidden) ? uiState.abSelected : null`. Esa lógica se traslada al render de la pestaña Inspector dentro de `BottomPanel`.
 - Botón de pestaña Inspector como primero en `bottom-tabs`; `uiState.bottomTab` admite `"inspector"`.
-
-### Interacción con el modo edición de Action Buttons
-
-Con `uiState.abEdit` activo y un botón seleccionado, el inspector muestra la cue del botón. Al vivir el inspector en una pestaña, seleccionar un botón debe **enfocar la pestaña Inspector** (misma regla de auto-focus por acción del usuario), o el usuario no vería la superficie que está editando. Sin esto, editar un botón desde Buses/Timeline no mostraría nada.
 
 ### Reflow del inspector (CSS)
 
@@ -119,11 +111,11 @@ Sin cambios de lógica ni en los componentes de campo.
 
 - Tests node existentes de `layout.mjs` (clamps/parse/serialize): actualizar a la forma sin `inspectorWidth`/`inspectorHidden`; deben seguir verdes.
 - Sonda CDP offline contra `dev_server`, casos clave:
-  - Selección manual de cue (click) estando en Inspector o Timeline → pestaña Inspector con los campos de la cue.
-  - Estando en **Buses**, click en otra cue → **sigue en Buses** (guarda; no auto-focus).
-  - **GO** avanzando el playhead → la pestaña activa **no cambia** (regresión crítica del auto-focus; el evento `playhead_moved` de GO no debe conmutar pestaña).
-  - Pestaña `timeline` con selección no-timeline → cae a **Inspector** (no a Buses).
-  - Modo edición de Action Buttons: seleccionar un botón enfoca Inspector y muestra la cue del botón.
+  - Pestaña sticky: estando en **Buses**, seleccionar otra cue → **sigue en Buses**, solo cambia el contenido de las pestañas por-selección. Igual desde Timeline entre grupos timeline sucesivos → **sigue en Timeline**, contenido actualizado.
+  - **GO** avanzando el playhead → la pestaña activa **no cambia** (solo refresca contenido).
+  - Fallback: en pestaña `timeline`, seleccionar una cue sin grupo timeline → cae a **Inspector** (no a Buses).
+  - Inspector en pestaña refleja los campos de la cue seleccionada.
+  - Entrar en modo edición de Action Buttons enfoca Inspector una vez; seleccionar botones dentro del modo no vuelve a conmutar.
 - Smoke del usuario en OBS.
 
 ## Riesgo
