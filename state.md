@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-13 (sesión 41)
+last_updated: 2026-07-15 (sesión 43)
 ---
 
 # plugin spectra v0 — State
@@ -199,10 +199,16 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   recorre el árbol; hijas heredan el prefijo del grupo (2 → 2.1, 2.2; subgrupo 2.2 → 2.21) vía
   `child_suffix` (sufijos sin cero final: la normalización decimal recortaría y fusionaría ramas).
   Undo restaura todo el árbol. Smoke del usuario OK
-- [ ] Timeline seek (scrubbing): clic en la regla para mover el playhead. Diferido en sesión 23
-  (petición del usuario). Necesita `Engine::seek_group` (recolocar acumulador + seek/start/stop
-  por hija), `CueInstance::seek` → `obs_source_media_set_time`, comando `seek_cue` en el bridge y
-  clic en la regla en la UI. Slice propio con spec
+- [x] Timeline seek (scrubbing): **diseñado sesión 42, ejecutado sesión 43** (13 commits
+  `4187524`…`db801c5`). `CueInstance::seek` → `MediaPlayback::seek` (reusa el gate del in-point
+  pause→seek→resume, offset por el in-point); `Engine::seek` maneja hoja viva, reconciliación de
+  grupo timeline (`seek_group`: hijo en ventana se reposiciona en sitio, pasado para, futuro
+  reprograma a `off−T`) y **Load to Time** (offset `armed_` aplicado en `begin`/`begin_group`,
+  limpiado al mover el playhead); comando bridge `seek_cue`; scrub de la barra de fila y de la
+  regla del timeline (commit al soltar), sondas CDP offline. Smoke del usuario OK. Feedback del
+  smoke resuelto en la misma sesión (ver History sesión 43): playhead por ms absolutos (aparece con
+  grupo indefinido), feedback de Load to Time (armed en snapshot + evento `cue_armed`), y grupo con
+  hijo broken **sí** es seekable. Spec/plan en `docs/superpowers/{specs,plans}/2026-07-13-spectra-timeline-seek*`
 - [ ] Loop desde el in-point: hoy el loop reinicia desde 0 del archivo cada vuelta (limitación de
   `looping` nativo de ffmpeg_source, sin hook por vuelta). Aceptado en v1 del in-point (slice 3c-3b);
   implementar bien más adelante (petición del usuario, sesión 23)
@@ -248,6 +254,49 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-15 — Sesión 43: timeline seek ejecutado + feedback de playhead + broken seekable
+
+Ejecución inline del plan de timeline seek (10 tasks TDD) más dos rondas de arreglos salidos del
+smoke del usuario. Interfaces verificadas contra el código real antes de cada task.
+
+- **Seek base (Tasks 1-9, commits `4187524`…`d78f6f9` + `cbb6cf9`/`6f198d3`)**: `CueInstance::seek`
+  virtual → `MediaPlayback::seek` (reusa el gate del in-point, `t + start_ms_`) → override en
+  audio/video; `Engine::seek` (hoja viva; `seek_group` reconcilia hijos de grupo timeline;
+  Load-to-Time con `armed_` aplicado en `begin`/`begin_group`); `start_instance` con `delay_override`;
+  comando bridge `seek_cue`; UI scrub de barra de fila y regla (commit al soltar). Desviaciones del
+  plan: `test_media_playback.cpp` ya existía (ampliado); las sondas viven en `tools/debug/` (no
+  `host/tools/debug/`); el `live` del dev_server es lista, no dict; las sondas necesitaban desactivar
+  la caché del `cdp_profile` (`Page.reload{ignoreCache}`) — el ruler pasó de FAIL a PASS. **Smoke del
+  usuario OK.**
+- **Feedback de playhead (commits `d58c76b`/`ecfa857`/`e00c66f`)**: el smoke destapó que (1) con una
+  cue broken en el grupo no salía la línea roja, y (2) un grupo parado no daba feedback de dónde
+  arrancaría. Raíz común: el playhead se dibujaba por `progress × total`, que falla sin `total`. Fix:
+  el grupo timeline emite `cue_progress` con `position=elapsed` **siempre** (aunque el total sea
+  indefinido: hijo broken/imagen/loop); `armed_` se expone en el `EngineSnapshot` y se refleja en
+  vivo con un evento nuevo `EventType::cue_armed` (patrón snapshot+evento, como el playhead); la UI
+  pinta la línea por ms absolutos (`live.position`, si no `armed`). Centralizado en `Engine::set_armed`.
+  Un test viejo (`timeline group ... emits no progress`) se actualizó al nuevo contrato. Sonda nueva
+  `probe_seek_armed`. **Smoke OK.**
+- **Broken seekable (commit `db801c5`)**: el smoke destapó que un grupo con hijo broken no dejaba ni
+  preposicionar ni reposicionar. `Engine::seek` cortaba con `if (!total) return`. Fix: solo las
+  **hojas** exigen duración finita; un grupo timeline reconcilia por posición absoluta sin total. La
+  regla (`onRulerDown`) relaja el clamp a `contentMs` cuando el total es indefinido. `probe_seek_ruler`
+  corre ahora contra un `g1` sin duración (con el guard viejo no habría posteado). **Smoke: "funciona
+  todo".**
+
+Suites finales: core 671 aserciones (181 casos), host 566 (140). 3 sondas CDP offline PASS (cada una
+con su perfil CDP; recordar reiniciar el dev_server entre sondas — el SNAPSHOT muta). Plugin desplegado
+3 veces (backups `.20260713-215923`, `.20260715-164231`, `.20260715-165931`).
+
+### 2026-07-13 — Sesión 42: diseño de timeline seek (spec + plan), sin código de producción
+
+Brainstorming → spec → plan de "Timeline seek / scrubbing" (commits `2f61ff4`/`a5316e6`/`ddb9b52`/
+`c0ae2c0`, solo docs). La sesión se cerró **sin registrar History ni tocar el TODO** — de ahí que el
+state marcara sesión 41 al abrir la 43. Spec `docs/superpowers/specs/2026-07-13-spectra-timeline-seek-design.md`,
+plan `docs/superpowers/plans/2026-07-13-spectra-timeline-seek.md` (10 tasks TDD). Decisiones: seek en
+vivo (hoja + grupo) y Load to Time; primitivo `Engine::seek` que reposiciona si hay instancia viva o
+arma un offset transitorio si no; scrub por barra de fila y regla, commit al soltar. Ejecutado en la 43.
 
 ### 2026-07-13 — Sesión 41: multi-bus sends ejecutado (gap-check nº6 cerrado)
 
