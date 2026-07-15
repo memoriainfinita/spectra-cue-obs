@@ -10,7 +10,7 @@ std::optional<Ms> effective_media_duration(std::optional<Ms> base, double rate, 
     if (!base || play_count == 0 || rate <= 0.0) return std::nullopt;  // infinite/unknown
     long long usable = base->count() - media_in.count();
     if (usable <= 0) return std::nullopt;                              // in-point past the end
-    return Ms{static_cast<long long>(static_cast<double>(usable) / rate)};
+    return Ms{static_cast<long long>(static_cast<double>(usable) * play_count / rate)};
 }
 
 bool MediaPlayback::create(const std::string& name, const MediaSettings& s,

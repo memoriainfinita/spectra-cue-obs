@@ -27,6 +27,18 @@ TEST_CASE("effective_media_duration subtracts the in-point") {
     REQUIRE_FALSE(effective_media_duration(ms{10000}, 1.0, 0, ms{4000}).has_value());
 }
 
+TEST_CASE("effective_media_duration multiplies the usable window by finite play_count") {
+    using ms = std::chrono::milliseconds;
+    // 10s file, in-point 4s, rate 1, 3 plays -> 3 * 6000 = 18000
+    REQUIRE(effective_media_duration(ms{10000}, 1.0, 3, ms{4000}) == ms{18000});
+    // rate 2 halves each pass: 3 * (6000/2) = 9000
+    REQUIRE(effective_media_duration(ms{10000}, 2.0, 3, ms{4000}) == ms{9000});
+    // single play unchanged
+    REQUIRE(effective_media_duration(ms{1000}, 1.0, 1, ms{0}) == ms{1000});
+    // infinite stays unknown
+    REQUIRE_FALSE(effective_media_duration(ms{1000}, 1.0, 0, ms{0}).has_value());
+}
+
 TEST_CASE("media playback: create acquires a channel and configures, attach assigns it") {
     FakeObsBackend obs; ChannelPool pool(50, 55);
     MediaPlayback mp(obs, pool);

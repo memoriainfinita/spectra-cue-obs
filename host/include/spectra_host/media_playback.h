@@ -11,10 +11,9 @@
 
 namespace spectra::host {
 
-// Effective duration from a probed base and rate, minus the media in-point.
-// play_count 0 = infinite loop (unknown duration); any other value plays once in
-// this slice (finite N>1 is a later task, so duration must not claim N x). An
-// in-point at/past the end also yields nullopt (no usable window, never zero).
+// Effective duration from a probed base and rate, minus the media in-point,
+// times the play count. play_count 0 = infinite loop (unknown duration) -> nullopt.
+// An in-point at/past the end also yields nullopt (no usable window, never zero).
 std::optional<spectra::Ms> effective_media_duration(std::optional<spectra::Ms> base,
                                                     double rate, int play_count,
                                                     spectra::Ms media_in);
