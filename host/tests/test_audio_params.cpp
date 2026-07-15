@@ -40,6 +40,18 @@ TEST_CASE("loop defaults to play-once when unset") {
     REQUIRE(audio_params_from_cue(c).play_count == 1);
 }
 
+TEST_CASE("new schema honors finite play_count") {
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.params = {{"loop", false}, {"play_count", 3}};
+    REQUIRE(audio_params_from_cue(c).play_count == 3);
+    c.params = {{"loop", true}, {"play_count", 3}};   // loop wins
+    REQUIRE(audio_params_from_cue(c).play_count == 0);
+    c.params = {{"loop", false}};                     // absent count -> 1
+    REQUIRE(audio_params_from_cue(c).play_count == 1);
+    c.params = {{"loop", false}, {"play_count", 0}};  // 0 with loop off -> clamp to 1
+    REQUIRE(audio_params_from_cue(c).play_count == 1);
+}
+
 TEST_CASE("params default to main bus at full volume") {
     spectra::Cue c = spectra::Cue::make("1", "audio");
     c.target = "a.wav";

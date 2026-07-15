@@ -10,12 +10,15 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
     AudioParams p;
     p.file = cue.target;
     const auto& j = cue.params;
-    // Playback is a bool "loop": ffmpeg_source has no native "play N times"
-    // (finite N deferred), so only loop-vs-once is meaningful. Legacy shows
-    // stored an int play_count where 0 meant loop and anything else meant once.
-    bool loop = j.contains("loop") ? j.value("loop", false)
-                                   : j.value("play_count", 1) == 0;
-    p.play_count = loop ? 0 : 1;
+    // Playback count. New schema: an explicit "loop" bool (infinite = 0) plus an
+    // optional finite "play_count" (>=1). Legacy shows (no "loop" key) stored an
+    // int play_count where 0 meant loop and anything else meant a single play;
+    // that mapping is preserved so old shows are unchanged.
+    if (j.contains("loop")) {
+        p.play_count = j.value("loop", false) ? 0 : std::max(1, j.value("play_count", 1));
+    } else {
+        p.play_count = j.value("play_count", 1) == 0 ? 0 : 1;
+    }
     p.rate = j.value("rate", 1.0);
     p.preserve_pitch = j.value("preserve_pitch", true);
     // Multi-bus sends (spec 2026-07-13). Migration: an explicit "sends" wins;
