@@ -255,10 +255,6 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   se construye incorporado (patrón cart, sesiones 22/29). Petición del usuario (sesión 34)
 - [x] `play_count` finito (N>1): **fundido con "Loop desde el in-point"**, ejecutado sesión 45 (ver
   la entrada de arriba). El motor lo cuenta vía `media_ended`, no lo necesita de ffmpeg
-- [ ] Pitch real (preserve_pitch): **límite real de ffmpeg_source confirmado sesión 44** leyendo el
-  source: el `speed` reetiqueta el samplerate (`media.c`), no hay time-stretch y los `ffmpeg_options` son
-  opciones de demux (no filtros, no se puede inyectar `atempo`). Requeriría un filtro de audio de OBS con
-  time-stretch (SoundTouch/Rubber Band) o una ruta de reproducción distinta. Investigación propia aparte
 
 ## History
 
