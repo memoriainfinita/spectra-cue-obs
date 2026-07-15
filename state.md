@@ -247,6 +247,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   editor de sends en el inspector (`Dropdown` propio + faders unity). Spec/plan en
   `docs/superpowers/{specs,plans}/2026-07-13-spectra-multi-bus-sends*`. Smoke del usuario OK
   ("funciona todo perfectamente")
+- [ ] Investigar iconos por tipo de cue: añadir una columna de icono a la cuelist para ver de un
+  vistazo el tipo de cada cue (audio/vídeo/imagen/control/grupo). Investigar set de iconos (open
+  source, licencia) y cómo servirlos en el CEF sin dependencias externas. Petición del usuario (sesión 46)
 - [ ] Sesión de análisis "ejes de extensibilidad de spectra" (brainstorming + spec propia): el usuario
   quiere que los plugins de terceros puedan añadir no solo cue-types (único eje hoy, `diseno.md` §2)
   sino también superficies de UI y funcionalidad de core. Preguntas de fondo: UI de terceros sin romper
