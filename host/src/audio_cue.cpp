@@ -16,27 +16,26 @@ namespace {
 class AudioCueInstance : public spectra::CueInstance {
 public:
     AudioCueInstance(ObsBackend& obs, BusManager& buses, AudioParams params,
-                     std::optional<Ms> duration, spectra::CueTypeCallbacks cb)
+                     std::optional<Ms> duration, spectra::CueTypeCallbacks cb, bool startable)
         : mp_(obs), buses_(buses), params_(std::move(params)), duration_(duration),
-          cb_(std::move(cb)) {}
+          cb_(std::move(cb)), startable_(startable) {}
 
     ~AudioCueInstance() override { mp_.stop(); }
 
     bool start() override {
+        if (!startable_) return false;   // in-point past the end: broken, no restart storm
         MediaSettings s;
         s.file = params_.file;
         s.play_count = params_.play_count;
-        s.looping = params_.play_count == 0;
+        // Native gapless loop only when infinite AND no in-point; otherwise the
+        // host drives the loop (MediaPlayback) so it can reseat to the in-point.
+        s.looping = params_.play_count == 0 && params_.media_in == Ms{0};
         s.rate = params_.rate;
         s.preserve_pitch = params_.preserve_pitch;
         s.start_ms = params_.media_in;
-        // An infinite loop has no natural end: do not wire on_ended, or OBS's
-        // media_ended signal would fire "trigger after end" every loop.
         auto cb = cb_;
-        std::function<void()> on_ended =
-            s.looping ? std::function<void()>{}
-                      : std::function<void()>([cb] { if (cb.on_finished) cb.on_finished(); });
-        if (!mp_.create_for_bus("spectra_audio", s, std::move(on_ended)))
+        std::function<void()> on_finished = [cb] { if (cb.on_finished) cb.on_finished(); };
+        if (!mp_.create_for_bus("spectra_audio", s, std::move(on_finished)))
             return false;
         bool fading = params_.fade_in && params_.fade_in->duration > Ms{0};
         // Dedup sends by resolved bus (fallback to main can collide); last wins.
@@ -75,10 +74,15 @@ public:
             if (auto pos = mp_.media_time()) {
                 Ms played = *pos - params_.media_in;   // media_time is file-time
                 if (played < Ms{0}) played = Ms{0};
-                double prog = duration_ && duration_->count() > 0
-                                  ? std::min(1.0, static_cast<double>(played.count()) /
-                                                      static_cast<double>(duration_->count()))
-                                  : 0.0;
+                double prog = 0.0;
+                if (duration_ && duration_->count() > 0) {
+                    // Cumulative across finite passes: per-pass window = duration_/N.
+                    int n = params_.play_count < 1 ? 1 : params_.play_count;
+                    double per_pass = static_cast<double>(duration_->count()) / n;
+                    double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
+                    prog = std::min(1.0, (mp_.plays_done() + frac) / n);
+                    played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                }
                 cb_.on_progress(prog, played);
             }
         }
@@ -93,6 +97,7 @@ private:
     std::optional<Ms> duration_;
     spectra::CueTypeCallbacks cb_;
     bool paused_{false};
+    bool startable_{true};
 };
 }  // namespace
 
@@ -130,8 +135,11 @@ std::optional<Ms> AudioCueType::duration_of(const spectra::Cue& cue) const {
 std::unique_ptr<spectra::CueInstance> AudioCueType::create_instance(
     const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) {
     AudioParams p = audio_params_from_cue(cue);
-    auto dur = effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count, p.media_in);
-    return std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur, std::move(callbacks));
+    auto base = obs_.probe_duration(p.file);
+    auto dur = effective_media_duration(base, p.rate, p.play_count, p.media_in);
+    bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
+    return std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur,
+                                              std::move(callbacks), startable);
 }
 
 }  // namespace spectra::host

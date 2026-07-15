@@ -310,3 +310,70 @@ TEST_CASE("audio cue instance forwards seek to the backing source", "[audio_cue]
     REQUIRE(f.member()->media_ops ==
             std::vector<std::string>{"pause", "seek", "resume"});
 }
+
+TEST_CASE("finite play_count audio cue finishes after N passes") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    Cue c = make_audio("a.wav");
+    c.params = {{"loop", false}, {"play_count", 3}};
+    CueTypeCallbacks cb;
+    int finished = 0;
+    cb.on_finished = [&] { ++finished; };
+    auto inst = type.create_instance(c, std::move(cb));
+    REQUIRE(inst->start());
+    auto h = f.member_handle();
+    using ms = std::chrono::milliseconds;
+    f.obs.end_media(h); inst->update(ms{0});   // pass 1
+    f.obs.end_media(h); inst->update(ms{0});   // pass 2
+    REQUIRE(finished == 0);
+    f.obs.end_media(h); inst->update(ms{0});   // pass 3 -> finish
+    REQUIRE(finished == 1);
+}
+
+TEST_CASE("infinite loop with in-point never finishes and reseats") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    Cue c = make_audio("a.wav");
+    c.params = {{"loop", true}, {"media_in_ms", 300}};
+    CueTypeCallbacks cb;
+    int finished = 0;
+    cb.on_finished = [&] { ++finished; };
+    auto inst = type.create_instance(c, std::move(cb));
+    REQUIRE(inst->start());
+    auto h = f.member_handle();
+    f.obs.end_media(h); inst->update(std::chrono::milliseconds{0});
+    REQUIRE(finished == 0);
+    REQUIRE(f.obs.rec(h)->time == std::chrono::milliseconds{300});
+}
+
+TEST_CASE("in-point past the media end marks the cue broken") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    f.obs.probe_table["a.wav"] = std::chrono::milliseconds{1000};
+    Cue c = make_audio("a.wav");
+    c.params = {{"media_in_ms", 1000}};   // == duration: no usable window
+    auto inst = type.create_instance(c, {});
+    REQUIRE_FALSE(inst->start());
+}
+
+TEST_CASE("finite play_count progress is cumulative, not sawtooth") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    using ms = std::chrono::milliseconds;
+    f.obs.probe_table["a.wav"] = ms{1000};
+    Cue c = make_audio("a.wav");
+    c.params = {{"loop", false}, {"play_count", 2}};   // duration_ = 2 x 1000 = 2000
+    CueTypeCallbacks cb;
+    double last = -1;
+    cb.on_progress = [&](double p, Ms) { last = p; };
+    auto inst = type.create_instance(c, std::move(cb));
+    REQUIRE(inst->start());
+    auto h = f.member_handle();
+    f.obs.set_time(h, ms{500});          // half of pass 1
+    inst->update(ms{10});
+    REQUIRE(last == Catch::Approx(0.25).margin(0.02));    // (0 + 0.5)/2
+    f.obs.end_media(h); inst->update(ms{20});   // pass 2 begins (restart resets time to 0)
+    f.obs.set_time(h, ms{500});          // half of pass 2
+    inst->update(ms{30});
+    REQUIRE(last == Catch::Approx(0.75).margin(0.02));    // (1 + 0.5)/2
+}
