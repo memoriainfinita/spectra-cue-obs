@@ -3,3 +3,6 @@
 tools/debug/cdp_profile/
 tools/debug/cdp_profile_*/
 __pycache__/
+
+# Spike runtime output (throwaway)
+tools/debug/*.log
