@@ -84,6 +84,8 @@ DESCRIPTORS = {
         {"key": "sends", "label": "Sends", "kind": "sends", "extra": {}},
         {"key": "volume", "label": "Volume", "kind": "fader", "extra": {}},
         {"key": "loop", "label": "Loop", "kind": "bool", "extra": {}},
+        {"key": "play_count", "label": "Play count", "kind": "number",
+         "extra": {"min": 1, "show_when": {"loop": False}}},
         {"key": "rate", "label": "Speed (1 = normal)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}},
         {"key": "media_in_ms", "label": "Media in (ms)", "kind": "number", "extra": {"min": 0}}]},
     "video": {"schema_version": 1, "default_fade_param": "opacity", "properties": [
@@ -92,6 +94,8 @@ DESCRIPTORS = {
         {"key": "sends", "label": "Sends", "kind": "sends", "extra": {}},
         {"key": "volume", "label": "Volume", "kind": "fader", "extra": {}},
         {"key": "loop", "label": "Loop", "kind": "bool", "extra": {}},
+        {"key": "play_count", "label": "Play count", "kind": "number",
+         "extra": {"min": 1, "show_when": {"loop": False}}},
         {"key": "rate", "label": "Speed (1 = normal)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}},
         {"key": "media_in_ms", "label": "Media in (ms)", "kind": "number", "extra": {"min": 0}},
         {"key": "x", "label": "X (px)", "kind": "number", "extra": {}},
@@ -160,8 +164,8 @@ def apply_set_button(cmd):
         # Owned cue mirrors the bridge cue_to_json shape (show_io.cpp:162-183);
         # params = default_params of the type.
         default_params = {
-            "audio": {"file": "", "sends": [{"bus": "main", "level": 1.0}], "volume": 1.0, "loop": False, "rate": 1.0},
-            "video": {"file": "", "sends": [{"bus": "main", "level": 1.0}], "volume": 1.0, "loop": False, "rate": 1.0,
+            "audio": {"file": "", "sends": [{"bus": "main", "level": 1.0}], "volume": 1.0, "loop": False, "play_count": 1, "rate": 1.0},
+            "video": {"file": "", "sends": [{"bus": "main", "level": 1.0}], "volume": 1.0, "loop": False, "play_count": 1, "rate": 1.0,
                       "x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0,
                       "anchor": "center", "fill": "fit"},
             "image": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0,

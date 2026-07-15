@@ -138,6 +138,7 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
         {"sends", "Sends", "sends", {}},
         {"volume", "Volume", "fader", {}},
         {"loop", "Loop", "bool", {}},
+        {"play_count", "Play count", "number", {{"min", 1}, {"show_when", {{"loop", false}}}}},
         {"rate", "Speed (1 = normal)", "number", {{"min", 0.1}, {"max", 2.0}}},
         {"media_in_ms", "Media in (ms)", "number", {{"min", 0}}},
         {"x", "X (px)", "number", {}},
@@ -154,7 +155,7 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
 }
 
 nlohmann::json VideoCueType::default_params() const {
-    return {{"loop", false}, {"rate", 1.0},
+    return {{"loop", false}, {"play_count", 1}, {"rate", 1.0},
             {"sends", nlohmann::json::array({{{"bus", spectra::kMainBusId}, {"level", 1.0}}})},
             {"volume", 1.0},
             {"x", 0.0}, {"y", 0.0}, {"scale", 1.0}, {"rotation", 0.0},

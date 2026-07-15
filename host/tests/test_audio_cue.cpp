@@ -356,6 +356,17 @@ TEST_CASE("in-point past the media end marks the cue broken") {
     REQUIRE_FALSE(inst->start());
 }
 
+TEST_CASE("audio descriptor exposes play_count gated on loop off") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    auto d = type.descriptor();
+    auto it = std::find_if(d.properties.begin(), d.properties.end(),
+                           [](const auto& p) { return p.key == "play_count"; });
+    REQUIRE(it != d.properties.end());
+    REQUIRE(it->kind == "number");
+    REQUIRE(type.default_params()["play_count"] == 1);
+}
+
 TEST_CASE("finite play_count progress is cumulative, not sawtooth") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
