@@ -58,22 +58,27 @@ semántica de "on_ended crudo" a **`on_finished`** (fin verdadero de la cue). `M
 propio handler de `media_ended` en el backend y decide cuándo llamar al `on_finished`.
 
 - Estado nuevo: `int play_count_` (de `MediaSettings::play_count`), `int plays_done_{0}`,
-  `std::function<void()> on_finished_`.
+  `bool done_{false}`, `std::function<void()> on_finished_`.
 - `create()`/`create_for_bus()`:
   - Caso nativo (`settings.looping == true`, que el cue-type pone solo en infinito-sin-in-point):
     instala `on_ended` vacío en el backend (sin señal conectada); `on_finished_` nunca se llama.
   - Resto: guarda `on_finished_` e instala su handler `on_media_end` como el `on_ended` del backend.
 - `on_media_end()` (corre en el hilo de OBS, spike-validado como seguro):
   ```
-  if (!handle_) return;                 // stop() ya liberó: media_ended en carrera, no-op
+  if (!handle_ || done_) return;        // stop() liberó / ya terminado: media_ended en carrera, no-op
   plays_done_++;
-  bool more = (play_count_ == 0) || (plays_done_ < play_count_);
-  if (more) { obs_.media_restart(handle_); seek_to_in_point(); return; }
-  if (on_finished_) on_finished_();
+  if (play_count_ != 0 && plays_done_ >= play_count_) {   // fin verdadero (N finito alcanzado)
+      done_ = true;
+      if (on_finished_) on_finished_();
+      return;
+  }
+  obs_.media_restart(handle_);          // otra vuelta (N infinito, o quedan pasadas)
+  apply_in_point();
   ```
-- `seek_to_in_point()`: tras `media_restart`, `obs_.seek_media(handle_, start_ms_)` (spike-validado:
-  seek directo post-restart reanuda limpio; no requiere el gate pause/resume del `apply_in_point`
-  porque el restart deja la media corriendo). No-op si `start_ms_ == 0`.
+- Reposición al in-point tras `media_restart`: **reusa `apply_in_point()`** (pausa-seek-resume), que
+  respeta el contrato de `seek_media` (`obs_backend.h:67-70`: solo seguro en una source pausada, evita
+  que el detector de EOF reape la cue). No-op si `start_ms_ == 0`. El spike usó `set_time` directo y
+  también reanudaba, pero el gate es el patrón robusto del código; el smoke real reconfirma la costura.
 - Accesor `int plays_done() const` para el cálculo de progreso (ver abajo).
 
 `media_restart` no re-aplica volumen, sends ni geometría: son propiedades de la source/escena privada,
