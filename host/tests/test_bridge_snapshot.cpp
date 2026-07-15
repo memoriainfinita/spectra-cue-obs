@@ -54,6 +54,25 @@ TEST_CASE("snapshot carries show, playheads, transport and durations") {
     REQUIRE(j["broken"].is_array());
 }
 
+TEST_CASE("snapshot carries the armed offset, null when nothing is armed") {
+    Fixture f;
+    f.obs.probe_table["a.wav"] = Ms{2000};
+    Show s;
+    CueList l; l.id = "L";
+    Cue a = Cue::make("1", "audio"); a.id = "c1"; a.target = "a.wav";
+    l.cues = {a};
+    s.lists = {l}; s.active_list_id = "L";
+    f.engine.load_show(std::move(s));
+
+    REQUIRE(snapshot_json(f.engine)["armed"].is_null());
+
+    f.engine.select("c1");
+    f.engine.seek("c1", Ms{700});            // stopped cue -> Load to Time arms
+    auto j = snapshot_json(f.engine);
+    REQUIRE(j["armed"]["cue_id"] == "c1");
+    REQUIRE(j["armed"]["position_ms"] == 700);
+}
+
 TEST_CASE("running instance appears in live with its state") {
     Fixture f;
     Show s;

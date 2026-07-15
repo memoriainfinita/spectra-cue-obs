@@ -55,6 +55,9 @@ nlohmann::json snapshot_json(spectra::Engine& engine, const SessionState* sessio
     j["active_list_id"] = snap.active_list_id;
     j["broken"] = snap.broken;
     j["transport_paused"] = snap.transport_paused;
+    j["armed"] = snap.armed_cue_id
+        ? nlohmann::json{{"cue_id", *snap.armed_cue_id}, {"position_ms", snap.armed_position.count()}}
+        : nlohmann::json(nullptr);
     j["durations"] = nlohmann::json::object();
     engine.show().for_each_cue([&](const spectra::Cue& c) {
         if (auto d = engine.cue_duration(c.id)) j["durations"][c.id] = d->count();
