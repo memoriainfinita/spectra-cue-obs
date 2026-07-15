@@ -171,11 +171,13 @@ git commit -m "feat(host): audio_params honors finite play_count, preserves lega
 
 **Interfaces:**
 - Consumes: `MediaSettings{play_count, looping, start_ms}`; `ObsBackend::media_restart`, `apply_in_point()`.
-- Produces: `MediaPlayback::create(name, settings, on_finished)` y `create_for_bus(...)` — el 3er parámetro es ahora el **on_finished** (fin verdadero). `int plays_done() const`. `media_ended` en el backend está cableada por `MediaPlayback` (salvo loop nativo).
+- Produces: `MediaPlayback::create(name, settings, on_finished)` y `create_for_bus(...)` — el 3er parámetro es ahora el **on_finished** (fin verdadero). `int plays_done() const`. La señal `media_ended` (hilo de OBS) solo incrementa `pending_ends_`; el conteo/restart lo procesa `update()` en el hilo del engine.
+
+**Threading:** `media_ended` llega en el hilo de OBS; `stop()`/`update()` en el del engine. El handler de la señal solo hace `pending_ends_.fetch_add(1)`; el trabajo (restart+conteo+finish) corre en `update()`, que el engine llama en cada tick (≤5 ms). Nunca tocar `handle_`/`obs_` desde el hilo de la señal.
 
 - [ ] **Step 1: Write the failing tests**
 
-Añadir a `host/tests/test_media_playback.cpp`:
+Añadir a `host/tests/test_media_playback.cpp` (nota: `end_media` solo marca el atómico; hace falta un `mp.update()` para procesarlo):
 
 ```cpp
 TEST_CASE("MediaPlayback finite play_count loops then fires on_finished once", "[media_playback]") {
@@ -186,15 +188,15 @@ TEST_CASE("MediaPlayback finite play_count loops then fires on_finished once", "
     REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
     auto h = mp.handle();
     obs.rec(h)->media_ops.clear();
-    obs.end_media(h);                       // pass 1 ends -> restart+seek
+    obs.end_media(h); mp.update(0ms);       // pass 1 ends -> restart+seek
     REQUIRE(finished == 0);
     REQUIRE(obs.rec(h)->time == 200ms);     // reseated to in-point
     REQUIRE(mp.plays_done() == 1);
-    obs.end_media(h);                       // pass 2 ends -> restart+seek
+    obs.end_media(h); mp.update(0ms);       // pass 2
     REQUIRE(finished == 0);
-    obs.end_media(h);                       // pass 3 ends -> true end
+    obs.end_media(h); mp.update(0ms);       // pass 3 -> true end
     REQUIRE(finished == 1);
-    obs.end_media(h);                       // extra media_ended must not re-fire
+    obs.end_media(h); mp.update(0ms);       // extra -> no re-fire
     REQUIRE(finished == 1);
 }
 
@@ -205,7 +207,7 @@ TEST_CASE("MediaPlayback infinite loop with in-point never finishes", "[media_pl
     int finished = 0;
     REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
     auto h = mp.handle();
-    for (int i = 0; i < 5; ++i) obs.end_media(h);
+    for (int i = 0; i < 5; ++i) { obs.end_media(h); mp.update(0ms); }
     REQUIRE(finished == 0);
     REQUIRE(obs.rec(h)->time == 500ms);
 }
@@ -216,7 +218,7 @@ TEST_CASE("MediaPlayback native infinite loop wires no ended signal", "[media_pl
     MediaSettings s; s.file = "a.wav"; s.play_count = 0; s.looping = true; s.start_ms = 0ms;
     int finished = 0;
     REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
-    obs.end_media(mp.handle());             // empty on_ended -> no-op
+    obs.end_media(mp.handle()); mp.update(0ms);   // empty on_ended -> nothing bumped
     REQUIRE(finished == 0);
 }
 
@@ -226,20 +228,20 @@ TEST_CASE("MediaPlayback single play fires on_finished at first end", "[media_pl
     MediaSettings s; s.file = "a.wav"; s.play_count = 1;
     int finished = 0;
     REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
-    obs.end_media(mp.handle());
+    obs.end_media(mp.handle()); mp.update(0ms);
     REQUIRE(finished == 1);
 }
 
-TEST_CASE("MediaPlayback on_media_end is a no-op after stop", "[media_playback]") {
+TEST_CASE("MediaPlayback pass end is a no-op after stop", "[media_playback]") {
     FakeObsBackend obs;
-    auto rec_before = [&] { return obs.sources.empty() ? nullptr : obs.sources.back().get(); };
     MediaPlayback mp(obs);
     MediaSettings s; s.file = "a.wav"; s.play_count = 3;
     int finished = 0;
     REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
-    auto* rec = rec_before();
-    mp.stop();                              // releases the handle
-    if (rec->on_ended) rec->on_ended();     // media_ended racing after stop
+    auto* rec = obs.sources.back().get();
+    mp.stop();                              // releases the handle (handle_ = null)
+    if (rec->on_ended) rec->on_ended();     // media_ended racing after stop: bumps atomic
+    mp.update(0ms);                         // processed on engine thread: handle_ null -> guarded
     REQUIRE(finished == 0);                 // no crash, no fire
 }
 ```
@@ -247,29 +249,57 @@ TEST_CASE("MediaPlayback on_media_end is a no-op after stop", "[media_playback]"
 - [ ] **Step 2: Run tests to verify they fail**
 
 Run: `cmake --build host/build --config Debug`
-Expected: compila; los nuevos FAIL (`plays_done` no existe / on_finished no cableado como se espera). Si no compila por `plays_done`, ese es el fallo esperado de esta fase roja.
+Expected: no compila (`plays_done` no existe / `pending_ends_` no existe). Ese es el fallo esperado de la fase roja.
 
-- [ ] **Step 3: Add loop state and accessor to the header**
+- [ ] **Step 3: Add loop state, accessor, and end-processing to the header**
 
-En `host/include/spectra_host/media_playback.h`, en la sección `private:` (junto a `start_ms_`) añadir:
+En `host/include/spectra_host/media_playback.h`: añadir `#include <atomic>` arriba (junto a los otros includes).
+
+En la sección `private:` (junto a `start_ms_`) añadir:
 
 ```cpp
     int play_count_{1};       // 0 = infinite; drives the host loop
     int plays_done_{0};
-    bool done_{false};        // true once on_finished_ fired (guards extra media_ended)
+    bool done_{false};        // true once on_finished_ fired (guards extra passes)
+    std::atomic<int> pending_ends_{0};    // bumped by the media_ended signal (OBS thread)
     std::function<void()> on_finished_;   // true end of the cue (marshaled by the engine)
-    void on_media_end();      // media_ended handler: count, loop, or finish
 ```
 
-Y en la sección `public:` (junto a `handle()`), añadir el accesor:
+En la sección `public:` (junto a `handle()`), añadir el accesor:
 
 ```cpp
     int plays_done() const { return plays_done_; }
 ```
 
-- [ ] **Step 4: Wrap the ended signal in create/create_for_bus and implement on_media_end**
+Reemplazar el cuerpo de `update()` (hoy media_playback.h:98-104) por (procesa las pasadas terminadas **antes** del early-return del fade):
 
-En `host/src/media_playback.cpp`, reemplazar los cuerpos de `create` y `create_for_bus` para envolver el callback, y añadir `on_media_end`:
+```cpp
+    // Advance the volume fade on the engine clock; no-op while paused.
+    void update(spectra::Ms engine_now) {
+        // Process media passes that ended since the last tick. The media_ended
+        // signal (OBS thread) only bumped pending_ends_; all source control stays
+        // on this (engine) thread. Reseat to the in-point between passes.
+        for (int n = pending_ends_.exchange(0); n > 0 && handle_ && !done_; --n) {
+            ++plays_done_;
+            if (play_count_ != 0 && plays_done_ >= play_count_) {
+                done_ = true;
+                if (on_finished_) on_finished_();
+            } else {
+                obs_.media_restart(handle_);
+                apply_in_point();
+            }
+        }
+        if (paused_ || !handle_ || !vol_.active()) return;
+        double v = vol_.advance(engine_now);
+        if (!buses_.empty()) obs_.set_source_master(handle_, static_cast<float>(v));
+        else obs_.set_volume(handle_, static_cast<float>(v));
+        last_volume_ = v;
+    }
+```
+
+- [ ] **Step 4: Wrap the ended signal in create/create_for_bus**
+
+En `host/src/media_playback.cpp`, reemplazar los cuerpos de `create` y `create_for_bus` para guardar el `on_finished` e instalar el bump atómico como `on_ended` del backend:
 
 ```cpp
 bool MediaPlayback::create(const std::string& name, const MediaSettings& s,
@@ -281,8 +311,9 @@ bool MediaPlayback::create(const std::string& name, const MediaSettings& s,
     play_count_ = s.play_count;
     on_finished_ = std::move(on_finished);
     // Native infinite loop (no in-point): let ffmpeg loop gaplessly, no signal.
+    // Otherwise the signal only bumps the atomic; update() (engine thread) loops.
     std::function<void()> ended =
-        s.looping ? std::function<void()>{} : [this] { on_media_end(); };
+        s.looping ? std::function<void()>{} : [this] { pending_ends_.fetch_add(1); };
     handle_ = obs_.create_media_source(name, s, std::move(ended));
     if (!handle_) { pool_->release(channel_); channel_ = -1; return false; }
     start_ms_ = s.start_ms;
@@ -294,22 +325,10 @@ bool MediaPlayback::create_for_bus(const std::string& name, const MediaSettings&
     play_count_ = s.play_count;
     on_finished_ = std::move(on_finished);
     std::function<void()> ended =
-        s.looping ? std::function<void()>{} : [this] { on_media_end(); };
+        s.looping ? std::function<void()>{} : [this] { pending_ends_.fetch_add(1); };
     handle_ = obs_.create_media_source(name, s, std::move(ended));
     start_ms_ = s.start_ms;
     return static_cast<bool>(handle_);
-}
-
-void MediaPlayback::on_media_end() {
-    if (!handle_ || done_) return;   // stop() released / already finished: racing signal, no-op
-    ++plays_done_;
-    if (play_count_ != 0 && plays_done_ >= play_count_) {
-        done_ = true;
-        if (on_finished_) on_finished_();
-        return;
-    }
-    obs_.media_restart(handle_);     // another pass (infinite, or plays remain)
-    apply_in_point();                // reseat to the in-point via the pause gate
 }
 ```
 
@@ -353,9 +372,11 @@ TEST_CASE("finite play_count audio cue finishes after N passes") {
     auto inst = type.create_instance(c, std::move(cb));
     REQUIRE(inst->start());
     auto h = f.member_handle();
-    f.obs.end_media(h); f.obs.end_media(h);
+    using ms = std::chrono::milliseconds;
+    f.obs.end_media(h); inst->update(ms{0});   // pass 1
+    f.obs.end_media(h); inst->update(ms{0});   // pass 2
     REQUIRE(finished == 0);
-    f.obs.end_media(h);
+    f.obs.end_media(h); inst->update(ms{0});   // pass 3 -> finish
     REQUIRE(finished == 1);
 }
 
@@ -370,7 +391,7 @@ TEST_CASE("infinite loop with in-point never finishes and reseats") {
     auto inst = type.create_instance(c, std::move(cb));
     REQUIRE(inst->start());
     auto h = f.member_handle();
-    f.obs.end_media(h);
+    f.obs.end_media(h); inst->update(std::chrono::milliseconds{0});
     REQUIRE(finished == 0);
     REQUIRE(f.obs.rec(h)->time == std::chrono::milliseconds{300});
 }
@@ -388,21 +409,22 @@ TEST_CASE("in-point past the media end marks the cue broken") {
 TEST_CASE("finite play_count progress is cumulative, not sawtooth") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
-    f.obs.probe_table["a.wav"] = std::chrono::milliseconds{1000};
+    using ms = std::chrono::milliseconds;
+    f.obs.probe_table["a.wav"] = ms{1000};
     Cue c = make_audio("a.wav");
-    c.params = {{"loop", false}, {"play_count", 2}};
+    c.params = {{"loop", false}, {"play_count", 2}};   // duration_ = 2 x 1000 = 2000
     CueTypeCallbacks cb;
     double last = -1;
     cb.on_progress = [&](double p, Ms) { last = p; };
     auto inst = type.create_instance(c, std::move(cb));
     REQUIRE(inst->start());
     auto h = f.member_handle();
-    f.obs.set_time(h, std::chrono::milliseconds{500});   // half of pass 1
-    inst->update(std::chrono::milliseconds{10});
+    f.obs.set_time(h, ms{500});          // half of pass 1
+    inst->update(ms{10});
     REQUIRE(last == Catch::Approx(0.25).margin(0.02));    // (0 + 0.5)/2
-    f.obs.end_media(h);                                   // pass 2 begins
-    f.obs.set_time(h, std::chrono::milliseconds{500});
-    inst->update(std::chrono::milliseconds{20});
+    f.obs.end_media(h); inst->update(ms{20});   // pass 2 begins (restart resets time to 0)
+    f.obs.set_time(h, ms{500});          // half of pass 2
+    inst->update(ms{30});
     REQUIRE(last == Catch::Approx(0.75).margin(0.02));    // (1 + 0.5)/2
 }
 ```
@@ -425,7 +447,7 @@ Ctor (línea 18-21) — añadir `bool startable` al final:
           cb_(std::move(cb)), startable_(startable) {}
 ```
 
-Miembro (junto a `paused_`):
+Miembro declarado **tras** `paused_` (para que el orden de init sea monótono, evita `-Wreorder`):
 
 ```cpp
     bool startable_{true};
@@ -538,9 +560,9 @@ TEST_CASE("finite play_count video cue finishes after N passes") {
     auto inst = type.create_instance(c, std::move(cb));
     REQUIRE(inst->start());
     SourceHandle h{f.member()};
-    f.obs.end_media(h);
+    f.obs.end_media(h); inst->update(std::chrono::milliseconds{0});
     REQUIRE(finished == 0);
-    f.obs.end_media(h);
+    f.obs.end_media(h); inst->update(std::chrono::milliseconds{0});
     REQUIRE(finished == 1);
 }
 
@@ -562,10 +584,19 @@ Expected: FAIL.
 
 - [ ] **Step 3: Apply the same wiring as audio**
 
-En `host/src/video_cue.cpp`, replicar los cambios de Task 4 sobre `VideoCueInstance`:
+En `host/src/video_cue.cpp`, replicar los cambios sobre `VideoCueInstance` (geometría y fade de opacidad intactos):
 
-- Ctor: añadir `bool startable` (último parámetro), miembro `bool startable_{true};`, inicializarlo.
-- `create_instance` (líneas 168-175): probar `base`, computar `startable`, pasarlo:
+- **Ctor** (líneas 20-23): añadir `bool startable` como último parámetro; declarar el miembro `bool startable_{true};` como **último** miembro de la clase (tras `opacity_fade_`); inicializarlo **al final** de la lista (tras `last_opacity_`), para que el orden de init sea monótono (evita `-Wreorder`):
+
+```cpp
+    VideoCueInstance(ObsBackend& obs, ChannelPool& pool, BusManager& buses, AudioParams aparams,
+                     GeometryParams geom, std::optional<Ms> duration, spectra::CueTypeCallbacks cb,
+                     bool startable)
+        : obs_(obs), mp_(obs, pool), buses_(buses), aparams_(std::move(aparams)), geom_(geom),
+          duration_(duration), cb_(std::move(cb)), last_opacity_(geom.opacity), startable_(startable) {}
+```
+
+- **`create_instance`** (líneas 168-175): probar `base`, computar `startable`, pasarlo:
 
 ```cpp
 std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
@@ -580,12 +611,32 @@ std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
 }
 ```
 
-- `start()` (líneas 27-41): al principio `if (!startable_) return false;`; cambiar
+- **`start()`** (líneas 27-41): al principio `if (!startable_) return false;`; cambiar
   `s.looping = aparams_.play_count == 0;` por
   `s.looping = aparams_.play_count == 0 && aparams_.media_in == Ms{0};`;
-  cambiar el `on_ended` ramificado por `std::function<void()> on_finished = [cb] { if (cb.on_finished) cb.on_finished(); };`
-  y pasarlo a `mp_.create(...)`.
-- `update()` (líneas 96-106): mismo progreso acumulativo que Task 4 Step 5 (usar `aparams_.play_count`, `aparams_.media_in`).
+  sustituir el bloque `auto cb = cb_; std::function<void()> on_ended = s.looping ? ... : ...;` por
+  `auto cb = cb_; std::function<void()> on_finished = [cb] { if (cb.on_finished) cb.on_finished(); };`
+  y pasar `std::move(on_finished)` a `mp_.create("spectra_video", s, std::move(on_finished))`.
+
+- **`update()`** (líneas 89-107): sustituir **solo** el bloque de progreso (el de opacidad no se toca) por el cálculo acumulativo:
+
+```cpp
+        if (!paused_ && cb_.on_progress) {
+            if (auto pos = mp_.media_time()) {
+                Ms played = *pos - aparams_.media_in;  // media_time is file-time
+                if (played < Ms{0}) played = Ms{0};
+                double prog = 0.0;
+                if (duration_ && duration_->count() > 0) {
+                    int n = aparams_.play_count < 1 ? 1 : aparams_.play_count;
+                    double per_pass = static_cast<double>(duration_->count()) / n;
+                    double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
+                    prog = std::min(1.0, (mp_.plays_done() + frac) / n);
+                    played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                }
+                cb_.on_progress(prog, played);
+            }
+        }
+```
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -670,9 +721,9 @@ Y en las plantillas de params por defecto (líneas 163-164), añadir `"play_coun
 Run: `host\build\Debug\spectra-host-tests.exe "*exposes play_count*,*default params*"`
 Expected: PASS.
 
-- [ ] **Step 6: CDP offline probe (inspector renders/hides play_count)**
+- [ ] **Step 6: (opcional) CDP offline probe del inspector**
 
-Arrancar el dev_server y sondear con una probe CDP offline (patrón `tools/debug/probe.py`) que verifique: seleccionada una cue de audio, el inspector muestra el campo "Play count" cuando `loop=false`, y lo oculta al marcar `loop`. Reiniciar el dev_server antes de la sonda (el snapshot muta). Recordar `Page.reload{ignoreCache:true}` (caché del cdp_profile). Registrar PASS.
+`show_when` es mecanismo ya probado (lo usan las control cues) y el render/ocultado del campo queda cubierto por el test C++ del descriptor (Step 1) y por el smoke real (Task 8). Esta sonda es opcional; hacerla solo si se quiere la verificación visual offline. Si se hace: arrancar el dev_server, y con `tools/debug/probe.py` (reiniciar el dev_server antes — el snapshot muta; recargar con `Page.reload{ignoreCache:true}`) verificar que, seleccionada una cue de audio, el campo "Play count" aparece con `loop=false` y desaparece al marcar `loop`. Registrar PASS.
 
 - [ ] **Step 7: Commit**
 

@@ -55,25 +55,36 @@ El loop-desde-in-point **no** tiene toggle propio: si hay in-point, las vueltas 
 `MediaPlayback` ya posee `start_ms_` (in-point), el `handle_` y `apply_in_point()`. Se le añade el
 conteo, y pasa a **envolver** el fin: el tercer parámetro de `create()`/`create_for_bus()` cambia de
 semántica de "on_ended crudo" a **`on_finished`** (fin verdadero de la cue). `MediaPlayback` instala su
-propio handler de `media_ended` en el backend y decide cuándo llamar al `on_finished`.
+propio handler de `media_ended` en el backend y decide cuándo reiniciar o terminar.
+
+**Threading (clave del diseño):** la señal `media_ended` llega en el hilo de OBS, pero
+`stop()`/`seek()`/`update()` y todo el control de la source corren en el hilo del engine (una sola cola
+de comandos, spec §5). Hacer el `media_restart` desde el hilo de OBS sería una carrera sobre `handle_`
+(use-after-release si `stop()` libera a la vez). Por eso el handler de la señal **solo incrementa un
+atómico**; el trabajo real se hace en `MediaPlayback::update()`, que el engine llama en cada tick
+(`engine.cpp:26-28`, cada ≤5 ms — `engine_thread.cpp:41`) mientras la cue está viva y no pausada. Coste:
+≤5 ms de latencia añadida a la costura (~44 ms → ~49 ms, sigue inapreciable; el smoke real lo reconfirma).
 
 - Estado nuevo: `int play_count_` (de `MediaSettings::play_count`), `int plays_done_{0}`,
-  `bool done_{false}`, `std::function<void()> on_finished_`.
+  `bool done_{false}`, `std::atomic<int> pending_ends_{0}`, `std::function<void()> on_finished_`.
 - `create()`/`create_for_bus()`:
   - Caso nativo (`settings.looping == true`, que el cue-type pone solo en infinito-sin-in-point):
     instala `on_ended` vacío en el backend (sin señal conectada); `on_finished_` nunca se llama.
-  - Resto: guarda `on_finished_` e instala su handler `on_media_end` como el `on_ended` del backend.
-- `on_media_end()` (corre en el hilo de OBS, spike-validado como seguro):
+  - Resto: guarda `on_finished_` e instala como `on_ended` del backend un lambda que **solo** hace
+    `pending_ends_.fetch_add(1)` (hilo de OBS, sin tocar nada más).
+- `MediaPlayback::update(engine_now)` (hilo del engine), **antes** del early-return del fade, procesa las
+  pasadas terminadas desde el último tick:
   ```
-  if (!handle_ || done_) return;        // stop() liberó / ya terminado: media_ended en carrera, no-op
-  plays_done_++;
-  if (play_count_ != 0 && plays_done_ >= play_count_) {   // fin verdadero (N finito alcanzado)
-      done_ = true;
-      if (on_finished_) on_finished_();
-      return;
+  for (int n = pending_ends_.exchange(0); n > 0 && handle_ && !done_; --n) {
+      ++plays_done_;
+      if (play_count_ != 0 && plays_done_ >= play_count_) {   // fin verdadero (N finito alcanzado)
+          done_ = true;
+          if (on_finished_) on_finished_();
+      } else {
+          obs_.media_restart(handle_);   // otra vuelta (N infinito, o quedan pasadas)
+          apply_in_point();              // reposición al in-point
+      }
   }
-  obs_.media_restart(handle_);          // otra vuelta (N infinito, o quedan pasadas)
-  apply_in_point();
   ```
 - Reposición al in-point tras `media_restart`: **reusa `apply_in_point()`** (pausa-seek-resume), que
   respeta el contrato de `seek_media` (`obs_backend.h:67-70`: solo seguro en una source pausada, evita
@@ -85,13 +96,10 @@ propio handler de `media_ended` en el backend y decide cuándo llamar al `on_fin
 intactas al reproducir de nuevo el stream. Por eso el `fade_in` (armado una vez en `start()`) **no** se
 repite por vuelta: tras la primera pasada el master queda donde lo dejó el fade (comportamiento QLab).
 
-Threading: `on_finished_` y `on_progress` ya marshalizan al hilo del engine (`engine.cpp:189-195`), así
-que llamarlos desde la señal es seguro; `media_restart`/`seek_media` desde el hilo de OBS los probó el
-spike (restart+seek repetido sin bloqueo ni recursión).
-
 El cue-type deja de ramificar su `on_ended` por `s.looping`: siempre pasa `cb.on_finished`, y fija
 `s.looping = (play_count == 0 && media_in == 0)` (hoy `s.looping = play_count == 0`). `MediaPlayback`
-decide el resto.
+decide el resto. `on_finished_` sigue siendo el wrapper marshalizado del engine (`engine.cpp:189-195`);
+llamarlo desde `update()` (hilo del engine) solo re-encola `handle_finished`, sin reentrada.
 
 ## Progreso con N finito
 
@@ -175,13 +183,15 @@ Piezas equivocadas a corregir junto al código:
 ## Testing
 
 - Core: sin cambios (el loop vive en el host).
-- Host, con `fake_obs_backend` (`end_media(handle)` invoca el `on_ended` instalado):
-  - N finito: `end_media` × (N−1) → `media_restart` (fake pone time=0) + seek al in-point, sin
-    `on_finished`; la pasada N → `on_finished` una vez. Tras la pasada N, un `end_media` extra no reincide.
-  - Infinito con in-point: `end_media` repetido → siempre restart+seek, nunca `on_finished`.
+- Host, con `fake_obs_backend` (`end_media(handle)` invoca el `on_ended` instalado, que solo incrementa
+  el atómico; hace falta un `update()` posterior para procesarlo):
+  - N finito: (`end_media` + `update`) × (N−1) → `media_restart` (fake pone time=0) + seek al in-point,
+    sin `on_finished`; la pasada N → `on_finished` una vez. Tras la pasada N, un `end_media`+`update`
+    extra no reincide (`done_`).
+  - Infinito con in-point: (`end_media`+`update`) repetido → siempre restart+seek, nunca `on_finished`.
   - Infinito sin in-point: `looping==true`, sin handler instalado; `end_media` no cablea nada.
-  - Una vez: `end_media` → `on_finished` a la primera.
-  - `on_media_end` con `handle_` liberado (post-`stop`) → no-op (sin crash).
+  - Una vez: `end_media`+`update` → `on_finished` a la primera.
+  - `end_media` tras `stop()` (handle liberado) + `update` → no-op (sin crash).
   - Progreso acumulativo: con N=3 y `plays_done` avanzando, `prog` crece monótono hacia 1 (no diente
     de sierra); `position` acumula las pasadas.
   - Migración: `{"loop":false,"play_count":3}` → 3; legacy `{"play_count":5}` sin `loop` → 1;
