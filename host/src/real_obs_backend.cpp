@@ -66,8 +66,8 @@ SourceHandle RealObsBackend::create_media_source(const std::string& name, const 
     obs_data_release(settings);
     if (!source) return SourceHandle{};
 
-    // A null on_ended (looping cues, T3) means no natural end: skip the signal
-    // so media_ended cannot fire "trigger after end" on every loop.
+    // A null on_ended (native infinite loop, no in-point) means no natural end:
+    // the source loops internally and never fires media_ended. Skip the signal.
     if (on_ended) {
         auto* ctx = new EndedCtx{std::move(on_ended)};
         signal_handler_t* sh = obs_source_get_signal_handler(source);

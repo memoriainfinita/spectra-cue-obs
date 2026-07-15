@@ -209,12 +209,14 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   smoke resuelto en la misma sesión (ver History sesión 43): playhead por ms absolutos (aparece con
   grupo indefinido), feedback de Load to Time (armed en snapshot + evento `cue_armed`), y grupo con
   hijo broken **sí** es seekable. Spec/plan en `docs/superpowers/{specs,plans}/2026-07-13-spectra-timeline-seek*`
-- [ ] Loop desde el in-point + `play_count` finito (N>1) — **diseñado sesión 44, ejecución inline
-  pendiente**. NO eran límites de ffmpeg (verificado en el source + spike en vivo, ver History s44):
-  el loop nativo reinicia a 0 sin hook por vuelta, pero dirigir el loop desde el host vía `media_ended`
-  (restart+seek al in-point) lo resuelve; N infinito = loop, N finito = loop contado. Costura ~44 ms
-  inapreciable. Spec/plan en `docs/superpowers/{specs,plans}/2026-07-15-spectra-loop-counted-in-point*`
-  (8 tasks TDD host-only). Aceptado en v1 del in-point (slice 3c-3b); petición del usuario sesiones 23 y 44
+- [x] Loop desde el in-point + `play_count` finito (N>1) — **ejecutado sesión 45** (8 tasks TDD
+  host-only, commits `2c2e537`…). NO eran límites de ffmpeg sino de implementación (verificado en el
+  source + spike en vivo, ver History s44/s45): con `looping=false` la señal `media_ended` permite
+  dirigir el loop desde el host (`MediaPlayback`: `pending_ends_` atómico procesado en `update()` del
+  hilo engine, restart + `apply_in_point()` entre vueltas). N infinito = loop desde el in-point;
+  N finito = loop contado con progreso acumulativo; guarda in-point≥duración → broken; el loop nativo
+  gapless se conserva solo para infinito-sin-in-point. Campo "Play count" en el inspector (gated on
+  loop off). Spec/plan en `docs/superpowers/{specs,plans}/2026-07-15-spectra-loop-counted-in-point*`
 - [ ] Editor de clip de audio (inspiración Reaper): con un audio seleccionado (no un grupo),
   una pestaña junto a Buses (como Timeline) con la **onda en grande**. Controles: acortar por
   ambos lados (in-point/out-point), fades in/out, loop start y release, y a futuro **keypoints
@@ -251,9 +253,8 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   "sin HTML inyectado", API estable del core sin congelar su evolución, dónde corre la UI de un plugin
   (panel CEF vs dock propio). Hacerla con el motor más asentado; mientras tanto, lo que huela a plugin
   se construye incorporado (patrón cart, sesiones 22/29). Petición del usuario (sesión 34)
-- [ ] `play_count` finito (N>1): **fundido con "Loop desde el in-point"** (mismo mecanismo host-driven);
-  diseñado sesión 44, ver la entrada de arriba. Nota vieja "ffmpeg_source no lo soporta" era incorrecta:
-  el motor lo cuenta vía `media_ended`, no lo necesita de ffmpeg
+- [x] `play_count` finito (N>1): **fundido con "Loop desde el in-point"**, ejecutado sesión 45 (ver
+  la entrada de arriba). El motor lo cuenta vía `media_ended`, no lo necesita de ffmpeg
 - [ ] Pitch real (preserve_pitch): **límite real de ffmpeg_source confirmado sesión 44** leyendo el
   source: el `speed` reetiqueta el samplerate (`media.c`), no hay time-stretch y los `ffmpeg_options` son
   opciones de demux (no filtros, no se puede inyectar `atempo`). Requeriría un filtro de audio de OBS con
