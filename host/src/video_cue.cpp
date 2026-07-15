@@ -18,10 +18,11 @@ namespace {
 class VideoCueInstance : public spectra::CueInstance {
 public:
     VideoCueInstance(ObsBackend& obs, ChannelPool& pool, BusManager& buses, AudioParams aparams,
-                     GeometryParams geom, std::optional<Ms> duration, spectra::CueTypeCallbacks cb,
-                     bool startable)
+                     GeometryParams geom, std::optional<Ms> duration, std::optional<Ms> pass_ms,
+                     spectra::CueTypeCallbacks cb, bool startable)
         : obs_(obs), mp_(obs, pool), buses_(buses), aparams_(std::move(aparams)), geom_(geom),
-          duration_(duration), cb_(std::move(cb)), last_opacity_(geom.opacity), startable_(startable) {}
+          duration_(duration), pass_ms_(pass_ms), cb_(std::move(cb)), last_opacity_(geom.opacity),
+          startable_(startable) {}
 
     ~VideoCueInstance() override { mp_.stop(); }
 
@@ -106,6 +107,9 @@ public:
                     double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
                     prog = std::min(1.0, (mp_.plays_done() + frac) / n);
                     played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                } else if (pass_ms_ && pass_ms_->count() > 0) {
+                    // Infinite loop: fraction within the current pass, resets each loop.
+                    prog = std::min(1.0, played.count() / static_cast<double>(pass_ms_->count()));
                 }
                 cb_.on_progress(prog, played);
             }
@@ -121,6 +125,7 @@ private:
     AudioParams aparams_;
     GeometryParams geom_;
     std::optional<Ms> duration_;
+    std::optional<Ms> pass_ms_;   // one-pass window (for per-pass progress on an infinite loop)
     spectra::CueTypeCallbacks cb_;
     bool paused_{false};
     double last_opacity_{1.0};
@@ -179,8 +184,9 @@ std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
     GeometryParams g = geometry_params_from_cue(cue);
     auto base = obs_.probe_duration(p.file);
     auto dur = effective_media_duration(base, p.rate, p.play_count, p.media_in);
+    auto pass = effective_media_duration(base, p.rate, 1, p.media_in);   // one-pass window
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
-    return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur,
+    return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur, pass,
                                               std::move(callbacks), startable);
 }
 

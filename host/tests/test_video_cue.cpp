@@ -121,6 +121,27 @@ TEST_CASE("finite play_count video cue finishes after N passes") {
     REQUIRE(finished == 1);
 }
 
+TEST_CASE("infinite loop video reports per-pass progress that resets each pass") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    using ms = std::chrono::milliseconds;
+    f.obs.probe_table["v.mp4"] = ms{1000};
+    Cue c = make_video("v.mp4");
+    c.params = {{"loop", true}, {"media_in_ms", 200}};   // pass window = 800
+    CueTypeCallbacks cb;
+    double last = -1;
+    cb.on_progress = [&](double p, Ms) { last = p; };
+    auto inst = type.create_instance(c, std::move(cb));
+    REQUIRE(inst->duration() == std::nullopt);
+    REQUIRE(inst->start());
+    SourceHandle h{f.member()};
+    f.obs.set_time(h, ms{600});
+    inst->update(ms{10});
+    REQUIRE(last == Catch::Approx(0.5).margin(0.02));    // 400/800
+    f.obs.end_media(h); inst->update(ms{20});
+    REQUIRE(last == Catch::Approx(0.0).margin(0.02));
+}
+
 TEST_CASE("video in-point past the end marks the cue broken") {
     BusFixture f;
     VideoCueType type(f.obs, f.pool, f.buses);

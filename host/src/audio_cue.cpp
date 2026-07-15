@@ -16,9 +16,10 @@ namespace {
 class AudioCueInstance : public spectra::CueInstance {
 public:
     AudioCueInstance(ObsBackend& obs, BusManager& buses, AudioParams params,
-                     std::optional<Ms> duration, spectra::CueTypeCallbacks cb, bool startable)
+                     std::optional<Ms> duration, std::optional<Ms> pass_ms,
+                     spectra::CueTypeCallbacks cb, bool startable)
         : mp_(obs), buses_(buses), params_(std::move(params)), duration_(duration),
-          cb_(std::move(cb)), startable_(startable) {}
+          pass_ms_(pass_ms), cb_(std::move(cb)), startable_(startable) {}
 
     ~AudioCueInstance() override { mp_.stop(); }
 
@@ -82,6 +83,10 @@ public:
                     double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
                     prog = std::min(1.0, (mp_.plays_done() + frac) / n);
                     played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                } else if (pass_ms_ && pass_ms_->count() > 0) {
+                    // Infinite loop: no finite total, but each pass has a window.
+                    // Report the fraction within the current pass; it resets each loop.
+                    prog = std::min(1.0, played.count() / static_cast<double>(pass_ms_->count()));
                 }
                 cb_.on_progress(prog, played);
             }
@@ -95,6 +100,7 @@ private:
     BusManager& buses_;
     AudioParams params_;
     std::optional<Ms> duration_;
+    std::optional<Ms> pass_ms_;   // one-pass window (for per-pass progress on an infinite loop)
     spectra::CueTypeCallbacks cb_;
     bool paused_{false};
     bool startable_{true};
@@ -138,8 +144,9 @@ std::unique_ptr<spectra::CueInstance> AudioCueType::create_instance(
     AudioParams p = audio_params_from_cue(cue);
     auto base = obs_.probe_duration(p.file);
     auto dur = effective_media_duration(base, p.rate, p.play_count, p.media_in);
+    auto pass = effective_media_duration(base, p.rate, 1, p.media_in);   // one-pass window
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
-    return std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur,
+    return std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur, pass,
                                               std::move(callbacks), startable);
 }
 

@@ -356,6 +356,27 @@ TEST_CASE("in-point past the media end marks the cue broken") {
     REQUIRE_FALSE(inst->start());
 }
 
+TEST_CASE("infinite loop reports per-pass progress that resets each pass") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    using ms = std::chrono::milliseconds;
+    f.obs.probe_table["a.wav"] = ms{1000};
+    Cue c = make_audio("a.wav");
+    c.params = {{"loop", true}, {"media_in_ms", 200}};   // pass window = 1000-200 = 800
+    CueTypeCallbacks cb;
+    double last = -1;
+    cb.on_progress = [&](double p, Ms) { last = p; };
+    auto inst = type.create_instance(c, std::move(cb));
+    REQUIRE(inst->duration() == std::nullopt);   // infinite: no finite total
+    REQUIRE(inst->start());
+    auto h = f.member_handle();
+    f.obs.set_time(h, ms{600});          // 400 into the pass
+    inst->update(ms{10});
+    REQUIRE(last == Catch::Approx(0.5).margin(0.02));    // 400/800
+    f.obs.end_media(h); inst->update(ms{20});   // pass boundary -> reseat to in-point, played 0
+    REQUIRE(last == Catch::Approx(0.0).margin(0.02));
+}
+
 TEST_CASE("audio descriptor exposes play_count gated on loop off") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
