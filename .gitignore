@@ -1,4 +1,5 @@
 .backups/
 .archive/
 tools/debug/cdp_profile/
+tools/debug/cdp_profile_*/
 __pycache__/
