@@ -71,3 +71,19 @@ TEST_CASE("RenameListCommand swaps the name, undoable", "[lists]") {
     st.undo(s);
     REQUIRE(s.find_list("L1")->name == "One");
 }
+
+TEST_CASE("ReorderListCommand moves a list and restores order on undo", "[lists]") {
+    Show s;
+    CueList a; a.id = "A"; CueList b; b.id = "B"; CueList c; c.id = "C";
+    s.lists = {a, b, c}; s.active_list_id = "A";
+    UndoStack st;
+    st.execute(std::make_unique<ReorderListCommand>("C", 0), s);   // C to front
+    REQUIRE(s.lists[0].id == "C");
+    REQUIRE(s.lists[1].id == "A");
+    REQUIRE(s.lists[2].id == "B");
+    REQUIRE(s.active_list_id == "A");   // active unaffected
+    st.undo(s);
+    REQUIRE(s.lists[0].id == "A");
+    REQUIRE(s.lists[1].id == "B");
+    REQUIRE(s.lists[2].id == "C");
+}

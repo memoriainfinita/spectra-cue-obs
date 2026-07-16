@@ -256,6 +256,30 @@ private:
     std::string id_, before_, after_;
 };
 
+class ReorderListCommand : public Command {
+public:
+    ReorderListCommand(std::string id, std::size_t to_index)
+        : id_(std::move(id)), to_(to_index) {}
+    void apply(Show& show) override { move_to(show, to_, from_, true); }
+    void revert(Show& show) override { std::size_t dummy; move_to(show, from_, dummy, false); }
+    std::string label() const override { return "Reorder lists"; }
+
+private:
+    void move_to(Show& show, std::size_t dest, std::size_t& record_from, bool record) {
+        auto& v = show.lists;
+        auto it = std::find_if(v.begin(), v.end(),
+                               [this](const CueList& l) { return l.id == id_; });
+        if (it == v.end()) return;
+        if (record) record_from = static_cast<std::size_t>(it - v.begin());
+        CueList moved = std::move(*it);
+        v.erase(it);
+        std::size_t at = std::min(dest, v.size());
+        v.insert(v.begin() + static_cast<std::ptrdiff_t>(at), std::move(moved));
+    }
+    std::string id_;
+    std::size_t to_{0}, from_{0};
+};
+
 class UndoStack {
 public:
     void execute(std::unique_ptr<Command> cmd, Show& show);
