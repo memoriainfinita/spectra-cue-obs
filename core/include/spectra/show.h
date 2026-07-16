@@ -57,6 +57,14 @@ struct CueList {
     std::string playhead_cue_id;  // empty = no cue standing by
 };
 
+// A named, switchable button grid. The show holds several; one is active.
+struct ButtonSet {
+    std::string id;
+    std::string name;
+    int rows{4}, cols{6}, pages{1};
+    std::vector<ButtonSlot> layout;
+};
+
 // Pure data. Execution state (playhead aside) lives in the Engine and
 // never persists: a show always opens cold (spec §3).
 struct Show {
@@ -66,10 +74,8 @@ struct Show {
     std::string active_list_id;
     std::vector<Bus> buses;
 
-    std::vector<ButtonSlot> button_layout;
-    int button_rows{4};
-    int button_cols{6};
-    int button_pages{1};
+    std::vector<ButtonSet> button_sets;
+    std::string active_set_id;
 
     Cue* find_cue(const std::string& id);
     Bus* find_bus(const std::string& id);
@@ -77,6 +83,8 @@ struct Show {
     bool erase_cue(const std::string& cue_id);
     CueList* find_list(const std::string& id);
     CueList* active_list();
+    ButtonSet* find_set(const std::string& id);
+    ButtonSet* active_set();
     CueList* list_of(const std::string& cue_id);
 
     std::optional<CueLocation> locate(const std::string& cue_id) const;

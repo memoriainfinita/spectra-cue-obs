@@ -18,6 +18,11 @@ Engine::Engine(Clock& clock, CueTypeRegistry& registry, EventBus& bus)
     show_.lists.push_back(main);
     show_.active_list_id = show_.lists.front().id;
     show_.buses.push_back(Bus::main());
+    ButtonSet set0;
+    set0.id = new_id();
+    set0.name = "Set 1";
+    show_.button_sets.push_back(set0);
+    show_.active_set_id = show_.button_sets.front().id;
 }
 
 void Engine::tick() {
@@ -796,6 +801,12 @@ void Engine::load_show(Show show) {
     show_ = std::move(show);
     if (!show_.find_list(show_.active_list_id) && !show_.lists.empty())
         show_.active_list_id = show_.lists.front().id;
+    if (show_.button_sets.empty()) {
+        ButtonSet set0; set0.id = new_id(); set0.name = "Set 1";
+        show_.button_sets.push_back(set0);
+    }
+    if (!show_.find_set(show_.active_set_id))
+        show_.active_set_id = show_.button_sets.front().id;
     undo_stack_ = UndoStack{};
     if (show_.buses.empty()) show_.buses.push_back(Bus::main());
     validate_all();

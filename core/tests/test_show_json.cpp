@@ -137,28 +137,65 @@ TEST_CASE("malformed cue json fails cleanly, never throws", "[show_json]") {
     REQUIRE_FALSE(result.error.empty());
 }
 
-TEST_CASE("button_layout round-trips at show level", "[action-buttons]") {
+TEST_CASE("button slots round-trip inside a set at show level", "[action-buttons]") {
     Show s;
     CueList l; l.id = "L"; l.name = "Main";
     Cue a = Cue::make("1", "audio"); a.id = "c1";
     l.cues = {a};
     s.lists = {l}; s.active_list_id = "L";
-    s.button_rows = 5; s.button_cols = 8; s.button_pages = 2;
+    ButtonSet bs; bs.id = "S1"; bs.name = "Set 1";
+    bs.rows = 5; bs.cols = 8; bs.pages = 2;
     ButtonSlot ref; ref.page = 0; ref.row = 1; ref.col = 2; ref.key = "q"; ref.cue_ref = "c1";
     ButtonSlot own; own.page = 1; own.row = 0; own.col = 0;
     own.cue = Cue::make("9", "audio"); own.cue->id = "own1";
-    s.button_layout = {ref, own};
+    bs.layout = {ref, own};
+    s.button_sets = {bs}; s.active_set_id = "S1";
 
     ShowParseResult r = show_from_json(show_to_json(s));
     REQUIRE(r.ok);
-    REQUIRE(r.show.button_rows == 5);
-    REQUIRE(r.show.button_cols == 8);
-    REQUIRE(r.show.button_pages == 2);
-    REQUIRE(r.show.button_layout.size() == 2);
-    REQUIRE(r.show.button_layout[0].cue_ref == "c1");
-    REQUIRE(r.show.button_layout[0].key == "q");
-    REQUIRE(r.show.button_layout[0].row == 1);
-    REQUIRE(r.show.button_layout[1].cue.has_value());
-    REQUIRE(r.show.button_layout[1].cue->id == "own1");
-    REQUIRE(r.show.button_layout[1].cue_ref.empty());
+    REQUIRE(r.show.button_sets.size() == 1);
+    const ButtonSet& out = r.show.button_sets[0];
+    REQUIRE(out.rows == 5);
+    REQUIRE(out.cols == 8);
+    REQUIRE(out.pages == 2);
+    REQUIRE(out.layout.size() == 2);
+    REQUIRE(out.layout[0].cue_ref == "c1");
+    REQUIRE(out.layout[0].key == "q");
+    REQUIRE(out.layout[0].row == 1);
+    REQUIRE(out.layout[1].cue.has_value());
+    REQUIRE(out.layout[1].cue->id == "own1");
+    REQUIRE(out.layout[1].cue_ref.empty());
+}
+
+TEST_CASE("legacy flat button layout migrates to a single Set 1", "[show_json][sets]") {
+    nlohmann::json j = {
+        {"name", "Legacy"},
+        {"button_rows", 3}, {"button_cols", 5}, {"button_pages", 2},
+        {"button_layout", nlohmann::json::array({
+            {{"page", 0}, {"row", 1}, {"col", 2}, {"key", "a"}, {"cue_ref", "c1"}}
+        })},
+    };
+    auto res = show_from_json(j);
+    REQUIRE(res.ok);
+    const Show& s = res.show;
+    REQUIRE(s.button_sets.size() == 1);
+    REQUIRE(s.button_sets[0].name == "Set 1");
+    REQUIRE(s.button_sets[0].rows == 3);
+    REQUIRE(s.button_sets[0].cols == 5);
+    REQUIRE(s.button_sets[0].pages == 2);
+    REQUIRE(s.button_sets[0].layout.size() == 1);
+    REQUIRE(s.button_sets[0].layout[0].cue_ref == "c1");
+    REQUIRE(s.active_set_id == s.button_sets[0].id);
+}
+
+TEST_CASE("button_sets round-trip through json", "[show_json][sets]") {
+    Show s;
+    ButtonSet a; a.id = "SA"; a.name = "Set 1"; a.rows = 2; a.cols = 2; a.pages = 1;
+    ButtonSet b; b.id = "SB"; b.name = "Set 2";
+    s.button_sets = {a, b}; s.active_set_id = "SB";
+    auto res = show_from_json(show_to_json(s));
+    REQUIRE(res.ok);
+    REQUIRE(res.show.button_sets.size() == 2);
+    REQUIRE(res.show.button_sets[1].id == "SB");
+    REQUIRE(res.show.active_set_id == "SB");
 }

@@ -162,7 +162,7 @@ TEST_CASE("snapshot reports duration for an owned button cue", "[action-buttons]
     Fixture f;
     f.registry.register_type(std::make_shared<DurType>());
     spectra::ButtonSlot own; own.cue = spectra::Cue::make("9", "durtype"); own.cue->id = "own1";
-    f.engine.show().button_layout.push_back(own);
+    f.engine.show().active_set()->layout.push_back(own);
     auto j = snapshot_json(f.engine);
     REQUIRE(j["durations"].contains("own1"));
     REQUIRE(j["durations"]["own1"] == 4000);

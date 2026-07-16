@@ -45,8 +45,9 @@ bool locate_in(const std::vector<Cue>& cues, const std::string& id,
 Cue* Show::find_cue(const std::string& id) {
     for (auto& l : lists)
         if (Cue* hit = find_in(l.cues, id)) return hit;
-    for (auto& s : button_layout)
-        if (s.cue && s.cue->id == id) return &*s.cue;
+    for (auto& set : button_sets)
+        for (auto& s : set.layout)
+            if (s.cue && s.cue->id == id) return &*s.cue;
     return nullptr;
 }
 
@@ -55,7 +56,8 @@ void Show::for_each_cue(const std::function<void(Cue&)>& fn) {
         for (Cue& c : cues) { fn(c); walk(c.children); }
     };
     for (auto& l : lists) walk(l.cues);
-    for (auto& s : button_layout) if (s.cue) fn(*s.cue);
+    for (auto& set : button_sets)
+        for (auto& s : set.layout) if (s.cue) fn(*s.cue);
 }
 
 void Show::for_each_cue(const std::function<void(const Cue&)>& fn) const {
@@ -85,6 +87,14 @@ CueList* Show::find_list(const std::string& id) {
 }
 
 CueList* Show::active_list() { return find_list(active_list_id); }
+
+ButtonSet* Show::find_set(const std::string& id) {
+    for (ButtonSet& s : button_sets)
+        if (s.id == id) return &s;
+    return nullptr;
+}
+
+ButtonSet* Show::active_set() { return find_set(active_set_id); }
 
 CueList* Show::list_of(const std::string& cue_id) {
     for (auto& l : lists)

@@ -323,7 +323,10 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
         if (cmd == "set_button") {
             const std::string action = body.value("action", std::string());
             int page = body.value("page", 0), row = body.value("row", 0), col = body.value("col", 0);
-            std::vector<spectra::ButtonSlot> before = engine.show().button_layout;
+            std::string set_id = body.value("set_id", engine.show().active_set_id);
+            spectra::ButtonSet* set = engine.show().find_set(set_id);
+            if (!set) return {false, "no such set"};
+            std::vector<spectra::ButtonSlot> before = set->layout;
             std::vector<spectra::ButtonSlot> layout = before;   // mutated below
             auto at = [&](int p, int r, int c) -> spectra::ButtonSlot* {
                 for (auto& s : layout)
@@ -380,15 +383,18 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 return {false, "unknown action"};
             }
             engine.execute_command(std::make_unique<spectra::SetButtonCommand>(
-                label, std::move(before), std::move(layout)));
+                set_id, label, std::move(before), std::move(layout)));
             return {true, {}};
         }
         if (cmd == "set_button_grid") {
-            int rows = body.value("rows", engine.show().button_rows);
-            int cols = body.value("cols", engine.show().button_cols);
-            int pages = body.value("pages", engine.show().button_pages);
+            std::string set_id = body.value("set_id", engine.show().active_set_id);
+            spectra::ButtonSet* set = engine.show().find_set(set_id);
+            if (!set) return {false, "no such set"};
+            int rows = body.value("rows", set->rows);
+            int cols = body.value("cols", set->cols);
+            int pages = body.value("pages", set->pages);
             engine.execute_command(
-                std::make_unique<spectra::SetButtonGridCommand>(rows, cols, pages));
+                std::make_unique<spectra::SetButtonGridCommand>(set_id, rows, cols, pages));
             return {true, {}};
         }
         return {false, "unknown command"};

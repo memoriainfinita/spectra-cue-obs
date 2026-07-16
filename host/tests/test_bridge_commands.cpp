@@ -481,9 +481,9 @@ TEST_CASE("set_button_grid updates show dims", "[action-buttons]") {
     f.engine.load_show(two_cue_show());
     auto r = apply_command(f.ctx, {{"cmd", "set_button_grid"}, {"rows", 3}, {"cols", 9}, {"pages", 2}});
     REQUIRE(r.ok);
-    REQUIRE(f.engine.show().button_rows == 3);
-    REQUIRE(f.engine.show().button_cols == 9);
-    REQUIRE(f.engine.show().button_pages == 2);
+    REQUIRE(f.engine.show().active_set()->rows == 3);
+    REQUIRE(f.engine.show().active_set()->cols == 9);
+    REQUIRE(f.engine.show().active_set()->pages == 2);
 }
 
 TEST_CASE("set_button assign_ref places a reference button", "[action-buttons]") {
@@ -493,9 +493,9 @@ TEST_CASE("set_button assign_ref places a reference button", "[action-buttons]")
     auto r = apply_command(f.ctx, {{"cmd", "set_button"}, {"action", "assign_ref"},
                                    {"page", 0}, {"row", 1}, {"col", 2}, {"cue_id", cue_id}});
     REQUIRE(r.ok);
-    REQUIRE(f.engine.show().button_layout.size() == 1);
-    REQUIRE(f.engine.show().button_layout[0].cue_ref == cue_id);
-    REQUIRE(f.engine.show().button_layout[0].col == 2);
+    REQUIRE(f.engine.show().active_set()->layout.size() == 1);
+    REQUIRE(f.engine.show().active_set()->layout[0].cue_ref == cue_id);
+    REQUIRE(f.engine.show().active_set()->layout[0].col == 2);
 }
 
 TEST_CASE("set_button create owns a detached cue findable by id", "[action-buttons]") {
@@ -504,8 +504,8 @@ TEST_CASE("set_button create owns a detached cue findable by id", "[action-butto
     auto r = apply_command(f.ctx, {{"cmd", "set_button"}, {"action", "create"},
                                    {"page", 0}, {"row", 0}, {"col", 0}, {"type", "audio"}});
     REQUIRE(r.ok);
-    REQUIRE(f.engine.show().button_layout.size() == 1);
-    auto& slot = f.engine.show().button_layout[0];
+    REQUIRE(f.engine.show().active_set()->layout.size() == 1);
+    auto& slot = f.engine.show().active_set()->layout[0];
     REQUIRE(slot.cue.has_value());
     REQUIRE(f.engine.show().find_cue(slot.cue->id) != nullptr);
 }
@@ -517,7 +517,7 @@ TEST_CASE("set_button set_key clears a conflicting key elsewhere", "[action-butt
     apply_command(f.ctx, {{"cmd", "set_button"}, {"action", "create"}, {"page",0},{"row",0},{"col",1},{"type","audio"}});
     apply_command(f.ctx, {{"cmd","set_button"},{"action","set_key"},{"page",0},{"row",0},{"col",0},{"key","q"}});
     apply_command(f.ctx, {{"cmd","set_button"},{"action","set_key"},{"page",0},{"row",0},{"col",1},{"key","q"}});
-    auto& L = f.engine.show().button_layout;
+    auto& L = f.engine.show().active_set()->layout;
     auto keyAt = [&](int r,int c){ for (auto& s:L) if (s.row==r&&s.col==c) return s.key; return std::string(); };
     REQUIRE(keyAt(0,1) == "q");
     REQUIRE(keyAt(0,0).empty());   // first assignment was released
@@ -529,10 +529,10 @@ TEST_CASE("set_button move swaps into an occupied cell", "[action-buttons]") {
     apply_command(f.ctx, {{"cmd","set_button"},{"action","create"},{"page",0},{"row",0},{"col",0},{"type","audio"}});
     apply_command(f.ctx, {{"cmd","set_button"},{"action","create"},{"page",0},{"row",0},{"col",1},{"type","audio"}});
     std::string idA, idB;
-    for (auto& s : f.engine.show().button_layout) { if (s.col==0) idA=s.cue->id; else idB=s.cue->id; }
+    for (auto& s : f.engine.show().active_set()->layout) { if (s.col==0) idA=s.cue->id; else idB=s.cue->id; }
     apply_command(f.ctx, {{"cmd","set_button"},{"action","move"},{"page",0},{"row",0},{"col",0},
                           {"to_page",0},{"to_row",0},{"to_col",1}});
-    auto& L = f.engine.show().button_layout;
+    auto& L = f.engine.show().active_set()->layout;
     auto idAt = [&](int c){ for (auto& s:L) if (s.col==c) return s.cue->id; return std::string(); };
     REQUIRE(idAt(1) == idA);
     REQUIRE(idAt(0) == idB);
@@ -546,7 +546,8 @@ TEST_CASE("remove_bus stops a live owned button cue on the removed bus", "[actio
     Bus fx; fx.id = "bus-fx"; fx.name = "FX"; s.buses.push_back(fx);
     ButtonSlot own; own.cue = Cue::make("9", "hold"); own.cue->id = "own1";
     own.cue->params["sends"] = {{{"bus", "bus-fx"}, {"level", 1.0}}};
-    s.button_layout = {own};
+    spectra::ButtonSet bs; bs.id = "S1"; bs.layout = {own};
+    s.button_sets = {bs}; s.active_set_id = "S1";
     f.engine.load_show(std::move(s));
     f.engine.trigger("own1", TriggerMode::direct);
     REQUIRE(f.engine.live_count("own1") == 1);

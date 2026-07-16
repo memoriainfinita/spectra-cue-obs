@@ -115,18 +115,23 @@ private:
 // Action Buttons grid dimensions (rows/cols/pages), undoable (spec §3).
 class SetButtonGridCommand : public Command {
 public:
-    SetButtonGridCommand(int rows, int cols, int pages)
-        : rows_(rows), cols_(cols), pages_(pages) {}
+    SetButtonGridCommand(std::string set_id, int rows, int cols, int pages)
+        : set_id_(std::move(set_id)), rows_(rows), cols_(cols), pages_(pages) {}
     void apply(Show& show) override {
-        br_ = show.button_rows; bc_ = show.button_cols; bp_ = show.button_pages;
-        show.button_rows = rows_; show.button_cols = cols_; show.button_pages = pages_;
+        if (ButtonSet* s = show.find_set(set_id_)) {
+            br_ = s->rows; bc_ = s->cols; bp_ = s->pages;
+            s->rows = rows_; s->cols = cols_; s->pages = pages_;
+        }
     }
     void revert(Show& show) override {
-        show.button_rows = br_; show.button_cols = bc_; show.button_pages = bp_;
+        if (ButtonSet* s = show.find_set(set_id_)) {
+            s->rows = br_; s->cols = bc_; s->pages = bp_;
+        }
     }
     std::string label() const override { return "Set button grid"; }
 
 private:
+    std::string set_id_;
     int rows_, cols_, pages_;
     int br_{0}, bc_{0}, bp_{0};
 };
@@ -138,11 +143,12 @@ private:
 // cues_removed_on_apply() before apply() runs.
 class SetButtonCommand : public Command {
 public:
-    SetButtonCommand(std::string label, std::vector<ButtonSlot> before,
-                     std::vector<ButtonSlot> after)
-        : label_(std::move(label)), before_(std::move(before)), after_(std::move(after)) {}
-    void apply(Show& show) override { show.button_layout = after_; }
-    void revert(Show& show) override { show.button_layout = before_; }
+    SetButtonCommand(std::string set_id, std::string label,
+                     std::vector<ButtonSlot> before, std::vector<ButtonSlot> after)
+        : set_id_(std::move(set_id)), label_(std::move(label)),
+          before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override { if (ButtonSet* s = show.find_set(set_id_)) s->layout = after_; }
+    void revert(Show& show) override { if (ButtonSet* s = show.find_set(set_id_)) s->layout = before_; }
     std::string label() const override { return label_; }
     std::vector<std::string> cues_removed_on_apply() const override {
         return owned_lost(before_, after_);
@@ -161,6 +167,7 @@ private:
             if (s.cue && kept.find(s.cue->id) == kept.end()) lost.push_back(s.cue->id);
         return lost;
     }
+    std::string set_id_;
     std::string label_;
     std::vector<ButtonSlot> before_;
     std::vector<ButtonSlot> after_;

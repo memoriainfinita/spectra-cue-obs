@@ -249,6 +249,28 @@ Cue cue_from_json(const nlohmann::json& j) {
     return c;
 }
 
+namespace {
+
+nlohmann::json slot_to_json(const ButtonSlot& s) {
+    nlohmann::json js = {{"page", s.page}, {"row", s.row}, {"col", s.col}, {"key", s.key}};
+    if (!s.cue_ref.empty()) js["cue_ref"] = s.cue_ref;
+    else if (s.cue) js["cue"] = cue_to_json(*s.cue);
+    return js;
+}
+
+ButtonSlot slot_from_json(const nlohmann::json& js) {
+    ButtonSlot slot;
+    slot.page = js.value("page", 0);
+    slot.row = js.value("row", 0);
+    slot.col = js.value("col", 0);
+    slot.key = js.value("key", "");
+    slot.cue_ref = js.value("cue_ref", "");
+    if (js.contains("cue")) slot.cue = cue_from_json(js["cue"]);
+    return slot;
+}
+
+}  // namespace
+
 nlohmann::json show_to_json(const Show& show) {
     nlohmann::json j;
     j["format_version"] = kShowFormatVersion;
@@ -266,16 +288,14 @@ nlohmann::json show_to_json(const Show& show) {
         j["lists"].push_back(jl);
         // playhead_cue_id intentionally not serialized
     }
-    j["button_rows"] = show.button_rows;
-    j["button_cols"] = show.button_cols;
-    j["button_pages"] = show.button_pages;
-    j["button_layout"] = nlohmann::json::array();
-    for (const ButtonSlot& s : show.button_layout) {
-        nlohmann::json js = {{"page", s.page}, {"row", s.row},
-                             {"col", s.col}, {"key", s.key}};
-        if (!s.cue_ref.empty()) js["cue_ref"] = s.cue_ref;
-        else if (s.cue) js["cue"] = cue_to_json(*s.cue);
-        j["button_layout"].push_back(std::move(js));
+    j["active_set_id"] = show.active_set_id;
+    j["button_sets"] = nlohmann::json::array();
+    for (const ButtonSet& set : show.button_sets) {
+        nlohmann::json js = {{"id", set.id}, {"name", set.name},
+                             {"rows", set.rows}, {"cols", set.cols}, {"pages", set.pages}};
+        js["layout"] = nlohmann::json::array();
+        for (const ButtonSlot& s : set.layout) js["layout"].push_back(slot_to_json(s));
+        j["button_sets"].push_back(std::move(js));
     }
     return j;
 }
@@ -296,19 +316,33 @@ ShowParseResult show_from_json(nlohmann::json j) {
                 l.cues.push_back(cue_from_json(jc));
             s.lists.push_back(std::move(l));
         }
-        s.button_rows = j.value("button_rows", 4);
-        s.button_cols = j.value("button_cols", 6);
-        s.button_pages = j.value("button_pages", 1);
-        for (const auto& js : j.value("button_layout", nlohmann::json::array())) {
-            ButtonSlot slot;
-            slot.page = js.value("page", 0);
-            slot.row = js.value("row", 0);
-            slot.col = js.value("col", 0);
-            slot.key = js.value("key", "");
-            slot.cue_ref = js.value("cue_ref", "");
-            if (js.contains("cue")) slot.cue = cue_from_json(js["cue"]);
-            s.button_layout.push_back(std::move(slot));
+        if (j.contains("button_sets") && j["button_sets"].is_array()) {
+            for (const auto& js : j["button_sets"]) {
+                ButtonSet set;
+                set.id = js.value("id", new_id());
+                set.name = js.value("name", "");
+                set.rows = js.value("rows", 4);
+                set.cols = js.value("cols", 6);
+                set.pages = js.value("pages", 1);
+                for (const auto& jslot : js.value("layout", nlohmann::json::array()))
+                    set.layout.push_back(slot_from_json(jslot));
+                s.button_sets.push_back(std::move(set));
+            }
+        } else {
+            // Legacy flat grid: fold it into a single default set.
+            ButtonSet set;
+            set.id = new_id();
+            set.name = "Set 1";
+            set.rows = j.value("button_rows", 4);
+            set.cols = j.value("button_cols", 6);
+            set.pages = j.value("button_pages", 1);
+            for (const auto& jslot : j.value("button_layout", nlohmann::json::array()))
+                set.layout.push_back(slot_from_json(jslot));
+            s.button_sets.push_back(std::move(set));
         }
+        s.active_set_id = j.value("active_set_id", "");
+        if (!s.find_set(s.active_set_id) && !s.button_sets.empty())
+            s.active_set_id = s.button_sets.front().id;
         for (const auto& jb : j.value("buses", nlohmann::json::array()))
             s.buses.push_back(bus_from_json(jb));
         if (s.buses.empty()) s.buses.push_back(Bus::main());  // every show has a default bus
