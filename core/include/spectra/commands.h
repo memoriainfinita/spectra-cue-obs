@@ -218,6 +218,28 @@ private:
     std::vector<RemovedSend> removed_sends_;   // sends dropped on apply, for revert
 };
 
+class AddListCommand : public Command {
+public:
+    AddListCommand(std::string id, std::string name)
+        : id_(std::move(id)), name_(std::move(name)) {}
+    void apply(Show& show) override {
+        prev_active_ = show.active_list_id;
+        CueList l; l.id = id_; l.name = name_;
+        show.lists.push_back(std::move(l));
+        show.active_list_id = id_;
+    }
+    void revert(Show& show) override {
+        show.lists.erase(std::remove_if(show.lists.begin(), show.lists.end(),
+                             [this](const CueList& l) { return l.id == id_; }),
+                         show.lists.end());
+        show.active_list_id = prev_active_;
+    }
+    std::string label() const override { return "Add list " + name_; }
+
+private:
+    std::string id_, name_, prev_active_;
+};
+
 class UndoStack {
 public:
     void execute(std::unique_ptr<Command> cmd, Show& show);

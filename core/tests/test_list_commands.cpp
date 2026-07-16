@@ -44,3 +44,20 @@ TEST_CASE("set_active_list on an unknown list emits nothing", "[lists]") {
     REQUIRE(count == 0);
     REQUIRE(f.engine.show().active_list_id == before);
 }
+
+TEST_CASE("AddListCommand appends an empty list and activates it, undoable", "[lists]") {
+    Show s;
+    CueList l1; l1.id = "L1"; l1.name = "One"; s.lists = {l1}; s.active_list_id = "L1";
+    UndoStack st;
+    st.execute(std::make_unique<AddListCommand>("Lx", "Two"), s);
+    REQUIRE(s.lists.size() == 2);
+    REQUIRE(s.find_list("Lx") != nullptr);
+    REQUIRE(s.find_list("Lx")->cues.empty());
+    REQUIRE(s.active_list_id == "Lx");
+    st.undo(s);
+    REQUIRE(s.find_list("Lx") == nullptr);
+    REQUIRE(s.active_list_id == "L1");
+    st.redo(s);
+    REQUIRE(s.find_list("Lx") != nullptr);
+    REQUIRE(s.active_list_id == "Lx");
+}
