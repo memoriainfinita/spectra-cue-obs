@@ -22,6 +22,7 @@ enum class EventType {
     cue_resumed,
     playhead_moved,
     cue_armed,          // Load to Time: a start offset armed (or cleared) on a stopped cue
+    active_list_changed,   // the active cue list changed (navigation, not an edit)
     transport_paused,
     transport_resumed,
     panic,
@@ -43,6 +44,7 @@ inline const char* event_type_name(EventType t) {
     case EventType::cue_resumed: return "cue_resumed";
     case EventType::playhead_moved: return "playhead_moved";
     case EventType::cue_armed: return "cue_armed";
+    case EventType::active_list_changed: return "active_list_changed";
     case EventType::transport_paused: return "transport_paused";
     case EventType::transport_resumed: return "transport_resumed";
     case EventType::panic: return "panic";

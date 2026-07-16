@@ -116,7 +116,13 @@ void Engine::select_next() { select_step(1); }
 void Engine::select_prev() { select_step(-1); }
 
 void Engine::set_active_list(const std::string& list_id) {
-    if (show_.find_list(list_id)) show_.active_list_id = list_id;
+    if (!show_.find_list(list_id)) return;
+    show_.active_list_id = list_id;
+    Event e;
+    e.type = EventType::active_list_changed;
+    e.list_id = list_id;
+    e.time = timeline_.now();
+    bus_.emit(e);
 }
 
 void Engine::trigger(const std::string& cue_id, TriggerMode mode) {
