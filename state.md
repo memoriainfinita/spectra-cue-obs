@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-15 (sesión 45)
+last_updated: 2026-07-16 (sesión 46)
 ---
 
 # plugin spectra v0 — State
@@ -132,9 +132,11 @@ recopiar (el dll queda bloqueado mientras OBS corre).
      salvo que apilaba instancias ignorando retrigger) se eliminó de core/bridge/strings por
      decisión del usuario. `Live::preview` renombrado a `out_of_sequence`. El dll desplegado
      aún lleva `preview_cue`; desaparece en el próximo rebuild+deploy
-  3. Varias cue lists sin superficie: modelo sí (`Show.lists`, `set_active_list`); sin comando
-     de bridge ni UI para crear listas o cambiar la activa. **Aplazado (decisión sesión 36):
-     una sola lista por show por ahora; cuando toque será solo bridge+UI, sin migración**
+  3. Varias cue lists sin superficie: modelo sí (`Show.lists`, `set_active_list`, playheads por
+     lista); sin comando de bridge ni UI para crear listas o cambiar la activa. **RETOMADO sesión 46**
+     (el usuario quiere multi-listas estilo QLab tras ver su utilidad; QLab sí soporta varias por
+     workspace, confirmado en docs). En curso vía el esfuerzo "sidebar tipo QLab" (ver TODO abajo);
+     el slice 2 de ese esfuerzo cubre este gap-check
   4. ~~Relink por carpeta~~ — RESUELTO sesión 36 (commit `81b3c1c`) como **relink automático
      estilo QLab**: al cargar, todo target de media inexistente se busca por nombre de archivo
      bajo la carpeta del show (recursivo; gana el menos profundo, luego alfabético), sin input
@@ -247,6 +249,21 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   editor de sends en el inspector (`Dropdown` propio + faders unity). Spec/plan en
   `docs/superpowers/{specs,plans}/2026-07-13-spectra-multi-bus-sends*`. Smoke del usuario OK
   ("funciona todo perfectamente")
+- [ ] **Sidebar tipo QLab (3 slices, orden 1→2→3)** — diseñado sesión 46. Esfuerzo hacia un sidebar
+  derecho con pestañas Lists / Active Cues, más reorg de layout. Cada slice su propio spec→plan→ejecución.
+  - [ ] **Slice 1 — reorg de layout (inspector→panel inferior)**: spec+plan hechos sesión 46,
+    **próxima sesión: ejecución INLINE** (7 tasks UI-only, decisión del usuario). Mover el inspector
+    a pestaña del panel de abajo (Inspector | Timeline | Buses), pestaña **sticky** (sin auto-focus;
+    el contenido sigue la selección, la pestaña no conmuta ni con GO; comportamiento QLab confirmado
+    en docs), libera el lateral derecho. Spec `docs/superpowers/specs/2026-07-15-spectra-layout-inspector-bottom-design.md`,
+    plan `docs/superpowers/plans/2026-07-15-spectra-layout-inspector-bottom.md`. Ambos gap-checked en 2 pasadas
+  - [ ] **Slice 2 — sidebar + listas múltiples**: comandos core add/rename/remove/reorder de lista
+    (con undo) + bridge + UI del sidebar (pestaña Lists), cambio de lista activa. Cubre gap-check nº3.
+    Referencias cruzadas entre listas: el modelo ya resuelve por id (`find_cue`), falta solo la UI para
+    elegir target de otra lista y mostrar su lista. Reproducción paralela ya funciona en el engine
+    (`set_active_list` no hace teardown de instancias vivas). Sin diseñar aún
+  - [ ] **Slice 3 — Active Cues**: la otra pestaña del sidebar, vista en vivo de cues corriendo con
+    controles. Sobre datos que el snapshot ya trae (`live`). Sin diseñar aún
 - [ ] Investigar iconos por tipo de cue: añadir una columna de icono a la cuelist para ver de un
   vistazo el tipo de cada cue (audio/vídeo/imagen/control/grupo). Investigar set de iconos (open
   source, licencia) y cómo servirlos en el CEF sin dependencias externas. Petición del usuario (sesión 46)
@@ -262,6 +279,38 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-16 — Sesión 46: diseño del "sidebar tipo QLab" (spec+plan slice 1), sin código de producción
+
+Sesión de decisiones + brainstorming + spec + plan. Cero código de producción.
+
+- **Pitch real: descartado** (commit `093e480`). Decisión del usuario con acuerdo técnico: el time-stretch de
+  calidad lo hacen mejor otros softwares; nunca daríamos algo fiable en vivo con material arbitrario. TODO
+  eliminado (las menciones en History s44/s45 se conservan como registro).
+- **Multi-listas: reactivado.** El usuario primero quiso cerrar "una lista por show", luego cambió al ver su
+  utilidad. Verificado en docs de Figure 53 que **QLab sí soporta varias cue lists por workspace** (arranca con
+  una por defecto; de ahí que en sus shows siempre tuviera una). Gap-check nº3 pasa de aplazado a en curso.
+- **Brainstorming del sidebar**: el alcance creció de "listas múltiples" a **sidebar tipo QLab (Lists + Active
+  Cues) + reorg de layout**. Descompuesto en **3 slices** (orden 1→2→3, cada uno spec→plan→ejecución):
+  1 = inspector→panel inferior; 2 = sidebar + listas múltiples; 3 = Active Cues. El core de listas ya está casi
+  hecho (modelo `Show.lists`, `active_list_id`, playheads por lista, UI que ya renderiza solo la activa;
+  reproducción paralela ya funciona porque `set_active_list` no hace teardown).
+- **Slice 1 — spec** (`docs/superpowers/specs/2026-07-15-spectra-layout-inspector-bottom-design.md`, commits
+  `093e480`/`3014feb`/`9bcdcc4`): mover el inspector a pestaña del panel inferior (Inspector | Timeline | Buses),
+  Buses como pestaña global (decisión: los buses con nombre son concepto propio de spectra, sin equivalente QLab).
+  Decisión clave del usuario: **pestaña sticky** (el contenido sigue la selección, la pestaña nunca conmuta, ni
+  con GO) — modelo QLab confirmado en docs. Eso **eliminó** la maquinaria de auto-focus que en la 1ª pasada del
+  spec habría saltado en cada GO (el playhead ES la selección y GO lo mueve). Gap-check en 2 pasadas.
+- **Slice 1 — plan** (`docs/superpowers/plans/2026-07-15-spectra-layout-inspector-bottom.md`, commits
+  `a91a94a`/`10c674c`): 7 tasks UI-only (helper puro `resolveBottomTab` + test, inspector como pestaña, retirar
+  lateral, CSS reflow, limpiar `layout.mjs`, sonda CDP, deploy+smoke). Gap-check del plan verificado contra el
+  código real: ruta de deploy `data\ui\` (`obs_module_file("ui")`), `dev_server` refleja `select`, imports y
+  selectores OK; arreglados 2 huecos CSS (regla base `.inspector` con `--inspector-w` muerto; `.insp-fields` que
+  no reflowaba).
+- **TODO nuevo**: investigar iconos por tipo de cue como columna de la cuelist. Petición del usuario.
+
+**Próxima sesión: ejecución INLINE del plan del slice 1** (7 tasks, con checkpoints). Al cerrar el smoke, tachar
+el slice 1 y añadir History.
 
 ### 2026-07-15 — Sesión 45: loop contado / desde in-point ejecutado + barra por-vuelta
 
