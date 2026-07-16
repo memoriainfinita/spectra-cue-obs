@@ -23,6 +23,7 @@ enum class EventType {
     playhead_moved,
     cue_armed,          // Load to Time: a start offset armed (or cleared) on a stopped cue
     active_list_changed,   // the active cue list changed (navigation, not an edit)
+    active_set_changed,    // the active button set changed (navigation, not an edit)
     transport_paused,
     transport_resumed,
     panic,
@@ -45,6 +46,7 @@ inline const char* event_type_name(EventType t) {
     case EventType::playhead_moved: return "playhead_moved";
     case EventType::cue_armed: return "cue_armed";
     case EventType::active_list_changed: return "active_list_changed";
+    case EventType::active_set_changed: return "active_set_changed";
     case EventType::transport_paused: return "transport_paused";
     case EventType::transport_resumed: return "transport_resumed";
     case EventType::panic: return "panic";
@@ -60,6 +62,7 @@ struct Event {
     EventType type{EventType::cue_started};
     std::string cue_id;
     std::string list_id;
+    std::string set_id;      // active_set_changed
     double progress{0.0};
     Ms position{0};  // media position for cue_progress
     std::string message;

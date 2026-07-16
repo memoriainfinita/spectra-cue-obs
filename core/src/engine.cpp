@@ -130,6 +130,16 @@ void Engine::set_active_list(const std::string& list_id) {
     bus_.emit(e);
 }
 
+void Engine::set_active_set(const std::string& set_id) {
+    if (!show_.find_set(set_id)) return;
+    show_.active_set_id = set_id;
+    Event e;
+    e.type = EventType::active_set_changed;
+    e.set_id = set_id;
+    e.time = timeline_.now();
+    bus_.emit(e);
+}
+
 void Engine::trigger(const std::string& cue_id, TriggerMode mode) {
     Cue* cue = show_.find_cue(cue_id);
     if (!cue) return;
@@ -936,6 +946,7 @@ EngineSnapshot Engine::snapshot() const {
     for (const auto& list : show_.lists)
         snap.playheads.emplace_back(list.id, list.playhead_cue_id);
     snap.active_list_id = show_.active_list_id;
+    snap.active_set_id = show_.active_set_id;
     snap.broken.assign(broken_.begin(), broken_.end());
     snap.transport_paused = transport_paused_;
     snap.modified = undo_stack_.is_dirty();

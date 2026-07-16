@@ -36,6 +36,7 @@ struct EngineSnapshot {
     std::vector<LiveInfo> live;
     std::vector<std::pair<std::string, std::string>> playheads;  // list_id, cue_id
     std::string active_list_id;
+    std::string active_set_id;
     std::vector<std::string> broken;
     bool transport_paused{false};
     bool modified{false};
@@ -63,6 +64,7 @@ public:
     void select_next();   // playhead one step down the flattened tree (clamps;
     void select_prev();   // no playhead: next selects the first cue)
     void set_active_list(const std::string& list_id);
+    void set_active_set(const std::string& set_id);
 
     void trigger(const std::string& cue_id, TriggerMode mode = TriggerMode::sequence);
     void panic();                             // stop-all with panic fade (spec §1)
