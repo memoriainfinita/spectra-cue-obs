@@ -587,3 +587,20 @@ TEST_CASE("rename_list changes the name; set_active_list switches; reorder_list 
 
     REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "rename_list"}, {"list_id", "ghost"}, {"name", "X"}}).ok);
 }
+
+TEST_CASE("remove_list rejects the last list and removes an extra one") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    std::string only = f.engine.show().active_list_id;
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "remove_list"}, {"list_id", only}}).ok);
+
+    auto added = apply_command(f.ctx, {{"cmd", "add_list"}});
+    std::string second = added.data.value("list_id", std::string());
+    REQUIRE(f.engine.show().lists.size() == 2);
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "remove_list"}, {"list_id", second}}).ok);
+    REQUIRE(f.engine.show().find_list(second) == nullptr);
+    REQUIRE(f.engine.show().lists.size() == 1);
+
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "remove_list"}, {"list_id", "ghost"}}).ok);
+}

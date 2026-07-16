@@ -38,6 +38,13 @@ spectra::CueNumber next_auto_number(const spectra::Show& show) {
     return *spectra::CueNumber::parse(std::to_string(max_int + 1));
 }
 
+void collect_cue_ids(const std::vector<spectra::Cue>& cues, std::vector<std::string>& out) {
+    for (const auto& c : cues) {
+        out.push_back(c.id);
+        collect_cue_ids(c.children, out);
+    }
+}
+
 std::string unique_list_name(const spectra::Show& show) {
     for (int n = 1; ; ++n) {
         std::string cand = "Cue List " + std::to_string(n);
@@ -286,6 +293,18 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             std::string id = body.value("list_id", std::string());
             if (!engine.show().find_list(id)) return {false, "no such list"};
             engine.set_active_list(id);
+            return {true, {}};
+        }
+        if (cmd == "remove_list") {
+            std::string id = body.value("list_id", std::string());
+            if (engine.show().lists.size() <= 1)
+                return {false, "a show keeps at least one list"};
+            spectra::CueList* l = engine.show().find_list(id);
+            if (!l) return {false, "no such list"};
+            std::vector<std::string> ids;
+            collect_cue_ids(l->cues, ids);
+            engine.execute_command(
+                std::make_unique<spectra::RemoveListCommand>(id, std::move(ids)));
             return {true, {}};
         }
         if (cmd == "set_bus_level") {
