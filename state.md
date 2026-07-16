@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-16 (sesión 47)
+last_updated: 2026-07-16 (sesión 48)
 ---
 
 # plugin spectra v0 — State
@@ -261,10 +261,21 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     `docs/superpowers/specs/2026-07-15-spectra-layout-inspector-bottom-design.md`, plan
     `docs/superpowers/plans/2026-07-15-spectra-layout-inspector-bottom.md`
   - [ ] **Slice 2 — sidebar + listas múltiples**: comandos core add/rename/remove/reorder de lista
-    (con undo) + bridge + UI del sidebar (pestaña Lists), cambio de lista activa. Cubre gap-check nº3.
-    Referencias cruzadas entre listas: el modelo ya resuelve por id (`find_cue`), falta solo la UI para
-    elegir target de otra lista y mostrar su lista. Reproducción paralela ya funciona en el engine
-    (`set_active_list` no hace teardown de instancias vivas). Sin diseñar aún
+    (con undo) + bridge + UI del sidebar (pestaña Lists & Carts), cambio de lista activa. Cubre gap-check nº3.
+    **Diseñado sesión 48** (spec+plan+2 gap-checks, sin código de producción):
+    spec `docs/superpowers/specs/2026-07-16-spectra-sidebar-multi-lists-design.md`,
+    plan `docs/superpowers/plans/2026-07-16-spectra-sidebar-multi-lists.md` (12 tasks TDD).
+    Decisiones: sidebar a la **extrema derecha** (3 columnas cuelist | action-buttons | sidebar; se
+    conserva ver cuelist y botones a la vez, a diferencia de QLab); pestañas **Lists & Carts | Active
+    Cues** (Active Cues stub → slice 3, sección Carts stub → slice 2b); cambiar lista activa = navegación
+    (evento nuevo `active_list_changed`, **no** marca dirty). **Próxima sesión: ejecución inline** (12
+    tasks con checkpoints). Referencias cruzadas entre listas (UI para elegir target de otra lista):
+    fuera de alcance, futuro. Reproducción paralela ya funciona (`set_active_list` no hace teardown)
+  - [ ] **Slice 2b — carts múltiples** (surgido sesión 48, idea del usuario): varias button-grids como los
+    carts de QLab, mostrando la seleccionada; `button_layout`+`button_rows/cols/pages` planos →
+    `vector<ButtonGrid>{id,name,rows,cols,pages,layout}` + `active_cart_id`, migración de la cart única,
+    comandos Add/Rename/Remove/Reorder espejando los de lista, `set_button`/`set_button_grid` con `cart_id`.
+    Rellena la sección Carts del sidebar. Sin diseñar aún
   - [ ] **Slice 3 — Active Cues**: la otra pestaña del sidebar, vista en vivo de cues corriendo con
     controles. Sobre datos que el snapshot ya trae (`live`). Sin diseñar aún
 - [ ] Investigar iconos por tipo de cue: añadir una columna de icono a la cuelist para ver de un
@@ -282,6 +293,42 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-16 — Sesión 48: diseño del slice 2 (sidebar + listas múltiples), sin código de producción
+
+Brainstorming → spec → plan del slice 2, con dos gap-checks (spec y plan) contra el código real. Cero
+código de producción. Commits: `a93dd11` (spec), `0e2ceba` (gap-check spec), `28a6d05` (plan), `c239763`
+(gap-check plan).
+
+- **Investigación QLab (no de memoria, a petición del usuario)**: el sidebar de QLab va a la **derecha**
+  (⌘L), con pestañas **Lists & Carts** y **Active Cues**; lists y carts conviven; un cart es una cue list
+  mostrada como rejilla que ocupa el área principal al activarse (docs v5). Fuentes en el spec.
+- **Decisiones del usuario** (brainstorming): sidebar a la **extrema derecha** → 3 columnas cuelist |
+  action-buttons | sidebar. Desviación deliberada de QLab: **se conserva ver cuelist y botones a la vez**
+  (QLab reemplaza el área principal con el cart; nosotros no). El toggle de botones ya permite recuperar
+  ese ancho. Pestaña sticky no aplica aquí (es del panel inferior, slice 1).
+- **Eje de carts partido**: la idea del usuario de "múltiples botones como los carts de QLab" dobla el
+  alcance (segundo eje simétrico: `button_layout` plano → `vector<ButtonGrid>` + `active_cart_id`).
+  Decisión: **dividir** en slice 2 (listas; sección Carts en stub) y **slice 2b** (multi button-grids,
+  rellena Carts). Dos punteros de activo independientes (lista activa ↔ columna izq; cart activa ↔ columna
+  media).
+- **Spec** (`...specs/2026-07-16-spectra-sidebar-multi-lists-design.md`): core ya casi hecho
+  (`Show.lists`, `active_list_id`, playheads por lista, `set_active_list`); faltan comandos con undo,
+  bridge y UI. **Gap-check (5 huecos, commit `0e2ceba`)**: `set_active_list` hoy no emite nada → la UI no
+  refrescaría → evento nuevo `active_list_changed` manejado directo en el store (navegación, **no** marca
+  dirty, decisión del usuario); auto-nombre único (no `size()+1`); refs colgantes al borrar (consistente
+  con borrar cue suelta, sin poda); `dev_server` obligatorio para la sonda; fallback de nombre vacío.
+- **Plan** (`...plans/2026-07-16-spectra-sidebar-multi-lists.md`, 12 tasks TDD): evento + 4 comandos core
+  (Add/Rename/Reorder/Remove, plantilla comandos de bus) + 5 comandos bridge + `layout.mjs` + `sidebar.js`
+  nuevo + store + wiring + `dev_server` + sonda CDP + deploy/smoke. **Gap-check del plan (commit
+  `c239763`)**: `.sidebar-col` necesitaba `flex:none` (si no, se encoge como no hace `.buttons-col`);
+  fixture del Task 1 corregido (`EngineFixture`, el Engine siembra lista "Main"); anclas exactas para
+  strings.json y el bloque de boot; auto-nombre esperado "Cue List 1" (la lista sembrada no tiene nombre);
+  reorder-drop off-by-one documentado como v1. Verificado sin cambio: `sse_frame` ya lleva `list_id` (el
+  evento no toca `bridge_events.cpp`), `execute_command` ya para instancias por `cues_removed_on_apply`.
+
+**Próxima sesión: ejecución inline del plan del slice 2** (12 tasks con checkpoints, como sesiones
+41/43/45/47). Al cerrar el smoke, tachar el slice 2, añadir History y encarar el slice 2b.
 
 ### 2026-07-16 — Sesión 47: slice 1 del sidebar ejecutado (inspector → panel inferior)
 
