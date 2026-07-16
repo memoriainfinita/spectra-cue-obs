@@ -323,6 +323,46 @@ class H(http.server.SimpleHTTPRequestHandler):
                     # Stopped cue: Load to Time arms a start offset (timeline playhead).
                     SNAPSHOT["armed"] = {"cue_id": cid, "position_ms": pos}
                 GENERATION += 1
+            elif cmd.get("cmd") == "add_list":
+                show = SNAPSHOT["show"]
+                n = 1
+                names = {l.get("name") for l in show["lists"]}
+                while f"Cue List {n}" in names:
+                    n += 1
+                new_id = f"list_{len(show['lists']) + 1}"
+                show["lists"].append({"id": new_id, "name": f"Cue List {n}", "cues": []})
+                show["active_list_id"] = new_id
+                SNAPSHOT["active_list_id"] = new_id
+                SNAPSHOT["playheads"][new_id] = ""
+                GENERATION += 1
+            elif cmd.get("cmd") == "rename_list":
+                for l in SNAPSHOT["show"]["lists"]:
+                    if l["id"] == cmd.get("list_id"):
+                        l["name"] = cmd.get("name", l["name"])
+                GENERATION += 1
+            elif cmd.get("cmd") == "reorder_list":
+                lists = SNAPSHOT["show"]["lists"]
+                src = next((l for l in lists if l["id"] == cmd.get("list_id")), None)
+                if src:
+                    lists.remove(src)
+                    lists.insert(min(cmd.get("index", 0), len(lists)), src)
+                GENERATION += 1
+            elif cmd.get("cmd") == "remove_list":
+                lists = SNAPSHOT["show"]["lists"]
+                if len(lists) > 1:
+                    idx = next((i for i, l in enumerate(lists) if l["id"] == cmd.get("list_id")), None)
+                    if idx is not None:
+                        was_active = SNAPSHOT["active_list_id"] == cmd.get("list_id")
+                        del lists[idx]
+                        if was_active:
+                            nb = lists[idx - 1] if idx > 0 else lists[0]
+                            SNAPSHOT["active_list_id"] = nb["id"]
+                            SNAPSHOT["show"]["active_list_id"] = nb["id"]
+                    GENERATION += 1
+            elif cmd.get("cmd") == "set_active_list":
+                SNAPSHOT["active_list_id"] = cmd.get("list_id", "")
+                SNAPSHOT["show"]["active_list_id"] = cmd.get("list_id", "")
+                GENERATION += 1
         if cmd.get("cmd") == "undo":
             resp["data"] = {"undo_label": None, "redo_label": "Add cue 3"}
         elif cmd.get("cmd") == "redo":
@@ -334,6 +374,11 @@ class H(http.server.SimpleHTTPRequestHandler):
                             "name": "example.wav", "copied": True}
         elif cmd.get("cmd") == "add_cue":
             resp["data"] = {"cue_id": "c1"}
+        elif cmd.get("cmd") == "add_list":
+            # Mirror the created id back (the UI reads r.data if it needs it).
+            show = SNAPSHOT["show"]
+            resp["data"] = {"list_id": show["active_list_id"], "name": next(
+                (l["name"] for l in show["lists"] if l["id"] == show["active_list_id"]), "")}
         self._json(resp)
 
 if __name__ == "__main__":
