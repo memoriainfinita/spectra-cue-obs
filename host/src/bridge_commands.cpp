@@ -38,6 +38,16 @@ spectra::CueNumber next_auto_number(const spectra::Show& show) {
     return *spectra::CueNumber::parse(std::to_string(max_int + 1));
 }
 
+std::string unique_list_name(const spectra::Show& show) {
+    for (int n = 1; ; ++n) {
+        std::string cand = "Cue List " + std::to_string(n);
+        bool taken = false;
+        for (const auto& l : show.lists)
+            if (l.name == cand) { taken = true; break; }
+        if (!taken) return cand;
+    }
+}
+
 nlohmann::json undo_labels(spectra::Engine& e) {
     nlohmann::json j;
     j["undo_label"] = e.undo_stack().next_undo()
@@ -245,6 +255,37 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             });
             engine.execute_command(
                 std::make_unique<spectra::RemoveBusCommand>(id, std::move(affected)));
+            return {true, {}};
+        }
+        if (cmd == "add_list") {
+            std::string id = spectra::new_id();
+            std::string name = unique_list_name(engine.show());
+            engine.execute_command(std::make_unique<spectra::AddListCommand>(id, name));
+            CommandResult r{true, {}};
+            r.data = {{"list_id", id}, {"name", name}};
+            return r;
+        }
+        if (cmd == "rename_list") {
+            std::string id = body.value("list_id", std::string());
+            spectra::CueList* l = engine.show().find_list(id);
+            if (!l) return {false, "no such list"};
+            std::string name = body.value("name", l->name);
+            engine.execute_command(
+                std::make_unique<spectra::RenameListCommand>(id, l->name, name));
+            return {true, {}};
+        }
+        if (cmd == "reorder_list") {
+            std::string id = body.value("list_id", std::string());
+            if (!engine.show().find_list(id)) return {false, "no such list"};
+            std::size_t index = body.value("index", std::size_t{0});
+            engine.execute_command(
+                std::make_unique<spectra::ReorderListCommand>(id, index));
+            return {true, {}};
+        }
+        if (cmd == "set_active_list") {
+            std::string id = body.value("list_id", std::string());
+            if (!engine.show().find_list(id)) return {false, "no such list"};
+            engine.set_active_list(id);
             return {true, {}};
         }
         if (cmd == "set_bus_level") {

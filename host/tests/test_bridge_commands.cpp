@@ -554,3 +554,36 @@ TEST_CASE("remove_bus stops a live owned button cue on the removed bus", "[actio
     f.engine.tick();                                  // reap the stopped instance
     REQUIRE(f.engine.live_count("own1") == 0);        // fails until the walk covers owned cues
 }
+
+TEST_CASE("add_list creates an active list with a unique auto name") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    auto r = apply_command(f.ctx, {{"cmd", "add_list"}});
+    REQUIRE(r.ok);
+    std::string id = r.data.value("list_id", std::string());
+    REQUIRE_FALSE(id.empty());
+    REQUIRE(f.engine.show().find_list(id) != nullptr);
+    REQUIRE(f.engine.show().active_list_id == id);
+    // The seeded list has an empty name, so the first auto name is "Cue List 1".
+    REQUIRE(r.data.value("name", std::string()) == "Cue List 1");
+}
+
+TEST_CASE("rename_list changes the name; set_active_list switches; reorder_list moves") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    std::string first = f.engine.show().active_list_id;   // "L"
+    auto added = apply_command(f.ctx, {{"cmd", "add_list"}});
+    std::string second = added.data.value("list_id", std::string());
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "rename_list"}, {"list_id", second}, {"name", "Effects"}}).ok);
+    REQUIRE(f.engine.show().find_list(second)->name == "Effects");
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "set_active_list"}, {"list_id", first}}).ok);
+    REQUIRE(f.engine.show().active_list_id == first);
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "set_active_list"}, {"list_id", "ghost"}}).ok);
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "reorder_list"}, {"list_id", second}, {"index", 0}}).ok);
+    REQUIRE(f.engine.show().lists[0].id == second);
+
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "rename_list"}, {"list_id", "ghost"}, {"name", "X"}}).ok);
+}
