@@ -304,6 +304,81 @@ private:
     std::string prev_active_;
 };
 
+class AddSetCommand : public Command {
+public:
+    AddSetCommand(std::string id, std::string name)
+        : id_(std::move(id)), name_(std::move(name)) {}
+    void apply(Show& show) override {
+        prev_active_ = show.active_set_id;
+        ButtonSet s; s.id = id_; s.name = name_;
+        show.button_sets.push_back(std::move(s));
+        show.active_set_id = id_;
+    }
+    void revert(Show& show) override {
+        show.button_sets.erase(std::remove_if(show.button_sets.begin(), show.button_sets.end(),
+                                   [this](const ButtonSet& s) { return s.id == id_; }),
+                               show.button_sets.end());
+        show.active_set_id = prev_active_;
+    }
+    std::string label() const override { return "Add set " + name_; }
+
+private:
+    std::string id_, name_, prev_active_;
+};
+
+class RenameSetCommand : public Command {
+public:
+    RenameSetCommand(std::string id, std::string before, std::string after)
+        : id_(std::move(id)), before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override { if (ButtonSet* s = show.find_set(id_)) s->name = after_; }
+    void revert(Show& show) override { if (ButtonSet* s = show.find_set(id_)) s->name = before_; }
+    std::string label() const override { return "Rename set " + after_; }
+
+private:
+    std::string id_, before_, after_;
+};
+
+class ReorderSetCommand : public Command {
+public:
+    ReorderSetCommand(std::string id, std::size_t to_index)
+        : id_(std::move(id)), to_(to_index) {}
+    void apply(Show& show) override { move_to(show, to_, from_, true); }
+    void revert(Show& show) override { std::size_t dummy; move_to(show, from_, dummy, false); }
+    std::string label() const override { return "Reorder sets"; }
+
+private:
+    void move_to(Show& show, std::size_t dest, std::size_t& record_from, bool record) {
+        auto& v = show.button_sets;
+        auto it = std::find_if(v.begin(), v.end(),
+                               [this](const ButtonSet& s) { return s.id == id_; });
+        if (it == v.end()) return;
+        if (record) record_from = static_cast<std::size_t>(it - v.begin());
+        ButtonSet moved = std::move(*it);
+        v.erase(it);
+        std::size_t at = std::min(dest, v.size());
+        v.insert(v.begin() + static_cast<std::ptrdiff_t>(at), std::move(moved));
+    }
+    std::string id_;
+    std::size_t to_{0}, from_{0};
+};
+
+class RemoveSetCommand : public Command {
+public:
+    RemoveSetCommand(std::string set_id, std::vector<std::string> removed_cue_ids)
+        : set_id_(std::move(set_id)), removed_(std::move(removed_cue_ids)) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Remove set"; }
+    std::vector<std::string> cues_removed_on_apply() const override { return removed_; }
+
+private:
+    std::string set_id_;
+    std::vector<std::string> removed_;
+    std::optional<ButtonSet> removed_set_;
+    std::size_t index_{0};
+    std::string prev_active_;
+};
+
 class UndoStack {
 public:
     void execute(std::unique_ptr<Command> cmd, Show& show);

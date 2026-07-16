@@ -71,6 +71,28 @@ void RemoveListCommand::revert(Show& show) {
     show.active_list_id = prev_active_;
 }
 
+void RemoveSetCommand::apply(Show& show) {
+    prev_active_ = show.active_set_id;
+    for (std::size_t i = 0; i < show.button_sets.size(); ++i) {
+        if (show.button_sets[i].id != set_id_) continue;
+        index_ = i;
+        removed_set_ = show.button_sets[i];
+        if (show.active_set_id == set_id_ && show.button_sets.size() > 1) {
+            std::size_t n = i > 0 ? i - 1 : 1;
+            show.active_set_id = show.button_sets[n].id;
+        }
+        show.button_sets.erase(show.button_sets.begin() + static_cast<std::ptrdiff_t>(i));
+        break;
+    }
+}
+
+void RemoveSetCommand::revert(Show& show) {
+    if (!removed_set_) return;
+    std::size_t at = std::min(index_, show.button_sets.size());
+    show.button_sets.insert(show.button_sets.begin() + static_cast<std::ptrdiff_t>(at), *removed_set_);
+    show.active_set_id = prev_active_;
+}
+
 namespace {
 // Children get the group number plus a digit run per depth (2 -> 2.1; a
 // nested group 2.2 -> 2.21). Saves every replaced number for revert.
