@@ -87,7 +87,8 @@ Barra de pestañas: **Lists & Carts | Active Cues**.
 
 Espejan los de bus. En `core/include/spectra/commands.h` + `core/src/commands.cpp`, con tests.
 
-- **`AddListCommand`**: crea `CueList` vacía con id (`new_id()`) y nombre auto único ("Cue List N"). `apply`: push a `show.lists`, fija `active_list_id` a la nueva. `revert`: elimina la lista por id y restaura el `active_list_id` previo (guardado en `apply`).
+- **`AddListCommand`**: crea `CueList` vacía con id (`new_id()`, `core/include/spectra/cue.h:45`) y nombre auto. `apply`: push a `show.lists`, fija `active_list_id` a la nueva. `revert`: elimina la lista por id y restaura el `active_list_id` previo (guardado en `apply`).
+  - **Auto-nombre único** (gap-check): "Cue List N" con N el menor entero que no colisione con ningún `name` de lista existente (el usuario pudo renombrar). No basta `lists.size()+1`. El nombre se calcula en el bridge (que ve el `Show`) y se pasa al comando ya resuelto.
 - **`RenameListCommand`**: `list_id` + before/after del nombre. `apply`/`revert` intercambian `find_list(id)->name`.
 - **`ReorderListCommand`**: `list_id` + índice destino. `apply`: mueve la lista al índice; guarda el índice origen. `revert`: la devuelve a su índice origen. No toca `active_list_id`.
 - **`RemoveListCommand`**: `list_id`.
@@ -95,8 +96,11 @@ Espejan los de bus. En `core/include/spectra/commands.h` + `core/src/commands.cp
   - `cues_removed_on_apply()` devuelve todos los cue-ids de la lista (recursivo por grupos), como `RemoveBusCommand`, para que el engine pare sus instancias antes de aplicar.
   - `apply`: guarda la lista completa y su índice; si `list_id == active_list_id`, reactiva la **vecina** (la anterior por índice; si se borra la primera, la nueva primera) y guarda el `active_list_id` previo; elimina la lista.
   - `revert`: reinserta la lista en su índice y restaura `active_list_id`.
+  - Integración con el engine verificada: `Engine::execute_command` (engine.cpp:824-836) ya recorre `cues_removed_on_apply()` haciendo `stop(id)` + arreglo de playhead antes de aplicar, y `undo`/`redo` usan `cues_removed_on_revert()`/`_on_apply()` (engine.cpp:838-870). El comando solo debe declarar esos ids; no hay que tocar el engine.
 
-Cambiar la lista activa **no** es un comando (es navegación, como `select`): usa `Engine::set_active_list`, ya existente.
+**Referencias colgantes al borrar (gap-check).** Borrar una lista deja `cue_ref` de Action Buttons (show.h:44-51) y targets de control cues apuntando a ids inexistentes. **No es regresión**: borrar una cue suelta hoy ya deja el mismo ref colgante (`remove_cue`, engine.cpp:810-822, no poda botones), y `find_cue` devuelve null → disparo no-op / broken. Comportamiento consistente y aceptado; no se añade poda en este slice.
+
+Cambiar la lista activa **no** es un comando (es navegación, como `select`): usa `Engine::set_active_list` (engine.cpp:118-120). **Gap-check**: hoy ese método **no emite ningún evento**, así que la UI no se enteraría (la app solo resyncea con `show_edited`/`show_loaded`, app.js:639; `activeListId` en el store solo se fija en `applySnapshot`, store.js:54). Debe **emitir un evento nuevo** `active_list_changed {list_id}` que el store maneje directo (fija `activeListId`, notify — patrón de `playhead_moved`, store.js:98-101), sin refetch de snapshot. Decisión del usuario: navegación pura, **no marca el show como modificado** (`active_list_id` se persiste igual, pero solo se guarda si ya hay otras ediciones pendientes).
 
 ### Bridge: comandos nuevos (`host/src/bridge_commands.cpp`)
 
@@ -104,11 +108,16 @@ Cambiar la lista activa **no** es un comando (es navegación, como `select`): us
 - **`rename_list {list_id, name}`**: valida lista existente; ejecuta `RenameListCommand`.
 - **`reorder_list {list_id, index}`**: valida; ejecuta `ReorderListCommand`.
 - **`remove_list {list_id}`**: rechaza si `show.lists.size() <= 1` ("a show keeps at least one list"); valida lista existente; recolecta los cue-ids de la lista (recursivo) para el engine; ejecuta `RemoveListCommand`.
-- **`set_active_list {list_id}`**: llama `engine.set_active_list(list_id)` directo (sin undo). La UI refresca vía snapshot, como el resto de comandos.
+- **`set_active_list {list_id}`**: llama `engine.set_active_list(list_id)` directo (sin undo). El refresco de la UI viene del evento `active_list_changed` que emite el engine (ver Core), no de un resync de snapshot.
 
-### Snapshot
+### Eventos y snapshot
 
-Sin cambios. `active_list_id`, `playheads` y `show.lists` (con nombres y orden) ya se exponen. La UI ya lee `st.show.lists` y `st.activeListId`.
+Snapshot sin cambios: `active_list_id`, `playheads` y `show.lists` (con nombres y orden) ya se exponen; la UI ya lee `st.show.lists` y `st.activeListId`.
+
+Evento **nuevo** `active_list_changed`:
+- Core: `EventType::active_list_changed` con `list_id`, emitido por `Engine::set_active_list` (y por `go`/`select` **no** — esos ya emiten `playhead_moved` y no cambian de lista).
+- Bridge: mapear el evento nuevo en `host/src/bridge_events.cpp` (patrón de los eventos existentes) para que llegue por SSE.
+- UI: `store.js applyEvent` gana un `case "active_list_changed"` que fija `activeListId` y notifica (espejo de `playhead_moved`, store.js:98-101).
 
 ### UI: sidebar (`host/data/ui/`)
 
@@ -117,6 +126,7 @@ Sin cambios. `active_list_id`, `playheads` y `show.lists` (con nombres y orden) 
 - `Transport`: tercer toggle en el `view-group` (`toggle_sidebar`), string nuevo en `strings.json`.
 - Filas de lista: clic → `postCmd("set_active_list", {list_id})`; doble clic nombre → `postCmd("rename_list", {list_id, name})`; New List → `postCmd("add_list")`; borrar → confirmación (patrón `guarded`/`ConfirmModal`) → `postCmd("remove_list", {list_id})`; drag para reordenar → `postCmd("reorder_list", {list_id, index})`.
 - El botón de borrar de la lista se deshabilita cuando solo queda una (espejo del rechazo del bridge).
+- **Fallback de nombre (gap-check)**: una lista con `name` vacío (shows viejos o lista por defecto sin nombrar) muestra un label de reserva ("Cue List") en vez de fila en blanco.
 - CSS: `.sidebar-col` (ancho `--sidebar-w`), pestañas (reusar estilo de `bottom-tabs`), secciones y filas.
 
 ## Eje de carts (contexto, fuera de este slice)
@@ -137,9 +147,9 @@ Forma prevista (no se implementa aquí): `button_layout` + `button_rows/cols/pag
 ## Testing
 
 - Tests de core (Catch2) para cada comando nuevo: Add (nueva lista activa, undo restaura activa previa), Rename (round-trip), Reorder (mueve y undo devuelve al origen), Remove (borra lista + cues, undo restaura árbol e `active_list_id`, guarda de última lista, reactivación de vecina). Incluir el caso de borrar la lista activa.
-- Tests de bridge para los cinco comandos, incluido el rechazo de `remove_list` con una sola lista y el `set_active_list` sin undo.
+- Tests de bridge para los cinco comandos, incluido el rechazo de `remove_list` con una sola lista, el auto-nombre único, y el `set_active_list` sin undo que emite `active_list_changed`.
 - Tests node de `layout.mjs`: `sidebarWidth`/`sidebarHidden` en `parse/serialize` y `clampSidebarWidth`.
-- Sonda CDP offline contra `dev_server` (extenderlo a los comandos de lista si hiciera falta): crear lista → aparece y pasa a activa; renombrar; reordenar; cambiar activa → la cuelist izquierda cambia; borrar; toggle y resize del sidebar.
+- Sonda CDP offline contra `dev_server`: **hay que extender `dev_server`** a `add_list`/`rename_list`/`reorder_list`/`remove_list`/`set_active_list` y al evento `active_list_changed` (obligatorio, no opcional: sin ello no hay sonda). Casos: crear lista → aparece y pasa a activa; renombrar; reordenar; cambiar activa → la cuelist izquierda cambia; borrar; toggle y resize del sidebar.
 - Smoke del usuario en OBS.
 
 ## Riesgo
