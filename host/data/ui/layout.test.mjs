@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LAYOUT_DEFAULTS, clampBottomHeight, clampButtonsWidth, parseLayout, serializeLayout, resolveBottomTab } from "./layout.mjs";
+import { LAYOUT_DEFAULTS, clampBottomHeight, clampButtonsWidth, clampSidebarWidth, parseLayout, serializeLayout, resolveBottomTab } from "./layout.mjs";
 
 test("clampBottomHeight: clamp 120..500", () => {
   assert.equal(clampBottomHeight(10), 120);
@@ -25,8 +25,22 @@ test("parseLayout: ignora claves viejas del inspector sin romper", () => {
   assert.equal("inspectorHidden" in l, false);
 });
 test("serializeLayout round-trips through parseLayout", () => {
-  const l = { bottomHeight: 300, bottomHidden: false, buttonsWidth: 360, buttonsHidden: false };
+  const l = { bottomHeight: 300, bottomHidden: false, buttonsWidth: 360, buttonsHidden: false,
+              sidebarWidth: 240, sidebarHidden: false };
   assert.deepEqual(parseLayout(serializeLayout(l)), l);
+});
+test("layout carries sidebar width and hidden with defaults", () => {
+  const d = parseLayout(null);
+  assert.equal(d.sidebarWidth, 240);
+  assert.equal(d.sidebarHidden, false);
+  assert.equal(clampSidebarWidth(50), 180);
+  assert.equal(clampSidebarWidth(2000), 480);
+  assert.equal(clampSidebarWidth(300), 300);
+});
+test("parseLayout: sidebarHidden true survives", () => {
+  const l = parseLayout(JSON.stringify({ sidebarHidden: true, sidebarWidth: 400 }));
+  assert.equal(l.sidebarHidden, true);
+  assert.equal(l.sidebarWidth, 400);
 });
 test("layout carries Action Buttons width and hidden with defaults", () => {
   const d = parseLayout(null);
