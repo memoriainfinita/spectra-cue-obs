@@ -50,8 +50,8 @@
 The Show model change forces every C++ consumer to change together (compile gate). One atomic refactor commit, TDD'd by a migration round-trip test.
 
 **Files:**
-- Modify: `core/include/spectra/show.h`, `core/src/show.cpp`, `core/src/show_io.cpp`, `core/include/spectra/commands.h`, `host/src/bridge_commands.cpp:323-393`
-- Test: `core/tests/test_show_json.cpp`, `core/tests/test_action_buttons.cpp`, `host/tests/test_bundled_show.cpp`, `host/tests/test_bridge_snapshot.cpp`
+- Modify: `core/include/spectra/show.h`, `core/src/show.cpp`, `core/src/show_io.cpp`, `core/include/spectra/commands.h`, `core/src/engine.cpp` (constructor seed + `load_show` normalization), `host/src/bridge_commands.cpp:323-393`
+- Test: `core/tests/test_show_json.cpp`, `core/tests/test_action_buttons.cpp`, `host/tests/test_bridge_snapshot.cpp` (`test_bundled_show.cpp` verified clean — no button-field references)
 
 **Interfaces:**
 - Produces: `struct ButtonSet { std::string id, name; int rows{4}, cols{6}, pages{1}; std::vector<ButtonSlot> layout; };`
@@ -71,8 +71,8 @@ TEST_CASE("legacy flat button layout migrates to a single Set 1", "[show_json][s
         })},
     };
     auto res = spectra::show_from_json(j);
-    REQUIRE(res.show.has_value());
-    const spectra::Show& s = *res.show;
+    REQUIRE(res.ok);
+    const spectra::Show& s = res.show;   // ShowParseResult{ ok, show, error }
     REQUIRE(s.button_sets.size() == 1);
     REQUIRE(s.button_sets[0].name == "Set 1");
     REQUIRE(s.button_sets[0].rows == 3);
@@ -89,14 +89,12 @@ TEST_CASE("button_sets round-trip through json", "[show_json][sets]") {
     spectra::ButtonSet b; b.id = "SB"; b.name = "Set 2";
     s.button_sets = {a, b}; s.active_set_id = "SB";
     auto res = spectra::show_from_json(spectra::show_to_json(s));
-    REQUIRE(res.show.has_value());
-    REQUIRE(res.show->button_sets.size() == 2);
-    REQUIRE(res.show->button_sets[1].id == "SB");
-    REQUIRE(res.show->active_set_id == "SB");
+    REQUIRE(res.ok);
+    REQUIRE(res.show.button_sets.size() == 2);
+    REQUIRE(res.show.button_sets[1].id == "SB");
+    REQUIRE(res.show.active_set_id == "SB");
 }
 ```
-
-(Check `ShowParseResult`'s actual field name — it may be `.show` optional. Match the existing tests in the file.)
 
 - [ ] **Step 2: Run to verify it fails** (won't compile — `button_sets` unknown):
 
@@ -152,6 +150,27 @@ In `for_each_cue(non-const)` replace the `button_layout` loop with:
 ```cpp
     for (auto& set : button_sets)
         for (auto& s : set.layout) if (s.cue) fn(*s.cue);
+```
+
+Seed a default set so `active_set()` is never null on a live engine (the engine-based test fixes in Step 8 rely on it). In `engine.cpp`, at the end of the constructor (after line 20, `show_.buses.push_back(Bus::main());`):
+
+```cpp
+    ButtonSet set0;
+    set0.id = new_id();
+    set0.name = "Set 1";
+    show_.button_sets.push_back(set0);
+    show_.active_set_id = show_.button_sets.front().id;
+```
+
+And in `load_show`, after the active-list normalization (after line 798):
+
+```cpp
+    if (show_.button_sets.empty()) {
+        ButtonSet set0; set0.id = new_id(); set0.name = "Set 1";
+        show_.button_sets.push_back(set0);
+    }
+    if (!show_.find_set(show_.active_set_id))
+        show_.active_set_id = show_.button_sets.front().id;
 ```
 
 - [ ] **Step 5: Update `SetButtonCommand`/`SetButtonGridCommand`** in `commands.h` to target a set:
@@ -296,10 +315,19 @@ In `set_button_grid` (line 386):
         }
 ```
 
-- [ ] **Step 8: Fix the existing tests** that reference the flat fields. In `test_action_buttons.cpp`, `test_bundled_show.cpp`, `test_bridge_snapshot.cpp`: replace reads of `show.button_layout` / `button_rows` / `button_cols` / `button_pages` with `show.active_set()->layout` / `->rows` / `->cols` / `->pages` (guard non-null), and constructions of `SetButtonCommand`/`SetButtonGridCommand` with the new `set_id`-first signature (use `show.active_set_id`). Grep first:
+- [ ] **Step 8: Fix the existing tests** that reference the flat fields. Grep first:
 
 Run: `grep -rn "button_layout\|button_rows\|button_cols\|button_pages\|SetButtonCommand\|SetButtonGridCommand" core/tests host/tests`
-Update each hit. For a `Show` built by hand in a test, seed a set: `spectra::ButtonSet bs; bs.id = "S1"; s.button_sets = {bs}; s.active_set_id = "S1";`.
+Expected hits: `core/tests/test_action_buttons.cpp` (many) and `host/tests/test_bridge_snapshot.cpp:165`. `test_bundled_show.cpp` has none.
+
+Two mechanical rules:
+- **Reads:** `show.button_layout` → `show.active_set()->layout`; `show.button_rows/cols/pages` → `show.active_set()->rows/cols/pages`. Where the show comes from an `Engine`, `active_set()` is non-null (the constructor seeding from Step 4); for a bare hand-built `Show`, seed one first: `ButtonSet bs; bs.id = "S1"; s.button_sets = {bs}; s.active_set_id = "S1";` (put the initial `layout`/dims on `bs`).
+- **Commands:** both take `set_id` first now. A bare-`Show` unit test must seed a set and pass its id:
+  - `SetButtonGridCommand(3, 10, 4)` → `SetButtonGridCommand("S1", 3, 10, 4)`, and assert `s.find_set("S1")->rows/cols/pages`.
+  - `SetButtonCommand("Assign button", before, after)` → `SetButtonCommand("S1", "Assign button", before, after)`, and assert `s.find_set("S1")->layout`.
+  - The `SetButtonCommand cmd(...)` cases that only call `cues_removed_on_apply/revert()` still need the `set_id` first arg (any string) — the diff logic ignores it.
+  - In the engine cases (`removing an owned button stops its live instance`, `validate_all marks a broken owned button cue`), `engine.show().button_layout.push_back(own)` → `engine.show().active_set()->layout.push_back(own)`, `before = engine.show().button_layout` → `= engine.show().active_set()->layout`, and pass `engine.show().active_set_id` as the command's `set_id`.
+- `test_bridge_snapshot.cpp:165` (`snapshot reports duration for an owned button cue`): `f.engine.show().button_layout.push_back(own)` → `f.engine.show().active_set()->layout.push_back(own)`.
 
 - [ ] **Step 9: Build core + host tests, verify pass**
 
@@ -314,9 +342,10 @@ git add core host
 git commit -m "refactor(core): Show button_sets replaces flat button layout
 
 ButtonSet{id,name,rows,cols,pages,layout} vector + active_set_id;
-find_set/active_set; find_cue/for_each_cue over all sets; SetButton*
-commands target a set; show_io migrates legacy flat -> Set 1; bridge
-set_button/set_button_grid target the active set."
+find_set/active_set; find_cue/for_each_cue over all sets; engine seeds
+a default Set 1 + normalizes on load; SetButton* commands target a set;
+show_io migrates legacy flat -> Set 1; bridge set_button/set_button_grid
+target the active set."
 ```
 
 ---
@@ -394,7 +423,7 @@ TEST_CASE("snapshot exposes active_set_id", "[sets]") {
 }
 ```
 
-Add the file to `core/tests/CMakeLists.txt` (mirror `test_list_commands.cpp`'s entry — grep for it).
+Add `tests/test_set_commands.cpp` to the `add_executable(spectra-core-tests ...)` source list in `core/CMakeLists.txt` (right after `tests/test_list_commands.cpp`, line ~54).
 
 - [ ] **Step 2: Run to verify it fails**
 
@@ -403,17 +432,7 @@ Expected: FAIL (no `active_set_changed` / `set_active_set` / `active_set_id`).
 
 - [ ] **Step 3: Add the event type** in `events.h`: add `active_set_changed,` after `active_list_changed,` in the enum, and `case EventType::active_set_changed: return "active_set_changed";` in `event_type_name`. Add `std::string set_id;` to `Event` after `std::string list_id;`.
 
-- [ ] **Step 4: Declare and implement the engine bits.** In `engine.h`: add `void set_active_set(const std::string& set_id);` near `set_active_list`, and `std::string active_set_id;` to `EngineSnapshot` after `active_list_id`.
-
-In `engine.cpp` constructor (after line 20) seed the default set:
-
-```cpp
-    ButtonSet set0;
-    set0.id = new_id();
-    set0.name = "Set 1";
-    show_.button_sets.push_back(set0);
-    show_.active_set_id = show_.button_sets.front().id;
-```
+- [ ] **Step 4: Declare and implement the engine bits.** (The default-set seeding in the constructor and `load_show` was already done in Task 1 Step 4.) In `engine.h`: add `void set_active_set(const std::string& set_id);` near `set_active_list`, and `std::string active_set_id;` to `EngineSnapshot` after `active_list_id`.
 
 Add `set_active_set` after `set_active_list` (mirror lines 118-126):
 
@@ -427,17 +446,6 @@ void Engine::set_active_set(const std::string& set_id) {
     e.time = timeline_.now();
     bus_.emit(e);
 }
-```
-
-In `load_show` after line 798 add normalization:
-
-```cpp
-    if (show_.button_sets.empty()) {
-        ButtonSet set0; set0.id = new_id(); set0.name = "Set 1";
-        show_.button_sets.push_back(set0);
-    }
-    if (!show_.find_set(show_.active_set_id))
-        show_.active_set_id = show_.button_sets.front().id;
 ```
 
 In `snapshot()` after line 927 (`snap.active_list_id = ...`) add:
@@ -473,14 +481,14 @@ default Set 1 and normalizes on load; snapshot exposes active_set_id."
 - Consumes: `Event::set_id`, `EngineSnapshot::active_set_id`.
 - Produces: SSE frames carry `"set_id"`; snapshot json carries top-level `"active_set_id"`.
 
-- [ ] **Step 1: Write/extend the failing test.** In `test_bridge_snapshot.cpp` add an assertion that the snapshot json has `active_set_id`:
+- [ ] **Step 1: Write/extend the failing test.** In `test_bridge_snapshot.cpp`, in the `snapshot carries show, playheads, transport and durations` test, after the `REQUIRE(j["active_list_id"] == "L");` line (~50) add:
 
 ```cpp
     REQUIRE(j.contains("active_set_id"));
-    REQUIRE(j["active_set_id"] == engine.show().active_set_id);
+    REQUIRE(j["active_set_id"] == f.engine.show().active_set_id);
 ```
 
-(Place it in the existing snapshot-shape test; grep `active_list_id` in that file to find it.)
+(The fixture loads the show via `f.engine.load_show(...)`, so the engine's seeded default set gives a non-empty `active_set_id`.)
 
 - [ ] **Step 2: Run to verify it fails**
 
@@ -836,10 +844,9 @@ git commit -m "feat(host): bridge add/rename/reorder/set_active/remove_set handl
 - Produces: `activeSet(show, activeSetId) -> ButtonSet | null` (pure).
 - Consumes: `st.activeSetId` from the store; `st.show.button_sets`.
 
-- [ ] **Step 1: Write the failing test** — append to `action_buttons.test.mjs`:
+- [ ] **Step 1: Write the failing test** — append to `action_buttons.test.mjs` (the file uses `node:test` + `node:assert/strict`). Add `activeSet` to the existing top import from `./action_buttons.mjs` (line 4-5), then append:
 
 ```js
-import { activeSet } from "./action_buttons.mjs";
 test("activeSet selects by id, falls back to first, null when empty", () => {
   const show = { button_sets: [{ id: "A" }, { id: "B" }], active_set_id: "B" };
   assert.equal(activeSet(show, "B").id, "B");
@@ -847,8 +854,6 @@ test("activeSet selects by id, falls back to first, null when empty", () => {
   assert.equal(activeSet({ button_sets: [] }, "x"), null);
 });
 ```
-
-(Match the file's existing import style / test runner — grep the top of `action_buttons.test.mjs`.)
 
 - [ ] **Step 2: Run to verify it fails**
 
@@ -986,7 +991,13 @@ Extend the `Sidebar` signature to accept `editingSetId, setEditingSetId` and rep
 
 with `const sets = (st.show && st.show.button_sets) || [];` added near the top of `Sidebar`.
 
-- [ ] **Step 2: Thread state through `app.js`.** Add `editingSetId` state + `setEditingSetId` (mirror `editingListId`/`setEditingListId` — grep them). Pass to `<Sidebar ...>` (line 565-566):
+- [ ] **Step 2: Thread state through `app.js`.** Add `editingSetId: null` to the `uiState` object (line ~22, alongside `editingListId: null`) and the setter after `setEditingListId` (line ~28):
+
+```js
+function setEditingSetId(v) { uiState.editingSetId = v; draw(store.getState()); }
+```
+
+Pass both to `<Sidebar ...>` (lines 565-566):
 
 ```js
           <${Sidebar} st=${st} tab=${uiState.sidebarTab} setTab=${setSidebarTab}
@@ -994,7 +1005,7 @@ with `const sets = (st.show && st.show.button_sets) || [];` added near the top o
             editingSetId=${uiState.editingSetId} setEditingSetId=${setEditingSetId} />
 ```
 
-- [ ] **Step 3: Strings.** In `strings.json` rename `section_carts` → key `section_sets` value `"Button Sets"`, `new_cart` → `new_set` value `"New set"`, remove `carts_soon`; add `remove_set` value `"Remove set"`. Update `sidebar.js`/`app.js` references from the old keys. Grep `section_carts\|new_cart\|carts_soon` across `host/data/ui` and fix every hit.
+- [ ] **Step 3: Strings.** In `strings.json` (current values verified): `"section_carts": "Carts"` → key `"section_sets": "Button Sets"`; `"new_cart": "+ New Cart"` → `"new_set": "+ New Set"` (keep the `+` to match `"new_list": "+ New List"`); remove `"carts_soon": "Carts — coming soon"`; change `"tab_lists": "Lists & Carts"` → `"Lists & Sets"`; add `"remove_set": "Remove set"`. Grep `section_carts\|new_cart\|carts_soon` across `host/data/ui` and repoint every reference to the new keys (`sidebar.js` uses `S.section_sets`/`S.new_set`/`S.remove_set`).
 
 - [ ] **Step 4: CSS.** `SetRow` reuses `.list-row` / `.list-name` / `.list-edit` / `.list-del` — no new rules needed. If the Carts stub had dedicated rules (`carts_soon`), remove the now-dead ones. Grep `carts` in `styles.css`.
 
