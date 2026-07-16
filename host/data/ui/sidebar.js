@@ -45,8 +45,48 @@ function ListRow({ l, active, editing, setEditingListId }) {
   </div>`;
 }
 
-export function Sidebar({ st, tab, setTab, editingListId, setEditingListId }) {
+function setName(s) { return s.name && s.name.length ? s.name : "Set"; }
+
+function SetRow({ s, active, editing, setEditingSetId }) {
+  const activate = () => { if (!editing) postCmd("set_active_set", { set_id: s.id }); };
+  const commit = (el, cancelled) => {
+    if (el.dataset.done) return;
+    el.dataset.done = "1";
+    const v = el.value;
+    setEditingSetId(null);
+    if (!cancelled && v !== s.name) postCmd("rename_set", { set_id: s.id, name: v });
+  };
+  return html`<div class=${"list-row" + (active ? " active" : "")}
+      draggable=${!editing}
+      onClick=${activate}
+      onDblClick=${(e) => { e.stopPropagation(); setEditingSetId(s.id); }}
+      onDragStart=${(e) => { e.dataTransfer.setData("text/set", s.id); }}
+      onDragOver=${(e) => e.preventDefault()}
+      onDrop=${(e) => {
+        e.preventDefault();
+        const src = e.dataTransfer.getData("text/set");
+        if (src && src !== s.id) postCmd("reorder_set", { set_id: src, index: s.index });
+      }}>
+    ${editing
+      ? html`<input class="list-edit" size="1" defaultValue=${s.name}
+          ref=${(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus(); el.select(); } }}
+          onClick=${(e) => e.stopPropagation()}
+          onBlur=${(e) => commit(e.target, e.target.dataset.cancel === "1")}
+          onKeyDown=${(e) => {
+            if (e.key === "Enter") commit(e.target, false);
+            else if (e.key === "Escape") { e.target.dataset.cancel = "1"; commit(e.target, true); }
+          }} />`
+      : html`<span class="list-name">${setName(s)}</span>`}
+    <button class="list-del" title=${S.remove_set} disabled=${!s.removable}
+      onClick=${(e) => { e.stopPropagation();
+        if (s.removable) postCmd("remove_set", { set_id: s.id }); }}>✕</button>
+  </div>`;
+}
+
+export function Sidebar({ st, tab, setTab, editingListId, setEditingListId,
+                          editingSetId, setEditingSetId }) {
   const lists = (st.show && st.show.lists) || [];
+  const sets = (st.show && st.show.button_sets) || [];
   const removable = lists.length > 1;
   return html`<div class="sidebar">
     <div class="sidebar-tabs">
@@ -65,9 +105,13 @@ export function Sidebar({ st, tab, setTab, editingListId, setEditingListId }) {
             editing=${editingListId === l.id}
             setEditingListId=${setEditingListId} />`)}
           <button class="sidebar-new" onClick=${() => postCmd("add_list")}>${S.new_list}</button>
-          <div class="sidebar-section-label">${S.section_carts}</div>
-          <div class="sidebar-empty">${S.carts_soon}</div>
-          <button class="sidebar-new" disabled>${S.new_cart}</button>
+          <div class="sidebar-section-label">${S.section_sets}</div>
+          ${sets.map((s, i) => html`<${SetRow}
+            s=${{ ...s, index: i, removable: sets.length > 1 }}
+            active=${s.id === st.activeSetId}
+            editing=${editingSetId === s.id}
+            setEditingSetId=${setEditingSetId} />`)}
+          <button class="sidebar-new" onClick=${() => postCmd("add_set")}>${S.new_set}</button>
         </div>`}
   </div>`;
 }

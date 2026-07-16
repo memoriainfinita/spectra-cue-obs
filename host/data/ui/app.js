@@ -19,13 +19,14 @@ const store = createStore();
 let S = {};   // strings
 const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null,
                   layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0,
-                  sidebarTab: "lists", editingListId: null };
+                  sidebarTab: "lists", editingListId: null, editingSetId: null };
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setEditing(v) { uiState.editing = v; draw(store.getState()); }
 function setBottomTab(v) { uiState.bottomTab = v; draw(store.getState()); }
 function setSidebarTab(v) { uiState.sidebarTab = v; draw(store.getState()); }
 function setEditingListId(v) { uiState.editingListId = v; draw(store.getState()); }
+function setEditingSetId(v) { uiState.editingSetId = v; draw(store.getState()); }
 function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
 function setLayout(patch, persist) {
   Object.assign(uiState.layout, patch);
@@ -563,7 +564,8 @@ function App({ st }) {
         <div class="col-divider" onPointerDown=${onSidebarResizeDown}></div>
         <div class="sidebar-col">
           <${Sidebar} st=${st} tab=${uiState.sidebarTab} setTab=${setSidebarTab}
-            editingListId=${uiState.editingListId} setEditingListId=${setEditingListId} />
+            editingListId=${uiState.editingListId} setEditingListId=${setEditingListId}
+            editingSetId=${uiState.editingSetId} setEditingSetId=${setEditingSetId} />
         </div>`}
     </div>
     ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}
