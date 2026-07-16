@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-16 (sesión 46)
+last_updated: 2026-07-16 (sesión 47)
 ---
 
 # plugin spectra v0 — State
@@ -251,12 +251,15 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   ("funciona todo perfectamente")
 - [ ] **Sidebar tipo QLab (3 slices, orden 1→2→3)** — diseñado sesión 46. Esfuerzo hacia un sidebar
   derecho con pestañas Lists / Active Cues, más reorg de layout. Cada slice su propio spec→plan→ejecución.
-  - [ ] **Slice 1 — reorg de layout (inspector→panel inferior)**: spec+plan hechos sesión 46,
-    **próxima sesión: ejecución INLINE** (7 tasks UI-only, decisión del usuario). Mover el inspector
-    a pestaña del panel de abajo (Inspector | Timeline | Buses), pestaña **sticky** (sin auto-focus;
-    el contenido sigue la selección, la pestaña no conmuta ni con GO; comportamiento QLab confirmado
-    en docs), libera el lateral derecho. Spec `docs/superpowers/specs/2026-07-15-spectra-layout-inspector-bottom-design.md`,
-    plan `docs/superpowers/plans/2026-07-15-spectra-layout-inspector-bottom.md`. Ambos gap-checked en 2 pasadas
+  - [x] **Slice 1 — reorg de layout (inspector→panel inferior)** — **ejecutado sesión 47** (6 commits
+    `2ff0829`…`3dac1e6`, UI-only). Inspector como pestaña del panel inferior (Inspector | Timeline |
+    Buses), pestaña **sticky** vía `resolveBottomTab` (contenido sigue la selección, la pestaña no
+    conmuta ni con GO; única conmutación auto: entrar en Edit de Action Buttons enfoca Inspector).
+    Lateral derecho retirado (cuelist más ancha, sin toggle "Inspector"); `.inspector` llena el panel y
+    `.insp-fields` reflowa a columnas; `layout.mjs` sin `inspectorWidth`/`inspectorHidden`. Suite UI
+    46/46, sonda `probe_inspector_bottom.py` PASS. Smoke del usuario OK ("va todo perfectamente"). Spec
+    `docs/superpowers/specs/2026-07-15-spectra-layout-inspector-bottom-design.md`, plan
+    `docs/superpowers/plans/2026-07-15-spectra-layout-inspector-bottom.md`
   - [ ] **Slice 2 — sidebar + listas múltiples**: comandos core add/rename/remove/reorder de lista
     (con undo) + bridge + UI del sidebar (pestaña Lists), cambio de lista activa. Cubre gap-check nº3.
     Referencias cruzadas entre listas: el modelo ya resuelve por id (`find_cue`), falta solo la UI para
@@ -279,6 +282,35 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-16 — Sesión 47: slice 1 del sidebar ejecutado (inspector → panel inferior)
+
+Ejecución inline del plan del slice 1 (7 tasks UI-only, 6 commits `2ff0829`…`3dac1e6`; la Task 7 es
+deploy+smoke, sin commit de código). Interfaces verificadas contra el código real antes de cada edición.
+
+- **Task 1** (`2ff0829`): helper puro `resolveBottomTab(chosen, canTimeline)` en `layout.mjs` + 3 tests
+  (honra la elegida; timeline sin contexto cae a inspector, no a buses; valor desconocido → inspector).
+- **Task 2** (`746f3e5`): `BottomPanel` gana la pestaña Inspector (orden Inspector | Timeline | Buses),
+  `bottomTab` default `inspector`, string `tab_inspector`; entrar en Edit de Action Buttons pone
+  `bottomTab:"inspector"`. Estado transitorio esperado: inspector duplicado (abajo y al lado).
+- **Task 3** (`ca4a400`): retirado el inspector del lateral — fuera el toggle `toggle_inspector` del
+  Transport, `onInspectorResizeDown`, la columna Inspector y `--inspector-w`/`effInspW` de `App`, y
+  `clampInspectorWidth` del import.
+- **Task 4** (`d9f2d3d`): CSS — `.inspector` pasa a `flex:1` llenando el panel (sin `--inspector-w`,
+  sin `border-left`); `.insp-fields` reflowa a `grid` `repeat(auto-fill, minmax(260px,1fr))`.
+- **Task 5** (`1687167`): `layout.mjs` sin `inspectorWidth`/`inspectorHidden`/`clampInspectorWidth`/
+  `INSP_MIN/MAX`/`CUELIST_MIN`; `parseLayout` descarta las claves viejas del inspector (test dedicado).
+  Suite UI completa 46/46.
+- **Task 6** (`3dac1e6`): sonda `tools/debug/probe_inspector_bottom.py` (offline, dev_server). PASS:
+  inspector en `.bottom-panel` y no en `.main-row`, pestañas Inspector|Timeline|Buses, sticky en Buses
+  (ni select ni GO conmutan), sticky en Inspector con contenido siguiendo la selección, Edit enfoca
+  Inspector, sin errores de página.
+- **Task 7**: UI copiada al `data\ui\` instalado (5 archivos idénticos), OBS (Steam) relanzado. **Smoke
+  del usuario OK ("va todo perfectamente").**
+
+Sin tocar core, bridge, persistencia de show ni comandos. El lateral derecho queda libre para el
+sidebar del slice 2. **Próximo: slice 2 (sidebar + listas múltiples), aún sin diseñar** — cubre el
+gap-check nº3.
 
 ### 2026-07-16 — Sesión 46: diseño del "sidebar tipo QLab" (spec+plan slice 1), sin código de producción
 
