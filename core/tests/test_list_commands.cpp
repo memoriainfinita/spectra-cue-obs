@@ -61,3 +61,13 @@ TEST_CASE("AddListCommand appends an empty list and activates it, undoable", "[l
     REQUIRE(s.find_list("Lx") != nullptr);
     REQUIRE(s.active_list_id == "Lx");
 }
+
+TEST_CASE("RenameListCommand swaps the name, undoable", "[lists]") {
+    Show s;
+    CueList l1; l1.id = "L1"; l1.name = "One"; s.lists = {l1}; s.active_list_id = "L1";
+    UndoStack st;
+    st.execute(std::make_unique<RenameListCommand>("L1", "One", "Renamed"), s);
+    REQUIRE(s.find_list("L1")->name == "Renamed");
+    st.undo(s);
+    REQUIRE(s.find_list("L1")->name == "One");
+}

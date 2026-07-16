@@ -240,6 +240,22 @@ private:
     std::string id_, name_, prev_active_;
 };
 
+class RenameListCommand : public Command {
+public:
+    RenameListCommand(std::string id, std::string before, std::string after)
+        : id_(std::move(id)), before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override {
+        if (CueList* l = show.find_list(id_)) l->name = after_;
+    }
+    void revert(Show& show) override {
+        if (CueList* l = show.find_list(id_)) l->name = before_;
+    }
+    std::string label() const override { return "Rename list " + after_; }
+
+private:
+    std::string id_, before_, after_;
+};
+
 class UndoStack {
 public:
     void execute(std::unique_ptr<Command> cmd, Show& show);
