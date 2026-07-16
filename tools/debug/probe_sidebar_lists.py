@@ -2,7 +2,7 @@
 # CDP probe (offline, dev_server) del sidebar de listas multiples:
 #   - .sidebar vive en .main-row, con pestanas Lists & Carts / Active Cues
 #   - la pestana Lists muestra la seccion Cue Lists (fila "Main" activa),
-#     "+ New List", y la seccion Carts en stub con "+ New Cart" deshabilitado
+#     "+ New List", y la seccion Button Sets (filas .set-row, sonda propia)
 #   - "+ New List" crea una segunda fila "Cue List 1" que pasa a activa
 #   - clicar la primera fila reactiva su lista y la cuelist repinta sus cues
 #   - el boton borrar (X) esta habilitado con >1 lista y quita la segunda
@@ -97,27 +97,27 @@ def main():
 
         # 2. pestana Lists por defecto: secciones + fila Main activa + botones
         out["section_labels"] = ev(ws, "[...document.querySelectorAll('.sidebar-section-label')].map(b=>b.textContent.trim())")
-        out["rows_initial"] = ev(ws, "[...document.querySelectorAll('.list-row .list-name')].map(b=>b.textContent.trim())")
-        out["active_initial"] = ev(ws, "(document.querySelector('.list-row.active .list-name')||{}).textContent")
+        out["rows_initial"] = ev(ws, "[...document.querySelectorAll('.list-row:not(.set-row) .list-name')].map(b=>b.textContent.trim())")
+        out["active_initial"] = ev(ws, "(document.querySelector('.list-row.active:not(.set-row) .list-name')||{}).textContent")
         out["new_list_present"] = ev(ws, "[...document.querySelectorAll('.sidebar-new')].some(b=>b.textContent.trim()==='+ New List')")
-        out["new_cart_disabled"] = ev(ws, "(() => { const b=[...document.querySelectorAll('.sidebar-new')].find(x=>x.textContent.trim()==='+ New Cart'); return !!(b && b.disabled); })()")
+        out["new_set_present"] = ev(ws, "[...document.querySelectorAll('.sidebar-new')].some(b=>b.textContent.trim()==='+ New Set')")
         # borrar deshabilitado con una sola lista
-        out["del_disabled_single"] = ev(ws, "(() => { const b=document.querySelector('.list-row .list-del'); return !!(b && b.disabled); })()")
+        out["del_disabled_single"] = ev(ws, "(() => { const b=document.querySelector('.list-row:not(.set-row) .list-del'); return !!(b && b.disabled); })()")
 
         # 3. + New List -> segunda fila "Cue List 1" y pasa a activa
         click_text(ws, ".sidebar-new", "+ New List"); time.sleep(0.4)
-        out["rows_after_add"] = ev(ws, "[...document.querySelectorAll('.list-row .list-name')].map(b=>b.textContent.trim())")
-        out["active_after_add"] = ev(ws, "(document.querySelector('.list-row.active .list-name')||{}).textContent")
+        out["rows_after_add"] = ev(ws, "[...document.querySelectorAll('.list-row:not(.set-row) .list-name')].map(b=>b.textContent.trim())")
+        out["active_after_add"] = ev(ws, "(document.querySelector('.list-row.active:not(.set-row) .list-name')||{}).textContent")
 
         # 4. clicar la primera fila -> reactiva su lista, cuelist repinta "Intro music"
-        ev(ws, "document.querySelectorAll('.list-row')[0].click()"); time.sleep(0.4)
-        out["active_after_click_first"] = ev(ws, "(document.querySelector('.list-row.active .list-name')||{}).textContent")
+        ev(ws, "document.querySelectorAll('.list-row:not(.set-row)')[0].click()"); time.sleep(0.4)
+        out["active_after_click_first"] = ev(ws, "(document.querySelector('.list-row.active:not(.set-row) .list-name')||{}).textContent")
         out["cuelist_has_intro"] = ev(ws, "[...document.querySelectorAll('.cuelist tbody tr')].some(r=>r.textContent.includes('Intro music'))")
 
         # 5. borrar la segunda lista (habilitado con >1) -> reactiva vecina
-        out["del_enabled_multi"] = ev(ws, "(() => { const b=document.querySelectorAll('.list-row .list-del')[1]; return !!(b && !b.disabled); })()")
-        ev(ws, "document.querySelectorAll('.list-row .list-del')[1].click()"); time.sleep(0.4)
-        out["rows_after_del"] = ev(ws, "[...document.querySelectorAll('.list-row .list-name')].map(b=>b.textContent.trim())")
+        out["del_enabled_multi"] = ev(ws, "(() => { const b=document.querySelectorAll('.list-row:not(.set-row) .list-del')[1]; return !!(b && !b.disabled); })()")
+        ev(ws, "document.querySelectorAll('.list-row:not(.set-row) .list-del')[1].click()"); time.sleep(0.4)
+        out["rows_after_del"] = ev(ws, "[...document.querySelectorAll('.list-row:not(.set-row) .list-name')].map(b=>b.textContent.trim())")
 
         # 6. toggle Sidebar oculta/restaura .sidebar-col
         click_text(ws, ".view-group .view-toggle", "Sidebar"); time.sleep(0.3)
@@ -128,11 +128,11 @@ def main():
         out["errors"] = ev(ws, "window.__errs")
         out["PASS"] = (
             out["sidebar_in_mainrow"]
-            and out["tab_labels"] == ["Lists & Carts", "Active Cues"]
-            and out["section_labels"] == ["Cue Lists", "Carts"]
+            and out["tab_labels"] == ["Lists & Sets", "Active Cues"]
+            and out["section_labels"] == ["Cue Lists", "Button Sets"]
             and out["rows_initial"] == ["Main"]
             and out["active_initial"] == "Main"
-            and out["new_list_present"] and out["new_cart_disabled"]
+            and out["new_list_present"] and out["new_set_present"]
             and out["del_disabled_single"]
             and out["rows_after_add"] == ["Main", "Cue List 1"]
             and out["active_after_add"] == "Cue List 1"

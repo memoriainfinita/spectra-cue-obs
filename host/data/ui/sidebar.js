@@ -56,7 +56,7 @@ function SetRow({ s, active, editing, setEditingSetId }) {
     setEditingSetId(null);
     if (!cancelled && v !== s.name) postCmd("rename_set", { set_id: s.id, name: v });
   };
-  return html`<div class=${"list-row" + (active ? " active" : "")}
+  return html`<div class=${"list-row set-row" + (active ? " active" : "")}
       draggable=${!editing}
       onClick=${activate}
       onDblClick=${(e) => { e.stopPropagation(); setEditingSetId(s.id); }}
