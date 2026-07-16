@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-16 (sesión 50)
+last_updated: 2026-07-16 (sesión 51)
 ---
 
 # plugin spectra v0 — State
@@ -270,15 +270,14 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     `tools/debug/probe_sidebar_lists.py` PASS. Smoke del usuario OK ("va todo perfectamente"). Spec/plan en
     `docs/superpowers/{specs,plans}/2026-07-16-spectra-sidebar-multi-lists*`. Refs cruzadas entre listas:
     fuera de alcance, futuro. Reproducción paralela ya funciona (`set_active_list` no hace teardown)
-  - [ ] **Slice 2b — Button Sets** (surgido sesión 48, idea del usuario; renombrado sesión 50: el usuario
-    no quiere "cart", término de QLab): varias button-grids con nombre, mostrando la activa;
+  - [x] **Slice 2b — Button Sets** (surgido sesión 48, idea del usuario; renombrado sesión 50: el usuario
+    no quiere "cart", término de QLab): **ejecutado sesión 51** (10 tasks TDD, 9 commits
+    `ac15cc6`…`fa58939`). Varias button-grids con nombre, mostrando la activa;
     `button_layout`+`button_rows/cols/pages` planos → `vector<ButtonSet>{id,name,rows,cols,pages,layout}` +
     `active_set_id`, migración de la grid única a "Set 1", comandos Add/Rename/Reorder/Remove espejando los
-    de lista, `set_button`/`set_button_grid` con `set_id`. Rellena la sección del sidebar (renombrada
-    "Button Sets"). **Diseñado sesión 50** (spec + plan, cada uno con gap-check contra el código real):
-    spec `docs/superpowers/specs/2026-07-16-spectra-button-sets-design.md`, plan
-    `docs/superpowers/plans/2026-07-16-spectra-button-sets.md` (10 tasks TDD).
-    **Próxima sesión: ejecución inline con checkpoints**
+    de lista, `set_button`/`set_button_grid` con `set_id`, sección del sidebar "Button Sets". Smoke del
+    usuario OK ("todo ok"). Spec `docs/superpowers/specs/2026-07-16-spectra-button-sets-design.md`, plan
+    `docs/superpowers/plans/2026-07-16-spectra-button-sets.md`
   - [ ] **Slice 3 — Active Cues**: la otra pestaña del sidebar, vista en vivo de cues corriendo con
     controles. Sobre datos que el snapshot ya trae (`live`). Sin diseñar aún
 - [ ] Investigar iconos por tipo de cue: añadir una columna de icono a la cuelist para ver de un
@@ -296,6 +295,42 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-16 — Sesión 51: slice 2b ejecutado (Button Sets)
+
+Ejecución inline del plan del slice 2b (10 tasks TDD, 9 commits `ac15cc6`…`fa58939`). Interfaces
+verificadas contra el código real antes de cada task.
+
+- **Task 1 — swap del modelo (`ac15cc6`)**: `ButtonSet{id,name,rows,cols,pages,layout}` +
+  `Show.button_sets`/`active_set_id`/`find_set`/`active_set`; `find_cue`/`for_each_cue` recorren todos
+  los sets; engine siembra "Set 1" en el constructor y normaliza en `load_show`; `SetButtonCommand`/
+  `SetButtonGridCommand` con `set_id` primero; `show_io` migra el formato plano legacy a un único
+  "Set 1" (helpers `slot_to_json`/`slot_from_json`); bridge `set_button`/`set_button_grid` resuelven
+  set (default activo, `no such set` si no existe).
+- **Tasks 2-3 (`11d088d`/`1fbb95a`)**: `EventType::active_set_changed` con `Event::set_id` dedicado,
+  `Engine::set_active_set` (navegación), `EngineSnapshot::active_set_id`; `sse_frame` lleva `set_id`
+  y el snapshot del bridge `active_set_id`.
+- **Tasks 4-5 (`d416a68`/`e3341d3`)**: `AddSetCommand`/`RenameSetCommand`/`ReorderSetCommand`/
+  `RemoveSetCommand` (out-of-line, reactiva vecina, `cues_removed_on_apply`); 5 handlers de bridge con
+  `unique_set_name` ("Set N") y guarda de último set; `remove_set` recolecta owned cues (con hijos)
+  para parar instancias vivas.
+- **Tasks 6-7 (`7a494d6`/`82c505f`)**: helper puro `activeSet(show, activeSetId)` (fallback al primero);
+  panel de botones lee el set activo y todos los posts llevan `set_id`; hotkeys locales miran solo el
+  set activo; store `activeSetId` + caso `active_set_changed`; sidebar con `SetRow` (activar/renombrar/
+  reordenar/borrar, ✕ deshabilitado en el último), strings "Lists & Sets"/"Button Sets"/"+ New Set".
+- **Tasks 8-9 (`55e2ee4`/`fa58939`)**: dev_server reformado a `button_sets` + 5 comandos de set; sonda
+  `tools/debug/probe_button_sets.py` PASS (sección, add/activar con el panel siguiendo el set, drag
+  reorder vía DataTransfer sintético, borrar, sin errores); sonda de listas re-scoped y re-PASS.
+- **Task 10 — deploy**: plugin recompilado (RelWithDebInfo), backup `spectra-obs.dll.20260716-203047.bak`,
+  dll + 8 archivos de UI copiados al instalado, OBS (Steam) relanzado. **Smoke del usuario OK ("todo ok").**
+
+Desviaciones del plan cazadas en ejecución: dos consumidores más del modelo plano que el grep del plan
+no listaba (`host/tests/test_bridge_commands.cpp:484-549` y el lookup de botón seleccionado de
+`inspector.js:295`), migrados en Tasks 1/6; y `SetRow` compartía la clase `.list-row` con las filas de
+lista, ambiguo para las sondas → clase adicional `.set-row` y sonda de listas ajustada a `:not(.set-row)`.
+
+Suites finales: core 742 aserciones (199 casos), host 656 (163), UI node 48/48.
+**Próximo: slice 3 (Active Cues)** — la otra pestaña del sidebar, sin diseñar aún.
 
 ### 2026-07-16 — Sesión 50: diseño del slice 2b (Button Sets), sin código de producción
 
