@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-16 (sesión 49)
+last_updated: 2026-07-16 (sesión 50)
 ---
 
 # plugin spectra v0 — State
@@ -270,11 +270,15 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     `tools/debug/probe_sidebar_lists.py` PASS. Smoke del usuario OK ("va todo perfectamente"). Spec/plan en
     `docs/superpowers/{specs,plans}/2026-07-16-spectra-sidebar-multi-lists*`. Refs cruzadas entre listas:
     fuera de alcance, futuro. Reproducción paralela ya funciona (`set_active_list` no hace teardown)
-  - [ ] **Slice 2b — carts múltiples** (surgido sesión 48, idea del usuario): varias button-grids como los
-    carts de QLab, mostrando la seleccionada; `button_layout`+`button_rows/cols/pages` planos →
-    `vector<ButtonGrid>{id,name,rows,cols,pages,layout}` + `active_cart_id`, migración de la cart única,
-    comandos Add/Rename/Remove/Reorder espejando los de lista, `set_button`/`set_button_grid` con `cart_id`.
-    Rellena la sección Carts del sidebar. Sin diseñar aún
+  - [ ] **Slice 2b — Button Sets** (surgido sesión 48, idea del usuario; renombrado sesión 50: el usuario
+    no quiere "cart", término de QLab): varias button-grids con nombre, mostrando la activa;
+    `button_layout`+`button_rows/cols/pages` planos → `vector<ButtonSet>{id,name,rows,cols,pages,layout}` +
+    `active_set_id`, migración de la grid única a "Set 1", comandos Add/Rename/Reorder/Remove espejando los
+    de lista, `set_button`/`set_button_grid` con `set_id`. Rellena la sección del sidebar (renombrada
+    "Button Sets"). **Diseñado sesión 50** (spec + plan, cada uno con gap-check contra el código real):
+    spec `docs/superpowers/specs/2026-07-16-spectra-button-sets-design.md`, plan
+    `docs/superpowers/plans/2026-07-16-spectra-button-sets.md` (10 tasks TDD).
+    **Próxima sesión: ejecución inline con checkpoints**
   - [ ] **Slice 3 — Active Cues**: la otra pestaña del sidebar, vista en vivo de cues corriendo con
     controles. Sobre datos que el snapshot ya trae (`live`). Sin diseñar aún
 - [ ] Investigar iconos por tipo de cue: añadir una columna de icono a la cuelist para ver de un
@@ -292,6 +296,45 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-16 — Sesión 50: diseño del slice 2b (Button Sets), sin código de producción
+
+Brainstorming → spec → plan del slice 2b, con gap-check del spec y del plan contra el código real.
+Cero código de producción. Commits: `3816b12` (spec), `d0630fc` (gap-check spec), `737496b` (plan),
+`89aac2a` (gap-check plan).
+
+- **Decisiones del usuario** (brainstorming): nada de "cart" (término QLab) — cada grid conmutable es un
+  **Button Set** ("Set N", sección del sidebar "Button Sets"; internos `button_sets`/`active_set_id`);
+  **páginas se mantienen por set** (páginas paginan una superficie; sets son superficies con nombre);
+  puntero `active_set_id` independiente de la lista activa; cambiar de set = navegación, no dirty;
+  no se puede borrar el último set; hotkeys locales de botones miran solo el set activo.
+- **Spec** (`...specs/2026-07-16-spectra-button-sets-design.md`): swap del modelo plano a
+  `vector<ButtonSet>{id,name,rows,cols,pages,layout}`; migración legacy → único set "Set 1" en
+  `show_io`; 4 comandos con undo espejando los de lista; 5 handlers de bridge (`unique_set_name`,
+  guarda de último set); panel/hotkeys/sidebar/store en UI. **Gap-check del spec (5 huecos, `d0630fc`)**:
+  `active_set_changed` necesita plumbing dedicado (`Event::set_id` + `sse_frame` +
+  `EngineSnapshot::active_set_id` — las listas reusaron el `list_id` que el frame ya llevaba, los sets no);
+  `find_cue` debe recorrer los owned cues de todos los sets (es la ruta de disparo de un botón:
+  `play_cue`→`trigger`→`find_cue`), `erase_cue` no cambia (solo listas); fallback de `active_set_id` en
+  `show_io` para round-trip sin Engine; SNAPSHOT del `dev_server` reformado a `button_sets`; tests con el
+  modelo plano a migrar.
+- **Plan** (`...plans/2026-07-16-spectra-button-sets.md`, 10 tasks TDD): Task 1 = swap del modelo
+  (refactor C++ atómico: struct + serialización + migración + comandos SetButton* con `set_id` + bridge +
+  tests existentes + siembra del set por defecto en el Engine); 2 = evento + `set_active_set` + snapshot;
+  3 = wiring host (sse_frame/bridge_snapshot); 4 = comandos core; 5 = handlers bridge; 6 = panel UI +
+  hotkeys + store; 7 = sección del sidebar + strings + css; 8 = dev_server; 9 = sonda CDP
+  `probe_button_sets.py`; 10 = deploy + smoke. **Gap-check del plan (8 huecos, `89aac2a`)**:
+  `ShowParseResult` es `{ok,show,error}` (no optional); registro de tests en `core/CMakeLists.txt`
+  (lista explícita, no `tests/CMakeLists.txt`); valores reales de strings ("+ New Cart",
+  `tab_lists`="Lists & Carts" → "Lists & Sets"); `test_bundled_show.cpp` limpio (fuera del plan) y el
+  que sí toca botones es `test_bridge_snapshot.cpp:165`; receta concreta para `test_action_buttons.cpp`
+  (los Shows a mano deben sembrar un set; comandos con `set_id` primero); setter `editingSetId` concreto
+  en `app.js`; aserción de snapshot ubicada en el test real; y **la siembra del set por defecto movida de
+  Task 2 a Task 1** (los fixes de tests basados en Engine del propio Task 1 llaman `active_set()`, que
+  sería null sin ella).
+
+**Próxima sesión: ejecución INLINE del plan del slice 2b** (10 tasks con checkpoints, como sesiones
+41/43/45/47/49). Al cerrar el smoke, tachar el slice 2b, añadir History y encarar el slice 3 (Active Cues).
 
 ### 2026-07-16 — Sesión 49: slice 2 ejecutado (sidebar + listas múltiples, gap-check nº3 cerrado)
 
