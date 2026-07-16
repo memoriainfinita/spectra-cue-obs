@@ -54,3 +54,11 @@ export function serializeLayout(l) {
     buttonsWidth: l.buttonsWidth, buttonsHidden: l.buttonsHidden,
   });
 }
+
+// Qué pestaña del panel inferior mostrar. Honra la elegida; cae a "inspector"
+// cuando se eligió "timeline" pero no hay grupo timeline en contexto.
+export function resolveBottomTab(chosen, canTimeline) {
+  if (chosen === "timeline") return canTimeline ? "timeline" : "inspector";
+  if (chosen === "buses") return "buses";
+  return "inspector";
+}

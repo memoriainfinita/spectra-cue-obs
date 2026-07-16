@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LAYOUT_DEFAULTS, clampInspectorWidth, clampBottomHeight, clampButtonsWidth, parseLayout, serializeLayout } from "./layout.mjs";
+import { LAYOUT_DEFAULTS, clampInspectorWidth, clampBottomHeight, clampButtonsWidth, parseLayout, serializeLayout, resolveBottomTab } from "./layout.mjs";
 
 test("clampInspectorWidth: absolute clamp 220..600", () => {
   assert.equal(clampInspectorWidth(100), 220);
@@ -42,4 +42,16 @@ test("layout carries Action Buttons width and hidden with defaults", () => {
   assert.equal(d.buttonsHidden, false);
   assert.equal(clampButtonsWidth(50), 240);   // min clamp
   assert.equal(clampButtonsWidth(2000), 900); // max clamp
+});
+test("resolveBottomTab: honra la pestaña elegida", () => {
+  assert.equal(resolveBottomTab("inspector", true), "inspector");
+  assert.equal(resolveBottomTab("buses", true), "buses");
+  assert.equal(resolveBottomTab("timeline", true), "timeline");
+});
+test("resolveBottomTab: timeline sin contexto cae a inspector, no a buses", () => {
+  assert.equal(resolveBottomTab("timeline", false), "inspector");
+});
+test("resolveBottomTab: valor desconocido cae a inspector", () => {
+  assert.equal(resolveBottomTab("", true), "inspector");
+  assert.equal(resolveBottomTab(undefined, false), "inspector");
 });
