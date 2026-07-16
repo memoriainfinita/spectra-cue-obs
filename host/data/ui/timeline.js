@@ -9,7 +9,7 @@ let S = {};
 export function setStrings(s) { S = s; }
 
 export function timelineAvailable(st) {
-  return !!timelineContext(st.show, st.playheads[st.activeListId], Object.keys(st.live));
+  return !!timelineContext(st.show, st.playheads[st.activeListId]);
 }
 
 function Ruler({ pxPerSec, widthPx }) {
@@ -159,7 +159,7 @@ function Track({ cue, st, pxPerSec, siblings }) {
 }
 
 export function TimelinePanel({ st, zoom, setZoom }) {
-  const group = timelineContext(st.show, st.playheads[st.activeListId], Object.keys(st.live));
+  const group = timelineContext(st.show, st.playheads[st.activeListId]);
   if (!group) return null;
   const children = group.children || [];
   const pxPerSec = zoom;

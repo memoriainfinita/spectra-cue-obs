@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchoredGroup, liveTimelineGroup, timelineContext, msToPx, pxToMs, clampOffset, clampDuration, snap } from "./timeline_geom.mjs";
+import { anchoredGroup, timelineContext, msToPx, pxToMs, clampOffset, clampDuration, snap } from "./timeline_geom.mjs";
 
 const show = { lists: [{ id: "L", cues: [
   { id: "plain", group_mode: "none", children: [] },
@@ -29,17 +29,14 @@ test("anchoredGroup: no selection returns null", () => {
   assert.equal(anchoredGroup(show, ""), null);
 });
 
-test("liveTimelineGroup: first live timeline group in document order", () => {
-  assert.equal(liveTimelineGroup(show, ["g"]).id, "g");
-  assert.equal(liveTimelineGroup(show, ["sub"]).id, "sub");   // nested, only it is live
-  assert.equal(liveTimelineGroup(show, ["g", "sub"]).id, "g"); // parent precedes child
-  assert.equal(liveTimelineGroup(show, ["a"]), null);          // "a" is not a timeline group
-  assert.equal(liveTimelineGroup(show, []), null);             // nothing live
-});
-test("timelineContext: selection wins, else live fallback", () => {
-  assert.equal(timelineContext(show, "a", []).id, "g");         // selection anchor
-  assert.equal(timelineContext(show, "plain", ["g"]).id, "g");  // no anchor -> live fallback
-  assert.equal(timelineContext(show, "plain", []), null);       // neither
+test("timelineContext: follows the selection only (no live fallback)", () => {
+  assert.equal(timelineContext(show, "a").id, "g");       // selection anchor
+  assert.equal(timelineContext(show, "leaf").id, "sub");  // nearest timeline ancestor
+  assert.equal(timelineContext(show, "plain"), null);     // no timeline ancestor -> none
+  assert.equal(timelineContext(show, null), null);        // no selection -> none
+  // a playing timeline group must NOT keep the panel open when the selection
+  // has moved to a cue with no timeline ancestor (live ids are ignored now).
+  assert.equal(timelineContext(show, "plain", ["g"]), null);
 });
 
 test("ms/px conversions round-trip", () => {

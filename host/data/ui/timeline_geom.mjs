@@ -26,28 +26,12 @@ export function anchoredGroup(show, selectedId) {
   return null;
 }
 
-// First timeline group in document (pre-order) order whose id is live. The
-// playback fallback for the panel context: keeps a playing group visible
-// after a transport GO advances the selection past it (spec 3c-3 §1).
-export function liveTimelineGroup(show, liveIds) {
-  if (!show || !liveIds || !liveIds.length) return null;
-  const live = new Set(liveIds);
-  let found = null;
-  const walk = (cues) => {
-    for (const c of cues) {
-      if (c.group_mode === "timeline" && live.has(c.id)) { found = c; return true; }
-      if (c.children && c.children.length && walk(c.children)) return true;
-    }
-    return false;
-  };
-  for (const list of show.lists) if (walk(list.cues)) break;
-  return found;
-}
-
 // The timeline group in context: the selection's nearest timeline ancestor,
-// else the first live timeline group. Selection wins over playback (spec §1).
-export function timelineContext(show, selectedId, liveIds) {
-  return anchoredGroup(show, selectedId) || liveTimelineGroup(show, liveIds);
+// or null. The panel follows the selection only -- a playing group is not kept
+// visible after the selection moves away (it reappears, with progress, when
+// the group is selected again).
+export function timelineContext(show, selectedId) {
+  return anchoredGroup(show, selectedId);
 }
 
 export function msToPx(ms, pxPerSec) { return (ms / 1000) * pxPerSec; }
