@@ -9,7 +9,7 @@ import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } fr
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { resolveButtonCue } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
-import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight, clampButtonsWidth, resolveBottomTab } from "/layout.mjs";
+import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, resolveBottomTab } from "/layout.mjs";
 import { findCue, computeMove } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 
@@ -257,9 +257,6 @@ function Transport({ st }) {
       <button class=${"view-toggle " + (uiState.layout.buttonsHidden ? "off" : "on")}
         title=${S.toggle_buttons}
         onClick=${() => setLayout({ buttonsHidden: !uiState.layout.buttonsHidden }, true)}>${S.toggle_buttons}</button>
-      <button class=${"view-toggle " + (uiState.layout.inspectorHidden ? "off" : "on")}
-        title=${S.toggle_inspector}
-        onClick=${() => setLayout({ inspectorHidden: !uiState.layout.inspectorHidden }, true)}>${S.toggle_inspector}</button>
       <button class=${"view-toggle " + (uiState.layout.bottomHidden ? "off" : "on")}
         title=${S.toggle_bottom}
         onClick=${() => setLayout({ bottomHidden: !uiState.layout.bottomHidden }, true)}>${S.toggle_bottom}</button>
@@ -515,19 +512,6 @@ function BottomPanel({ st }) {
     </div>`;
 }
 
-function onInspectorResizeDown(e) {
-  e.preventDefault();
-  const startX = e.clientX, startW = uiState.layout.inspectorWidth;
-  const move = (ev) => setLayout({ inspectorWidth: clampInspectorWidth(startW + (startX - ev.clientX)) }, false);
-  const up = () => {
-    document.removeEventListener("pointermove", move);
-    document.removeEventListener("pointerup", up);
-    localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
-  };
-  document.addEventListener("pointermove", move);
-  document.addEventListener("pointerup", up);
-}
-
 function onButtonsResizeDown(e) {
   e.preventDefault();
   const startX = e.clientX, startW = uiState.layout.buttonsWidth;
@@ -545,8 +529,7 @@ function onButtonsResizeDown(e) {
 
 function App({ st }) {
   const L = uiState.layout;
-  const effInspW = clampInspectorWidth(L.inspectorWidth, window.innerWidth);
-  return html`<div class="app" style=${`--inspector-w:${effInspW}px;--bottom-h:${L.bottomHeight}px;--buttons-w:${L.buttonsWidth}px`}>
+  return html`<div class="app" style=${`--bottom-h:${L.bottomHeight}px;--buttons-w:${L.buttonsWidth}px`}>
     <${Transport} st=${st} />
     <div class="main-row">
       <${CueList} st=${st} />
@@ -555,10 +538,6 @@ function App({ st }) {
         <div class="buttons-col">
           <${ActionButtonsPanel} st=${st} ui=${uiState} setUi=${setUi} />
         </div>`}
-      ${L.inspectorHidden ? null : html`
-        <div class="col-divider" onPointerDown=${onInspectorResizeDown}></div>
-        <${Inspector} st=${st} store=${store}
-          abSelected=${(uiState.abEdit && !L.buttonsHidden) ? uiState.abSelected : null} />`}
     </div>
     ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}
     <${ConfirmModal} st=${st} />
