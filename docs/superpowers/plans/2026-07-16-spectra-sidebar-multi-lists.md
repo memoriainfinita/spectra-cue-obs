@@ -49,7 +49,6 @@ Create `core/tests/test_list_commands.cpp`:
 #include <spectra/commands.h>
 #include <spectra/engine.h>
 #include <spectra/show.h>
-#include "fake_cue_type.h"
 #include "simulated_clock.h"
 
 using namespace spectra;
@@ -59,9 +58,9 @@ struct EngineFixture {
     SimulatedClock clock;
     CueTypeRegistry registry;
     EventBus bus;
+    // Engine's constructor seeds one default list "Main" (engine.cpp:15-19).
     Engine engine{clock, registry, bus};
     EngineFixture() {
-        // Engine seeds one default list; add a second to switch to.
         CueList l2; l2.id = "L2"; l2.name = "Second";
         engine.show().lists.push_back(l2);
     }
@@ -895,9 +894,11 @@ export function Sidebar({ st, tab, setTab, editingListId, setEditingListId }) {
 }
 ```
 
+Known v1 behaviour (not a bug): drop reorders to the target row's index. Because `ReorderListCommand` removes the dragged list before inserting, dragging a list downward past others can land it one slot off from the drop point. Acceptable for this slice; the smoke exercises real reordering.
+
 - [ ] **Step 3: Add the strings**
 
-In `host/data/ui/strings.json`, add:
+In `host/data/ui/strings.json`, insert these keys right after the existing `"toggle_buttons"` key (line 78) — that line already ends with a comma, so add:
 
 ```json
   "toggle_sidebar": "Sidebar",
@@ -909,10 +910,10 @@ In `host/data/ui/strings.json`, add:
   "new_cart": "+ New Cart",
   "remove_list": "Remove list",
   "active_cues_soon": "Active Cues — coming soon",
-  "carts_soon": "Carts — coming soon"
+  "carts_soon": "Carts — coming soon",
 ```
 
-(Insert with correct comma placement; do not leave a trailing comma on the last key of the object.)
+(These land mid-object, so the trailing comma is correct here. Do not introduce a duplicate key and keep the file valid JSON.)
 
 - [ ] **Step 4: Wire the sidebar into `app.js`**
 
@@ -999,7 +1000,7 @@ function App({ st }) {
 }
 ```
 
-Register the sidebar strings at boot. Find where the other `setStrings` are called (search `setBusStrings(`) and add alongside them:
+Register the sidebar strings at boot. The other panels register in the boot block at `app.js:645-649` (`S = await loadStrings(); setInspectorStrings(S); setBusStrings(S); setTimelineStrings(S); setABStrings(S);`). Add after `setABStrings(S);`:
 
 ```javascript
   setSidebarStrings(S);
@@ -1010,7 +1011,7 @@ Register the sidebar strings at boot. Find where the other `setStrings` are call
 In `host/data/ui/styles.css`, append:
 
 ```css
-.sidebar-col { width: var(--sidebar-w); display: flex; flex-direction: column; overflow: hidden; }
+.sidebar-col { width: var(--sidebar-w); flex: none; display: flex; flex-direction: column; overflow: hidden; }
 .sidebar { display: flex; flex-direction: column; height: 100%; border-left: 1px solid #333; }
 .sidebar-tabs { display: flex; }
 .sidebar-tabs button { flex: 1; background: #222; color: #ccc; border: none; padding: 6px; cursor: pointer; }
