@@ -4,7 +4,7 @@ import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
 import { toDb, volToPos, posToVol } from "/fader.js";
 import { formatMs, parseTime } from "/timefmt.mjs";
-import { resolveButtonCue } from "/action_buttons.mjs";
+import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { Dropdown } from "/dropdown.js";
 
 const html = htm.bind(h);
@@ -292,7 +292,8 @@ function MediaOutField({ cue, st }) {
 export function Inspector({ st, store, abSelected }) {
   let cue = null, slot = null;
   if (abSelected && st.show) {
-    slot = (st.show.button_layout || []).find(
+    const set = activeSet(st.show, st.activeSetId);
+    slot = ((set && set.layout) || []).find(
       (s) => s.page === abSelected.page && s.row === abSelected.row && s.col === abSelected.col);
     cue = slot ? resolveButtonCue(st.show, slot) : null;
   }

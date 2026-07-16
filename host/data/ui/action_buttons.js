@@ -2,7 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
-import { slotAt, buttonsOnPage, resolveButtonCue } from "/action_buttons.mjs";
+import { slotAt, buttonsOnPage, resolveButtonCue, activeSet } from "/action_buttons.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -13,7 +13,7 @@ const DRAG_THRESHOLD = 4;
 // Move/swap drag from a filled cell (Edit mode). On drop over another cell,
 // post set_button move; a drop outside the grid is a no-op. While dragging,
 // the hovered cell gets the same drop-target highlight as a cuelist drag.
-function onCellPointerDown(e, page, r, c, setUi) {
+function onCellPointerDown(e, setId, page, r, c, setUi) {
   if (e.button !== 0) return;
   if (e.target.closest(".ab-remove, .ab-create, .ab-typepick")) return;
   const startX = e.clientX, startY = e.clientY;
@@ -39,7 +39,7 @@ function onCellPointerDown(e, page, r, c, setUi) {
     const el = document.elementFromPoint(ev.clientX, ev.clientY);
     const dst = el && el.closest(".ab-cell");
     if (dst && !(+dst.dataset.r === r && +dst.dataset.c === c))
-      postCmd("set_button", { action: "move", page, row: r, col: c,
+      postCmd("set_button", { action: "move", set_id: setId, page, row: r, col: c,
         to_page: page, to_row: +dst.dataset.r, to_col: +dst.dataset.c });
   };
   function cleanup() {
@@ -55,9 +55,11 @@ function onCellPointerDown(e, page, r, c, setUi) {
 export function ActionButtonsPanel({ st, ui, setUi }) {
   const show = st.show;
   if (!show) return html`<div class="ab-panel empty">${S.no_show || ""}</div>`;
-  const page = Math.min(ui.abPage || 0, (show.button_pages || 1) - 1);
-  const rows = show.button_rows || 4, cols = show.button_cols || 6;
-  const layout = show.button_layout || [];
+  const set = activeSet(show, st.activeSetId);
+  if (!set) return html`<div class="ab-panel empty">${S.no_show || ""}</div>`;
+  const page = Math.min(ui.abPage || 0, (set.pages || 1) - 1);
+  const rows = set.rows || 4, cols = set.cols || 6;
+  const layout = set.layout || [];
   const editing = !!ui.abEdit;
   const types = Object.keys(st.descriptors || {});
   const cells = [];
@@ -65,11 +67,11 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
     for (let c = 0; c < cols; c++) {
       const slot = slotAt(layout, page, r, c);
       const cue = slot ? resolveButtonCue(show, slot) : null;
-      cells.push(cell(st, ui, setUi, page, r, c, slot, cue, editing, types));
+      cells.push(cell(st, ui, setUi, set.id, page, r, c, slot, cue, editing, types));
     }
-  const pages = show.button_pages || 1;
+  const pages = set.pages || 1;
   const postGrid = (patch) => postCmd("set_button_grid",
-    { rows, cols, pages, ...patch });
+    { set_id: set.id, rows, cols, pages, ...patch });
   // Button keys are handled by the global window keydown (app.js) so they fire
   // whenever the app is focused, not only when this panel has focus.
   return html`<div class=${"ab-panel" + (editing ? " editing" : "")}>
@@ -96,7 +98,7 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
   </div>`;
 }
 
-function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
+function cell(st, ui, setUi, setId, page, r, c, slot, cue, editing, types) {
   const live = cue && st.live[cue.id];
   const color = cue && cue.color ? "#" + cue.color.toString(16).padStart(6, "0") : null;
   const selected = editing && ui.abSelected &&
@@ -123,7 +125,7 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
         ? html`<div class="ab-typepick">
             ${types.map((t) => html`<button key=${"tp-" + t} class="ab-type"
               onClick=${(e) => { e.stopPropagation();
-                postCmd("set_button", { action: "create", page, row: r, col: c, type: t });
+                postCmd("set_button", { action: "create", set_id: setId, page, row: r, col: c, type: t });
                 setUi({ abCreating: null }); }}>${t}</button>`)}
             <button key="tp-cancel" class="ab-type ab-type-cancel"
               onClick=${(e) => { e.stopPropagation(); setUi({ abCreating: null }); }}>×</button>
@@ -133,7 +135,7 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
     </div>`;
   }
 
-  const onDown = editing && slot ? (e) => onCellPointerDown(e, page, r, c, setUi) : null;
+  const onDown = editing && slot ? (e) => onCellPointerDown(e, setId, page, r, c, setUi) : null;
   // Play mode: left-click fires (dangling cells inert). Edit mode: click selects
   // the button so the inspector can configure it.
   const onClick = editing
@@ -145,7 +147,7 @@ function cell(st, ui, setUi, page, r, c, slot, cue, editing, types) {
       style=${color ? `--ab-tint:${color}` : ""} onPointerDown=${onDown}
       onClick=${onClick} onContextMenu=${onContextMenu}>
     ${editing && slot ? html`<button class="ab-remove" title=${S.btn_remove}
-        onClick=${(e) => { e.stopPropagation(); postCmd("set_button", { action: "remove", page, row: r, col: c }); }}>×</button>` : null}
+        onClick=${(e) => { e.stopPropagation(); postCmd("set_button", { action: "remove", set_id: setId, page, row: r, col: c }); }}>×</button>` : null}
     ${cue ? html`<span class="ab-num">${cue.number || ""}</span>
                  <span class="ab-name">${cue.name || cue.type}</span>` : null}
     ${slot && slot.cue_ref ? html`<span class="ab-ref" title=${S.btn_ref}>⛓</span>` : null}

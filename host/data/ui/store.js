@@ -8,6 +8,7 @@ export function createStore() {
     show: null,               // show-file schema (lists[].cues[] tree)
     playheads: {},            // list_id -> cue_id
     activeListId: "",
+    activeSetId: "",
     live: {},                 // cue_id -> { state, paused, progress, position }
     armed: null,              // Load to Time: { cueId, positionMs } or null
     broken: new Set(),
@@ -52,6 +53,7 @@ export function createStore() {
         show: snap.show,
         playheads: snap.playheads,
         activeListId: snap.active_list_id,
+        activeSetId: snap.active_set_id,
         live,
         armed: snap.armed ? { cueId: snap.armed.cue_id, positionMs: snap.armed.position_ms } : null,
         broken: new Set(snap.broken),
@@ -101,6 +103,8 @@ export function createStore() {
         }
         case "active_list_changed":
           state = { ...state, activeListId: ev.list_id }; notify(); return;
+        case "active_set_changed":
+          state = { ...state, activeSetId: ev.set_id }; notify(); return;
         case "cue_armed":
           // Load to Time armed (or cleared, when cue_id is empty).
           state = { ...state,

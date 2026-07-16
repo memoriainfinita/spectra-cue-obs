@@ -8,7 +8,7 @@ import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { Sidebar, setStrings as setSidebarStrings } from "/sidebar.js";
-import { resolveButtonCue } from "/action_buttons.mjs";
+import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth, resolveBottomTab } from "/layout.mjs";
 import { findCue, computeMove } from "/dnd_drop.mjs";
@@ -622,8 +622,10 @@ document.addEventListener("keydown", (e) => {
       && !uiState.abEdit && !uiState.layout.buttonsHidden) {
     const st = store.getState();
     if (st.show) {
-      const page = Math.min(uiState.abPage || 0, (st.show.button_pages || 1) - 1);
-      const slot = (st.show.button_layout || []).find((s) => s.page === page && s.key === e.key);
+      const set = activeSet(st.show, st.activeSetId);
+      if (!set) return;
+      const page = Math.min(uiState.abPage || 0, (set.pages || 1) - 1);
+      const slot = (set.layout || []).find((s) => s.page === page && s.key === e.key);
       if (slot) {
         const cue = resolveButtonCue(st.show, slot);
         if (cue) { e.preventDefault(); postCmd("play_cue", { cue_id: cue.id }); return; }

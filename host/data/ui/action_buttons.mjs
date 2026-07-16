@@ -37,6 +37,11 @@ export function computeSetKey(layout, page, row, col, key) {
   });
 }
 
+export function activeSet(show, activeSetId) {
+  const sets = (show && show.button_sets) || [];
+  return sets.find((s) => s.id === activeSetId) || sets[0] || null;
+}
+
 export function resolveButtonCue(show, slot) {
   if (!slot) return null;
   if (slot.cue) return slot.cue;
