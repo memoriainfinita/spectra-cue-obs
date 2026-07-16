@@ -394,7 +394,7 @@ function CueRow({ cue, st, depth }) {
     <tr class=${cls + (uiState.drag && uiState.drag.overId === cue.id ? " drop-" + uiState.drag.zone : "")}
       style=${rowStyle} data-cue-id=${cue.id}
       onPointerDown=${(e) => onRowPointerDown(e, cue)}
-      onClick=${() => { if (suppressClick) return; postCmd("select", { cue_id: cue.id }); }}>
+      onClick=${() => { if (suppressClick) return; if (uiState.abSelected) setUi({ abSelected: null }); postCmd("select", { cue_id: cue.id }); }}>
       <${EditCell} cue=${cue} field="number" start=${cue.number}
         tdStyle=${color ? `border-left:3px solid ${color}` : ""}
         onCommit=${(v) => commitCue({ number: v })}
