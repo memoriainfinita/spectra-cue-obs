@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-16 (sesión 48)
+last_updated: 2026-07-16 (sesión 49)
 ---
 
 # plugin spectra v0 — State
@@ -260,16 +260,15 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     46/46, sonda `probe_inspector_bottom.py` PASS. Smoke del usuario OK ("va todo perfectamente"). Spec
     `docs/superpowers/specs/2026-07-15-spectra-layout-inspector-bottom-design.md`, plan
     `docs/superpowers/plans/2026-07-15-spectra-layout-inspector-bottom.md`
-  - [ ] **Slice 2 — sidebar + listas múltiples**: comandos core add/rename/remove/reorder de lista
-    (con undo) + bridge + UI del sidebar (pestaña Lists & Carts), cambio de lista activa. Cubre gap-check nº3.
-    **Diseñado sesión 48** (spec+plan+2 gap-checks, sin código de producción):
-    spec `docs/superpowers/specs/2026-07-16-spectra-sidebar-multi-lists-design.md`,
-    plan `docs/superpowers/plans/2026-07-16-spectra-sidebar-multi-lists.md` (12 tasks TDD).
-    Decisiones: sidebar a la **extrema derecha** (3 columnas cuelist | action-buttons | sidebar; se
-    conserva ver cuelist y botones a la vez, a diferencia de QLab); pestañas **Lists & Carts | Active
-    Cues** (Active Cues stub → slice 3, sección Carts stub → slice 2b); cambiar lista activa = navegación
-    (evento nuevo `active_list_changed`, **no** marca dirty). **Próxima sesión: ejecución inline** (12
-    tasks con checkpoints). Referencias cruzadas entre listas (UI para elegir target de otra lista):
+  - [x] **Slice 2 — sidebar + listas múltiples** (cubre gap-check nº3): **ejecutado sesión 49** (12 tasks
+    TDD, 11 commits `2e5274d`…`226f4ec`). Core: evento `active_list_changed` + comandos con undo
+    `AddListCommand`/`RenameListCommand`/`ReorderListCommand`/`RemoveListCommand`. Bridge:
+    `add_list`/`rename_list`/`reorder_list`/`set_active_list`/`remove_list` (guarda de última lista,
+    auto-nombre único "Cue List N"). UI: persistencia de layout del sidebar + `sidebar.js` (3ª columna a la
+    extrema derecha, pestañas Lists & Carts | Active Cues, Carts/Active en stub). Cambiar lista activa =
+    navegación (`active_list_changed` manejado en el store, no marca dirty). `dev_server` + sonda
+    `tools/debug/probe_sidebar_lists.py` PASS. Smoke del usuario OK ("va todo perfectamente"). Spec/plan en
+    `docs/superpowers/{specs,plans}/2026-07-16-spectra-sidebar-multi-lists*`. Refs cruzadas entre listas:
     fuera de alcance, futuro. Reproducción paralela ya funciona (`set_active_list` no hace teardown)
   - [ ] **Slice 2b — carts múltiples** (surgido sesión 48, idea del usuario): varias button-grids como los
     carts de QLab, mostrando la seleccionada; `button_layout`+`button_rows/cols/pages` planos →
@@ -293,6 +292,43 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-16 — Sesión 49: slice 2 ejecutado (sidebar + listas múltiples, gap-check nº3 cerrado)
+
+Ejecución inline del plan del slice 2 (12 tasks TDD, 11 commits `2e5274d`…`226f4ec`). Interfaces
+verificadas contra el código real antes de cada task.
+
+- **Core (Tasks 1-5, commits `2e5274d`/`27f2f72`/`62f718d`/`217d83f`/`076fe25`)**: `EventType::active_list_changed`
+  y `Engine::set_active_list` lo emite (navegación, no dirty). Cuatro comandos con undo espejando los de bus:
+  `AddListCommand` (append + activa, revert restaura activa previa), `RenameListCommand`, `ReorderListCommand`
+  (mueve a índice, no toca activa), `RemoveListCommand` (out-of-line en `commands.cpp` como `RemoveBusCommand`;
+  reactiva vecina por índice, `cues_removed_on_apply` para que el engine pare instancias). Test nuevo
+  `test_list_commands.cpp` (7 casos `[lists]`). Suite core 700 aserciones (188 casos).
+- **Bridge (Tasks 6-7, commits `fc7fd47`/`2b3a301`)**: 5 handlers en `bridge_commands.cpp` con helpers
+  `unique_list_name` (auto-nombre "Cue List N" sin colisión) y `collect_cue_ids` (recursivo para grupos);
+  `remove_list` rechaza la última lista. Suite host 634 aserciones (159 casos).
+- **UI (Tasks 8-9, commits `407f90e`/`32e23a4`)**: `layout.mjs` gana `sidebarWidth`/`sidebarHidden`/
+  `clampSidebarWidth` (180..480, node 11 tests). `sidebar.js` nuevo (pestañas Lists & Carts | Active Cues;
+  filas de lista con activar/renombrar-doble-clic/arrastrar-reordenar/borrar; secciones Carts y Active en stub);
+  store maneja `active_list_changed`; `app.js` añade 3ª columna, toggle Sidebar en el Transport, resize handler,
+  `sidebarTab`/`editingListId`, registro de strings; strings + CSS. Node UI 47/47.
+- **Verificación offline (Tasks 10-11, commits `c4cddd1`/`226f4ec`)**: `dev_server.py` refleja los 5 comandos
+  (mutación de SNAPSHOT + `GENERATION`); sonda `probe_sidebar_lists.py` (arranca su propio dev_server, Chrome
+  headless) PASS en 14 aserciones: estructura, secciones, add/activar/reordenar-implícito/borrar, cuelist sigue la
+  lista, toggle oculta/restaura, sin errores de página.
+- **Task 12 — deploy**: plugin recompilado (RelWithDebInfo), backup `spectra-obs.dll.20260716-164831.bak`, dll +
+  6 archivos de UI (sidebar.js/app.js/store.js/strings.json/styles.css/layout.mjs) copiados al `data\ui\`
+  instalado, OBS (Steam) relanzado. **Smoke del usuario OK ("va todo perfectamente").**
+
+Tropiezos resueltos durante la ejecución: build de host inconsistente por dos `cmake --build` concurrentes
+(error C1041 de PDB) → rebuild limpio; huérfano de `dev_server` de una prueba con curl secuestró el 8765 → matado
+por CommandLine; en la sonda, `REPO` mal calculado (`dirname` una vez en vez de dos), `finally` sin guarda para
+`chrome` (dejaba huérfanos ante fallo temprano), y espera de readiness sobre `.list-row` (las pestañas estáticas
+renderizan antes de cargar el show).
+
+**Próximo: slice 2b (carts múltiples), aún sin diseñar** — segundo eje simétrico: `button_layout` plano →
+`vector<ButtonGrid>` + `active_cart_id`, comandos Add/Rename/Remove/Reorder espejando los de lista, rellena la
+sección Carts del sidebar. Luego slice 3 (Active Cues).
 
 ### 2026-07-16 — Sesión 48: diseño del slice 2 (sidebar + listas múltiples), sin código de producción
 
