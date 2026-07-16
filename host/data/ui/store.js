@@ -99,6 +99,8 @@ export function createStore() {
           const playheads = { ...state.playheads, [ev.list_id]: ev.cue_id };
           state = { ...state, playheads }; notify(); return;
         }
+        case "active_list_changed":
+          state = { ...state, activeListId: ev.list_id }; notify(); return;
         case "cue_armed":
           // Load to Time armed (or cleared, when cue_id is empty).
           state = { ...state,

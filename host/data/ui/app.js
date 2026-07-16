@@ -7,9 +7,10 @@ import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
+import { Sidebar, setStrings as setSidebarStrings } from "/sidebar.js";
 import { resolveButtonCue } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
-import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, resolveBottomTab } from "/layout.mjs";
+import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth, resolveBottomTab } from "/layout.mjs";
 import { findCue, computeMove } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 
@@ -17,11 +18,14 @@ const html = htm.bind(h);
 const store = createStore();
 let S = {};   // strings
 const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null,
-                  layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0 };
+                  layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0,
+                  sidebarTab: "lists", editingListId: null };
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setEditing(v) { uiState.editing = v; draw(store.getState()); }
 function setBottomTab(v) { uiState.bottomTab = v; draw(store.getState()); }
+function setSidebarTab(v) { uiState.sidebarTab = v; draw(store.getState()); }
+function setEditingListId(v) { uiState.editingListId = v; draw(store.getState()); }
 function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
 function setLayout(patch, persist) {
   Object.assign(uiState.layout, patch);
@@ -260,6 +264,9 @@ function Transport({ st }) {
       <button class=${"view-toggle " + (uiState.layout.bottomHidden ? "off" : "on")}
         title=${S.toggle_bottom}
         onClick=${() => setLayout({ bottomHidden: !uiState.layout.bottomHidden }, true)}>${S.toggle_bottom}</button>
+      <button class=${"view-toggle " + (uiState.layout.sidebarHidden ? "off" : "on")}
+        title=${S.toggle_sidebar}
+        onClick=${() => setLayout({ sidebarHidden: !uiState.layout.sidebarHidden }, true)}>${S.toggle_sidebar}</button>
     </span>
     <span class="file-group">
       <button onClick=${() => guarded(S.confirm_new, (force) => postCmd("new_show", force ? { force: true } : {}))}>${S.new_show}</button>
@@ -527,9 +534,23 @@ function onButtonsResizeDown(e) {
   document.addEventListener("pointerup", up);
 }
 
+function onSidebarResizeDown(e) {
+  e.preventDefault();
+  const startX = e.clientX, startW = uiState.layout.sidebarWidth;
+  // Divider sits on the LEFT edge of the sidebar, so dragging left GROWS it.
+  const move = (ev) => setLayout({ sidebarWidth: clampSidebarWidth(startW + (startX - ev.clientX)) }, false);
+  const up = () => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+}
+
 function App({ st }) {
   const L = uiState.layout;
-  return html`<div class="app" style=${`--bottom-h:${L.bottomHeight}px;--buttons-w:${L.buttonsWidth}px`}>
+  return html`<div class="app" style=${`--bottom-h:${L.bottomHeight}px;--buttons-w:${L.buttonsWidth}px;--sidebar-w:${L.sidebarWidth}px`}>
     <${Transport} st=${st} />
     <div class="main-row">
       <${CueList} st=${st} />
@@ -537,6 +558,12 @@ function App({ st }) {
         <div class="col-divider" onPointerDown=${onButtonsResizeDown}></div>
         <div class="buttons-col">
           <${ActionButtonsPanel} st=${st} ui=${uiState} setUi=${setUi} />
+        </div>`}
+      ${L.sidebarHidden ? null : html`
+        <div class="col-divider" onPointerDown=${onSidebarResizeDown}></div>
+        <div class="sidebar-col">
+          <${Sidebar} st=${st} tab=${uiState.sidebarTab} setTab=${setSidebarTab}
+            editingListId=${uiState.editingListId} setEditingListId=${setEditingListId} />
         </div>`}
     </div>
     ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}
@@ -647,6 +674,7 @@ async function boot() {
   setBusStrings(S);
   setTimelineStrings(S);
   setABStrings(S);
+  setSidebarStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   uiState.layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
   setDropdownRedraw(() => draw(store.getState()));
