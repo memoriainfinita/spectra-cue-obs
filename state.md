@@ -312,6 +312,12 @@ Sin tocar core, bridge, persistencia de show ni comandos. El lateral derecho que
 sidebar del slice 2. **Próximo: slice 2 (sidebar + listas múltiples), aún sin diseñar** — cubre el
 gap-check nº3.
 
+**Fix post-smoke** (`ef06710`): en modo Edit de Action Buttons el inspector daba prioridad absoluta al
+botón seleccionado (`abSelected`) e ignoraba la cuelist hasta salir del modo (comportamiento
+preexistente, más visible ahora con inspector y cuelist juntos). Ahora seleccionar una cue en la
+cuelist limpia `uiState.abSelected` → "last click wins" simétrico (clicar botón ya tenía prioridad;
+clicar cue ahora la limpia), sin salir del modo edit. UI-only, `app.js:397`. Smoke del usuario OK.
+
 ### 2026-07-16 — Sesión 46: diseño del "sidebar tipo QLab" (spec+plan slice 1), sin código de producción
 
 Sesión de decisiones + brainstorming + spec + plan. Cero código de producción.
