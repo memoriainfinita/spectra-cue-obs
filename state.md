@@ -312,11 +312,21 @@ Sin tocar core, bridge, persistencia de show ni comandos. El lateral derecho que
 sidebar del slice 2. **Próximo: slice 2 (sidebar + listas múltiples), aún sin diseñar** — cubre el
 gap-check nº3.
 
-**Fix post-smoke** (`ef06710`): en modo Edit de Action Buttons el inspector daba prioridad absoluta al
+**Fix post-smoke 1** (`ef06710`): en modo Edit de Action Buttons el inspector daba prioridad absoluta al
 botón seleccionado (`abSelected`) e ignoraba la cuelist hasta salir del modo (comportamiento
 preexistente, más visible ahora con inspector y cuelist juntos). Ahora seleccionar una cue en la
 cuelist limpia `uiState.abSelected` → "last click wins" simétrico (clicar botón ya tenía prioridad;
 clicar cue ahora la limpia), sin salir del modo edit. UI-only, `app.js:397`. Smoke del usuario OK.
+
+**Fix post-smoke 2** (`58973b5`): la pestaña Timeline ahora **sigue solo a la selección**. Se eliminó el
+fallback `liveTimelineGroup` de `timeline_geom.mjs` (mantenía visible el grupo timeline en
+reproducción tras mover la selección — decisión previa "editar el timeline mientras suena", que el
+usuario juzgó confuso). Ahora: seleccionar una cue sin ancestro timeline → la pestaña Timeline
+desaparece (salta a Inspector vía `resolveBottomTab`); volver a seleccionar el grupo, aunque esté
+live, lo reabre con progreso (`anchoredGroup` + `st.live`). `timelineContext(show, selectedId)`
+sin `liveIds`; dos call sites en `timeline.js` actualizados; test del nuevo contrato en
+`timeline_geom.test.mjs`. Suite UI 45/45. Nota QLab-like aceptada: al hacer GO la selección avanza,
+así que el timeline sigue a la nueva cue (desaparece o cambia). Smoke del usuario OK ("va todo perfecto").
 
 ### 2026-07-16 — Sesión 46: diseño del "sidebar tipo QLab" (spec+plan slice 1), sin código de producción
 
