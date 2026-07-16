@@ -76,7 +76,7 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
     <div key="ab-header" class="ab-header">
       <span class="ab-title">${S.panel_buttons}</span>
       <button class=${editing ? "" : "active"} onClick=${() => setUi({ abEdit: false, abCreating: null, abSelected: null })}>${S.btn_play}</button>
-      <button class=${editing ? "active" : ""} onClick=${() => setUi({ abEdit: true })}>${S.btn_edit}</button>
+      <button class=${editing ? "active" : ""} onClick=${() => setUi({ abEdit: true, bottomTab: "inspector" })}>${S.btn_edit}</button>
       <span class="ab-pages">
         ${Array.from({ length: pages }, (_, i) => html`
           <button key=${"pg-" + i} class=${i === page ? "active" : ""} onClick=${() => setUi({ abPage: i, abCreating: null, abSelected: null })}>${i + 1}</button>`)}

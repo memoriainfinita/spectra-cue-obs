@@ -9,14 +9,14 @@ import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } fr
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { resolveButtonCue } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
-import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight, clampButtonsWidth } from "/layout.mjs";
+import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampInspectorWidth, clampBottomHeight, clampButtonsWidth, resolveBottomTab } from "/layout.mjs";
 import { findCue, computeMove } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 
 const html = htm.bind(h);
 const store = createStore();
 let S = {};   // strings
-const uiState = { renumberOpen: false, bottomTab: "buses", zoom: 100, editing: null,
+const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null,
                   layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0 };
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
@@ -494,19 +494,24 @@ function onBottomResizeDown(e) {
 
 function BottomPanel({ st }) {
   const canTimeline = timelineAvailable(st);
-  const tab = (uiState.bottomTab === "timeline" && canTimeline) ? "timeline" : "buses";
+  const tab = resolveBottomTab(uiState.bottomTab, canTimeline);
+  const abSel = (uiState.abEdit && !uiState.layout.buttonsHidden) ? uiState.abSelected : null;
   return html`
     <div class="row-divider" onPointerDown=${onBottomResizeDown}></div>
     <div class="bottom-panel">
       <div class="bottom-tabs">
-        <button class=${tab === "buses" ? "active" : ""}
-          onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
+        <button class=${tab === "inspector" ? "active" : ""}
+          onClick=${() => setBottomTab("inspector")}>${S.tab_inspector}</button>
         ${canTimeline ? html`<button class=${tab === "timeline" ? "active" : ""}
           onClick=${() => setBottomTab("timeline")}>${S.tab_timeline}</button>` : null}
+        <button class=${tab === "buses" ? "active" : ""}
+          onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
       </div>
       ${tab === "timeline"
         ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
-        : html`<${BusPanel} st=${st} />`}
+        : tab === "buses"
+        ? html`<${BusPanel} st=${st} />`
+        : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}
     </div>`;
 }
 
