@@ -15,12 +15,14 @@ LOCK = threading.Lock()
 GENERATION = 0   # bumped on every mutating command -> SSE emits show_edited
 SNAPSHOT = {
     "show": {"format_version": 3, "name": "Dev Show", "active_list_id": "L",
-             "button_rows": 4, "button_cols": 6, "button_pages": 2,
-             "button_layout": [
-                 {"page": 0, "row": 0, "col": 0, "cue_ref": "c1"},
-                 {"page": 0, "row": 1, "col": 2, "key": "q",
-                  "cue": {"id": "own1", "number": "9", "name": "Blip", "type": "audio",
-                          "params": {"file": "beep.wav", "sends": [{"bus": "main", "level": 1.0}]}}}],
+             "active_set_id": "SET1",
+             "button_sets": [
+                 {"id": "SET1", "name": "Set 1", "rows": 4, "cols": 6, "pages": 2,
+                  "layout": [
+                      {"page": 0, "row": 0, "col": 0, "cue_ref": "c1"},
+                      {"page": 0, "row": 1, "col": 2, "key": "q",
+                       "cue": {"id": "own1", "number": "9", "name": "Blip", "type": "audio",
+                               "params": {"file": "beep.wav", "sends": [{"bus": "main", "level": 1.0}]}}}]}],
              "buses": [
                  {"id": "main", "name": "Main", "volume": 1.0, "mute": False,
                   "routing": {"tracks": 63, "monitoring": "none"}},
@@ -62,7 +64,7 @@ SNAPSHOT = {
     # g1b seeded live so its row renders a draggable progress bar (seek probe).
     "live": [{"cue_id": "g1b", "state": "running", "paused": False}],
     "armed": None,   # Load to Time target; set by seek_cue on a stopped cue
-    "playheads": {"L": "g1b"}, "active_list_id": "L",
+    "playheads": {"L": "g1b"}, "active_list_id": "L", "active_set_id": "SET1",
     "broken": ["c2"], "transport_paused": False,
     # c1 over a minute: the list must render it as m:ss (timefmt probe).
     # g1 has NO entry: its total is indefinite (as if a child were broken), so
@@ -154,9 +156,18 @@ def _without(layout, p, r, c):
     return [s for s in layout if not _same(s, p, r, c)]
 
 
-def apply_set_button(cmd):
+def _active_set(cmd):
     show = SNAPSHOT["show"]
-    layout = show.get("button_layout", [])
+    sid = cmd.get("set_id") or show.get("active_set_id")
+    for s in show.get("button_sets", []):
+        if s["id"] == sid:
+            return s
+    return show["button_sets"][0]
+
+
+def apply_set_button(cmd):
+    target = _active_set(cmd)
+    layout = target.get("layout", [])
     action = cmd.get("action")
     p, r, c = cmd.get("page"), cmd.get("row"), cmd.get("col")
     if action == "create":
@@ -177,12 +188,12 @@ def apply_set_button(cmd):
                  "next_action": "do_nothing", "retrigger": "restart",
                  "armed": True, "group_mode": "none",
                  "children": [], "params": default_params}
-        show["button_layout"] = _without(layout, p, r, c) + [
+        target["layout"] = _without(layout, p, r, c) + [
             {"page": p, "row": r, "col": c, "key": "", "cue": owned}]
     elif action == "remove":
-        show["button_layout"] = _without(layout, p, r, c)
+        target["layout"] = _without(layout, p, r, c)
     elif action == "assign_ref":
-        show["button_layout"] = _without(layout, p, r, c) + [
+        target["layout"] = _without(layout, p, r, c) + [
             {"page": p, "row": r, "col": c, "key": "", "cue_ref": cmd.get("cue_id")}]
     elif action == "move":
         tp, tr, tc = cmd.get("to_page"), cmd.get("to_row"), cmd.get("to_col")
@@ -193,7 +204,7 @@ def apply_set_button(cmd):
             nxt.append({**src, "page": tp, "row": tr, "col": tc})
             if dst:
                 nxt.append({**dst, "page": p, "row": r, "col": c})
-            show["button_layout"] = nxt
+            target["layout"] = nxt
     elif action == "set_key":
         key = cmd.get("key", "")
         new = []
@@ -204,17 +215,17 @@ def apply_set_button(cmd):
                 new.append({**s, "key": ""})
             else:
                 new.append(s)
-        show["button_layout"] = new
+        target["layout"] = new
 
 
 def apply_set_button_grid(cmd):
-    show = SNAPSHOT["show"]
+    target = _active_set(cmd)
     if "rows" in cmd:
-        show["button_rows"] = cmd["rows"]
+        target["rows"] = cmd["rows"]
     if "cols" in cmd:
-        show["button_cols"] = cmd["cols"]
+        target["cols"] = cmd["cols"]
     if "pages" in cmd:
-        show["button_pages"] = cmd["pages"]
+        target["pages"] = cmd["pages"]
 
 
 class H(http.server.SimpleHTTPRequestHandler):
@@ -363,6 +374,46 @@ class H(http.server.SimpleHTTPRequestHandler):
                 SNAPSHOT["active_list_id"] = cmd.get("list_id", "")
                 SNAPSHOT["show"]["active_list_id"] = cmd.get("list_id", "")
                 GENERATION += 1
+            elif cmd.get("cmd") == "add_set":
+                show = SNAPSHOT["show"]
+                n = 1
+                names = {s.get("name") for s in show["button_sets"]}
+                while f"Set {n}" in names:
+                    n += 1
+                new_id = f"set_{len(show['button_sets']) + 1}"
+                show["button_sets"].append({"id": new_id, "name": f"Set {n}",
+                                            "rows": 4, "cols": 6, "pages": 1, "layout": []})
+                show["active_set_id"] = new_id
+                SNAPSHOT["active_set_id"] = new_id
+                GENERATION += 1
+            elif cmd.get("cmd") == "rename_set":
+                for s in SNAPSHOT["show"]["button_sets"]:
+                    if s["id"] == cmd.get("set_id"):
+                        s["name"] = cmd.get("name", s["name"])
+                GENERATION += 1
+            elif cmd.get("cmd") == "reorder_set":
+                sets = SNAPSHOT["show"]["button_sets"]
+                src_set = next((s for s in sets if s["id"] == cmd.get("set_id")), None)
+                if src_set:
+                    sets.remove(src_set)
+                    sets.insert(min(cmd.get("index", 0), len(sets)), src_set)
+                GENERATION += 1
+            elif cmd.get("cmd") == "remove_set":
+                sets = SNAPSHOT["show"]["button_sets"]
+                if len(sets) > 1:
+                    idx = next((i for i, s in enumerate(sets) if s["id"] == cmd.get("set_id")), None)
+                    if idx is not None:
+                        was_active = SNAPSHOT["active_set_id"] == cmd.get("set_id")
+                        del sets[idx]
+                        if was_active:
+                            nb = sets[idx - 1] if idx > 0 else sets[0]
+                            SNAPSHOT["active_set_id"] = nb["id"]
+                            SNAPSHOT["show"]["active_set_id"] = nb["id"]
+                    GENERATION += 1
+            elif cmd.get("cmd") == "set_active_set":
+                SNAPSHOT["active_set_id"] = cmd.get("set_id", "")
+                SNAPSHOT["show"]["active_set_id"] = cmd.get("set_id", "")
+                GENERATION += 1
         if cmd.get("cmd") == "undo":
             resp["data"] = {"undo_label": None, "redo_label": "Add cue 3"}
         elif cmd.get("cmd") == "redo":
@@ -379,6 +430,10 @@ class H(http.server.SimpleHTTPRequestHandler):
             show = SNAPSHOT["show"]
             resp["data"] = {"list_id": show["active_list_id"], "name": next(
                 (l["name"] for l in show["lists"] if l["id"] == show["active_list_id"]), "")}
+        elif cmd.get("cmd") == "add_set":
+            show = SNAPSHOT["show"]
+            resp["data"] = {"set_id": show["active_set_id"], "name": next(
+                (s["name"] for s in show["button_sets"] if s["id"] == show["active_set_id"]), "")}
         self._json(resp)
 
 if __name__ == "__main__":
