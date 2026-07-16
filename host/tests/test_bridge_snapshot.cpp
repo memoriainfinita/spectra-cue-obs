@@ -48,6 +48,8 @@ TEST_CASE("snapshot carries show, playheads, transport and durations") {
     REQUIRE(j["show"]["lists"][0]["cues"][0]["id"] == "c1");
     REQUIRE(j["playheads"]["L"] == "c1");
     REQUIRE(j["active_list_id"] == "L");
+    REQUIRE(j.contains("active_set_id"));
+    REQUIRE(j["active_set_id"] == f.engine.show().active_set_id);
     REQUIRE(j["transport_paused"] == true);
     REQUIRE(j["durations"]["c1"] == 2000);
     REQUIRE(j["live"].is_array());

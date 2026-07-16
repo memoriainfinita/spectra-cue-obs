@@ -10,6 +10,7 @@ std::string sse_frame(const spectra::Event& e, std::uint64_t id) {
         {"type", spectra::event_type_name(e.type)},
         {"cue_id", e.cue_id},
         {"list_id", e.list_id},
+        {"set_id", e.set_id},
         {"message", e.message},
         {"progress", e.progress},
         {"position", e.position.count()},
