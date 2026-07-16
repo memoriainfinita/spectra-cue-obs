@@ -89,8 +89,8 @@ td.actions button:hover { color: var(--text); }
 
 .main-row { flex: 1; display: flex; min-height: 0; }
 .main-row .cuelist { flex: 1; }
-.inspector { width: var(--inspector-w, 320px); flex: none; overflow-y: auto; background: var(--panel);
-  border-left: 1px solid var(--border); padding: 10px 12px; }
+.inspector { flex: 1; min-height: 0; overflow-y: auto; background: var(--panel);
+  padding: 10px 12px; }
 .col-divider { flex: none; width: 5px; cursor: ew-resize; background: transparent; }
 .col-divider:hover { background: var(--accent); }
 .inspector.empty { color: var(--dim); display: flex; align-items: center;
@@ -98,7 +98,8 @@ td.actions button:hover { color: var(--text); }
 .insp-header { font-weight: 600; margin-bottom: 8px; }
 .inspector details { margin-bottom: 10px; }
 .inspector summary { cursor: pointer; color: var(--dim); margin-bottom: 6px; }
-.insp-fields { display: flex; flex-direction: column; gap: 6px; }
+.insp-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 16px; }
 .insp-fields label { display: grid; grid-template-columns: 110px 1fr;
   align-items: center; gap: 8px; }
 .insp-fields input, .insp-fields select { background: var(--row); color: var(--text);
