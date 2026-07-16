@@ -280,6 +280,23 @@ private:
     std::size_t to_{0}, from_{0};
 };
 
+class RemoveListCommand : public Command {
+public:
+    RemoveListCommand(std::string list_id, std::vector<std::string> removed_cue_ids)
+        : list_id_(std::move(list_id)), removed_(std::move(removed_cue_ids)) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Remove list"; }
+    std::vector<std::string> cues_removed_on_apply() const override { return removed_; }
+
+private:
+    std::string list_id_;
+    std::vector<std::string> removed_;
+    std::optional<CueList> removed_list_;
+    std::size_t index_{0};
+    std::string prev_active_;
+};
+
 class UndoStack {
 public:
     void execute(std::unique_ptr<Command> cmd, Show& show);

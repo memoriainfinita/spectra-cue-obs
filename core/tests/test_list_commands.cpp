@@ -87,3 +87,34 @@ TEST_CASE("ReorderListCommand moves a list and restores order on undo", "[lists]
     REQUIRE(s.lists[1].id == "B");
     REQUIRE(s.lists[2].id == "C");
 }
+
+TEST_CASE("RemoveListCommand removes an active list, reactivates neighbour, undoable", "[lists]") {
+    Show s;
+    CueList a; a.id = "A"; a.name = "A";
+    CueList b; b.id = "B"; b.name = "B";
+    Cue c1 = Cue::make("1", "audio"); c1.id = "b1";
+    Cue g = Cue::make("2", "group"); g.id = "bg";
+    Cue c2 = Cue::make("2.1", "audio"); c2.id = "b2"; g.children = {c2};
+    b.cues = {c1, g};
+    CueList d; d.id = "D"; d.name = "D";
+    s.lists = {a, b, d}; s.active_list_id = "B";
+    UndoStack st;
+    st.execute(std::make_unique<RemoveListCommand>("B", std::vector<std::string>{"b1", "bg", "b2"}), s);
+    REQUIRE(s.find_list("B") == nullptr);
+    REQUIRE(s.active_list_id == "A");   // neighbour = previous by index
+    st.undo(s);
+    REQUIRE(s.find_list("B") != nullptr);
+    REQUIRE(s.lists[1].id == "B");       // restored at original index
+    REQUIRE(s.active_list_id == "B");
+}
+
+TEST_CASE("RemoveListCommand reports removed cue ids and removing the first activates the new front", "[lists]") {
+    RemoveListCommand cmd("B", {"b1", "b2"});
+    REQUIRE(cmd.cues_removed_on_apply() == std::vector<std::string>{"b1", "b2"});
+    Show s;
+    CueList a; a.id = "A"; CueList b; b.id = "B";
+    s.lists = {a, b}; s.active_list_id = "A";
+    RemoveListCommand first("A", {});
+    first.apply(s);
+    REQUIRE(s.active_list_id == "B");   // removed the first & active -> new front
+}

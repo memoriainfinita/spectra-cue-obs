@@ -48,6 +48,29 @@ void RemoveBusCommand::revert(Show& show) {
     }
 }
 
+void RemoveListCommand::apply(Show& show) {
+    prev_active_ = show.active_list_id;
+    for (std::size_t i = 0; i < show.lists.size(); ++i) {
+        if (show.lists[i].id != list_id_) continue;
+        index_ = i;
+        removed_list_ = show.lists[i];
+        if (show.active_list_id == list_id_ && show.lists.size() > 1) {
+            // Neighbour: the previous by index; the new front if we removed the first.
+            std::size_t n = i > 0 ? i - 1 : 1;
+            show.active_list_id = show.lists[n].id;
+        }
+        show.lists.erase(show.lists.begin() + static_cast<std::ptrdiff_t>(i));
+        break;
+    }
+}
+
+void RemoveListCommand::revert(Show& show) {
+    if (!removed_list_) return;
+    std::size_t at = std::min(index_, show.lists.size());
+    show.lists.insert(show.lists.begin() + static_cast<std::ptrdiff_t>(at), *removed_list_);
+    show.active_list_id = prev_active_;
+}
+
 namespace {
 // Children get the group number plus a digit run per depth (2 -> 2.1; a
 // nested group 2.2 -> 2.21). Saves every replaced number for revert.
