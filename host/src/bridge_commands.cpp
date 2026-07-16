@@ -55,6 +55,16 @@ std::string unique_list_name(const spectra::Show& show) {
     }
 }
 
+std::string unique_set_name(const spectra::Show& show) {
+    for (int n = 1; ; ++n) {
+        std::string cand = "Set " + std::to_string(n);
+        bool taken = false;
+        for (const auto& s : show.button_sets)
+            if (s.name == cand) { taken = true; break; }
+        if (!taken) return cand;
+    }
+}
+
 nlohmann::json undo_labels(spectra::Engine& e) {
     nlohmann::json j;
     j["undo_label"] = e.undo_stack().next_undo()
@@ -305,6 +315,47 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             collect_cue_ids(l->cues, ids);
             engine.execute_command(
                 std::make_unique<spectra::RemoveListCommand>(id, std::move(ids)));
+            return {true, {}};
+        }
+        if (cmd == "add_set") {
+            std::string id = spectra::new_id();
+            std::string name = unique_set_name(engine.show());
+            engine.execute_command(std::make_unique<spectra::AddSetCommand>(id, name));
+            CommandResult r{true, {}};
+            r.data = {{"set_id", id}, {"name", name}};
+            return r;
+        }
+        if (cmd == "rename_set") {
+            std::string id = body.value("set_id", std::string());
+            spectra::ButtonSet* s = engine.show().find_set(id);
+            if (!s) return {false, "no such set"};
+            std::string name = body.value("name", s->name);
+            engine.execute_command(std::make_unique<spectra::RenameSetCommand>(id, s->name, name));
+            return {true, {}};
+        }
+        if (cmd == "reorder_set") {
+            std::string id = body.value("set_id", std::string());
+            if (!engine.show().find_set(id)) return {false, "no such set"};
+            std::size_t index = body.value("index", std::size_t{0});
+            engine.execute_command(std::make_unique<spectra::ReorderSetCommand>(id, index));
+            return {true, {}};
+        }
+        if (cmd == "set_active_set") {
+            std::string id = body.value("set_id", std::string());
+            if (!engine.show().find_set(id)) return {false, "no such set"};
+            engine.set_active_set(id);
+            return {true, {}};
+        }
+        if (cmd == "remove_set") {
+            std::string id = body.value("set_id", std::string());
+            if (engine.show().button_sets.size() <= 1)
+                return {false, "a show keeps at least one set"};
+            spectra::ButtonSet* s = engine.show().find_set(id);
+            if (!s) return {false, "no such set"};
+            std::vector<std::string> ids;
+            for (const auto& slot : s->layout)
+                if (slot.cue) { ids.push_back(slot.cue->id); collect_cue_ids(slot.cue->children, ids); }
+            engine.execute_command(std::make_unique<spectra::RemoveSetCommand>(id, std::move(ids)));
             return {true, {}};
         }
         if (cmd == "set_bus_level") {

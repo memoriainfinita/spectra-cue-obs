@@ -605,3 +605,60 @@ TEST_CASE("remove_list rejects the last list and removes an extra one") {
 
     REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "remove_list"}, {"list_id", "ghost"}}).ok);
 }
+
+TEST_CASE("add_set appends a uniquely-named set and activates it", "[sets]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    auto r = apply_command(f.ctx, {{"cmd", "add_set"}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().button_sets.size() == 2);   // seeded default + new
+    REQUIRE(r.data.value("name", std::string()) == "Set 2");
+    REQUIRE(f.engine.show().active_set_id == r.data.value("set_id", std::string()));
+}
+
+TEST_CASE("rename_set changes the name; set_active_set switches; reorder_set moves", "[sets]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    std::string first = f.engine.show().active_set_id;
+    auto added = apply_command(f.ctx, {{"cmd", "add_set"}});
+    std::string second = added.data.value("set_id", std::string());
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "rename_set"}, {"set_id", second}, {"name", "FX"}}).ok);
+    REQUIRE(f.engine.show().find_set(second)->name == "FX");
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "set_active_set"}, {"set_id", first}}).ok);
+    REQUIRE(f.engine.show().active_set_id == first);
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "set_active_set"}, {"set_id", "ghost"}}).ok);
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "reorder_set"}, {"set_id", second}, {"index", 0}}).ok);
+    REQUIRE(f.engine.show().button_sets[0].id == second);
+}
+
+TEST_CASE("remove_set rejects the last set and removes an extra one", "[sets]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    std::string only = f.engine.show().active_set_id;
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "remove_set"}, {"set_id", only}}).ok);
+    REQUIRE(f.engine.show().button_sets.size() == 1);
+
+    auto added = apply_command(f.ctx, {{"cmd", "add_set"}});
+    std::string second = added.data.value("set_id", std::string());
+    REQUIRE(f.engine.show().button_sets.size() == 2);
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "remove_set"}, {"set_id", second}}).ok);
+    REQUIRE(f.engine.show().find_set(second) == nullptr);
+    REQUIRE(f.engine.show().button_sets.size() == 1);
+
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "remove_set"}, {"set_id", "ghost"}}).ok);
+}
+
+TEST_CASE("set_button targets a named set", "[sets]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    apply_command(f.ctx, {{"cmd", "add_set"}});   // now active
+    std::string s2 = f.engine.show().active_set_id;
+    auto r = apply_command(f.ctx, {{"cmd", "set_button"}, {"action", "create"},
+        {"type", "audio"}, {"page", 0}, {"row", 0}, {"col", 0}, {"set_id", s2}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().find_set(s2)->layout.size() == 1);
+}
