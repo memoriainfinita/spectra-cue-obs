@@ -256,31 +256,55 @@ git commit -m "refactor(ui): remove the side inspector column and its toggle"
 ### Task 4: CSS — inspector como franja ancha-baja + reflow de campos
 
 **Files:**
-- Modify: `host/data/ui/styles.css` (`.inspector` 92-93; añadir variantes para `.bottom-panel .inspector` y `.insp-fields`)
+- Modify: `host/data/ui/styles.css` (`.inspector` 92-93; `.insp-fields` 101)
 
-- [ ] **Step 1: Variante del inspector dentro del panel inferior**
+El inspector ya solo vive dentro de `.bottom-panel`, así que se edita la regla base directamente (sin overrides scoped) y se elimina la última referencia a `--inspector-w`.
 
-Añadir tras la regla `.inspector` (después de `styles.css:97`):
+- [ ] **Step 1: Reescribir la regla base `.inspector` (styles.css:92-93)**
+
+Reemplazar:
 
 ```css
-/* Inspector viviendo como cuerpo de pestaña del panel inferior: ocupa el
-   ancho completo y reflowa a varias columnas en vez de columna alta-estrecha. */
-.bottom-panel .inspector { width: auto; flex: 1; min-height: 0; border-left: none; }
-.bottom-panel .insp-fields {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 6px 16px;
-}
+.inspector { width: var(--inspector-w, 320px); flex: none; overflow-y: auto; background: var(--panel);
+  border-left: 1px solid var(--border); padding: 10px 12px; }
 ```
 
-- [ ] **Step 2: Verificación visual (diferida a Task 6)**
+por (sin `--inspector-w`, sin `flex:none`, sin `border-left` del lateral; ahora llena el panel inferior):
+
+```css
+.inspector { flex: 1; min-height: 0; overflow-y: auto; background: var(--panel);
+  padding: 10px 12px; }
+```
+
+- [ ] **Step 2: `.insp-fields` reflowa a varias columnas (styles.css:101)**
+
+Reemplazar:
+
+```css
+.insp-fields { display: flex; flex-direction: column; gap: 6px; }
+```
+
+por (rejilla que aprovecha el ancho; una sola columna si el panel es estrecho):
+
+```css
+.insp-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 16px; }
+```
+
+- [ ] **Step 3: Confirmar que no queda ninguna referencia a `--inspector-w`**
+
+Run: `grep -rn "inspector-w" host/data/ui/`
+Expected: **sin coincidencias**.
+
+- [ ] **Step 4: Verificación visual (diferida a Task 6/7)**
 
 El reflow se valida en la sonda (Task 6) y en el smoke (Task 7). No hay test unitario de CSS.
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add host/data/ui/styles.css
-git commit -m "style(ui): inspector reflows across columns in the bottom panel"
+git commit -m "style(ui): inspector fills the bottom panel and reflows into columns"
 ```
 
 ---
@@ -417,12 +441,17 @@ export function resolveBottomTab(chosen, canTimeline) {
 Run: `node --test host/data/ui/layout.test.mjs`
 Expected: PASS (todos).
 
-- [ ] **Step 5: Confirmar que nada más importa `clampInspectorWidth`**
+- [ ] **Step 5: Confirmar que no queda ninguna referencia a los símbolos retirados**
 
-Run: `grep -rn "clampInspectorWidth\|inspectorWidth\|inspectorHidden" host/data/ui/`
+Run: `grep -rn "clampInspectorWidth\|inspectorWidth\|inspectorHidden\|inspector-w" host/data/ui/`
 Expected: **sin coincidencias**.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Correr toda la suite de tests node de UI (insurance)**
+
+Run: `node --test host/data/ui/*.test.mjs`
+Expected: PASS en todos (`layout`, `action_buttons`, `dnd_drop`, `timeline_geom`, `timefmt`). Ninguno importa `layout.mjs` salvo `layout.test.mjs`, pero se corren todos para descartar regresiones.
+
+- [ ] **Step 7: Commit**
 
 ```bash
 git add host/data/ui/layout.mjs host/data/ui/layout.test.mjs
