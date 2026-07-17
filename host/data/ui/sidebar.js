@@ -2,6 +2,8 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { flattenActive } from "/active_cues.mjs";
+import { formatMs } from "/timefmt.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -83,6 +85,94 @@ function SetRow({ s, active, editing, setEditingSetId }) {
   </div>`;
 }
 
+// Remaining time for a live cue: finite duration -> duration - elapsed; else the
+// elapsed position (open-ended cue). Blank if neither is known.
+function remainingLabel(cue, live, durations) {
+  const dur = durations[cue.id];
+  if (dur != null && live.position != null) return formatMs(Math.max(0, dur - live.position));
+  if (dur != null && live.progress != null) return formatMs(Math.max(0, dur * (1 - live.progress)));
+  if (live.position != null) return formatMs(live.position);
+  return "";
+}
+
+// A row is scrubbable only with a finite duration; loops/open-ended show a
+// visual-only bar (matches the cuelist row behavior).
+function acSeekable(cue, durations) { return durations[cue.id] != null; }
+function acPct(live) {
+  return live && live.progress != null ? (live.progress * 100).toFixed(1) : "0";
+}
+
+function onActiveSeekDown(cue, durations) {
+  return (e) => {
+    const dur = durations[cue.id];
+    if (dur == null) return;
+    e.preventDefault(); e.stopPropagation();
+    const track = e.currentTarget;
+    const bar = track.querySelector(".progress");
+    const rect = track.getBoundingClientRect();
+    let ratio = 0;
+    const move = (ev) => {
+      ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+      if (bar) bar.style.width = (ratio * 100).toFixed(1) + "%";
+    };
+    move(e);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      postCmd("seek_cue", { cue_id: cue.id, position_ms: Math.round(ratio * dur) });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+}
+
+function ActiveCueRow({ row, st }) {
+  const { cue, depth, listId } = row;
+  const live = st.live[cue.id] || {};
+  const paused = !!live.paused;
+  const seekable = acSeekable(cue, st.durations);
+  const selectRow = () => {
+    // Button-set embedded cues are not in any list -> no playhead to move.
+    if (listId === null) return;
+    if (listId && listId !== st.activeListId) postCmd("set_active_list", { list_id: listId });
+    postCmd("select", { cue_id: cue.id });
+  };
+  return html`<div class=${"ac-row" + (paused ? " paused" : "")} onClick=${selectRow}>
+    <div class="ac-main">
+      <span class="ac-indent" style=${`width:${depth * 14}px`}></span>
+      <span class=${"ac-state" + (paused ? " paused" : " running")}></span>
+      <span class="ac-num">${cue.number}</span>
+      <span class="ac-name">${cue.name}</span>
+      <span class="ac-remain">${remainingLabel(cue, live, st.durations)}</span>
+      <button class="ac-btn" title=${paused ? S.resume : S.pause}
+        onClick=${(e) => { e.stopPropagation();
+          postCmd(paused ? "resume_cue" : "pause_cue", { cue_id: cue.id }); }}>
+        ${paused ? "▶" : "⏸"}</button>
+      <button class="ac-btn" title=${S.stop}
+        onClick=${(e) => { e.stopPropagation(); postCmd("stop_cue", { cue_id: cue.id }); }}>⏹</button>
+    </div>
+    <div class=${"ac-track" + (seekable ? "" : " loop")}
+      onPointerDown=${seekable ? onActiveSeekDown(cue, st.durations) : null}>
+      <div class="progress" style=${`width:${acPct(live)}%`}></div>
+    </div>
+  </div>`;
+}
+
+export function ActiveCuesPanel({ st }) {
+  const rows = flattenActive(st.show || { lists: [], button_sets: [] }, st.live || {});
+  const anyLive = rows.length > 0;
+  return html`<div class="sidebar-body ac-body">
+    <div class="ac-header">
+      <button disabled=${!anyLive} onClick=${() => postCmd("pause")}>${S.pause_all}</button>
+      <button disabled=${!anyLive} onClick=${() => postCmd("resume")}>${S.resume_all}</button>
+      <button disabled=${!anyLive} onClick=${() => postCmd("panic")}>${S.stop_all}</button>
+    </div>
+    ${anyLive
+      ? rows.map((row) => html`<${ActiveCueRow} key=${row.cue.id} row=${row} st=${st} />`)
+      : html`<div class="sidebar-empty">${S.active_none}</div>`}
+  </div>`;
+}
+
 export function Sidebar({ st, tab, setTab, editingListId, setEditingListId,
                           editingSetId, setEditingSetId }) {
   const lists = (st.show && st.show.lists) || [];
@@ -96,7 +186,7 @@ export function Sidebar({ st, tab, setTab, editingListId, setEditingListId,
         onClick=${() => setTab("active")}>${S.tab_active}</button>
     </div>
     ${tab === "active"
-      ? html`<div class="sidebar-body sidebar-empty">${S.active_cues_soon}</div>`
+      ? html`<${ActiveCuesPanel} st=${st} />`
       : html`<div class="sidebar-body">
           <div class="sidebar-section-label">${S.section_cue_lists}</div>
           ${lists.map((l, i) => html`<${ListRow}
