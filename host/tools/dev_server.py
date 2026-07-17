@@ -7,6 +7,20 @@
 # applySnapshot -> render) is exercised offline. Other commands stay canned.
 # The snapshot mutates across probes: restart the server between test runs.
 import http.server, json, os, time, copy, threading
+import io, wave, struct, math
+
+def _fixture_wav(ms=500, hz=8000, freq=220):
+    n = int(hz * ms / 1000)
+    buf = io.BytesIO()
+    w = wave.open(buf, "wb")
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(hz)
+    w.writeframes(b"".join(
+        struct.pack("<h", int(0.6 * 32767 * math.sin(2 * math.pi * freq * i / hz)))
+        for i in range(n)))
+    w.close()
+    return buf.getvalue()
+
+FIXTURE_WAV = _fixture_wav()
 
 UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
 TOKEN = "devtoken"
@@ -253,6 +267,13 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/lastpost"):
             self._json(LAST_POST); return
+        if self.path.startswith("/api/media"):
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(FIXTURE_WAV)))
+            self.end_headers()
+            self.wfile.write(FIXTURE_WAV)
+            return
         if self.path.startswith("/api/snapshot"):
             with LOCK:
                 self._json(copy.deepcopy(SNAPSHOT))
