@@ -9,8 +9,10 @@ const html = htm.bind(h);
 let S = {};
 export function setStrings(s) { S = s; }
 
-// The bottom-panel tab shows for a selected audio or video leaf cue.
+// The bottom-panel tab shows for a selected audio or video leaf cue. Guards the
+// first render, when the snapshot has not loaded yet and st.show is null.
 export function waveformAvailable(st) {
+  if (!st.show) return false;
   const cue = findCue(st.show, st.playheads[st.activeListId]);
   return !!cue && (cue.type === "audio" || cue.type === "video");
 }
