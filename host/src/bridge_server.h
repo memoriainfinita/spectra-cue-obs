@@ -8,6 +8,7 @@
 #include <spectra_host/bus_manager.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <vector>
 
@@ -46,6 +47,8 @@ private:
     void on_ready_read(QTcpSocket* sock);
     void handle(QTcpSocket* sock, const HttpRequest& req);
     void serve_static(QTcpSocket* sock, const HttpRequest& req);
+    void serve_media(QPointer<QTcpSocket> sock, const std::filesystem::path& path);
+    void begin_serve_media(QPointer<QTcpSocket> sock, const HttpRequest& req);
     void begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
     void begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
     void begin_pick_file(QPointer<QTcpSocket> sock, const nlohmann::json& body);

@@ -124,6 +124,9 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
             200, "application/json", descriptors_json(registry_).dump())));
         sock->disconnectFromHost();
         return;
+    case Route::api_media:
+        begin_serve_media(QPointer<QTcpSocket>(sock), req);
+        return;
     case Route::api_snapshot: {
         QPointer<QTcpSocket> guard(sock);
         engine_.post([this, guard](spectra::Engine& e) {
@@ -181,6 +184,40 @@ void BridgeServer::serve_static(QTcpSocket* sock, const HttpRequest& req) {
     std::string body = f.readAll().toStdString();
     if (file->filename() == "index.html") body = inject_token(std::move(body), token_);
     sock->write(QByteArray::fromStdString(http_response(200, mime_for(*file), body)));
+    sock->disconnectFromHost();
+}
+
+void BridgeServer::begin_serve_media(QPointer<QTcpSocket> sock, const HttpRequest& req) {
+    auto it = req.query.find("cue");
+    std::string cue_id = it != req.query.end() ? it->second : std::string();
+    // The show lives on the engine thread (same hop as api_snapshot). Read the
+    // target there, then serve the file back on the Qt thread.
+    engine_.post([this, sock, cue_id](spectra::Engine& e) {
+        std::string target;
+        if (const spectra::Cue* c = e.show().find_cue(cue_id)) target = c->target;
+        QMetaObject::invokeMethod(this, [this, sock, target] {
+            if (!sock) return;                       // client left
+            if (target.empty()) {
+                sock->write(QByteArray::fromStdString(
+                    http_response(404, "text/plain", "not found")));
+                sock->disconnectFromHost();
+                return;
+            }
+            serve_media(sock, std::filesystem::path(target));
+        }, Qt::QueuedConnection);
+    });
+}
+
+void BridgeServer::serve_media(QPointer<QTcpSocket> sock, const std::filesystem::path& path) {
+    if (!sock) return;
+    QFile f(QString::fromStdString(path.string()));
+    if (!f.open(QIODevice::ReadOnly)) {
+        sock->write(QByteArray::fromStdString(http_response(404, "text/plain", "not found")));
+        sock->disconnectFromHost();
+        return;
+    }
+    std::string body = f.readAll().toStdString();   // binary bytes in std::string
+    sock->write(QByteArray::fromStdString(http_response(200, mime_for(path), body)));
     sock->disconnectFromHost();
 }
 
