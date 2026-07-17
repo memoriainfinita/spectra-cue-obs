@@ -29,6 +29,8 @@ Route route_request(const HttpRequest& r, const std::string& token) {
         return (it != r.query.end() && it->second == token) ? Route::api_events
                                                             : Route::forbidden;
     }
+    if (r.path == "/api/media" && r.method == "GET")
+        return header_token_ok(r, token) ? Route::api_media : Route::forbidden;
     if (r.path.rfind("/api/", 0) == 0) return Route::not_found;
     if (r.method == "GET") return Route::ui_static;
     return Route::not_found;
@@ -60,6 +62,14 @@ std::string mime_for(const std::filesystem::path& p) {
     if (ext == ".css") return "text/css";
     if (ext == ".json") return "application/json";
     if (ext == ".svg") return "image/svg+xml";
+    if (ext == ".wav") return "audio/wav";
+    if (ext == ".mp3") return "audio/mpeg";
+    if (ext == ".m4a" || ext == ".aac") return "audio/mp4";
+    if (ext == ".ogg") return "audio/ogg";
+    if (ext == ".flac") return "audio/flac";
+    if (ext == ".mp4" || ext == ".mov") return "video/mp4";
+    if (ext == ".mkv") return "video/x-matroska";
+    if (ext == ".webm") return "video/webm";
     return "application/octet-stream";
 }
 

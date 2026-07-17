@@ -83,3 +83,15 @@ TEST_CASE("descriptors route requires the header token") {
     REQUIRE(route_request(req("GET", "/api/descriptors", {{"x-spectra-token", "T"}}), "T") ==
             Route::api_descriptors);
 }
+
+TEST_CASE("media route requires the header token") {
+    REQUIRE(route_request(req("GET", "/api/media", {}, {{"cue", "c1"}}), "T") == Route::forbidden);
+    REQUIRE(route_request(req("GET", "/api/media", {{"x-spectra-token", "T"}}, {{"cue", "c1"}}), "T")
+            == Route::api_media);
+}
+
+TEST_CASE("mime types cover audio/video media") {
+    REQUIRE(mime_for("loop.wav") == "audio/wav");
+    REQUIRE(mime_for("track.mp3") == "audio/mpeg");
+    REQUIRE(mime_for("clip.mp4") == "video/mp4");
+}
