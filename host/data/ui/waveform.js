@@ -3,6 +3,7 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
 import { requestPeaks } from "/waveform_data.js";
+import { postCmd } from "/api.js";
 
 const html = htm.bind(h);
 let S = {};
@@ -16,7 +17,7 @@ export function waveformAvailable(st) {
 
 // Draw peaks to the canvas. Axis = the file (0..durationMs). The region outside
 // [inMs, outMs] is dimmed. Called from a callback ref on every render.
-function paint(canvas, pk, inMs, outMs) {
+function paint(canvas, pk, inMs, outMs, playheadMs) {
   const w = canvas.clientWidth, hgt = canvas.clientHeight;
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== hgt) canvas.height = hgt;
@@ -28,11 +29,16 @@ function paint(canvas, pk, inMs, outMs) {
   for (let i = 0; i < n; i++) {
     const x = (i / n) * w;
     const mn = peaks[i * 2], mx = peaks[i * 2 + 1];
-    ctx.strokeStyle = (x >= inPx && x <= outPx) ? "#7fb0ff" : "#3a4353";  // dim outside
+    ctx.strokeStyle = (x >= inPx && x <= outPx) ? "#7fb0ff" : "#3a4353";
     ctx.beginPath();
     ctx.moveTo(x, mid - mx * mid);
     ctx.lineTo(x, mid - mn * mid);
     ctx.stroke();
+  }
+  if (playheadMs != null) {
+    const px = playheadMs * pxPerMs;
+    ctx.strokeStyle = "#ffd479";
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, hgt); ctx.stroke();
   }
 }
 
@@ -44,12 +50,92 @@ export function WaveformPanel({ st }) {
     return html`<div class="wf"><div class="wf-empty">${S.wf_loading}</div></div>`;
   if (pk.status !== "ready" || pk.duration <= 0)
     return html`<div class="wf"><div class="wf-empty">${S.wf_none}</div></div>`;
+
+  const fileMs = pk.duration;
   const inMs = (cue.params && cue.params.media_in_ms) || 0;
   const durMs = st.durations[cue.id] || 0;
-  const outMs = Math.min(pk.duration, inMs + durMs);   // clamp to the file axis
-  const onCanvas = (node) => { if (node) paint(node, pk, inMs, outMs); };
+  const outMs = Math.min(fileMs, inMs + durMs);
+  const winMs = outMs - inMs;                 // playing window on the file axis
+  const fadeInMs = cue.fade_in ? cue.fade_in.duration_ms : 0;
+  const fadeOutMs = cue.fade_out ? cue.fade_out.duration_ms : 0;
+  const live = st.live[cue.id];
+  const playheadMs = (live && live.position != null) ? inMs + live.position : null;
+
+  const pct = (ms) => (ms / fileMs) * 100 + "%";
+
+  // Drag helper: track pointer, map dx to ms on the file axis, commit on release.
+  const drag = (e, onMove) => {
+    e.preventDefault(); e.stopPropagation();
+    postCmd("select", { cue_id: cue.id });
+    const track = e.currentTarget.parentElement;    // .wf-lane
+    const wPx = track.getBoundingClientRect().width;
+    const msPerPx = fileMs / wPx;
+    const startX = e.clientX;
+    let commit = null;
+    const move = (ev) => { commit = onMove((ev.clientX - startX) * msPerPx); };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (commit) postCmd("edit_cue", { cue: commit });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const clampMs = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  // Left handle: pinned in-point. Out edge fixed -> duration compensates.
+  const onIn = (e) => drag(e, (dMs) => {
+    const ni = clampMs(inMs + dMs, 0, outMs - 100);
+    return { ...cue, duration_ms: outMs - ni,
+             params: { ...(cue.params || {}), media_in_ms: Math.round(ni) } };
+  });
+  // Right handle: out-point -> duration.
+  const onOut = (e) => drag(e, (dMs) => {
+    const no = clampMs(outMs + dMs, inMs + 100, fileMs);
+    return { ...cue, duration_ms: Math.round(no - inMs) };
+  });
+  // Fade handles: length clamped to the playing window.
+  const onFadeIn = (e) => drag(e, (dMs) => {
+    const f = Math.round(clampMs(fadeInMs + dMs, 0, winMs));
+    const c = { ...cue }; if (f > 0) c.fade_in = { duration_ms: f }; else delete c.fade_in;
+    return c;
+  });
+  const onFadeOut = (e) => drag(e, (dMs) => {
+    const f = Math.round(clampMs(fadeOutMs - dMs, 0, winMs));   // drag left = longer
+    const c = { ...cue }; if (f > 0) c.fade_out = { duration_ms: f }; else delete c.fade_out;
+    return c;
+  });
+
+  // Click/drag on the canvas: seek. Commit absolute file ms on release.
+  const onSeek = (e) => {
+    if (e.target.classList.contains("wf-handle")) return;
+    const lane = e.currentTarget;
+    const rect = lane.getBoundingClientRect();
+    let ms = 0;
+    const move = (ev) => {
+      const x = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
+      ms = (x / rect.width) * fileMs;
+    };
+    move(e);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      postCmd("seek_cue", { cue_id: cue.id, position_ms: Math.round(ms) });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const onCanvas = (node) => { if (node) paint(node, pk, inMs, outMs, playheadMs); };
   return html`<div class="wf">
     <div class="wf-title">${cue.number}${cue.name ? " " + cue.name : ""}</div>
-    <canvas class="wf-canvas" ref=${onCanvas}></canvas>
+    <div class="wf-lane" onPointerDown=${onSeek}>
+      <canvas class="wf-canvas" ref=${onCanvas}></canvas>
+      <span class="wf-handle wf-in" style=${`left:${pct(inMs)}`} onPointerDown=${onIn}></span>
+      <span class="wf-handle wf-out" style=${`left:${pct(outMs)}`} onPointerDown=${onOut}></span>
+      <span class="wf-handle wf-fadein" style=${`left:${pct(inMs + fadeInMs)}`} onPointerDown=${onFadeIn}></span>
+      <span class="wf-handle wf-fadeout" style=${`left:${pct(outMs - fadeOutMs)}`} onPointerDown=${onFadeOut}></span>
+    </div>
   </div>`;
 }
