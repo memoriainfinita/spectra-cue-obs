@@ -284,3 +284,8 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
 .ac-track.loop { cursor: default; }
 .ac-track .progress { position: absolute; left: 0; top: 0; bottom: 0; background: #3a5;
   border-radius: 2px; pointer-events: none; }
+
+.wf { display: flex; flex-direction: column; height: 100%; }
+.wf-title { padding: 4px 8px; font-size: 12px; opacity: 0.8; }
+.wf-canvas { flex: 1; width: 100%; min-height: 80px; background: #1a1f28; }
+.wf-empty { margin: auto; opacity: 0.6; }

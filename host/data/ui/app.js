@@ -8,6 +8,8 @@ import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { Sidebar, setStrings as setSidebarStrings } from "/sidebar.js";
+import { WaveformPanel, waveformAvailable, setStrings as setWaveformStrings } from "/waveform.js";
+import { setRedraw as setWaveformRedraw } from "/waveform_data.js";
 import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth, resolveBottomTab } from "/layout.mjs";
@@ -499,7 +501,8 @@ function onBottomResizeDown(e) {
 
 function BottomPanel({ st }) {
   const canTimeline = timelineAvailable(st);
-  const tab = resolveBottomTab(uiState.bottomTab, canTimeline);
+  const canWaveform = waveformAvailable(st);
+  const tab = resolveBottomTab(uiState.bottomTab, canTimeline, canWaveform);
   const abSel = (uiState.abEdit && !uiState.layout.buttonsHidden) ? uiState.abSelected : null;
   return html`
     <div class="row-divider" onPointerDown=${onBottomResizeDown}></div>
@@ -509,11 +512,15 @@ function BottomPanel({ st }) {
           onClick=${() => setBottomTab("inspector")}>${S.tab_inspector}</button>
         ${canTimeline ? html`<button class=${tab === "timeline" ? "active" : ""}
           onClick=${() => setBottomTab("timeline")}>${S.tab_timeline}</button>` : null}
+        ${canWaveform ? html`<button class=${tab === "waveform" ? "active" : ""}
+          onClick=${() => setBottomTab("waveform")}>${S.tab_waveform}</button>` : null}
         <button class=${tab === "buses" ? "active" : ""}
           onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
       </div>
       ${tab === "timeline"
         ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
+        : tab === "waveform"
+        ? html`<${WaveformPanel} st=${st} />`
         : tab === "buses"
         ? html`<${BusPanel} st=${st} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}
@@ -679,9 +686,11 @@ async function boot() {
   setTimelineStrings(S);
   setABStrings(S);
   setSidebarStrings(S);
+  setWaveformStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   uiState.layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
   setDropdownRedraw(() => draw(store.getState()));
+  setWaveformRedraw(() => draw(store.getState()));
   store.subscribe(draw);
   draw(store.getState());
   connectEvents(
