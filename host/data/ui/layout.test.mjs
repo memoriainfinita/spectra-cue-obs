@@ -61,3 +61,10 @@ test("resolveBottomTab: valor desconocido cae a inspector", () => {
   assert.equal(resolveBottomTab("", true), "inspector");
   assert.equal(resolveBottomTab(undefined, false), "inspector");
 });
+test("resolveBottomTab: waveform honored when available, else inspector", () => {
+  assert.equal(resolveBottomTab("waveform", false, true), "waveform");
+  assert.equal(resolveBottomTab("waveform", false, false), "inspector");
+  assert.equal(resolveBottomTab("timeline", true, false), "timeline");
+  assert.equal(resolveBottomTab("buses", false, false), "buses");
+  assert.equal(resolveBottomTab("inspector", false, false), "inspector");
+});

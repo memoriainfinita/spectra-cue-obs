@@ -52,9 +52,10 @@ export function serializeLayout(l) {
 }
 
 // Qué pestaña del panel inferior mostrar. Honra la elegida; cae a "inspector"
-// cuando se eligió "timeline" pero no hay grupo timeline en contexto.
-export function resolveBottomTab(chosen, canTimeline) {
+// cuando la elegida no tiene contexto (timeline sin grupo, waveform sin media).
+export function resolveBottomTab(chosen, canTimeline, canWaveform) {
   if (chosen === "timeline") return canTimeline ? "timeline" : "inspector";
+  if (chosen === "waveform") return canWaveform ? "waveform" : "inspector";
   if (chosen === "buses") return "buses";
   return "inspector";
 }
