@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-16 (sesión 51)
+last_updated: 2026-07-17 (sesión 52)
 ---
 
 # plugin spectra v0 — State
@@ -249,8 +249,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   editor de sends en el inspector (`Dropdown` propio + faders unity). Spec/plan en
   `docs/superpowers/{specs,plans}/2026-07-13-spectra-multi-bus-sends*`. Smoke del usuario OK
   ("funciona todo perfectamente")
-- [ ] **Sidebar tipo QLab (3 slices, orden 1→2→3)** — diseñado sesión 46. Esfuerzo hacia un sidebar
-  derecho con pestañas Lists / Active Cues, más reorg de layout. Cada slice su propio spec→plan→ejecución.
+- [x] **Sidebar tipo QLab (3 slices, orden 1→2→3)** — diseñado sesión 46, **completado sesión 52**.
+  Esfuerzo hacia un sidebar derecho con pestañas Lists / Active Cues, más reorg de layout. Cada slice su
+  propio spec→plan→ejecución. Los 3 slices (+ 2b) cerrados con smoke OK.
   - [x] **Slice 1 — reorg de layout (inspector→panel inferior)** — **ejecutado sesión 47** (6 commits
     `2ff0829`…`3dac1e6`, UI-only). Inspector como pestaña del panel inferior (Inspector | Timeline |
     Buses), pestaña **sticky** vía `resolveBottomTab` (contenido sigue la selección, la pestaña no
@@ -278,8 +279,16 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     de lista, `set_button`/`set_button_grid` con `set_id`, sección del sidebar "Button Sets". Smoke del
     usuario OK ("todo ok"). Spec `docs/superpowers/specs/2026-07-16-spectra-button-sets-design.md`, plan
     `docs/superpowers/plans/2026-07-16-spectra-button-sets.md`
-  - [ ] **Slice 3 — Active Cues**: la otra pestaña del sidebar, vista en vivo de cues corriendo con
-    controles. Sobre datos que el snapshot ya trae (`live`). Sin diseñar aún
+  - [x] **Slice 3 — Active Cues** — **ejecutado sesión 52** (6 tasks, 6 commits `12cbada`…`a4c1bd2`,
+    UI-only + dev_server). Pestaña Active Cues con cabecera Pause/Resume/Stop All, filas por cue viva en
+    orden del show con jerarquía ligera (`flattenActive`: depth = nº de ancestros vivos, así una hija
+    disparada directa aparece aunque su grupo esté parado), controles ⏸/▶/⏹ (`pause_cue`/`resume_cue`/
+    `stop_cue`), barra arrastrable (`seek_cue`; loops/indefinidas visual-only), tiempo restante y
+    click-to-select (activa la lista dueña antes si no es la activa; inerte para cues de button set). Sin
+    backend nuevo. `active_cues.mjs` puro (5 tests node), `dev_server` con `_set_live`+`TICK_IDS` (fixture
+    por defecto intacto → sondas de seek sin tocar), sonda `tools/debug/probe_active_cues.py` PASS (11
+    aserciones). Smoke del usuario OK ("va todo perfecto"). Spec/plan en
+    `docs/superpowers/{specs,plans}/2026-07-17-spectra-active-cues*`
 - [ ] Investigar iconos por tipo de cue: añadir una columna de icono a la cuelist para ver de un
   vistazo el tipo de cada cue (audio/vídeo/imagen/control/grupo). Investigar set de iconos (open
   source, licencia) y cómo servirlos en el CEF sin dependencias externas. Petición del usuario (sesión 46)
@@ -295,6 +304,41 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-17 — Sesión 52: slice 3 ejecutado (Active Cues) — sidebar tipo QLab completo
+
+Brainstorming → spec → gap-check del spec → plan → gap-check del plan → ejecución inline (6 tasks), todo en
+una sesión. Cero backend nuevo (solo `host/data/ui/**` + `dev_server.py` + sonda). Commits de ejecución
+`12cbada`…`a4c1bd2`; spec `1282977`, plan `b69d5de`.
+
+- **Diseño**: decisiones del usuario vía preguntas — controles Pause/Resume + Stop + scrub (reusan comandos
+  existentes, sin fader de volumen en vivo); jerarquía ligera para grupos; extras Pause/Resume/Stop All +
+  click-to-select + tiempo restante. Gap-check del spec cerró 4 huecos verificados en código: click-select
+  no basta con `select` para listas no activas (postear `set_active_list` primero) ni para cues de button
+  set (`list_of` null → inerte); `applySnapshot` fija `progress:0`; Stop All = panic (fade + doble corte);
+  recorrido de button sets solo por slots con `cue` embebida (los `cue_ref` ya van por las listas).
+- **Gap-check del plan (crítico)**: la versión previa sembraba `g1` live en el SNAPSHOT por defecto →
+  habría roto `probe_seek_armed`/`probe_seek_ruler` (exigen g1 parado) que usan ese fixture; y el ticker
+  `("c1",)` resucitaba cues tras Stop. Rediseñado a comando dev-only `_set_live` + `TICK_IDS` (default
+  `["c1"]`, byte-idéntico para las sondas existentes); los handlers de transporte mantienen `TICK_IDS`.
+- **Task 1** (`12cbada`): `active_cues.mjs` puro. El test destapó un fallo de diseño: una hija disparada
+  directa está viva con su grupo parado; `flattenActive` recorre todo el árbol con `depth` = nº de ancestros
+  vivos (no "descender solo bajo grupo vivo", que la habría ocultado). 5 tests node.
+- **Tasks 2-3** (`c0dabeb`/`31ca7a5`): `ActiveCuesPanel`+`ActiveCueRow` en `sidebar.js` (cabecera global,
+  fila con estado/indent/nombre/restante/⏸▶⏹/barra), strings y CSS. `listOfCue` no la usa el panel (el
+  `listId` viaja en la fila); queda para su test.
+- **Task 4** (`a370927`): `dev_server` con `_set_live`, `pause_cue`/`resume_cue`/`stop_cue`/`pause`/`resume`/
+  `panic` y ticker por `TICK_IDS`. Smoke por curl OK; `panic` deja `live` vacío.
+- **Task 5** (`a4c1bd2`): `tools/debug/probe_active_cues.py` instala la jerarquía por `_set_live` y verifica
+  cabecera, `row_ids` `["1","3","3.1","3.2"]`, indents `[0,0,14,14]`, grupo indefinido con `.ac-track.loop`,
+  pausa, click-select (playhead→c1), stop quita fila, Stop All → vacío + botones deshabilitados. PASS 11/11.
+- **Task 6**: node 53/53, regresión `probe_sidebar_lists`/`probe_button_sets` PASS (fixture por defecto
+  intacto). Desplegados 4 archivos UI (`active_cues.mjs`/`sidebar.js`/`strings.json`/`styles.css`) al plugin
+  instalado, OBS (Steam) relanzado. **Smoke del usuario OK ("va todo perfecto").**
+
+Con el slice 3 cerrado, el **esfuerzo "sidebar tipo QLab" (slices 1, 2, 2b, 3) queda completo**. Sin
+próximo slice definido; TODOs abiertos: iconos por tipo de cue, editor de clip de audio, ejes de
+extensibilidad, migrar selects nativos si dan síntomas.
 
 ### 2026-07-16 — Sesión 51: slice 2b ejecutado (Button Sets)
 
