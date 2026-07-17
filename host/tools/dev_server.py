@@ -13,6 +13,10 @@ TOKEN = "devtoken"
 LAST_POST = {}   # last command received, exposed at /api/lastpost for drag probes
 LOCK = threading.Lock()
 GENERATION = 0   # bumped on every mutating command -> SSE emits show_edited
+# Cue ids the SSE ticker drives with cue_progress. Defaults to the historical
+# ["c1"] so every existing probe behaves identically; _set_live/transport
+# handlers below rewrite it so stopped/paused cues are not resurrected by a tick.
+TICK_IDS = ["c1"]
 SNAPSHOT = {
     "show": {"format_version": 3, "name": "Dev Show", "active_list_id": "L",
              "active_set_id": "SET1",
@@ -274,7 +278,7 @@ class H(http.server.SimpleHTTPRequestHandler):
                         # c1 only: a live leaf drives its row progress. g1 stays
                         # stopped so the Load-to-Time armed playhead can be probed
                         # (a live group's position would otherwise win over armed).
-                        for cid in ("c1",):
+                        for cid in list(TICK_IDS):
                             ev = {"type": "cue_progress", "cue_id": cid, "list_id": "L",
                                   "message": "", "progress": (i % 40) / 40.0,
                                   "position": i * 100, "time": i * 100}
@@ -297,7 +301,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
         cmd = json.loads(self.rfile.read(n).decode() or "{}")
-        global LAST_POST, GENERATION
+        global LAST_POST, GENERATION, TICK_IDS
         LAST_POST = cmd
         print("cmd:", cmd)
         resp = {"ok": True}
@@ -333,6 +337,47 @@ class H(http.server.SimpleHTTPRequestHandler):
                 else:
                     # Stopped cue: Load to Time arms a start offset (timeline playhead).
                     SNAPSHOT["armed"] = {"cue_id": cid, "position_ms": pos}
+                GENERATION += 1
+            elif cmd.get("cmd") == "_set_live":
+                # Dev-only: install a live hierarchy for the Active Cues probe
+                # without touching the default fixture. entries: [{cue_id,paused?}].
+                entries = cmd.get("entries", [])
+                SNAPSHOT["live"] = [{"cue_id": e["cue_id"], "state": "running",
+                                     "paused": e.get("paused", False)} for e in entries]
+                TICK_IDS[:] = [e["cue_id"] for e in entries
+                               if not e.get("paused") and e["cue_id"] in SNAPSHOT["durations"]]
+                GENERATION += 1
+            elif cmd.get("cmd") in ("pause_cue", "resume_cue"):
+                cid = cmd.get("cue_id", "")
+                paused = cmd.get("cmd") == "pause_cue"
+                for l in SNAPSHOT["live"]:
+                    if l.get("cue_id") == cid:
+                        l["paused"] = paused
+                # A paused cue must not be re-ticked (a tick would reset it to running).
+                if paused and cid in TICK_IDS:
+                    TICK_IDS.remove(cid)
+                elif not paused and cid not in TICK_IDS and cid in SNAPSHOT["durations"]:
+                    TICK_IDS.append(cid)
+                GENERATION += 1
+            elif cmd.get("cmd") == "stop_cue":
+                cid = cmd.get("cue_id", "")
+                SNAPSHOT["live"] = [l for l in SNAPSHOT["live"] if l.get("cue_id") != cid]
+                if cid in TICK_IDS:
+                    TICK_IDS.remove(cid)
+                GENERATION += 1
+            elif cmd.get("cmd") in ("pause", "resume"):
+                paused = cmd.get("cmd") == "pause"
+                for l in SNAPSHOT["live"]:
+                    l["paused"] = paused
+                if paused:
+                    TICK_IDS.clear()
+                else:
+                    TICK_IDS[:] = [l["cue_id"] for l in SNAPSHOT["live"]
+                                   if l["cue_id"] in SNAPSHOT["durations"]]
+                GENERATION += 1
+            elif cmd.get("cmd") == "panic":
+                SNAPSHOT["live"] = []
+                TICK_IDS.clear()
                 GENERATION += 1
             elif cmd.get("cmd") == "add_list":
                 show = SNAPSHOT["show"]
