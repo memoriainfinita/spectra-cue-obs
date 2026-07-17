@@ -450,7 +450,7 @@ export function WaveformPanel({ st }) {
     return html`<div class="wf"><div class="wf-empty">${S.wf_none}</div></div>`;
   const inMs = (cue.params && cue.params.media_in_ms) || 0;
   const durMs = st.durations[cue.id] || 0;
-  const outMs = inMs + durMs;
+  const outMs = Math.min(pk.duration, inMs + durMs);   // clamp to the file axis
   const onCanvas = (node) => { if (node) paint(node, pk, inMs, outMs); };
   return html`<div class="wf">
     <div class="wf-title">${cue.number}${cue.name ? " " + cue.name : ""}</div>
@@ -602,6 +602,7 @@ export function WaveformPanel({ st }) {
   const inMs = (cue.params && cue.params.media_in_ms) || 0;
   const durMs = st.durations[cue.id] || 0;
   const outMs = Math.min(fileMs, inMs + durMs);
+  const winMs = outMs - inMs;                 // playing window on the file axis
   const fadeInMs = cue.fade_in ? cue.fade_in.duration_ms : 0;
   const fadeOutMs = cue.fade_out ? cue.fade_out.duration_ms : 0;
   const live = st.live[cue.id];
@@ -643,12 +644,12 @@ export function WaveformPanel({ st }) {
   });
   // Fade handles: length clamped to the playing window.
   const onFadeIn = (e) => drag(e, (dMs) => {
-    const f = Math.round(clampMs(fadeInMs + dMs, 0, durMs));
+    const f = Math.round(clampMs(fadeInMs + dMs, 0, winMs));
     const c = { ...cue }; if (f > 0) c.fade_in = { duration_ms: f }; else delete c.fade_in;
     return c;
   });
   const onFadeOut = (e) => drag(e, (dMs) => {
-    const f = Math.round(clampMs(fadeOutMs - dMs, 0, durMs));   // drag left = longer
+    const f = Math.round(clampMs(fadeOutMs - dMs, 0, winMs));   // drag left = longer
     const c = { ...cue }; if (f > 0) c.fade_out = { duration_ms: f }; else delete c.fade_out;
     return c;
   });
