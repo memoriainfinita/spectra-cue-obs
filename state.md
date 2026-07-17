@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-17 (sesión 52)
+last_updated: 2026-07-17 (sesión 53)
 ---
 
 # plugin spectra v0 — State
@@ -222,9 +222,22 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 - [ ] Editor de clip de audio (inspiración Reaper): con un audio seleccionado (no un grupo),
   una pestaña junto a Buses (como Timeline) con la **onda en grande**. Controles: acortar por
   ambos lados (in-point/out-point), fades in/out, loop start y release, y a futuro **keypoints
-  de automatización** de volumen y estéreo. Anotado sesión 23. El in-point de audio/vídeo
-  (slice actual) es el primer ladrillo. Slice propio con spec; la onda reusa el patrón validado
-  del proyecto anterior (`plugin OBS/state.md` → Architecture)
+  de automatización** de volumen y estéreo. Anotado sesión 23. El in-point de audio/vídeo es el
+  primer ladrillo. **Diseñado sesión 53** (brainstorming → spec → gap-check → plan → gap-check;
+  cero código de producción). Slice recortado por decisión del usuario a **onda + in/out + fades**
+  (audio Y vídeo, solo onda; loop points y automatización a diferidos), fit-to-width sin zoom.
+  **Hand-rolled, sin librería** (descartada WaveSurfer v7 tras investigar: el host es el motor,
+  el modelo de fade del core es simple, y una lib imperativa rompe la metodología de módulos
+  puros + test node). Peaks por decode en JS al seleccionar (nueva ruta `/api/media?cue=<id>`).
+  Spec `docs/superpowers/specs/2026-07-17-spectra-audio-clip-editor-design.md`, plan (9 tasks TDD)
+  `docs/superpowers/plans/2026-07-17-spectra-audio-clip-editor.md`. **Próximo: ejecución inline
+  del plan.** Diferidos anotados abajo (zoom, loop points, automatización, thumbnails de vídeo,
+  onda estéreo L/R, precomputar peaks al importar)
+  - [ ] Diferidos del editor de audio (sesión 53, para no perderlos): (1) zoom + scroll en la
+    onda; (2) loop start / release points sobre la onda; (3) keypoints de automatización de
+    volumen y estéreo (editor completo estilo Reaper); (4) thumbnails de vídeo; (5) onda estéreo
+    L/R (dos pistas apiladas); (6) precomputar peaks al importar (solo si se quieren ondas en
+    librería o filas de cuelist)
 - [x] Balance L/R de buses — **ejecutado sesión 34** (commit `3e084b2`): `Bus.balance` (-1..+1)
   persistido, aplicado en la mezcla propia del `spectra_bus` (no el balance nativo de OBS: la
   columna gris de las props avanzadas es global de OBS y no nos afecta); slider en el panel de
@@ -304,6 +317,48 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-17 — Sesión 53: diseño del editor de clip de audio (spec + plan), sin código de producción
+
+Brainstorming → spec → gap-check del spec → plan → gap-check del plan, todo en una sesión. Cero
+código de producción. Commits: `a8b27ad` (spec), `e201465` (gap-check spec), `34a494d` (plan),
+`565b7be` (gap-check plan).
+
+- **Decisiones del usuario** (brainstorming, una pregunta a la vez): alcance recortado a **onda +
+  in/out + fades**, para **audio Y vídeo** (solo la onda; thumbnails de vídeo a diferidos);
+  **fit-to-width sin zoom**. Regla explícita del usuario: todo lo diferido va a un TODO propio
+  (cumplido, 6 ítems).
+- **Investigación (a petición del usuario, no de memoria)**: (1) sacar la onda vía C++/OBS media
+  source queda **descartado por diseño** — el audio de libobs es tiempo real pull-based (1024
+  muestras/tick), no decode offline del archivo entero. (2) Estado del arte = eje decode-al-vuelo
+  vs precomputar (BBC waveform-data/peaks.js). (3) **WaveSurfer v7** (BSD-3, plugins Regions +
+  Envelope que cubrirían in/out y fades/automatización) evaluado y **descartado**: el host es el
+  motor único (sincronizar el cursor de la lib sería costura viva), el modelo de fade del core es
+  simple (Envelope es puntos arbitrarios), y una lib imperativa de canvas rompe la metodología de
+  módulos puros + test node. Decisión tomada con criterio y validada por el usuario ("hazlo todo
+  nosotros").
+- **Spec** (`...specs/2026-07-17-spectra-audio-clip-editor-design.md`): hand-rolled; ruta
+  `/api/media?cue=<id>` sirve los bytes por id de cue (confinamiento natural); decode en JS al
+  seleccionar → `waveform_peaks.mjs` puro; pestaña Waveform contextual (audio/vídeo) en el panel
+  inferior, sticky como Timeline; edición reusando el patrón drag+`edit_cue` del timeline;
+  playhead reflejado de `st.live`. **Gap-check (7 huecos)**: cruce de hilos `engine_.post` para
+  resolver la cue (el show vive en el Engine); `case` en el switch de `handle()`; el snapshot
+  `live` no trae position (playhead arranca en el in-point hasta el primer `cue_progress`);
+  playhead dibujado en `media_in_ms + position` (eje = archivo, position = elapsed); `canWaveform`
+  reusa `findCue` de `dnd_drop.mjs`; `decodeAudioData` en el CEF es **asunción a validar en el
+  smoke** (la sonda headless sí lo tiene); clamps de fade.
+- **Plan** (`...plans/2026-07-17-spectra-audio-clip-editor.md`, 9 tasks TDD): (1) `waveform_peaks.mjs`
+  puro; (2) ruta + MIME; (3) servido cross-thread en `bridge_server`; (4) `resolveBottomTab` gana
+  `canWaveform`; (5) milestone de render (`waveform_data.js` cache/decode + `waveform.js` +
+  wiring); (6) edición (trim/fades/seek/playhead); (7) fixture WAV en `dev_server`; (8) sonda CDP;
+  (9) deploy + smoke. **Gap-check del plan (3 arreglos)**: verificado que los tests de 2 args de
+  `resolveBottomTab` en `layout.test.mjs` siguen verdes con la firma de 3 args y que `app.js:502`
+  es el único call site de producción; arreglado el desajuste `durations` (83500 en el fixture) vs
+  duración real del WAV de prueba (500 ms) clampando `outMs` al eje del archivo (Task 5) y los
+  fades a la ventana real `winMs` (Task 6).
+
+**Próxima sesión: ejecución INLINE del plan** (9 tasks con checkpoints, como sesiones
+41/43/45/47/49/51/52). El riesgo del codec en el CEF se cierra solo en el smoke (Task 9).
 
 ### 2026-07-17 — Sesión 52: slice 3 ejecutado (Active Cues) — sidebar tipo QLab completo
 
