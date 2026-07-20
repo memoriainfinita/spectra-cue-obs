@@ -13,7 +13,7 @@ import { setRedraw as setWaveformRedraw } from "/waveform_data.js";
 import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth, resolveBottomTab } from "/layout.mjs";
-import { findCue, computeMove } from "/dnd_drop.mjs";
+import { findCue, computeMove, resolveDropTarget } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 import { iconForCue, ICONS } from "/cue_icons.mjs";
 
@@ -115,6 +115,66 @@ function onRowPointerDown(e, cue) {
   document.addEventListener("keydown", onKey);
 }
 
+// Add a cue of `type` (group carries a mode) after the current selection, or at
+// the list end when nothing is selected. Mirrors the old Toolbar add().
+function addCueOfType(type, mode) {
+  const st = store.getState();
+  const selId = st.playheads[st.activeListId];
+  const sel = selId && st.show ? locate(st.show, selId) : null;
+  const location = sel
+    ? { list_id: sel.listId, parent_id: sel.parentId, index: sel.index + 1 }
+    : undefined;
+  postCmd("add_cue", { type, ...(mode ? { mode } : {}), ...(location ? { location } : {}) });
+}
+
+// Palette gesture: click (no drag) adds after the selection; a drag past the
+// threshold paints the same before/after/into drop zones as a move and, on drop
+// over a row, adds the cue at that location. Mirrors onRowPointerDown but posts
+// add_cue instead of move_cue and starts from a palette icon.
+function onPalettePointerDown(e, type, mode) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const startX = e.clientX, startY = e.clientY;
+  let dragging = false;
+  const move = (ev) => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
+      dragging = true;
+      document.body.classList.add("dragging");
+    }
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    const row = el && el.closest("tr.cue");
+    if (row && row.dataset.cueId) {
+      const over = findCue(store.getState().show, row.dataset.cueId);
+      const zone = dropZoneFor(row.getBoundingClientRect(), ev.clientY,
+                               over && over.group_mode && over.group_mode !== "none");
+      uiState.drag = { addType: type, addMode: mode, overId: row.dataset.cueId, zone };
+    } else {
+      uiState.drag = { addType: type, addMode: mode, overId: null, zone: null };
+    }
+    draw(store.getState());
+  };
+  const up = () => {
+    cleanup();
+    const d = uiState.drag;
+    uiState.drag = null;
+    if (!dragging) {
+      addCueOfType(type, mode);          // a click
+    } else if (d && d.overId) {
+      const loc = resolveDropTarget(store.getState().show, d.overId, d.zone);
+      if (loc) postCmd("add_cue", { type, ...(mode ? { mode } : {}), location: loc });
+    }
+    draw(store.getState());
+  };
+  function cleanup() {
+    document.body.classList.remove("dragging");
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+  }
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+}
+
 // Locate a cue in the show tree: returns { listId, parentId, index, siblings }.
 function locate(show, id) {
   for (const l of show.lists) {
@@ -151,13 +211,6 @@ function Toolbar({ st }) {
   const loc = cueId && st.show ? locate(st.show, cueId) : null;
   const cue = loc ? loc.siblings[loc.index] : null;
   const types = Object.keys(st.descriptors);
-  const groupModes = ["timeline", "start_first_enter", "start_first_exit", "playlist"];
-  const add = (type, mode) => {
-    const location = loc
-      ? { list_id: loc.listId, parent_id: loc.parentId, index: loc.index + 1 }
-      : undefined;
-    postCmd("add_cue", { type, ...(mode ? { mode } : {}), ...(location ? { location } : {}) });
-  };
   const del = () => cue && deleteCue(st, cue.id);
   const up = () => loc && loc.index > 0 &&
       moveTo(cue.id, loc.listId, loc.parentId, loc.index - 1);
@@ -175,12 +228,13 @@ function Toolbar({ st }) {
     if (parentLoc) moveTo(cue.id, parentLoc.listId, parentLoc.parentId, parentLoc.index + 1);
   };
   return html`<div class="toolbar">
-    <${Dropdown} id="add-cue" className="dd-add" value=${null} placeholder=${S.add_cue}
-      options=${[
-        ...types.map((t) => ({ value: t, label: t })),
-        ...groupModes.map((m) => ({ value: "group:" + m, label: "group · " + m.replaceAll("_", " ") })),
-      ]}
-      onChange=${(v) => { if (v.startsWith("group:")) add("group", v.slice(6)); else add(v); }} />
+    <div class="cue-palette">
+      ${[...types.map((t) => ({ type: t, mode: null })),
+         { type: "group", mode: "timeline" }].map(({ type, mode }) => html`
+        <button class="pal-icon" title=${type} data-type=${type}
+          onPointerDown=${(e) => onPalettePointerDown(e, type, mode)}
+          dangerouslySetInnerHTML=${{ __html: ICONS[type] || ICONS.unknown }}></button>`)}
+    </div>
     <button onClick=${del} disabled=${!cue}>${S.delete_cue}</button>
     <button onClick=${up} disabled=${!cue}>↑</button>
     <button onClick=${down} disabled=${!cue}>↓</button>

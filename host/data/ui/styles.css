@@ -130,6 +130,13 @@ td.cue-icon svg { display: block; }
   border: 1px solid var(--border); border-radius: 3px; padding: 3px 8px; cursor: pointer; }
 .toolbar button:disabled { opacity: 0.4; cursor: default; }
 .toolbar .spacer { flex: 1; }
+.cue-palette { display: inline-flex; gap: 2px; align-items: center; }
+.cue-palette .pal-icon { background: var(--row); color: var(--dim);
+  border: 1px solid var(--border); border-radius: 3px; padding: 3px 5px;
+  cursor: pointer; display: flex; }
+.cue-palette .pal-icon:hover { color: var(--text); border-color: var(--accent); }
+.cue-palette .pal-icon svg { display: block; }
+body.dragging .cue-palette .pal-icon { cursor: grabbing; }
 .bus-panel { background: var(--panel); padding: 6px 10px; flex: 1; min-height: 0; overflow-y: auto; }
 .bus-panel-header { display: flex; align-items: center; gap: 10px; color: var(--dim);
   margin-bottom: 6px; }
