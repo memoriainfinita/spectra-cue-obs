@@ -111,11 +111,11 @@ test("envelopePoints: fade-out falls from top to mid over the fade", () => {
   assert.equal(last[1], 50);                          // g=0 -> mid
 });
 
-test("envelopePoints: overlapping fades take min gain (dip in the middle)", () => {
+test("envelopePoints: overlapping fades never reach full gain (peak clipped)", () => {
   const pts = envelopePoints({ ...BASE, fadeInMs: 700, fadeOutMs: 700,
                                curveIn: "linear", curveOut: "linear" });
-  const midPt = pts.find(p => p[0] === 500);          // center
-  assert.ok(midPt[1] > 0, "center gain < 1 -> y below top");
+  // No fade-in/fade-out overlap window has g=1, so no point reaches the top.
+  assert.ok(Math.min(...pts.map(p => p[1])) > 0, "gain < 1 everywhere (y never at top)");
   assert.ok(pts.every((p, i) => i === 0 || p[0] >= pts[i - 1][0]), "x monotonic");
 });
 
