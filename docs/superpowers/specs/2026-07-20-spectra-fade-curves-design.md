@@ -46,30 +46,53 @@ dibujar con fidelidad si un show trae `custom`. Sin DOM, sin Web Audio. Testeabl
 como `waveform_peaks.mjs`.
 
 ```
-curveValue(shape, t, points?) -> [0,1]
+curveValue(curve, t) -> [0,1]     // curve = {shape, points?} o el string shorthand "ease_in"
 ```
+
+Espeja `curve_value(const Curve&, t)`: acepta el objeto `{shape, points}` del snapshot y
+también un string plano (shorthand). Con `custom` interpola `points`.
+
+Además, la **geometría de la envelope** como función pura (así el test node cubre la forma,
+no el canvas — el contenido del canvas no es inspeccionable por DOM):
+
+```
+envelopePoints({ inMs, outMs, fadeInMs, fadeOutMs, curveIn, curveOut,
+                 fileMs, width, height, samples }) -> [[x,y], ...]
+```
+
+Muestrea g(x) sobre [inMs, outMs] y devuelve la polilínea a `y = mid − g·mid`. Tests: parte
+en `mid` (g=0) al inicio del fade-in, llega al tope (g=1) al final del fade-in, plana en el
+centro, cae a `mid` al final del fade-out; solape → `min(gIn, gOut)`.
 
 ### B. Envelope en `waveform.js`
 
 Nueva función que dibuja una línea de ganancia sobre la ventana de reproducción, encima
 de la onda intacta, con color propio (`wf-envelope`):
 
-- fade-in `[inMs, inMs+fadeIn]`: g(t) = `curveValue(shape_in, t)`, sube 0→1.
+- fade-in `[inMs, inMs+fadeIn]`: g(t) = `curveValue(curveIn, t)`, sube 0→1.
 - central `[inMs+fadeIn, outMs−fadeOut]`: g = 1.
-- fade-out `[outMs−fadeOut, outMs]`: g(t) = `1 − curveValue(shape_out, t)`, baja 1→0.
+- fade-out `[outMs−fadeOut, outMs]`: g(t) = `1 − curveValue(curveOut, t)`, baja 1→0.
 
 Trazo a `y = mid − g·mid` (borde superior escalado por ganancia). Fuera de [in,out] no se
 dibuja. Sin fade (duración 0) en un lado → ese lado no tiene rampa (transición vertical en
-el borde). En `paint()`, se dibuja después de la onda y antes del playhead (el playhead
-queda encima).
+el borde). Si las regiones de fade-in y fade-out se solapan (`fadeIn + fadeOut > winMs`),
+`g(x) = min(gIn(x), gOut(x))` para no exceder 1 en el centro. En `paint()`, se dibuja
+después de la onda y antes del playhead (el playhead queda encima).
 
-Los shapes se leen de `cue.fade_in?.curve?.shape` / `cue.fade_out?.curve?.shape`
-(default `linear`) y se pasan a `paint()`.
+`paint()` llama a `envelopePoints(...)` y traza la polilínea; no reimplementa la geometría.
+**Firma:** hoy es `paint(canvas, pk, inMs, outMs, playheadMs)`; `fadeInMs`/`fadeOutMs` se
+calculan en `WaveformPanel` pero no se pasan. Se extiende a
+`paint(canvas, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs, curveIn, curveOut)`.
+`curveIn`/`curveOut` se leen de `cue.fade_in?.curve` / `cue.fade_out?.curve` (ausente →
+`curveValue` trata el default como `linear`).
 
 ### C. Dropdown de curva en `inspector.js`
 
-Junto a cada TimeField de fade, un `Dropdown` con las 4 formas, visible **solo cuando ese
-fade tiene duración > 0**. Valor = `cue.fade_in.curve.shape` (default `linear`). Commit:
+Junto a cada TimeField de fade, un `Dropdown` (API `dropdown.js`: `id`, `value`,
+`options:[{value,label}]`, `onChange(value)`) con las 4 formas, visible **solo cuando ese
+fade tiene duración > 0**. Valor = `cue.fade_in?.curve?.shape` (default `linear`). El
+dropdown aparece en el inspector para toda cue con fade con duración (audio/vídeo/imagen),
+no solo con el panel de onda abierto. Commit:
 
 ```
 patch.fade_in = { duration_ms: <actual>, curve: <shape-string> }
@@ -89,13 +112,17 @@ de forma `curve_linear` / `curve_ease_in` / `curve_ease_out` / `curve_s_curve`.
 
 ### E. dev_server + sonda
 
-- `dev_server.py`: la cue de audio del fixture lleva `fade_in`/`fade_out` con
-  `{ duration_ms, curve: { shape } }` (o `edit_cue` reflejado, según cómo el server maneje
-  el snapshot — verificar en el plan).
-- `tools/debug/probe_fade_curve.py`: verifica que el canvas dibuja la envelope (trazo del
-  color `wf-envelope`), que el dropdown de curva aparece con el fade activo, y que
-  seleccionar una forma commitea `edit_cue` con `curve` (por `/api/lastpost` si el `edit_cue`
-  del dev_server es enlatado — verificar en el plan).
+- **dev_server sin cambios en el fixture por defecto.** `edit_cue` ya muta el snapshot
+  (`_replace_cue`, `dev_server.py:349`), así la sonda instala el estado que necesita sin
+  tocar el fixture — mismo patrón que `probe_waveform` (resetea c1 vía `edit_cue`/`BASE_C1`
+  antes de cada gesto). Tocar el fixture por defecto regresaría probe_waveform / probe_seek_*.
+- `tools/debug/probe_fade_curve.py`: instala en c1 (audio) `fade_in`/`fade_out` con
+  `{ duration_ms, curve:{shape} }` vía `edit_cue`, selecciona c1, abre el panel de onda
+  (espera el decode async como `probe_waveform`) y verifica: (1) el canvas dibuja el trazo
+  de envelope; (2) el `Dropdown` de curva aparece en el inspector con el fade activo;
+  (3) elegir una forma commitea `edit_cue` con `curve` (comprobable por snapshot round-trip
+  y/o `/api/lastpost`). La **forma** de la envelope la cubren los tests node de
+  `envelopePoints`; la sonda cubre el cableado (render del canvas + dropdown + commit).
 
 ## Fuera de alcance
 
