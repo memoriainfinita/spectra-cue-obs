@@ -24,7 +24,10 @@ Out (deferred):
 
 - **Palette replaces the dropdown.** The `add-cue` `Dropdown` (`app.js:178-183`) is removed.
 - **Five icons, reusing `cue_icons.mjs` `ICONS`.** audio, video, image, control, group. Each
-  with a `title` = the type name.
+  with a `title` = the type name. audio/video/image/control come from
+  `Object.keys(st.descriptors)` (as the dropdown does today); **group is not a descriptor**
+  (`inspector.js:323`), so the palette appends it explicitly — its icon is `ICONS.group` and
+  clicking it calls `add("group", "timeline")`.
 - **Click = add after the selection.** Same as the current `add()` (`app.js:155-160`):
   `location` is `{list_id, parent_id, index: loc.index + 1}` of the playhead cue, or the list
   end when there is no selection. Group click adds `mode: "timeline"`.
@@ -80,9 +83,32 @@ shared core:
 
 - Node tests: `resolveDropTarget` for before/after/into (into only into a group; before/after
   index math); `computeMove` still passes its existing behavior after the refactor.
-- CDP probe (offline, dev_server): palette shows 5 icons; clicking audio posts `add_cue`
-  (type audio) with a location after the selection; dragging an icon onto a row with each zone
-  (before / after / into a group) posts `add_cue` with the resolved location; dropping outside
-  any row posts nothing.
+- CDP probe (offline, dev_server): the palette shows 5 icons; the probe verifies the **posted
+  command** via `/api/lastpost` (the dev_server's `add_cue` is canned — it returns
+  `{cue_id:"c1"}` and does NOT mutate the snapshot, `dev_server.py:496-497`, so there is no new
+  row to observe). Assert: clicking audio posts `add_cue` (type audio) with a location after
+  the selection; dragging an icon onto a row with each zone (before / after / into a group)
+  posts `add_cue` with the resolved location; dropping outside any row posts no `add_cue`
+  (`lastpost` unchanged). Reading `lastpost` after a drag is the pattern `probe_seek_row`
+  already uses.
 - Deploy + user smoke: click and drag-to-position in the real panel; group adds a timeline
   group; the palette reads clearly.
+
+## Gap-check (2026-07-20)
+
+Spec verified against the live toolbar / D&D / dev_server code:
+
+1. **dev_server `add_cue` is canned (fixed).** `dev_server.py:496-497` returns `{cue_id:"c1"}`
+   and does not mutate the snapshot or honor `location`, so the probe cannot observe a new row.
+   Rewrote Verification to assert the posted command via `/api/lastpost` (as `probe_seek_row`
+   does), not snapshot mutation.
+2. **group is not a descriptor (fixed).** `Object.keys(st.descriptors)` yields
+   audio/video/image/control only; the palette appends `group` explicitly with `ICONS.group`
+   and `add("group","timeline")`. Clarified in Decisions.
+3. **`uiState.drag` render safety (verified, no change).** Only `app.js:406` reads it in
+   render, and only `overId`/`zone`; the add variant (no `id`) is safe. The move gesture's
+   `pointermove`/`pointerup` read `.id` but live entirely inside `onRowPointerDown` — the
+   palette gesture has its own handlers, so the two never share a `uiState.drag`.
+4. **Click with no selection (verified, no change).** `add()` (`app.js:155-159`) already sends
+   no `location` when `loc` is null; the backend appends to the active list. This is existing
+   behavior the palette inherits unchanged.
