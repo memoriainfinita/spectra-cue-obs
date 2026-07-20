@@ -312,13 +312,14 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   usuario OK ("me encanta cómo está"). Spec/plan en `docs/superpowers/{specs,plans}/2026-07-20-spectra-cue-type-icons*`.
   Petición original (sesión 46). **Surgió tras el smoke: paleta de iconos pulsable+arrastrable en el
   toolbar para añadir cues (ver TODO abajo)**
-- [ ] Paleta de iconos pulsable+arrastrable en el toolbar para añadir cues (petición del usuario tras
-  el smoke de iconos, sesión 55): sustituir el `<select>`/dropdown de "añadir cue" del toolbar por una
-  fila de iconos de tipo (los de `cue_icons.mjs`). Click = añadir cue de ese tipo (como el add actual).
-  Arrastrar un icono a la cuelist = crear la cue en la posición soltada, reusando las drop-zones
-  before/after/into del D&D de mover cues (`add_cue` ya acepta `location`). A diseñar: qué icono/modo para
-  grupo (el dropdown hoy lista 4 modos), si se retira el dropdown del todo, destino del click sin arrastre.
-  **En brainstorming (sesión 55)**
+- [x] Paleta de iconos pulsable+arrastrable en el toolbar para añadir cues — **diseñada y ejecutada
+  sesión 55** (4 tasks UI-only, commits `9bdd04f`…`fec8d9e`). Fila de 5 iconos (`cue_icons.mjs`) que
+  reemplaza el dropdown de "añadir cue"; click = `add_cue` tras la selección; arrastrar a la cuelist =
+  crear en la posición soltada reusando las drop-zones before/after/into del D&D de mover cues. Grupo =
+  un icono, modo `timeline` al crear (ajustable en inspector). `resolveDropTarget` extraído de
+  `computeMove` (DRY). Sonda `probe_cue_add_palette.py` PASS (verifica por `/api/lastpost`, el `add_cue`
+  del dev_server es enlatado). Smoke del usuario OK ("todo está perfecto"). Spec/plan en
+  `docs/superpowers/{specs,plans}/2026-07-20-spectra-cue-add-palette*`
 - [ ] Sesión de análisis "ejes de extensibilidad de spectra" (brainstorming + spec propia): el usuario
   quiere que los plugins de terceros puedan añadir no solo cue-types (único eje hoy, `diseno.md` §2)
   sino también superficies de UI y funcionalidad de core. Preguntas de fondo: UI de terceros sin romper
@@ -369,8 +370,32 @@ Commits de ejecución `bea6dce`…`68f843c`; spec `78adfd8`/`b2f2379`, plan `831
   descubre en Node 24: usar glob `host/data/ui/*.test.mjs`.
 - **Smoke del usuario OK** ("me encanta cómo está"). **Ajuste post-smoke**: icono de audio cambiado de
   `audio-lines` (onda de líneas) a `volume-2` (altavoz con ondas) por preferencia del usuario; redeploy +
-  OBS relanzado. **Petición nueva tras el smoke**: paleta de iconos pulsable+arrastrable en el toolbar
-  para añadir cues (TODO añadido; en brainstorming).
+  OBS relanzado.
+
+### 2026-07-20 — Sesión 55 (cont.): paleta de iconos para añadir cues (click + drag)
+
+Segunda feature de la sesión, salida del smoke de iconos. Brainstorming → spec → gap-check spec → plan →
+gap-check plan → ejecución inline (4 tasks). UI-only. Commits de ejecución `9bdd04f`…`fec8d9e`; spec
+`8ea5491`/`0a59bbd`, plan `357b556`/`0fb88d1`.
+
+- **Diseño**: reemplazar el dropdown "add-cue" por una fila de 5 iconos (`cue_icons.mjs`). Decisiones del
+  usuario: grupo = un icono con modo `timeline` por defecto (ajustable en inspector), no submenú de modos;
+  click = añadir tras la selección; drag = drop-zones before/after/into del D&D de mover cues; soltar fuera
+  = cancela. Gap-check del spec (4: `add_cue` del dev_server es enlatado → verificar por `/api/lastpost`;
+  `group` no es descriptor, se añade aparte; `uiState.drag` render-safe; click sin selección hereda el add
+  actual). Gap-check del plan (5: espera del playhead en la sonda tras `select`; `LAST_POST`/endpoints;
+  import `Dropdown` se mantiene; orden `DESCRIPTORS`; propagación de `select`).
+- **Ejecución**: (1) `resolveDropTarget(show, overId, zone)` extraído de `computeMove` (DRY), 12/12 dnd
+  tests; (2) `Toolbar` con la paleta (`onPalettePointerDown` + `addCueOfType`), quitados los locals
+  `add`/`groupModes`, CSS `.cue-palette`; (3) `probe_cue_add_palette.py` PASS (5 iconos en orden, click
+  tras c1, drags before/after/into resuelven la location, drop-fuera no postea); (4) node 69/69, regresión
+  `probe_seek_row` PASS, deploy de 3 archivos UI, OBS relanzado.
+- **Tropiezo en la sonda**: los drags no posteaban porque dispatchaba `pointermove`/`pointerup` en `window`,
+  y el handler (como `onRowPointerDown`) escucha en `document` — un evento sintético en `window` no baja a
+  `document` (window es su ancestro). Arreglado dispatchando en `document`; el código de producción era
+  correcto. `add_cue` del dev_server es enlatado (no muta), así que la sonda verifica el comando por
+  `/api/lastpost`.
+- **Smoke del usuario OK** ("todo está perfecto").
 
 ### 2026-07-20 — Sesión 54: editor de clip de audio ejecutado (onda + in/out + fades)
 
