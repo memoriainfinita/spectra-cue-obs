@@ -385,10 +385,17 @@ def main():
         out["icon_count"] = ev(ws, "document.querySelectorAll('.cue-palette .pal-icon').length")
         out["icon_types"] = ev(ws, "[...document.querySelectorAll('.cue-palette .pal-icon')].map(b=>b.getAttribute('data-type'))")
 
-        # select c1 so a click adds after it (top level, index 1)
-        post({"cmd": "select", "cue_id": "c1"}); time.sleep(0.3)
-        ev(ws, "void 0")  # let SSE settle
-        time.sleep(0.3)
+        # select c1 so a click adds after it (top level, index 1). Wait for the
+        # SSE resync to move the playhead in the UI before clicking (a fixed sleep
+        # is flaky — the click's location depends on the reflected playhead).
+        post({"cmd": "select", "cue_id": "c1"})
+        ph = None
+        for _ in range(40):
+            ph = ev(ws, "(() => { const r = document.querySelector('tr.cue.playhead'); return r ? r.getAttribute('data-cue-id') : null; })()")
+            if ph == "c1":
+                break
+            time.sleep(0.1)
+        out["selected_playhead"] = ph
 
         # click audio -> add after selection
         click_icon(ws, "audio"); time.sleep(0.3)
@@ -430,6 +437,7 @@ def main():
         out["PASS"] = (
             out["icon_count"] == 5
             and out["icon_types"] == ["audio", "video", "image", "control", "group"]
+            and out["selected_playhead"] == "c1"
             and is_add(out["click"], "audio", "", 1)
             and is_add(out["drag_before"], "video", "", 0)
             and is_add(out["drag_after"], "image", "", 2)
@@ -518,4 +526,26 @@ Do not mark done until the user confirms. Record in `state.md` History and tick 
 
 **Placeholder scan:** No TBD/TODO; every step has full code.
 
-**Type consistency:** `resolveDropTarget(show, overId, zone) → {list_id, parent_id, index}` used identically in Task 1 (`computeMove`, tests) and Task 2 (`onPalettePointerDown` drop). `onPalettePointerDown(e, type, mode)` and `addCueOfType(type, mode)` signatures consistent between Task 2 definition and its call sites. `data-type` attribute consistent between Task 2 (markup) and Task 3 (probe selectors). Palette order `[audio, video, image, control, group]` matches the Task 3 `icon_types` assertion (assumes `Object.keys(st.descriptors)` yields audio/video/image/control in that order — the dev_server `DESCRIPTORS` defines them audio, video, image, control; verify in the probe and reorder the assertion if the real order differs).
+**Type consistency:** `resolveDropTarget(show, overId, zone) → {list_id, parent_id, index}` used identically in Task 1 (`computeMove`, tests) and Task 2 (`onPalettePointerDown` drop). `onPalettePointerDown(e, type, mode)` and `addCueOfType(type, mode)` signatures consistent between Task 2 definition and its call sites. `data-type` attribute consistent between Task 2 (markup) and Task 3 (probe selectors). Palette order `[audio, video, image, control, group]` matches the Task 3 `icon_types` assertion (the dev_server `DESCRIPTORS` defines them audio, video, image, control at `dev_server.py:105/115/134/146`; the probe is offline so this order holds).
+
+## Gap-check (2026-07-20)
+
+Plan verified against the live toolbar / dnd / dev_server code:
+
+1. **Probe playhead wait (fixed).** The probe posted `select c1` then used a fixed sleep; the
+   click's location depends on the playhead being reflected in the UI first. Replaced with a
+   wait loop on `tr.cue.playhead[data-cue-id=c1]` (the `select` handler bumps `GENERATION` →
+   SSE `show_edited` → UI resync, `dev_server.py:338-345`) and added `selected_playhead == "c1"`
+   to PASS.
+2. **`LAST_POST` / endpoints (verified, no change).** `do_POST` sets `LAST_POST = cmd` for any
+   path (`dev_server.py:330`) and `/api/lastpost` returns it (`:272`); posting to `/api/cmd`
+   works, and the UI's own `postCmd("add_cue")` populates it too (same path `probe_seek_row`
+   relies on).
+3. **`Dropdown` import kept (verified).** Used in `app.js` (the Next-action cell), `inspector.js`
+   and `buses.js`; only the Toolbar `add`/`groupModes` locals and the add-cue `Dropdown` instance
+   are removed.
+4. **`DESCRIPTORS` order (verified).** audio/video/image/control at `dev_server.py:105/115/134/146`
+   in that order → `icon_types` assertion holds offline. (Real OBS order is validated visually in
+   the smoke, not asserted.)
+5. **`select` propagation (verified).** `select` reflects the playhead and bumps `GENERATION`
+   (`dev_server.py:338-345`), so the UI moves the playhead over SSE — the basis for finding 1.
