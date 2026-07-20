@@ -29,7 +29,8 @@ Out (deferred to their own work):
 - **Own dedicated column, leftmost, QLab-style.** Not embedded in the name cell. The column
   is fixed and **does not indent** with hierarchy; nesting keeps reading from the number cell
   (its existing `span.indent` + collapse caret). So the icon sits in a constant left column
-  while number/name shift with depth.
+  while number/name shift with depth. The per-cue **color stripe moves to the icon cell** (see
+  Components) so it stays the row's left border.
 - **Inline SVG, Lucide (ISC).** Paths embedded in a JS module. No dependency, no CDN, no new
   bridge route. Only the ~5 paths used are copied in.
 
@@ -48,6 +49,11 @@ iconForCue(cue, descriptors):
 
 `cue.type` is already in the UI snapshot (`inspector.js:305` reads `st.descriptors[cue.type]`;
 `inspector.js:77` branches on `cue.type !== "control"`). Nothing new travels from the host.
+
+Groups carry `cue.type == "group"` but have **no descriptor** (`inspector.js:323` gates on
+`!isGroup && desc`), so step 1's `descriptors["group"]?.icon` is `undefined` — the `?.` keeps
+it safe and step 2 catches the group by `group_mode`. Step 1 (descriptor override) runs before
+group detection on purpose: an explicit per-type icon always wins.
 
 Chosen Lucide glyphs (simple, monochrome, QLab-like; validated at real size in the smoke):
 
@@ -75,14 +81,20 @@ whether a plugin ships a name or raw SVG — is explicitly deferred.
 ## Components / files
 
 - `host/data/ui/cue_icons.mjs` (new, pure module): `iconForCue(cue, descriptors)` returning a
-  type key, plus a dictionary of the Lucide SVG strings. Node-testable.
-- `host/data/ui/app.js`: a new icon cell in `CueRow` (leftmost, before the number cell) and
-  its header in the table. Icon rendered with `title`/`aria-label` = type name for hover
-  tooltip.
-- `host/data/ui/styles.css`: icon column width and alignment; the icon inherits `currentColor`.
+  type key, plus a dictionary of the Lucide SVG strings. Each SVG uses `viewBox="0 0 24 24"`,
+  `stroke="currentColor"`, `fill="none"` so it renders monochrome and inherits the row's text
+  color. Node-testable (the mapping; the SVG dict is data).
+- `host/data/ui/app.js`: a new icon `<td>` in `CueRow` as the **first cell**, before the number
+  cell, and a matching empty `<th>` prepended to the `<thead>` row (`app.js:474-478`) — no new
+  column string, like the trailing `<th></th>`. The **color stripe moves here**: the
+  `border-left` currently on the number cell (`app.js:409`) goes on the icon cell so it stays
+  the row's left border. Icon rendered with `title`/`aria-label` = type name for hover tooltip.
+  Children go through the same `CueRow` recursively (`app.js:461`), so every row gets the icon
+  cell automatically; no `colspan` anywhere to reconcile.
+- `host/data/ui/styles.css`: icon column width (narrow, fixed) and centering.
 
-The row's color stripe and hierarchy indent stay where they are (the number cell,
-`app.js:408-416`); the icon column is a sibling to their left and untouched by depth.
+The hierarchy indent stays in the number cell (`app.js:408-416`); the icon column is a fixed
+sibling to its left, untouched by depth (table columns align across rows automatically).
 
 ## Verification
 
@@ -90,5 +102,23 @@ The row's color stripe and hierarchy indent stay where they are (the number cell
   base `type`; descriptor `icon` override wins when present; unknown type → fallback.
 - CDP probe offline against `dev_server`: icon column present; each type paints its icon; a
   group row shows the group icon and its child shows the child's own-type icon; monochrome
-  (inherits text color).
+  (inherits text color). Likely needs the `dev_server` SNAPSHOT widened to cover all five
+  types plus a group whose child is a different type — verify against the current fixture in
+  the plan and extend if it lacks them.
 - Deploy + user smoke: icons at real size in the cue list; confirm control glyph choice.
+
+## Gap-check (2026-07-20)
+
+Spec verified against the live cue-list code; five gaps found and fixed inline:
+
+1. **Color stripe placement.** The `border-left` stripe lives on the number cell
+   (`app.js:409`). With the icon as the first column it would land between icon and number, not
+   at the row edge — moved to the icon cell.
+2. **Header cell.** The `<thead>` has 8 `<th>` (`app.js:474-478`); a leftmost empty `<th>` must
+   be prepended, no new string.
+3. **Monochrome.** SVGs must set `stroke="currentColor"`/`fill="none"`/`viewBox="0 0 24 24"` to
+   inherit color; was unstated.
+4. **Groups have no descriptor** (`inspector.js:323`); made the `?.` safety and group_mode
+   fallback explicit in the mapping.
+5. **Probe fixture.** The `dev_server` SNAPSHOT probably needs widening to all five types + a
+   mixed-type group; noted in Verification.
