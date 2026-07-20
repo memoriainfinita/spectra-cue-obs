@@ -3,9 +3,11 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
 import { requestPeaks } from "/waveform_data.js";
+import { envelopePoints } from "/curves.mjs";
 import { postCmd } from "/api.js";
 
 const html = htm.bind(h);
+const ENV_COLOR = "#ff9f7f";   // fade envelope: distinct from wave blue / playhead yellow
 let S = {};
 export function setStrings(s) { S = s; }
 
@@ -18,8 +20,9 @@ export function waveformAvailable(st) {
 }
 
 // Draw peaks to the canvas. Axis = the file (0..durationMs). The region outside
-// [inMs, outMs] is dimmed. Called from a callback ref on every render.
-function paint(canvas, pk, inMs, outMs, playheadMs) {
+// [inMs, outMs] is dimmed. The fade envelope (gain over the playing window) is
+// stroked on top, then the playhead. Called from a callback ref on every render.
+function paint(canvas, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs, curveIn, curveOut) {
   const w = canvas.clientWidth, hgt = canvas.clientHeight;
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== hgt) canvas.height = hgt;
@@ -36,6 +39,20 @@ function paint(canvas, pk, inMs, outMs, playheadMs) {
     ctx.moveTo(x, mid - mx * mid);
     ctx.lineTo(x, mid - mn * mid);
     ctx.stroke();
+  }
+  const env = envelopePoints({ inMs, outMs, fadeInMs, fadeOutMs, curveIn, curveOut,
+                               fileMs: pk.duration, width: w, height: hgt });
+  if (env.length > 1 && (fadeInMs > 0 || fadeOutMs > 0)) {
+    ctx.strokeStyle = ENV_COLOR;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(env[0][0], env[0][1]);
+    for (let i = 1; i < env.length; i++) ctx.lineTo(env[i][0], env[i][1]);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    canvas.dataset.hasEnvelope = "1";
+  } else {
+    canvas.dataset.hasEnvelope = "0";
   }
   if (playheadMs != null) {
     const px = playheadMs * pxPerMs;
@@ -129,7 +146,10 @@ export function WaveformPanel({ st }) {
     window.addEventListener("pointerup", up);
   };
 
-  const onCanvas = (node) => { if (node) paint(node, pk, inMs, outMs, playheadMs); };
+  const onCanvas = (node) => {
+    if (node) paint(node, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs,
+                    cue.fade_in?.curve, cue.fade_out?.curve);
+  };
   return html`<div class="wf">
     <div class="wf-title">${cue.number}${cue.name ? " " + cue.name : ""}</div>
     <div class="wf-lane" onPointerDown=${onSeek}>
