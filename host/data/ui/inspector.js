@@ -11,6 +11,12 @@ const html = htm.bind(h);
 let S = {};
 export function setStrings(s) { S = s; }
 
+// Curve shapes offered for per-cue fades (core presets; custom is not authored
+// from the UI). Options read S at call time so labels follow the loaded locale.
+const CURVE_SHAPES = ["linear", "ease_in", "ease_out", "s_curve"];
+const curveOptions = () =>
+  CURVE_SHAPES.map((v) => ({ value: v, label: S["curve_" + v] || v }));
+
 function findCue(cues, id) {
   for (const c of cues) {
     if (c.id === id) return c;
@@ -79,18 +85,32 @@ function BasicsTab({ cue }) {
         valueMs=${cue.fade_in ? cue.fade_in.duration_ms : null}
         onCommit=${(ms) => {
           const patch = { ...cue };
-          if (ms != null && ms > 0) patch.fade_in = { duration_ms: ms };
+          if (ms != null && ms > 0)
+            patch.fade_in = { duration_ms: ms,
+              ...(cue.fade_in?.curve ? { curve: cue.fade_in.curve } : {}) };
           else delete patch.fade_in;   // absent key = no fade (cue_from_json)
           postCmd("edit_cue", { cue: patch });
         }} /></label>
+      ${cue.fade_in && cue.fade_in.duration_ms > 0 ? html`
+        <label>${S.f_fade_in_curve}<${Dropdown} id=${cue.id + ":fincurve"}
+          value=${cue.fade_in.curve?.shape || "linear"} options=${curveOptions()}
+          onChange=${(shape) => postCmd("edit_cue", { cue: { ...cue,
+            fade_in: { duration_ms: cue.fade_in.duration_ms, curve: shape } } })} /></label>` : null}
       <label>${S.f_fade_out}<${TimeField} id=${cue.id + ":fout"}
         valueMs=${cue.fade_out ? cue.fade_out.duration_ms : null}
         onCommit=${(ms) => {
           const patch = { ...cue };
-          if (ms != null && ms > 0) patch.fade_out = { duration_ms: ms };
+          if (ms != null && ms > 0)
+            patch.fade_out = { duration_ms: ms,
+              ...(cue.fade_out?.curve ? { curve: cue.fade_out.curve } : {}) };
           else delete patch.fade_out;
           postCmd("edit_cue", { cue: patch });
-        }} /></label>` : null}
+        }} /></label>
+      ${cue.fade_out && cue.fade_out.duration_ms > 0 ? html`
+        <label>${S.f_fade_out_curve}<${Dropdown} id=${cue.id + ":foutcurve"}
+          value=${cue.fade_out.curve?.shape || "linear"} options=${curveOptions()}
+          onChange=${(shape) => postCmd("edit_cue", { cue: { ...cue,
+            fade_out: { duration_ms: cue.fade_out.duration_ms, curve: shape } } })} /></label>` : null}` : null}
     <label>${S.f_next}<select value=${cue.next_action}
       onChange=${(e) => commit(cue, { next_action: e.target.value })}>
       ${["do_nothing", "trigger_after_postwait", "trigger_after_end"].map((v) =>
