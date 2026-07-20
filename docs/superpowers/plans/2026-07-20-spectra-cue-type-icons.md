@@ -189,6 +189,8 @@ Then in the returned markup, insert the icon `<td>` as the FIRST cell, immediate
         dangerouslySetInnerHTML=${{ __html: ICONS[iconKey] || ICONS.unknown }}></td>
 ```
 
+Note: this is the first use of `dangerouslySetInnerHTML` in the app code (Preact supports it — it lives in `vendor/preact.mjs`). It is the standard way to inject an SVG string. If the icon fails to render, the Task 2 sanity check and the Task 4 probe (`every_row_has_svg`) catch it immediately.
+
 And REMOVE the now-duplicated stripe from the number cell — change `app.js:408-409` from:
 
 ```js
@@ -248,17 +250,16 @@ git commit -m "feat(ui): cue-list icon column (leftmost, stripe moved onto it)"
 
 - [ ] **Step 1: Add the image cue**
 
-In `host/tools/dev_server.py`, in the `L` list's `cues` array, after the control cue `f1` (around `:74-78`), append an image cue. Match the shape of the sibling cues (a top-level leaf like `c1`/`c2`):
+In `host/tools/dev_server.py`, in the `L` list's `cues` array, after the control cue `f1` (its closing `}]}` around `:78-79`), append an image cue. The exact field set matches the sibling leaf cues (`c1`/`c2`): no `duration_ms` (durations live in `SNAPSHOT["durations"]`, not on the cue), no `notes`, `color` omitted (only `c1` sets one). Insert with a leading comma, like `f1` and `g1` do:
 
 ```python
-                ,{"id": "i1", "number": "5", "name": "Logo still", "type": "image",
-                  "pre_wait_ms": 0, "duration_ms": 0, "post_wait_ms": 0,
+                 ,{"id": "i1", "number": "5", "name": "Logo still", "type": "image",
+                  "target": "image/logo.png", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
-                  "color": 0, "notes": "", "target": "",
                   "children": [], "params": {}}
 ```
 
-Note: keep the exact field set consistent with the neighboring cues in the file — open `:51-78` and mirror whatever keys those cues carry (the snippet above lists the common ones; add/remove to match).
+`i1` has no `SNAPSHOT["durations"]` entry, so its row renders with no progress bar (fine — the probe checks the icon, not a bar). Leave `durations`, `live`, `playheads`, `broken` untouched.
 
 - [ ] **Step 2: Verify the fixture loads**
 
@@ -435,14 +436,16 @@ Expected: all `.test.mjs` pass (the existing suite plus `cue_icons.test.mjs`). N
 
 Task 3 widened the `dev_server` SNAPSHOT (a new row `i1`), so re-run the probes that assert against that fixture to prove nothing shifted:
 
-Run each and confirm `"PASS": true`:
+Run each and confirm `"PASS": true` (all of these boot the same `dev_server` SNAPSHOT and assert against list `L`):
 ```
 python tools/debug/probe_active_cues.py
 python tools/debug/probe_sidebar_lists.py
 python tools/debug/probe_seek_row.py
+python tools/debug/probe_seek_ruler.py
+python tools/debug/probe_inspector_bottom.py
 python tools/debug/probe_cue_icons.py
 ```
-If any regressed because of the added `i1` row, reconcile it (the added cue is a plain top-level leaf at the end of list `L`; probes keyed by `data-cue-id`/number should be unaffected).
+If any regressed because of the added `i1` row, reconcile it (the added cue is a plain top-level leaf at the end of list `L`; probes are keyed by `data-cue-id`/number and select the seek bar by `.seektrack`/`.progress`, not by cell index, so they should be unaffected — but verify).
 
 - [ ] **Step 3: Deploy UI files to the installed plugin (copy-only, no rebuild)**
 
@@ -481,3 +484,22 @@ Do not mark the slice done until the user confirms the icons look right. Record 
 **Placeholder scan:** No TBD/TODO; every code step has full code. The only deferred detail is the exact Lucide path data, which is real glyph data with an explicit smoke-time swap instruction — the test asserts structure, not paths.
 
 **Type consistency:** `iconForCue(cue, descriptors)` and `ICONS[key]` are used identically in Tasks 1, 2, 4. `data-icon` attribute name is consistent between Task 2 (render) and Task 4 (probe). Header column count 9 (Task 2 adds one to the existing 8) matches the probe assertion in Task 4.
+
+## Gap-check (2026-07-20)
+
+Plan verified against the live UI/dev_server code; findings:
+
+1. **Fixture cue shape (fixed).** The plan's `image` cue carried `duration_ms`, `notes`, and
+   `color`, which the real SNAPSHOT leaf cues (`c1`/`c2`) do not — durations live in
+   `SNAPSHOT["durations"]`, not on the cue. Rewrote the Task 3 snippet to the real shape.
+2. **`EditCell.tdStyle` is optional (verified, no change).** `app.js:290` destructures
+   `tdStyle` and applies `style=${tdStyle || ""}`; dropping the line from the number cell
+   leaves it `""`. Safe.
+3. **`st.descriptors` initial value (verified, no change).** `store.js:24` seeds it to `{}`,
+   never null, so `iconForCue(cue, st.descriptors)` always gets an object.
+4. **`dangerouslySetInnerHTML` has no precedent in app code (noted).** Only present in
+   `vendor/preact.mjs`. It is supported and standard for SVG injection; the sanity check and
+   probe (`every_row_has_svg`) are the safety net. Added a note in Task 2.
+5. **Regression scope widened.** All probes boot the same SNAPSHOT; expanded Task 5's
+   regression list to the ones asserting against list `L` (seek row/ruler, inspector-bottom,
+   sidebar, active-cues) since Task 3 adds a row. They key by id/number, not cell index.
