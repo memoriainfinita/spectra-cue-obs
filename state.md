@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-20 (sesión 54)
+last_updated: 2026-07-20 (sesión 55)
 ---
 
 # plugin spectra v0 — State
@@ -304,21 +304,71 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     por defecto intacto → sondas de seek sin tocar), sonda `tools/debug/probe_active_cues.py` PASS (11
     aserciones). Smoke del usuario OK ("va todo perfecto"). Spec/plan en
     `docs/superpowers/{specs,plans}/2026-07-17-spectra-active-cues*`
-- [ ] Investigar iconos por tipo de cue: añadir una columna de icono a la cuelist para ver de un
-  vistazo el tipo de cada cue (audio/vídeo/imagen/control/grupo). Investigar set de iconos (open
-  source, licencia) y cómo servirlos en el CEF sin dependencias externas. Petición del usuario (sesión 46)
+- [x] Iconos por tipo de cue (columna izquierda de la cuelist) — **diseñado y ejecutado sesión 55**
+  (5 tasks TDD UI-only, commits `bea6dce`…`68f843c`). Módulo puro `cue_icons.mjs` (`iconForCue` + diccionario
+  SVG Lucide inline, `stroke=currentColor`), columna extrema izquierda con la franja de color movida
+  a ella, mapeo por `group_mode`/`cue.type` con fallback genérico y hook opcional `descriptors[type].icon`
+  para el futuro (extensibilidad, sin abrir la API C++). Sonda `probe_cue_icons.py` PASS. Smoke del
+  usuario OK ("me encanta cómo está"). Spec/plan en `docs/superpowers/{specs,plans}/2026-07-20-spectra-cue-type-icons*`.
+  Petición original (sesión 46). **Surgió tras el smoke: paleta de iconos pulsable+arrastrable en el
+  toolbar para añadir cues (ver TODO abajo)**
+- [ ] Paleta de iconos pulsable+arrastrable en el toolbar para añadir cues (petición del usuario tras
+  el smoke de iconos, sesión 55): sustituir el `<select>`/dropdown de "añadir cue" del toolbar por una
+  fila de iconos de tipo (los de `cue_icons.mjs`). Click = añadir cue de ese tipo (como el add actual).
+  Arrastrar un icono a la cuelist = crear la cue en la posición soltada, reusando las drop-zones
+  before/after/into del D&D de mover cues (`add_cue` ya acepta `location`). A diseñar: qué icono/modo para
+  grupo (el dropdown hoy lista 4 modos), si se retira el dropdown del todo, destino del click sin arrastre.
+  **En brainstorming (sesión 55)**
 - [ ] Sesión de análisis "ejes de extensibilidad de spectra" (brainstorming + spec propia): el usuario
   quiere que los plugins de terceros puedan añadir no solo cue-types (único eje hoy, `diseno.md` §2)
   sino también superficies de UI y funcionalidad de core. Preguntas de fondo: UI de terceros sin romper
   "sin HTML inyectado", API estable del core sin congelar su evolución, dónde corre la UI de un plugin
   (panel CEF vs dock propio). Hacerla con el motor más asentado; mientras tanto, lo que huela a plugin
   se construye incorporado (patrón cart, sesiones 22/29). Petición del usuario (sesión 34)
+- [ ] Integraciones MIDI/OSC (= "Plan 4" del roadmap, `diseno.md` §7; sin spec/plan/código aún). Dos vías:
+  (1) Triggers de entrada — disparar cues por MIDI note / OSC message (hoy solo hotkey de OBS); el core ya
+  define el concepto de trigger, cada fuente sería un plugin de integración. (2) Cue-types de salida — cues
+  que emiten OSC/MIDI/HTTP/vendor-request de obs-websocket para dirigir luces, otro software o el propio OBS.
+  El modelo de botones/triggers/cue-type ya lo soporta en cuanto se registre el cue-type (el spec de Action
+  Buttons lo dejó explícitamente "Fuera", territorio §7/Plan 4). Relacionado con "ejes de extensibilidad".
+  Recuperado del diseño en la revisión del 2026-07-20
 - [x] `play_count` finito (N>1): **fundido con "Loop desde el in-point"**, ejecutado sesión 45 (ver
   la entrada de arriba). El motor lo cuenta vía `media_ended`, no lo necesita de ffmpeg
 
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-20 — Sesión 55: iconos por tipo de cue ejecutados (columna izquierda)
+
+Repaso de estado (multi-listas, MIDI/OSC) → brainstorming → spec → gap-check spec → plan → gap-check plan
+→ ejecución inline (5 tasks), todo en una sesión. UI-only (`host/data/ui/**` + `dev_server.py` + sonda).
+Commits de ejecución `bea6dce`…`68f843c`; spec `78adfd8`/`b2f2379`, plan `831b8c0`/`a9b2777`.
+
+- **Repaso previo**: aclarado que el fade-handles-como-curva es el diferido nº7 del editor de audio (no
+  task aparte); que el "sidebar tipo QLab" tiene solo 3 slices (1/2/2b/3, completo s52), sin slice 4; y
+  que MIDI/OSC vive solo en `diseno.md` §7 ("Plan 4"), sin spec/plan/código — **anotado como TODO nuevo**
+  de integraciones para no perderlo.
+- **Diseño**: decisiones del usuario (una pregunta a la vez): solo tipo base (5 iconos), cada cue muestra
+  su icono incluidas las hijas de grupo, monocromo `currentColor`, columna propia a la extrema izquierda
+  (no se indenta), Lucide inline sin dependencia. Enfoque "preparado para tipos futuros" resuelto barato:
+  fallback genérico + hook opcional `descriptors[type].icon` (sin abrir la API C++ de extensibilidad).
+  Gap-check del spec (5 huecos: franja de color a la celda de icono, `<th>` vacío, `currentColor` en SVG,
+  grupos sin descriptor, fixture de la sonda). Gap-check del plan (5: forma real de la cue del fixture sin
+  `duration_ms`/`notes`/`color`, `tdStyle` opcional verificado, `descriptors` inicial `{}`,
+  `dangerouslySetInnerHTML` sin precedente, regresiones ampliadas).
+- **Ejecución**: (1) `cue_icons.mjs` puro + 5 tests node; (2) celda de icono como primera de `CueRow` +
+  franja movida + `<th>` + selector running a `nth-child(2)` + CSS `.cue-icon`; (3) cue `image` (`i1`) al
+  fixture del dev_server (los otros 4 tipos + grupo con hija ya estaban); (4) `probe_cue_icons.py` PASS
+  (9 headers, svg por fila, 6 `data-icon` correctos incluida la hija g1a=audio, `currentColor`);
+  (5) suite node 65/65, deploy de 3 archivos UI al plugin instalado (sin recompilar dll), OBS relanzado.
+- **Tropiezo en las regresiones**: 3 sondas parecían fallar; causa = las sondas **antiguas** (seek_row,
+  seek_ruler, inspector_bottom) asumen un `dev_server` externo ya corriendo (las nuevas lo arrancan solas),
+  y el comando de regresión del plan no lo contemplaba. Con server externo las 3 PASS. Descartada regresión
+  de código restaurando los archivos a pre-ejecución (fallaban igual sin server). Y `node --test <dir>` no
+  descubre en Node 24: usar glob `host/data/ui/*.test.mjs`.
+- **Smoke del usuario OK** ("me encanta cómo está"). **Petición nueva tras el smoke**: paleta de iconos
+  pulsable+arrastrable en el toolbar para añadir cues (TODO añadido; en brainstorming).
 
 ### 2026-07-20 — Sesión 54: editor de clip de audio ejecutado (onda + in/out + fades)
 
