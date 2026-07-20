@@ -21,8 +21,9 @@ const svg = (inner) =>
   `stroke-linejoin="round">${inner}</svg>`;
 
 export const ICONS = {
-  audio: svg('<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/>' +
-             '<path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>'),
+  audio: svg('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>' +
+             '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>' +
+             '<path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'),
   video: svg('<rect width="18" height="18" x="3" y="3" rx="2"/>' +
              '<path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/>' +
              '<path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/>' +

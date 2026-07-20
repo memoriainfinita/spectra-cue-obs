@@ -367,8 +367,10 @@ Commits de ejecución `bea6dce`…`68f843c`; spec `78adfd8`/`b2f2379`, plan `831
   y el comando de regresión del plan no lo contemplaba. Con server externo las 3 PASS. Descartada regresión
   de código restaurando los archivos a pre-ejecución (fallaban igual sin server). Y `node --test <dir>` no
   descubre en Node 24: usar glob `host/data/ui/*.test.mjs`.
-- **Smoke del usuario OK** ("me encanta cómo está"). **Petición nueva tras el smoke**: paleta de iconos
-  pulsable+arrastrable en el toolbar para añadir cues (TODO añadido; en brainstorming).
+- **Smoke del usuario OK** ("me encanta cómo está"). **Ajuste post-smoke**: icono de audio cambiado de
+  `audio-lines` (onda de líneas) a `volume-2` (altavoz con ondas) por preferencia del usuario; redeploy +
+  OBS relanzado. **Petición nueva tras el smoke**: paleta de iconos pulsable+arrastrable en el toolbar
+  para añadir cues (TODO añadido; en brainstorming).
 
 ### 2026-07-20 — Sesión 54: editor de clip de audio ejecutado (onda + in/out + fades)
 
