@@ -437,11 +437,14 @@ Create `tools/debug/probe_fade_curve.py`:
 # SPDX-License-Identifier: GPL-3.0
 # CDP probe (offline, dev_server) del picker de curva de fade + envelope:
 #   - instalar fade_in/fade_out con curva en c1 via edit_cue (fixture por defecto intacto)
-#   - select c1 (audio) + abrir la pestana Waveform
-#   - el canvas dibuja la envelope (canvas.dataset.hasEnvelope === "1")
-#   - el Dropdown de curva de fade-in aparece en el inspector con el fade activo
-#   - elegir "ease_out" commitea edit_cue con fade_in.curve == "ease_out"
+#   - select c1 (audio): el panel inferior arranca en la pestana Inspector
+#   - (Inspector) el Dropdown de curva de fade-in muestra la forma actual (Linear)
+#   - (Inspector) elegir "Ease out" commitea edit_cue con fade_in.curve == "ease_out"
+#   - (Waveform) abrir la pestana -> el canvas dibuja la envelope (hasEnvelope === "1")
 #   - sin errores de pagina
+# OJO: el panel inferior monta SOLO la pestana activa (Inspector | ... | Waveform son
+# mutuamente excluyentes, app.js:579-585). El dropdown vive en Inspector; el canvas en
+# Waveform. Por eso se comprueban en fases separadas.
 # Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
@@ -553,22 +556,20 @@ def main():
         out = {}
         errs = []
 
-        # Open the waveform for the faded c1.
+        # Fresh load selects c1; the bottom panel defaults to the Inspector tab,
+        # so the fade-curve dropdowns are mounted. Waveform is a SEPARATE tab
+        # (only one bottom tab mounted at a time), opened after the inspector checks.
         nav_fresh(ws, "c1")
-        open_wf(ws)
 
-        # 1: the canvas drew a fade envelope.
-        out["has_envelope"] = ev(ws, "document.querySelector('.wf-canvas').dataset.hasEnvelope")
-
-        # 2: the fade-in curve dropdown is present and its button label reflects
-        # the current shape (Linear). The Dropdown's `id` prop is internal (not a
-        # DOM id), so target it by its wrapping label text.
+        # 1 (Inspector): the fade-in curve dropdown button shows the current shape
+        # (Linear). The Dropdown's `id` prop is internal (not a DOM id), so target
+        # it by its wrapping label text.
         out["fincurve_label"] = ev(
             ws, "(() => { const l = [...document.querySelectorAll('label')]"
                 ".find(x => x.textContent.includes('Fade in curve'));"
                 " return l ? l.querySelector('.dd-label').textContent.trim() : null; })()")
 
-        # 3: choosing ease_out commits edit_cue with fade_in.curve == 'ease_out'.
+        # 2 (Inspector): choosing "Ease out" commits edit_cue with fade_in.curve.
         ev(ws, "(() => { const l = [...document.querySelectorAll('label')]"
                ".find(x => x.textContent.includes('Fade in curve'));"
                " l.querySelector('.dd-btn').click(); })()")
@@ -579,6 +580,10 @@ def main():
         lp = lastpost()
         out["curve_lastpost"] = lp.get("cmd")
         out["curve_value"] = (lp.get("cue") or {}).get("fade_in", {}).get("curve")
+
+        # 3 (Waveform): open the tab; the canvas draws the fade envelope.
+        open_wf(ws)
+        out["has_envelope"] = ev(ws, "document.querySelector('.wf-canvas').dataset.hasEnvelope")
 
         errs += ev(ws, "window.__errs") or []
         out["errors"] = errs
