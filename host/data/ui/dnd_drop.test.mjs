@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findCue, isSelfOrDescendant, computeMove } from "./dnd_drop.mjs";
+import { findCue, isSelfOrDescendant, computeMove, resolveDropTarget } from "./dnd_drop.mjs";
 
 // Top level: c1, c2, g1(timeline: c3, c4), c5
 const show = { lists: [{ id: "L", cues: [
@@ -50,4 +50,17 @@ test("descendant guard: group into its own child → null", () => {
 test("no-op drop returns null", () => {
   // c1 dropped before c2 → visual index 1, same parent, > source 0 → -1 → 0 = source.
   assert.equal(computeMove(show, "c1", "c2", "before"), null);
+});
+test("resolveDropTarget: before/after use the over cue's parent and index", () => {
+  assert.deepEqual(resolveDropTarget(show, "c2", "before"), { list_id: "L", parent_id: "", index: 1 });
+  assert.deepEqual(resolveDropTarget(show, "c2", "after"),  { list_id: "L", parent_id: "", index: 2 });
+});
+test("resolveDropTarget: into a group appends as last child", () => {
+  assert.deepEqual(resolveDropTarget(show, "g1", "into"), { list_id: "L", parent_id: "g1", index: 2 });
+});
+test("resolveDropTarget: into a non-group is null", () => {
+  assert.equal(resolveDropTarget(show, "c1", "into"), null);
+});
+test("resolveDropTarget: nested child keeps its parent", () => {
+  assert.deepEqual(resolveDropTarget(show, "c3", "before"), { list_id: "L", parent_id: "g1", index: 0 });
 });

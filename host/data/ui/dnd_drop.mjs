@@ -41,31 +41,36 @@ export function isSelfOrDescendant(cue, id) {
   return false;
 }
 
-// Resolve a visual drop (over a row, in a zone) to a move_cue location, applying
-// the take-then-insert off-by-one and the descendant/no-op guards.
-export function computeMove(show, dragId, overId, zone) {
-  const src = locate(show, dragId);
+// Resolve a visual drop (over a row, in a zone) to an insert location. No move
+// guards — used directly by the add-cue palette, and by computeMove underneath.
+export function resolveDropTarget(show, overId, zone) {
   const over = locate(show, overId);
-  const dragCue = findCue(show, dragId);
   const overCue = findCue(show, overId);
-  if (!src || !over || !dragCue || !overCue) return null;
-
-  let listId, parentId, index;
+  if (!over || !overCue) return null;
   if (zone === "into") {
     if (!(overCue.group_mode && overCue.group_mode !== "none")) return null;
-    listId = over.listId; parentId = overCue.id; index = (overCue.children || []).length;
-  } else {
-    listId = over.listId; parentId = over.parentId;
-    index = zone === "after" ? over.index + 1 : over.index;
+    return { list_id: over.listId, parent_id: overCue.id, index: (overCue.children || []).length };
   }
+  return { list_id: over.listId, parent_id: over.parentId,
+           index: zone === "after" ? over.index + 1 : over.index };
+}
+
+// Resolve a move: the shared insert location, plus move-only guards (take-then-
+// insert off-by-one, self/descendant, no-op).
+export function computeMove(show, dragId, overId, zone) {
+  const src = locate(show, dragId);
+  const dragCue = findCue(show, dragId);
+  const target = resolveDropTarget(show, overId, zone);
+  if (!src || !dragCue || !target) return null;
+
+  const listId = target.list_id, parentId = target.parent_id;
+  let index = target.index;
 
   // Can't drop a cue into itself or any of its descendants.
   if (isSelfOrDescendant(dragCue, parentId)) return null;
-
   // take_cue removes the dragged cue first: within the same parent, a target
   // strictly after the source shifts down by one.
   if (listId === src.listId && parentId === src.parentId && index > src.index) index -= 1;
-
   // No-op: landing back where it started.
   if (listId === src.listId && parentId === src.parentId && index === src.index) return null;
 
