@@ -15,6 +15,7 @@ import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth, resolveBottomTab } from "/layout.mjs";
 import { findCue, computeMove } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
+import { iconForCue, ICONS } from "/cue_icons.mjs";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -373,6 +374,7 @@ function CueRow({ cue, st, depth }) {
   // the playhead row (inline style would beat the .playhead class otherwise).
   const color = cue.color ? "#" + cue.color.toString(16).padStart(6, "0") : null;
   const rowStyle = color && !isPlayhead ? `background:${color}40` : "";
+  const iconKey = iconForCue(cue, st.descriptors);
   const commitCue = (patch) => postCmd("edit_cue", { cue: { ...cue, ...patch } });
   const commitTime = (field) => (v) => {
     const ms = parseTime(v);
@@ -405,8 +407,10 @@ function CueRow({ cue, st, depth }) {
       style=${rowStyle} data-cue-id=${cue.id}
       onPointerDown=${(e) => onRowPointerDown(e, cue)}
       onClick=${() => { if (suppressClick) return; if (uiState.abSelected) setUi({ abSelected: null }); postCmd("select", { cue_id: cue.id }); }}>
+      <td class="cue-icon" data-icon=${iconKey} title=${iconKey}
+        style=${color ? `border-left:3px solid ${color}` : ""}
+        dangerouslySetInnerHTML=${{ __html: ICONS[iconKey] || ICONS.unknown }}></td>
       <${EditCell} cue=${cue} field="number" start=${cue.number}
-        tdStyle=${color ? `border-left:3px solid ${color}` : ""}
         onCommit=${(v) => commitCue({ number: v })}
         display=${html`
           <span class="indent" style=${`width:${depth * 16}px`}></span>
@@ -472,6 +476,7 @@ function CueList({ st }) {
     </div></div>`;
   return html`<div class="cuelist"><${Toolbar} st=${st} /><table>
     <thead><tr>
+      <th></th>
       <th>${S.col_number}</th><th>${S.col_name}</th>
       <th>${S.col_prewait}</th><th>${S.col_duration}</th>
       <th>${S.col_postwait}</th><th>${S.col_next}</th>
