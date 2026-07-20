@@ -76,7 +76,11 @@ SNAPSHOT = {
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
                   "children": [],
                   "params": {"action": "fade", "param": "", "to": 0.0,
-                             "curve": "linear", "stop_target": True}}]}]},
+                             "curve": "linear", "stop_target": True}}
+                 ,{"id": "i1", "number": "5", "name": "Logo still", "type": "image",
+                  "target": "image/logo.png", "pre_wait_ms": 0, "post_wait_ms": 0,
+                  "next_action": "do_nothing", "armed": True, "group_mode": "none",
+                  "children": [], "params": {}}]}]},
     # g1b preselected: the inspector shows a media cue (Media in/out fields) and
     # the Timeline tab still resolves via the ancestor group (option B).
     # g1b seeded live so its row renders a draggable progress bar (seek probe).
