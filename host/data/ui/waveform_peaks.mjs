@@ -33,3 +33,14 @@ export function computePeaks(mono, buckets) {
   }
   return out;
 }
+
+// Split a canvas height into `n` equal stacked bands (top-to-bottom). Each band
+// carries its vertical center `mid` and half-height `half` (amplitude scale).
+// n===1 reproduces the mono geometry (mid=height/2, half=height/2).
+export function channelBands(height, n) {
+  const out = [];
+  if (n <= 0 || height <= 0) return out;
+  const bandH = height / n;
+  for (let i = 0; i < n; i++) out.push({ mid: bandH * i + bandH / 2, half: bandH / 2 });
+  return out;
+}
