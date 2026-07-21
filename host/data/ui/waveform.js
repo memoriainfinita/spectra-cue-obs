@@ -253,7 +253,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
       <span class="wf-handle wf-fadeout" style=${`left:${pct(outMs - fadeOutMs)}`} onPointerDown=${onFadeOut}></span>
     </div>
     <div class="wf-scroll">
-      <span class="wf-scroll-thumb" style=${`left:${pct(v.startMs)};width:${(spanMs / fileMs) * 100}%`}
+      <span class="wf-scroll-thumb" style=${`left:${(v.startMs / fileMs) * 100}%;width:${(spanMs / fileMs) * 100}%`}
         onPointerDown=${onThumb}></span>
     </div>
   </div>`;

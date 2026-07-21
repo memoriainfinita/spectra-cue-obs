@@ -134,8 +134,13 @@ def main():
         s2, e2 = view()
         out["after_plus"] = [s2, e2]
 
-        # Drag the scroll thumb right -> startMs increases, span unchanged.
+        def thumb_left():
+            return float(ev(ws, "parseFloat(document.querySelector('.wf-scroll-thumb').style.left) || 0"))
+
+        # Drag the scroll thumb right -> startMs increases, span unchanged, and the
+        # thumb itself moves right (its left% tracks startMs on the file axis).
         span2 = e2 - s2
+        thumb0 = thumb_left()
         ev(ws, "(() => { const t = document.querySelector('.wf-scroll-thumb');"
                " const r = t.getBoundingClientRect();"
                " const cx = r.left + r.width/2, cy = r.top + r.height/2;"
@@ -144,7 +149,9 @@ def main():
                " window.dispatchEvent(new PointerEvent('pointerup', {clientX:cx+120, clientY:cy, bubbles:true})); })()")
         time.sleep(0.2)
         s3, e3 = view()
+        thumb1 = thumb_left()
         out["after_scroll"] = [s3, e3]
+        out["thumb"] = [thumb0, thumb1]
 
         # Seek while zoomed -> seek_cue position lands inside the CURRENT window
         # (s3,e3, after the scroll), not the pre-scroll window.
@@ -175,6 +182,7 @@ def main():
             (e1 - s1) < (e0 - s0)                      # wheel zoomed in
             and (e2 - s2) < (e1 - s1)                  # + button zoomed further
             and s3 > s2 and abs((e3 - s3) - span2) <= 2  # scroll moved, span kept
+            and thumb1 > thumb0                          # thumb tracks startMs (not pinned at 0)
             and s3 <= seek_ms <= e3 and last.get("cmd") == "seek_cue"  # seek inside current window
             and (s4, e4) == (s0, e0)                   # reset to full
             and not errs
