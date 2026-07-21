@@ -295,7 +295,12 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
   border-radius: 2px; pointer-events: none; }
 
 .wf { display: flex; flex-direction: column; height: 100%; }
-.wf-title { padding: 4px 8px; font-size: 12px; opacity: 0.8; }
+.wf-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px; }
+.wf-title { font-size: 12px; opacity: 0.8; }
+.wf-toggle { font-size: 11px; padding: 1px 8px; border-radius: 3px; cursor: pointer;
+  border: 1px solid #3a4353; background: #262c36; color: #cdd3dd; }
+.wf-toggle.on { background: #35507a; border-color: #4a6ea0; color: #eaf1fb; }
+.wf-toggle:disabled { opacity: 0.4; cursor: default; }
 .wf-canvas { width: 100%; min-height: 80px; background: #1a1f28; }
 .wf-empty { margin: auto; opacity: 0.6; }
 .wf-lane { position: relative; flex: 1; }

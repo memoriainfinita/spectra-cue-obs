@@ -36,6 +36,9 @@ function setLayout(patch, persist) {
   if (persist) localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
   draw(store.getState());
 }
+function toggleWaveformStereo() {
+  setLayout({ waveformStereo: !uiState.layout.waveformStereo }, true);
+}
 
 let suppressClick = false;   // set after a real drag so the trailing click skips select
 const DRAG_THRESHOLD = 4;
@@ -579,7 +582,8 @@ function BottomPanel({ st }) {
       ${tab === "timeline"
         ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
         : tab === "waveform"
-        ? html`<${WaveformPanel} st=${st} />`
+        ? html`<${WaveformPanel} st=${st} stereo=${uiState.layout.waveformStereo}
+            onToggleStereo=${toggleWaveformStereo} />`
         : tab === "buses"
         ? html`<${BusPanel} st=${st} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}

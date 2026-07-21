@@ -80,6 +80,8 @@
   "tab_waveform": "Waveform",
   "wf_loading": "Loading waveform…",
   "wf_none": "No waveform",
+  "wf_mono": "Mono",
+  "wf_channels": "Channels",
   "toggle_bottom": "Bottom panel",
   "tl_zoom_in": "Zoom in",
   "tl_zoom_out": "Zoom out",
