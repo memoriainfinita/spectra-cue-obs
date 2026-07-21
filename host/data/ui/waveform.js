@@ -2,13 +2,15 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
-import { channelBands, computePeaksRange } from "/waveform_peaks.mjs";
+import { channelBands, computePeaksRange, zoomWindow, clampWindow } from "/waveform_peaks.mjs";
 import { requestPeaks } from "/waveform_data.js";
 import { envelopePoints } from "/curves.mjs";
 import { postCmd } from "/api.js";
 
 const html = htm.bind(h);
 const ENV_COLOR = "#ff9f7f";   // fade envelope: distinct from wave blue / playhead yellow
+const MIN_WIN_MS = 10;         // deepest zoom: smallest visible window
+const ZOOM_FACTOR = 1.5;       // per wheel notch / button press
 let S = {};
 export function setStrings(s) { S = s; }
 
@@ -96,7 +98,7 @@ function paint(canvas, pk, target, startMs, endMs, inMs, outMs, playheadMs,
   canvas.dataset.viewEnd = String(Math.round(endMs));
 }
 
-export function WaveformPanel({ st, stereo, onToggleStereo }) {
+export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
   const cue = findCue(st.show, st.playheads[st.activeListId]);
   if (!cue) return null;
   const pk = requestPeaks(cue.id, cue.target);
@@ -115,9 +117,10 @@ export function WaveformPanel({ st, stereo, onToggleStereo }) {
   const live = st.live[cue.id];
   const playheadMs = (live && live.position != null) ? inMs + live.position : null;
 
-  const view = { cueId: cue.id, startMs: 0, endMs: fileMs };   // Task 4 makes this dynamic
-  const spanMs = view.endMs - view.startMs;
-  const pct = (ms) => ((ms - view.startMs) / spanMs) * 100 + "%";
+  const full = { cueId: cue.id, startMs: 0, endMs: fileMs };
+  const v = (view && view.cueId === cue.id) ? view : full;
+  const spanMs = v.endMs - v.startMs;
+  const pct = (ms) => ((ms - v.startMs) / spanMs) * 100 + "%";
 
   // Drag helper: track pointer, map dx to ms on the file axis, commit on release.
   const drag = (e, onMove) => {
@@ -176,7 +179,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo }) {
     let ms = 0;
     const move = (ev) => {
       const x = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
-      ms = view.startMs + (x / rect.width) * spanMs;
+      ms = v.startMs + (x / rect.width) * spanMs;
     };
     move(e);
     const up = () => {
@@ -189,22 +192,69 @@ export function WaveformPanel({ st, stereo, onToggleStereo }) {
   };
 
   const onCanvas = (node) => {
-    if (node) paint(node, pk, cue.target, view.startMs, view.endMs, inMs, outMs, playheadMs,
+    if (node) paint(node, pk, cue.target, v.startMs, v.endMs, inMs, outMs, playheadMs,
                     fadeInMs, fadeOutMs, cue.fade_in?.curve, cue.fade_out?.curve, stereo);
   };
+
+  // Zoom/scroll: mutate the ephemeral window. All map the file axis.
+  const applyView = (win) =>
+    setView({ cueId: cue.id, ...clampWindow(win, fileMs, MIN_WIN_MS) });
+  const zoomBy = (factor, anchorMs) => applyView(zoomWindow(v, fileMs, factor, anchorMs));
+
+  const onWheel = (e) => {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (e.shiftKey) {
+      const dMs = (e.deltaY / rect.width) * spanMs;
+      applyView({ startMs: v.startMs + dMs, endMs: v.endMs + dMs });
+    } else {
+      const anchorMs = v.startMs + ((e.clientX - rect.left) / rect.width) * spanMs;
+      zoomBy(e.deltaY < 0 ? ZOOM_FACTOR : 1 / ZOOM_FACTOR, anchorMs);
+    }
+  };
+
+  // Scroll thumb: drag maps px on the track to ms on the file axis, span kept.
+  const onThumb = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const track = e.currentTarget.parentElement;         // .wf-scroll
+    const wPx = track.getBoundingClientRect().width;
+    const msPerPx = fileMs / wPx;
+    const startX = e.clientX, s0 = v.startMs;
+    const move = (ev) => {
+      const dMs = (ev.clientX - startX) * msPerPx;
+      applyView({ startMs: s0 + dMs, endMs: s0 + dMs + spanMs });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const atFull = spanMs >= fileMs;
+  const atMin = spanMs <= MIN_WIN_MS;
   return html`<div class="wf">
     <div class="wf-head">
       <span class="wf-title">${cue.number}${cue.name ? " " + cue.name : ""}</span>
-      <button class=${"wf-toggle " + (stereo ? "on" : "off")}
-        disabled=${pk.channels < 2}
-        onClick=${onToggleStereo}>${stereo ? S.wf_channels : S.wf_mono}</button>
+      <span class="wf-zoom">
+        <button class="wf-zoom-out" disabled=${atFull} onClick=${() => zoomBy(1 / ZOOM_FACTOR, (v.startMs + v.endMs) / 2)}>${S.wf_zoom_out}</button>
+        <button class="wf-zoom-in" disabled=${atMin} onClick=${() => zoomBy(ZOOM_FACTOR, (v.startMs + v.endMs) / 2)}>${S.wf_zoom_in}</button>
+        <button class=${"wf-toggle " + (stereo ? "on" : "off")}
+          disabled=${pk.channels < 2}
+          onClick=${onToggleStereo}>${stereo ? S.wf_channels : S.wf_mono}</button>
+      </span>
     </div>
-    <div class="wf-lane" onPointerDown=${onSeek}>
+    <div class="wf-lane" onPointerDown=${onSeek} onWheel=${onWheel}>
       <canvas class="wf-canvas" ref=${onCanvas}></canvas>
       <span class="wf-handle wf-in" style=${`left:${pct(inMs)}`} onPointerDown=${onIn}></span>
       <span class="wf-handle wf-out" style=${`left:${pct(outMs)}`} onPointerDown=${onOut}></span>
       <span class="wf-handle wf-fadein" style=${`left:${pct(inMs + fadeInMs)}`} onPointerDown=${onFadeIn}></span>
       <span class="wf-handle wf-fadeout" style=${`left:${pct(outMs - fadeOutMs)}`} onPointerDown=${onFadeOut}></span>
+    </div>
+    <div class="wf-scroll">
+      <span class="wf-scroll-thumb" style=${`left:${pct(v.startMs)};width:${(spanMs / fileMs) * 100}%`}
+        onPointerDown=${onThumb}></span>
     </div>
   </div>`;
 }

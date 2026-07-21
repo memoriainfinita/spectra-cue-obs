@@ -304,6 +304,15 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
 .wf-canvas { width: 100%; min-height: 80px; background: #1a1f28; }
 .wf-empty { margin: auto; opacity: 0.6; }
 .wf-lane { position: relative; flex: 1; overflow: hidden; }
+.wf-zoom { display: flex; gap: 4px; align-items: center; }
+.wf-zoom button { font-size: 11px; padding: 1px 7px; border-radius: 3px; cursor: pointer;
+  border: 1px solid #3a4353; background: #262c36; color: #cdd3dd; }
+.wf-zoom button:disabled { opacity: 0.4; cursor: default; }
+.wf-scroll { position: relative; height: 10px; margin: 2px 0; background: #1a1f28;
+  border-radius: 3px; }
+.wf-scroll-thumb { position: absolute; top: 0; bottom: 0; background: #3a4353;
+  border-radius: 3px; cursor: grab; min-width: 12px; }
+.wf-scroll-thumb:active { cursor: grabbing; }
 .wf-lane .wf-canvas { position: absolute; inset: 0; height: 100%; }
 .wf-handle { position: absolute; width: 10px; top: 0; bottom: 0; margin-left: -5px;
   cursor: ew-resize; z-index: 2; }

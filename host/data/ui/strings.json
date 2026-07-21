@@ -82,6 +82,8 @@
   "wf_none": "No waveform",
   "wf_mono": "Mono",
   "wf_channels": "Channels",
+  "wf_zoom_in": "+",
+  "wf_zoom_out": "−",
   "toggle_bottom": "Bottom panel",
   "tl_zoom_in": "Zoom in",
   "tl_zoom_out": "Zoom out",

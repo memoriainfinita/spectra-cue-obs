@@ -22,7 +22,8 @@ const store = createStore();
 let S = {};   // strings
 const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null,
                   layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0,
-                  sidebarTab: "lists", editingListId: null, editingSetId: null };
+                  sidebarTab: "lists", editingListId: null, editingSetId: null,
+                  waveformView: null, wfSelId: null };
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setEditing(v) { uiState.editing = v; draw(store.getState()); }
@@ -31,6 +32,7 @@ function setSidebarTab(v) { uiState.sidebarTab = v; draw(store.getState()); }
 function setEditingListId(v) { uiState.editingListId = v; draw(store.getState()); }
 function setEditingSetId(v) { uiState.editingSetId = v; draw(store.getState()); }
 function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
+function setWaveformView(v) { uiState.waveformView = v; draw(store.getState()); }
 function setLayout(patch, persist) {
   Object.assign(uiState.layout, patch);
   if (persist) localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
@@ -583,7 +585,8 @@ function BottomPanel({ st }) {
         ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
         : tab === "waveform"
         ? html`<${WaveformPanel} st=${st} stereo=${uiState.layout.waveformStereo}
-            onToggleStereo=${toggleWaveformStereo} />`
+            onToggleStereo=${toggleWaveformStereo}
+            view=${uiState.waveformView} setView=${setWaveformView} />`
         : tab === "buses"
         ? html`<${BusPanel} st=${st} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}
@@ -649,6 +652,8 @@ function App({ st }) {
 // sync with the DOM, and every later draw paints wrong or re-throws until the
 // page reloads. On failure, tear the root down and remount from scratch.
 function draw(st) {
+  const wfSel = st.playheads ? st.playheads[st.activeListId] : null;
+  if (wfSel !== uiState.wfSelId) { uiState.wfSelId = wfSel; uiState.waveformView = null; }
   const root = document.getElementById("root");
   try {
     render(html`<${App} st=${st} />`, root);
