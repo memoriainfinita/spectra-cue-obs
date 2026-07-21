@@ -17,7 +17,7 @@ export function requestPeaks(cueId, target) {
   const key = target || "";
   const hit = cache.get(key);
   if (hit) return hit;
-  const entry = { status: "loading", peaks: null, duration: 0 };
+  const entry = { status: "loading", peaks: null, channelPeaks: null, channels: 0, duration: 0 };
   cache.set(key, entry);
   decode(cueId, key);
   return entry;
@@ -34,9 +34,11 @@ async function decode(cueId, key) {
     const channels = [];
     for (let c = 0; c < audio.numberOfChannels; c++) channels.push(audio.getChannelData(c));
     const peaks = computePeaks(mixdown(channels), BUCKETS);
-    cache.set(key, { status: "ready", peaks, duration: audio.duration * 1000 });
+    const channelPeaks = channels.map((ch) => computePeaks(ch, BUCKETS));
+    cache.set(key, { status: "ready", peaks, channelPeaks,
+                     channels: channels.length, duration: audio.duration * 1000 });
   } catch (e) {
-    cache.set(key, { status: "error", peaks: null, duration: 0 });
+    cache.set(key, { status: "error", peaks: null, channelPeaks: null, channels: 0, duration: 0 });
   }
   redraw();
 }
