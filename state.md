@@ -385,6 +385,16 @@ spec `44a867f`/`dff1f51`, plan `f025e29`/`1930f11`. Spec/plan en
 - **Smoke del usuario OK ("todo ok").** Deploy: 7 archivos UI (`waveform_peaks.mjs`, `curves.mjs`,
   `waveform_data.js`, `waveform.js`, `app.js`, `styles.css`, `strings.json`) al plugin instalado, sin
   recompilar dll, OBS relanzado.
+- **Bug post-smoke: el thumb de la barra no se desplazaba** (la onda sí). Causa: el thumb usaba
+  `pct()`, que es relativo a la **ventana visible**, así `pct(v.startMs)` valía 0 siempre y quedaba
+  clavado en `left:0%`. Fix (commit `4f5b701`): posicionar el thumb contra el eje del **archivo**
+  (`v.startMs / fileMs`). La sonda no lo cazó porque solo miraba `dataset.viewStart/viewEnd` (el
+  estado, correcto), no la posición visual; ampliada con aserción de que el `left` del thumb crece
+  tras el scroll (27.8% → 36.5%). **Revalidación del usuario OK ("va todo perfecto").**
+- **Incidente de proceso**: reinicio del PC del usuario a mitad de sesión, sin poder atribuirlo a un
+  comando concreto (no se ejecutó ninguno en ese turno). Precedente relacionado: BSOD en sesión 24.
+  Candidato con más filo en el ciclo actual: el `taskkill /F /T /PID <chrome>` del `finally` de las
+  sondas CDP (mata el árbol; sin verificar que el PID siga siendo Chrome). Sin endurecer.
 
 **Próximo del grupo A+B: #2 loop start / release points sobre la onda.**
 
