@@ -444,11 +444,17 @@ Crear `tools/debug/probe_waveform_zoom.py` (calcado de `probe_stereo_waveform.py
 
 ```python
         def view():
+            # Defensive: the canvas re-mounts briefly on selection change; return
+            # (None, None) rather than crashing on int(None).
+            if not ev(ws, "!!document.querySelector('.wf-canvas')"):
+                return (None, None)
             return (int(ev(ws, "document.querySelector('.wf-canvas').dataset.viewStart")),
                     int(ev(ws, "document.querySelector('.wf-canvas').dataset.viewEnd")))
 
+        # NOTE: the dev_server fixture WAV is 500 ms, so fileMs == ~500 here even
+        # though SNAPSHOT.durations["c1"] == 83500 (outMs clamps to the file axis).
         out = {}
-        s0, e0 = view()                       # full view
+        s0, e0 = view()                       # full view [0, ~500]
         out["full"] = [s0, e0]
 
         # Wheel zoom-in over the lane center -> span shrinks.
@@ -481,7 +487,8 @@ Crear `tools/debug/probe_waveform_zoom.py` (calcado de `probe_stereo_waveform.py
         s3, e3 = view()
         out["after_scroll"] = [s3, e3]
 
-        # Seek while zoomed -> seek_cue position lands inside the visible window.
+        # Seek while zoomed -> seek_cue position lands inside the CURRENT window
+        # (s3,e3, after the scroll), not the pre-scroll window.
         ev(ws, "(() => { const l = document.querySelector('.wf-lane');"
                " const r = l.getBoundingClientRect();"
                " const cx = r.left + r.width*0.5, cy = r.top + r.height/2;"
@@ -509,7 +516,7 @@ Crear `tools/debug/probe_waveform_zoom.py` (calcado de `probe_stereo_waveform.py
             (e1 - s1) < (e0 - s0)                      # wheel zoomed in
             and (e2 - s2) < (e1 - s1)                  # + button zoomed further
             and s3 > s2 and abs((e3 - s3) - span2) <= 2  # scroll moved, span kept
-            and s2 <= seek_ms <= e2 and last.get("cmd") == "seek_cue"  # seek inside window
+            and s3 <= seek_ms <= e3 and last.get("cmd") == "seek_cue"  # seek inside current window
             and (s4, e4) == (s0, e0)                   # reset to full
             and not errs
         )
@@ -519,10 +526,13 @@ Crear `tools/debug/probe_waveform_zoom.py` (calcado de `probe_stereo_waveform.py
 
 (Ajustar el header/boot/helpers copiándolos de `probe_stereo_waveform.py`; cambiar `PORT` a `9342` y `PROFILE` a `cdp_profile_zoom`. `boot` con `stereo=False`. `open_wf` sirve tal cual. Confirmar que el fixture del dev_server tiene una cue `c2` seleccionable para el reset; si no, ver Step 2.)
 
-- [ ] **Step 2: Verificar/garantizar la cue `c2` en el fixture**
+- [ ] **Step 2: (Verificado) cue `c2` para el reset**
 
-Run: `grep -n '"c2"' host/tools/dev_server.py`
-Si `c2` no existe, usar en la sonda un id de cue existente distinto de `c1` (p.ej. `g1`) para el reset. El objetivo es sólo cambiar la selección y volver; cualquier id válido distinto sirve.
+Confirmado en `host/tools/dev_server.py:61`: existe `c2` (tipo `video`, id `"c2"`). Sirve para
+el cambio de selección del reset: al ser video sigue siendo waveform-able, así el canvas no
+desaparece durante la transición (evita `int(None)` en `view()`). **No** usar un grupo (p.ej.
+`g1`) para el reset: un grupo no es waveform-able y el canvas se desmonta. El media servido por
+`/api/media` es el mismo fixture para cualquier id, así que `c2` decodifica sin error.
 
 - [ ] **Step 3: Correr la sonda para verificar que falla**
 
