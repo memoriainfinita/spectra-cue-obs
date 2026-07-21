@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-21 (sesión 57)
+last_updated: 2026-07-21 (sesión 58)
 ---
 
 # plugin spectra v0 — State
@@ -233,8 +233,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   `docs/superpowers/{specs,plans}/2026-07-17-spectra-audio-clip-editor*`
   - [ ] Diferidos del editor de audio (sesión 53, para no perderlos). El usuario decidió (sesión 56)
     hacer el grupo **A+B en orden 7→5→1→2**: (7 fade curves, 5 estéreo, 1 zoom+scroll, 2 loop points).
-    Estado: (1) zoom + scroll en la onda — PENDIENTE; (2) loop start / release points sobre la onda —
-    PENDIENTE; (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) —
+    Estado: (1) zoom + scroll en la onda — **RESUELTO sesión 58** (commits `22ab3e8`…`697bcf2`):
+    ventana visible `[startMs,endMs]` efímera en `uiState.waveformView` (reset por cambio de
+    selección en `draw`), peaks recomputados por rango desde muestras crudas retenidas (memoizados),
+    rueda (zoom al cursor) + botones +/− + barra de scroll + shift-rueda. UI pura. Spec/plan en
+    `docs/superpowers/{specs,plans}/2026-07-21-spectra-waveform-zoom*`. Smoke del usuario OK;
+    (2) loop start / release points sobre la onda — PENDIENTE; (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) —
     fuera del A+B, esfuerzo propio; (4) thumbnails de vídeo — PENDIENTE (grupo C); (5) onda estéreo
     L/R generalizada a N canales, toggle mono/canales — **RESUELTO sesión 57** (commits
     `59a4f5f`…`a545051`): peaks por canal en `waveform_data.js`, flag global `waveformStereo` en
@@ -346,6 +350,43 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-21 — Sesión 58: zoom + scroll en la onda (diferido nº1 del editor de audio)
+
+Tercer slice del grupo A+B (orden 7→5→1→2). Brainstorming → spec → gap-check spec → plan →
+gap-check plan → ejecución inline (5 tasks), todo en una sesión. UI pura (el host ya entrega los
+bytes por `/api/media`; decode, peaks y vista viven en JS). Commits de ejecución `22ab3e8`…`697bcf2`;
+spec `44a867f`/`dff1f51`, plan `f025e29`/`1930f11`. Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-21-spectra-waveform-zoom*`.
+
+- **Diseño**: ventana visible `[startMs,endMs] ⊆ [0,fileMs]`, todo el pintado/interacción mapea
+  contra ella. Decisiones del usuario (una pregunta a la vez): rueda (zoom al cursor) + botones +/−;
+  nitidez recomputando peaks desde las muestras crudas (no estirando los 2000); estado **efímero**
+  (al cambiar de cue vuelve a full, no recuerda); sin auto-scroll del playhead (YAGNI).
+- **Ejecución**: (1) `waveform_peaks.mjs` puro (`computePeaksRange`/`zoomWindow`/`clampWindow`, 11
+  tests node); (2) `envelopePoints` gana `viewStartMs`/`viewSpanMs` retrocompatibles; (3) retención
+  de `rawChannels`+`mono`+`sampleRate` en el decode y `paint` reescrito a ventana con **memo** de
+  peaks por `(target,ventana,canales,ancho)` (playback no recomputa cada frame), `overflow:hidden`
+  en `.wf-lane`, refactor fijado a full verificado por las sondas existentes; (4) vista efímera en
+  `uiState.waveformView` con **reset por cambio de selección en `draw`** (no por escritura en
+  render → evita `draw` re-entrante), controles rueda/botones/barra/shift-rueda + estilos + strings
+  + sonda `probe_waveform_zoom.py`; (5) verificación + deploy.
+- **Gap-checks**: spec — vista en `uiState` (precedente del timeline zoom) no en variable de módulo;
+  memo de peaks por perf; retener `mono` completo además de `rawChannels`; firma de `envelopePoints`
+  fijada; `.wf-lane` sin `overflow:hidden` hoy. plan — aserción de seek contra la ventana **actual**
+  (post-scroll `s3,e3`) no la previa; `view()` de la sonda defensivo ante remonte del canvas;
+  `fileMs≈500` (WAV fixture) aunque `durations["c1"]=83500`; `c2` (video) para el reset, no un grupo.
+- **Tropiezo en ejecución**: `probe_waveform` falló una vez en el drag de fade-in (`select` en vez de
+  `edit_cue`) — flake de timing (PASS al reejecutar sobre los mismos cambios y sobre baseline). No era
+  regresión.
+- **Verificación**: node 96/96; `probe_waveform_zoom` PASS (wheel 500→334, +botón →222 centrado,
+  scroll mantiene span, seek dentro de ventana, reset a full, sin errores); regresiones
+  `probe_waveform`/`probe_fade_curve`/`probe_stereo_waveform` PASS en aislamiento.
+- **Smoke del usuario OK ("todo ok").** Deploy: 7 archivos UI (`waveform_peaks.mjs`, `curves.mjs`,
+  `waveform_data.js`, `waveform.js`, `app.js`, `styles.css`, `strings.json`) al plugin instalado, sin
+  recompilar dll, OBS relanzado.
+
+**Próximo del grupo A+B: #2 loop start / release points sobre la onda.**
 
 ### 2026-07-21 — Sesión 56: fade handles como curva (diferido nº7 del editor de audio)
 
