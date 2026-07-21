@@ -303,7 +303,7 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
 .wf-toggle:disabled { opacity: 0.4; cursor: default; }
 .wf-canvas { width: 100%; min-height: 80px; background: #1a1f28; }
 .wf-empty { margin: auto; opacity: 0.6; }
-.wf-lane { position: relative; flex: 1; }
+.wf-lane { position: relative; flex: 1; overflow: hidden; }
 .wf-lane .wf-canvas { position: absolute; inset: 0; height: 100%; }
 .wf-handle { position: absolute; width: 10px; top: 0; bottom: 0; margin-left: -5px;
   cursor: ew-resize; z-index: 2; }

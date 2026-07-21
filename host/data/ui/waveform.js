@@ -2,7 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
-import { channelBands } from "/waveform_peaks.mjs";
+import { channelBands, computePeaksRange } from "/waveform_peaks.mjs";
 import { requestPeaks } from "/waveform_data.js";
 import { envelopePoints } from "/curves.mjs";
 import { postCmd } from "/api.js";
@@ -11,6 +11,22 @@ const html = htm.bind(h);
 const ENV_COLOR = "#ff9f7f";   // fade envelope: distinct from wave blue / playhead yellow
 let S = {};
 export function setStrings(s) { S = s; }
+
+// Memoize the per-window downsample so playback (which re-renders the playhead
+// many times a second) does not recompute the peaks every frame.
+let peaksMemo = { key: "", lanes: null };
+function windowLanes(pk, target, startMs, endMs, w, split) {
+  const s0 = Math.round((startMs / 1000) * pk.sampleRate);
+  const s1 = Math.round((endMs / 1000) * pk.sampleRate);
+  const useSplit = split && pk.channels >= 2 && pk.rawChannels;
+  const key = (target || "") + "|" + s0 + "|" + s1 + "|" + w + "|" + (useSplit ? "s" : "m") + "|" + pk.channels;
+  if (peaksMemo.key === key && peaksMemo.lanes) return { lanes: peaksMemo.lanes, useSplit };
+  const lanes = useSplit
+    ? pk.rawChannels.map((ch) => computePeaksRange(ch, s0, s1, w))
+    : [computePeaksRange(pk.mono, s0, s1, w)];
+  peaksMemo = { key, lanes };
+  return { lanes, useSplit };
+}
 
 // The bottom-panel tab shows for a selected audio or video leaf cue. Guards the
 // first render, when the snapshot has not loaded yet and st.show is null.
@@ -25,16 +41,17 @@ export function waveformAvailable(st) {
 // single mono band. The region outside [inMs, outMs] is dimmed. The fade
 // envelope and playhead are stroked full-height over the stack. Called from a
 // callback ref on every render.
-function paint(canvas, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs, curveIn, curveOut, split) {
+function paint(canvas, pk, target, startMs, endMs, inMs, outMs, playheadMs,
+               fadeInMs, fadeOutMs, curveIn, curveOut, split) {
   const w = canvas.clientWidth, hgt = canvas.clientHeight;
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== hgt) canvas.height = hgt;
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, w, hgt);
-  const pxPerMs = w / pk.duration;
-  const inPx = inMs * pxPerMs, outPx = outMs * pxPerMs;
-  const useSplit = split && pk.channels >= 2 && pk.channelPeaks;
-  const lanes = useSplit ? pk.channelPeaks : [pk.peaks];
+  const spanMs = endMs - startMs;
+  const msToPx = (ms) => ((ms - startMs) / spanMs) * w;
+  const inPx = msToPx(inMs), outPx = msToPx(outMs);
+  const { lanes, useSplit } = windowLanes(pk, target, startMs, endMs, w, split);
   const bands = channelBands(hgt, lanes.length);
   for (let li = 0; li < lanes.length; li++) {
     const peaks = lanes[li], n = peaks.length / 2;
@@ -54,7 +71,8 @@ function paint(canvas, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs, curveIn
     }
   }
   const env = envelopePoints({ inMs, outMs, fadeInMs, fadeOutMs, curveIn, curveOut,
-                               fileMs: pk.duration, width: w, height: hgt });
+                               fileMs: pk.duration, width: w, height: hgt,
+                               viewStartMs: startMs, viewSpanMs: spanMs });
   if (env.length > 1 && (fadeInMs > 0 || fadeOutMs > 0)) {
     ctx.strokeStyle = ENV_COLOR;
     ctx.lineWidth = 2;
@@ -68,12 +86,14 @@ function paint(canvas, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs, curveIn
     canvas.dataset.hasEnvelope = "0";
   }
   if (playheadMs != null) {
-    const px = playheadMs * pxPerMs;
+    const px = msToPx(playheadMs);
     ctx.strokeStyle = "#ffd479";
     ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, hgt); ctx.stroke();
   }
   canvas.dataset.view = useSplit ? "split" : "mono";
   canvas.dataset.channels = String(pk.channels);
+  canvas.dataset.viewStart = String(Math.round(startMs));
+  canvas.dataset.viewEnd = String(Math.round(endMs));
 }
 
 export function WaveformPanel({ st, stereo, onToggleStereo }) {
@@ -95,7 +115,9 @@ export function WaveformPanel({ st, stereo, onToggleStereo }) {
   const live = st.live[cue.id];
   const playheadMs = (live && live.position != null) ? inMs + live.position : null;
 
-  const pct = (ms) => (ms / fileMs) * 100 + "%";
+  const view = { cueId: cue.id, startMs: 0, endMs: fileMs };   // Task 4 makes this dynamic
+  const spanMs = view.endMs - view.startMs;
+  const pct = (ms) => ((ms - view.startMs) / spanMs) * 100 + "%";
 
   // Drag helper: track pointer, map dx to ms on the file axis, commit on release.
   const drag = (e, onMove) => {
@@ -103,7 +125,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo }) {
     postCmd("select", { cue_id: cue.id });
     const track = e.currentTarget.parentElement;    // .wf-lane
     const wPx = track.getBoundingClientRect().width;
-    const msPerPx = fileMs / wPx;
+    const msPerPx = spanMs / wPx;
     const startX = e.clientX;
     let commit = null;
     const move = (ev) => { commit = onMove((ev.clientX - startX) * msPerPx); };
@@ -154,7 +176,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo }) {
     let ms = 0;
     const move = (ev) => {
       const x = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
-      ms = (x / rect.width) * fileMs;
+      ms = view.startMs + (x / rect.width) * spanMs;
     };
     move(e);
     const up = () => {
@@ -167,8 +189,8 @@ export function WaveformPanel({ st, stereo, onToggleStereo }) {
   };
 
   const onCanvas = (node) => {
-    if (node) paint(node, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs,
-                    cue.fade_in?.curve, cue.fade_out?.curve, stereo);
+    if (node) paint(node, pk, cue.target, view.startMs, view.endMs, inMs, outMs, playheadMs,
+                    fadeInMs, fadeOutMs, cue.fade_in?.curve, cue.fade_out?.curve, stereo);
   };
   return html`<div class="wf">
     <div class="wf-head">
