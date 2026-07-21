@@ -42,11 +42,11 @@ test("envelopePoints: empty when window is non-positive", () => {
   assert.deepEqual(envelopePoints({ ...BASE, outMs: 0, fadeInMs: 0, fadeOutMs: 0 }), []);
 });
 
-test("envelopePoints: fade-in rises from mid to top over the fade", () => {
+test("envelopePoints: fade-in rises from bottom to top over the fade", () => {
   const pts = envelopePoints({ ...BASE, fadeInMs: 200, fadeOutMs: 0, curveIn: "linear" });
   const first = pts[0];
   assert.equal(first[0], 0);                       // x at inMs
-  assert.equal(first[1], 50);                       // g=0 -> y=mid
+  assert.equal(first[1], 100);                      // g=0 -> y=bottom
   const atEnd = pts.find(p => p[0] === 200);         // inMs+fadeIn
   assert.equal(atEnd[1], 0);                         // g=1 -> y=top
   const last = pts[pts.length - 1];
@@ -54,14 +54,14 @@ test("envelopePoints: fade-in rises from mid to top over the fade", () => {
   assert.equal(last[1], 0);                          // stays at top (no fade-out)
 });
 
-test("envelopePoints: fade-out falls from top to mid over the fade", () => {
+test("envelopePoints: fade-out falls from top to bottom over the fade", () => {
   const pts = envelopePoints({ ...BASE, fadeInMs: 0, fadeOutMs: 200, curveOut: "linear" });
   assert.equal(pts[0][1], 0);                        // g=1 at inMs -> top
   const knee = pts.find(p => p[0] === 800);          // outMs-fadeOut
   assert.equal(knee[1], 0);
   const last = pts[pts.length - 1];
   assert.equal(last[0], 1000);
-  assert.equal(last[1], 50);                          // g=0 -> mid
+  assert.equal(last[1], 100);                         // g=0 -> bottom
 });
 
 test("envelopePoints: overlapping fades never reach full gain (peak clipped)", () => {

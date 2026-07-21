@@ -29,10 +29,10 @@ export function curveValue(curve, t) {
 }
 
 // Envelope polyline over the playing window [inMs, outMs], on the file axis.
-// g(ms) = min(fade-in gain, fade-out gain); y = mid - g*mid (upper edge).
+// g(ms) = min(fade-in gain, fade-out gain). y = height*(1-g): gain 0 sits at the
+// bottom (silence = -inf), gain 1 at the top, like a DAW fade line.
 export function envelopePoints({ inMs, outMs, fadeInMs, fadeOutMs, curveIn, curveOut,
                                  fileMs, width, height, samples = 24 }) {
-  const mid = height / 2;
   const win = outMs - inMs;
   if (win <= 0) return [];
   const fi = Math.max(0, Math.min(fadeInMs || 0, win));
@@ -59,5 +59,5 @@ export function envelopePoints({ inMs, outMs, fadeInMs, fadeOutMs, curveIn, curv
   return [...times]
     .filter((ms) => ms >= inMs && ms <= outMs)
     .sort((a, b) => a - b)
-    .map((ms) => [xOf(ms), mid - g(ms) * mid]);
+    .map((ms) => [xOf(ms), height - g(ms) * height]);
 }

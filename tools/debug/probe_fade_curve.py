@@ -98,6 +98,23 @@ def open_wf(ws):
         time.sleep(0.1)
 
 
+def drag(ws, selector, dx):
+    # Synthetic drag: pointerdown on the handle, pointermove + pointerup on window
+    # at start+dx. First drag gesture per page delivers its pointerup (session-28).
+    return ev(ws, f"""(() => {{
+      const el = document.querySelector({json.dumps(selector)});
+      if (!el) return {{err: 'no-el'}};
+      const r = el.getBoundingClientRect();
+      const y = r.top + r.height / 2, x0 = r.left + r.width / 2;
+      const pd = (type, x, target) => target.dispatchEvent(new PointerEvent(type, {{
+        bubbles: true, cancelable: true, clientX: x, clientY: y }}));
+      pd('pointerdown', x0, el);
+      pd('pointermove', x0 + {dx}, window);
+      pd('pointerup', x0 + {dx}, window);
+      return {{ x0 }};
+    }})()""")
+
+
 def main():
     server = subprocess.Popen([sys.executable, os.path.join(REPO, "host", "tools", "dev_server.py")],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -149,6 +166,14 @@ def main():
         open_wf(ws)
         out["has_envelope"] = ev(ws, "document.querySelector('.wf-canvas').dataset.hasEnvelope")
 
+        # 4 (Waveform): dragging the fade-in marker preserves the chosen curve
+        # (ease_out set in phase 2) instead of resetting it to linear.
+        drag(ws, ".wf-handle.wf-fadein", 60)
+        time.sleep(0.3)
+        lp = lastpost()
+        out["drag_lastpost"] = lp.get("cmd")
+        out["drag_curve"] = (lp.get("cue") or {}).get("fade_in", {}).get("curve")
+
         errs += ev(ws, "window.__errs") or []
         out["errors"] = errs
         out["PASS"] = (
@@ -156,6 +181,8 @@ def main():
             and out["fincurve_label"] == "Linear"
             and out["curve_lastpost"] == "edit_cue"
             and out["curve_value"] == "ease_out"
+            and out["drag_lastpost"] == "edit_cue"
+            and out["drag_curve"] == "ease_out"
             and not errs
         )
         print(json.dumps(out, indent=2))

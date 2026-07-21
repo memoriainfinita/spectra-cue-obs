@@ -114,15 +114,20 @@ export function WaveformPanel({ st }) {
     const no = clampMs(outMs + dMs, inMs + 100, fileMs);
     return { ...cue, duration_ms: Math.round(no - inMs) };
   });
-  // Fade handles: length clamped to the playing window.
+  // Fade handles: length clamped to the playing window. Preserve the curve so
+  // dragging the marker does not reset the shape to linear.
   const onFadeIn = (e) => drag(e, (dMs) => {
     const f = Math.round(clampMs(fadeInMs + dMs, 0, winMs));
-    const c = { ...cue }; if (f > 0) c.fade_in = { duration_ms: f }; else delete c.fade_in;
+    const c = { ...cue };
+    if (f > 0) c.fade_in = { duration_ms: f, ...(cue.fade_in?.curve ? { curve: cue.fade_in.curve } : {}) };
+    else delete c.fade_in;
     return c;
   });
   const onFadeOut = (e) => drag(e, (dMs) => {
     const f = Math.round(clampMs(fadeOutMs - dMs, 0, winMs));   // drag left = longer
-    const c = { ...cue }; if (f > 0) c.fade_out = { duration_ms: f }; else delete c.fade_out;
+    const c = { ...cue };
+    if (f > 0) c.fade_out = { duration_ms: f, ...(cue.fade_out?.curve ? { curve: cue.fade_out.curve } : {}) };
+    else delete c.fade_out;
     return c;
   });
 
