@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-20 (sesión 55)
+last_updated: 2026-07-21 (sesión 56)
 ---
 
 # plugin spectra v0 — State
@@ -231,15 +231,17 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   decode en JS al seleccionar (nueva ruta `/api/media?cue=<id>`). **Ejecutado sesión 54** (9 tasks
   TDD, 10 commits `ac94a61`…`1052a86`; smoke del usuario OK, "está todo ok"). Spec/plan en
   `docs/superpowers/{specs,plans}/2026-07-17-spectra-audio-clip-editor*`
-  - [ ] Diferidos del editor de audio (sesión 53, para no perderlos): (1) zoom + scroll en la
-    onda; (2) loop start / release points sobre la onda; (3) keypoints de automatización de
-    volumen y estéreo (editor completo estilo Reaper); (4) thumbnails de vídeo; (5) onda estéreo
-    L/R (dos pistas apiladas); (6) precomputar peaks al importar (solo si se quieren ondas en
-    librería o filas de cuelist); (7) **fade handles como curva** (sesión 54, petición del usuario
-    tras el smoke): que los handles de fade dibujen la rampa como curva sobre la onda para ver que
-    hacen un fade, y que la forma de la curva sea elegible entre las 3 típicas (ease in / ease out /
-    linear, etc.). El core ya tiene `curve` en las fade cues; falta llevarlo al fade in/out por cue
-    y visualizarlo
+  - [ ] Diferidos del editor de audio (sesión 53, para no perderlos). El usuario decidió (sesión 56)
+    hacer el grupo **A+B en orden 7→5→1→2**: (7 fade curves, 5 estéreo, 1 zoom+scroll, 2 loop points).
+    Estado: (1) zoom + scroll en la onda — PENDIENTE; (2) loop start / release points sobre la onda —
+    PENDIENTE; (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) —
+    fuera del A+B, esfuerzo propio; (4) thumbnails de vídeo — PENDIENTE (grupo C); (5) onda estéreo
+    L/R (dos pistas apiladas) — **PENDIENTE, próximo del A+B**; (6) precomputar peaks al importar (solo
+    si se quieren ondas en librería o filas de cuelist) — PENDIENTE (grupo C); (7) **fade handles como
+    curva — RESUELTO sesión 56** (commits `7d344f8`…`0855b9b`): dropdown de curva por fade en el
+    inspector (4 presets del core) + envelope de la rampa dibujada sobre la onda (baseline al fondo =
+    silencio, como los DAW). UI pura, el engine ya aplicaba `curve`. Spec/plan en
+    `docs/superpowers/{specs,plans}/2026-07-20-spectra-fade-curves*`. Smoke del usuario OKlo
 - [x] Balance L/R de buses — **ejecutado sesión 34** (commit `3e084b2`): `Bus.balance` (-1..+1)
   persistido, aplicado en la mezcla propia del `spectra_bus` (no el balance nativo de OBS: la
   columna gris de las props avanzadas es global de OBS y no nos afecta); slider en el panel de
@@ -339,6 +341,40 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-21 — Sesión 56: fade handles como curva (diferido nº7 del editor de audio)
+
+Primer slice del grupo A+B (orden 7→5→1→2, decisión del usuario) de los 7 diferidos del editor de
+audio. Brainstorming → spec → gap-check spec → plan → gap-check plan → ejecución inline (4 tasks),
+todo en una sesión. UI pura (el backend ya aplicaba `curve` en los fades por-cue). Commits de
+ejecución `5a6e085`…`0855b9b`; spec `7d344f8`/`850c103`, plan `b7f2eb9`/`f40d88b`. Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-20-spectra-fade-curves*`.
+
+- **Diseño**: (A) elegir la forma de `fade_in`/`fade_out` desde el inspector; (B) dibujar la rampa
+  como línea de envelope sobre la onda **intacta** (decisión del usuario: opción envelope, no atenuar
+  la onda — "se ve lo original que es más útil"). 4 presets del core (linear/ease_in/ease_out/s_curve),
+  `custom` no se crea desde UI. Hallazgo clave: el engine y los cue-types **ya aplican** `curve`
+  (`audio_cue.cpp:56`, `video_cue.cpp:70`, `image_cue.cpp:38`, `engine.cpp:608`) → item 7 = UI pura.
+- **Ejecución**: (1) `curves.mjs` puro (`curveValue` espejo de `core/src/curve.cpp` + `envelopePoints`,
+  11 tests node); (2) `Dropdown` de curva por fade en el inspector + fix de que commitear la duración
+  descartaba la curva; (3) envelope en `waveform.js` (`paint` extendido con fades+curvas); (4) sonda
+  `probe_fade_curve.py` PASS + regresión `probe_waveform` PASS + node 80/80.
+- **Gap-checks**: spec — `edit_cue` del dev_server muta (no enlatado), sonda no toca el fixture por
+  defecto, geometría de envelope como función pura (canvas no inspeccionable por DOM), `custom` con
+  objeto `{shape,points}`. plan — hueco crítico: el panel inferior monta SOLO la pestaña activa
+  (Inspector y Waveform mutuamente excluyentes, app.js:579-585) → sonda partida en 2 fases.
+- **Tropiezo en ejecución**: un test de `envelopePoints` asumía un punto de muestreo exacto (`x===500`)
+  que con fades de 700 no cae en la rejilla; reescrito a "ningún punto alcanza el tope". Implementación
+  correcta.
+- **Smoke OK** ("todo ok"). **Dos ajustes post-smoke** (commit `0855b9b`): (a) baseline de la envelope
+  al **fondo** (`y=height·(1−g)`, silencio=−∞ como los DAW) en vez del centro; (b) preservar la curva al
+  arrastrar el handle de fade en el waveform — `onFadeIn`/`onFadeOut` la reseteaban a linear (mismo bug
+  que tenía el inspector). Sonda ampliada con aserción del arrastre (`drag_curve==ease_out`). Redeploy
+  de `curves.mjs`+`waveform.js`, OBS relanzado. **Smoke final OK ("todo está ok").**
+- Deploy: 4 archivos UI (`curves.mjs` nuevo, `waveform.js`, `inspector.js`, `strings.json`) al plugin
+  instalado, sin recompilar dll (servido estático por path, `bridge_routes.cpp:resolve_static`).
+
+**Próximo del grupo A+B: #5 onda estéreo L/R (dos pistas apiladas).**
 
 ### 2026-07-20 — Sesión 55: iconos por tipo de cue ejecutados (columna izquierda)
 
