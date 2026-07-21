@@ -47,6 +47,9 @@ La entrada de caché pasa a `{ status, peaks, channelPeaks, channels, duration }
 - `peaks`: mono (`mixdown`), para la vista de una sola onda. Sin cambios de semántica.
 - `channelPeaks`: array de N `Float32Array`, uno por canal. `channels` = N (nº real).
 - Archivo mono → `channels === 1`, `channelPeaks.length === 1`.
+- **Gap-check:** la entrada de estado `loading` (y `error`) inicializa
+  `channelPeaks: null, channels: 0` para no dejar `undefined`. `WaveformPanel` sale temprano
+  en `loading`/`error`/`none`, así el split solo se evalúa con `status === "ready"`.
 
 `computePeaks` y `mixdown` **no cambian** (se reusa `computePeaks` por canal). Sin lógica
 L/R hardcodeada: son canales genéricos en orden del archivo.
@@ -57,6 +60,12 @@ Nuevo flag booleano `waveformStereo` (default `false` = mono, comportamiento act
 - Añadir a `LAYOUT_DEFAULTS`, `parseLayout` (`o.waveformStereo === true`) y
   `serializeLayout`. Extender `layout.test.mjs` (default false, round-trip true).
 - No toca el modelo del show ni marca dirty (es preferencia de visualización).
+- **Wiring (gap-check):** `WaveformPanel` recibe hoy solo `st=${st}`; el layout vive en
+  `uiState.layout` (app.js), no en `st`. Pasar el flag y el handler como props desde
+  `BottomPanel`, igual que `TimelinePanel` recibe `zoom`/`setZoom` (app.js:580):
+  `stereo=${uiState.layout.waveformStereo}` + `onToggleStereo=${() => setLayout({
+  waveformStereo: !uiState.layout.waveformStereo }, true)}`. `setLayout` ya llama a `draw()`
+  (app.js:37), así el toggle re-renderiza y persiste sin cambios adicionales.
 
 ### C. Render por canal (`waveform.js`)
 
@@ -80,10 +89,14 @@ no (toggle off, o archivo mono), se pinta la vista mono de hoy con `pk.peaks`.
 
 ### D. Control del toggle (`waveform.js` cabecera)
 
-En la cabecera del panel (junto a `wf-title`), un botón/switch que conmuta
-`waveformStereo` en el store y persiste el layout (mismo camino que los toggles de paneles).
+En la cabecera del panel (junto a `wf-title`), un botón/switch que invoca el prop
+`onToggleStereo` (definido en `BottomPanel`, ver sección B). Refleja `stereo` (prop).
 Deshabilitado o atenuado cuando el archivo es mono (`pk.channels < 2`): no hay nada que
 separar. Label desde `strings.json`.
+
+**Gap-check:** `WaveformPanel` devuelve `.wf-empty` (sin cabecera) en `loading`/`error`/
+`none`, así el toggle solo aparece con una onda ya renderizada. Aceptado: el panel entero
+es contextual (aparece solo con audio/vídeo seleccionado). No se mueve al view-group global.
 
 ### E. `strings.json`
 
@@ -92,11 +105,13 @@ separar. Label desde `strings.json`.
 
 ### F. dev_server + sonda
 
-- **Fixture WAV del dev_server:** hoy `/api/media` sirve un WAV mono generado en memoria
-  (sesión 54). Para ejercitar el split hace falta un fixture **estéreo** (2 canales con
-  señal distinta por canal, para distinguir bandas). Verificar la forma real del generador
-  actual antes de tocarlo; si es mono, hacerlo estéreo (o añadir variante) sin regresar
-  `probe_waveform` (que asume el fixture actual — comprobar qué verifica).
+- **Fixture WAV del dev_server:** confirmado mono — `_fixture_wav()` con
+  `setnchannels(1)`, 500 ms, servido como `FIXTURE_WAV` único para todo `/api/media`
+  (`dev_server.py:12-23,274-279`). Pasarlo a **estéreo** (2 canales, señal distinta por
+  canal para distinguir bandas; misma duración 500 ms). No regresa las sondas existentes:
+  `probe_waveform` asevera duración ~500 ms + canvas + 4 handles (no cuenta canales) y
+  `probe_fade_curve` opera en vista mono (toggle off, `mixdown` intacto). Correr **ambas
+  como regresión**. Un solo fixture sirve a todas las sondas.
 - `tools/debug/probe_stereo_waveform.py`: con el fixture estéreo y `waveformStereo` activo,
   verificar que el canvas refleja N bandas. Como el contenido del canvas no es inspeccionable
   por DOM, exponer `canvas.dataset.channels` (nº de bandas dibujadas) y/o
