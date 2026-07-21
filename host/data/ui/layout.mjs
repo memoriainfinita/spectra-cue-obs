@@ -6,6 +6,7 @@ export const LAYOUT_DEFAULTS = {
   bottomHeight: 220, bottomHidden: false,
   buttonsWidth: 360, buttonsHidden: false,
   sidebarWidth: 240, sidebarHidden: false,
+  waveformStereo: false,
 };
 
 const BOTTOM_MIN = 120, BOTTOM_MAX = 500;
@@ -40,6 +41,7 @@ export function parseLayout(raw) {
     buttonsHidden: o.buttonsHidden === true,
     sidebarWidth: clampSidebarWidth(o.sidebarWidth),
     sidebarHidden: o.sidebarHidden === true,
+    waveformStereo: o.waveformStereo === true,
   };
 }
 
@@ -48,6 +50,7 @@ export function serializeLayout(l) {
     bottomHeight: l.bottomHeight, bottomHidden: l.bottomHidden,
     buttonsWidth: l.buttonsWidth, buttonsHidden: l.buttonsHidden,
     sidebarWidth: l.sidebarWidth, sidebarHidden: l.sidebarHidden,
+    waveformStereo: l.waveformStereo,
   });
 }
 

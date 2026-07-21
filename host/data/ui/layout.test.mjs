@@ -26,8 +26,13 @@ test("parseLayout: ignora claves viejas del inspector sin romper", () => {
 });
 test("serializeLayout round-trips through parseLayout", () => {
   const l = { bottomHeight: 300, bottomHidden: false, buttonsWidth: 360, buttonsHidden: false,
-              sidebarWidth: 240, sidebarHidden: false };
+              sidebarWidth: 240, sidebarHidden: false, waveformStereo: true };
   assert.deepEqual(parseLayout(serializeLayout(l)), l);
+});
+test("layout carries waveformStereo, default false", () => {
+  assert.equal(parseLayout(null).waveformStereo, false);
+  const l = parseLayout(JSON.stringify({ waveformStereo: true }));
+  assert.equal(l.waveformStereo, true);
 });
 test("layout carries sidebar width and hidden with defaults", () => {
   const d = parseLayout(null);
