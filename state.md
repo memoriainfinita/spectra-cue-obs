@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-21 (sesión 56)
+last_updated: 2026-07-21 (sesión 57)
 ---
 
 # plugin spectra v0 — State
@@ -236,7 +236,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     Estado: (1) zoom + scroll en la onda — PENDIENTE; (2) loop start / release points sobre la onda —
     PENDIENTE; (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) —
     fuera del A+B, esfuerzo propio; (4) thumbnails de vídeo — PENDIENTE (grupo C); (5) onda estéreo
-    L/R (dos pistas apiladas) — **PENDIENTE, próximo del A+B**; (6) precomputar peaks al importar (solo
+    L/R generalizada a N canales, toggle mono/canales — **RESUELTO sesión 57** (commits
+    `59a4f5f`…`a545051`): peaks por canal en `waveform_data.js`, flag global `waveformStereo` en
+    `layout.mjs`, N bandas apiladas en un canvas único (overlays a altura completa), toggle en la
+    cabecera del panel deshabilitado para archivos mono. UI pura. Spec/plan en
+    `docs/superpowers/{specs,plans}/2026-07-21-spectra-stereo-waveform*`. Smoke del usuario OK;
+    (6) precomputar peaks al importar (solo
     si se quieren ondas en librería o filas de cuelist) — PENDIENTE (grupo C); (7) **fade handles como
     curva — RESUELTO sesión 56** (commits `7d344f8`…`0855b9b`): dropdown de curva por fade en el
     inspector (4 presets del core) + envelope de la rampa dibujada sobre la onda (baseline al fondo =
@@ -374,7 +379,41 @@ ejecución `5a6e085`…`0855b9b`; spec `7d344f8`/`850c103`, plan `b7f2eb9`/`f40d
 - Deploy: 4 archivos UI (`curves.mjs` nuevo, `waveform.js`, `inspector.js`, `strings.json`) al plugin
   instalado, sin recompilar dll (servido estático por path, `bridge_routes.cpp:resolve_static`).
 
-**Próximo del grupo A+B: #5 onda estéreo L/R (dos pistas apiladas).**
+### 2026-07-21 — Sesión 57: onda estéreo/multicanal toggleable (diferido nº5 del editor de audio)
+
+Segundo slice del grupo A+B (orden 7→5→1→2). Brainstorming → spec → gap-check spec → plan →
+gap-check plan → ejecución inline (8 tasks), todo en una sesión. UI pura (el host ya entrega los
+bytes del media por `/api/media`; decode y peaks viven en JS). Commits de ejecución
+`59a4f5f`…`a545051`; spec `d9ecf39`/`5e3e357`, plan `67554a8`/`4220727`. Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-21-spectra-stereo-waveform*`.
+
+- **Diseño**: toggle mono/canales como **preferencia global de UI** (no por-cue), archivo mono →
+  una sola onda, y **generalizado a N canales** (petición del usuario: hay audios de 3+ canales;
+  5.1/7.1 → una banda por canal, alto repartido a partes iguales, sin scroll, el panel es
+  redimensionable). La vista mono actual (`mixdown`) se conserva.
+- **Ejecución**: (1) `channelBands(height,n)` puro en `waveform_peaks.mjs` (geometría de bandas
+  apiladas, `n===1` = geometría mono, 3 tests node); (2) flag `waveformStereo` en `layout.mjs`
+  (default false, persistido); (3) peaks por canal en `waveform_data.js` (`channelPeaks[]` +
+  `channels`, junto al `peaks` mono); (4) `paint` de `waveform.js` reescrito a N bandas en un
+  **canvas único** (overlays —handles/seek/playhead/envelope— a altura completa del stack,
+  separador fino entre bandas, `dataset.view`/`dataset.channels`); (5) wiring del prop desde
+  `BottomPanel` (patrón `zoom`/`setZoom`, `toggleWaveformStereo`→`setLayout`) + strings + CSS;
+  (6) fixture WAV del dev_server pasado a estéreo (L base, R octava a media amplitud); (7) sonda
+  `probe_stereo_waveform.py` PASS + regresiones `probe_waveform`/`probe_fade_curve` PASS + node
+  84/84; (8) deploy 7 archivos UI + smoke.
+- **Gap-checks**: spec — `WaveformPanel` recibe solo `st` (el layout vive en `uiState.layout`) →
+  props desde `BottomPanel`; init de `channelPeaks/channels` en loading/error; el toggle solo con
+  onda lista (panel contextual) + deshabilitado en mono; fixture mono confirmado → pasarlo a
+  estéreo sin regresar sondas. plan — ubicación del helper `toggleWaveformStereo` (hoisting, movido
+  tras `setLayout`).
+- **Tropiezo en ejecución**: `probe_waveform` falló al correrlo encadenado (`&&`) justo tras
+  `probe_stereo` — contención del puerto 8765 (cada sonda arranca su propio dev_server, el teardown
+  no libera el puerto a tiempo). En aislamiento PASS; no era regresión del código.
+- **Smoke del usuario OK ("todo ok").** Deploy: 7 archivos UI (`waveform_peaks.mjs`,
+  `waveform_data.js`, `layout.mjs`, `waveform.js`, `app.js`, `strings.json`, `styles.css`) al plugin
+  instalado, sin recompilar dll, OBS relanzado.
+
+**Próximo del grupo A+B: #1 zoom + scroll en la onda.**
 
 ### 2026-07-20 — Sesión 55: iconos por tipo de cue ejecutados (columna izquierda)
 
