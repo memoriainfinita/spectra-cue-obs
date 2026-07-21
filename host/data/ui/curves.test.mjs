@@ -78,3 +78,18 @@ test("envelopePoints: clamps fades to the window", () => {
   assert.equal(pts[pts.length - 1][0], 1000);
   assert.equal(pts[pts.length - 1][1], 0);
 });
+
+test("envelopePoints: window params rescale x", () => {
+  const args = { inMs: 0, outMs: 1000, fadeInMs: 200, fadeOutMs: 0,
+                 curveIn: "linear", curveOut: "linear",
+                 fileMs: 1000, width: 100, height: 50 };
+  const full = envelopePoints(args);
+  // Same window as the file -> identical to defaults.
+  const same = envelopePoints({ ...args, viewStartMs: 0, viewSpanMs: 1000 });
+  assert.deepEqual(same, full);
+  // Zoomed to [0,500]: x of a given ms doubles (span halved).
+  const zoomed = envelopePoints({ ...args, viewStartMs: 0, viewSpanMs: 500 });
+  const mid = full.find(([x]) => x > 0);
+  const midZ = zoomed.find(([, y], i) => zoomed[i][1] === mid[1]);
+  assert.ok(midZ[0] > mid[0]);
+});

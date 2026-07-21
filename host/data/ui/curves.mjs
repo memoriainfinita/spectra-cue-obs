@@ -32,12 +32,13 @@ export function curveValue(curve, t) {
 // g(ms) = min(fade-in gain, fade-out gain). y = height*(1-g): gain 0 sits at the
 // bottom (silence = -inf), gain 1 at the top, like a DAW fade line.
 export function envelopePoints({ inMs, outMs, fadeInMs, fadeOutMs, curveIn, curveOut,
-                                 fileMs, width, height, samples = 24 }) {
+                                 fileMs, width, height, viewStartMs = 0,
+                                 viewSpanMs = fileMs, samples = 24 }) {
   const win = outMs - inMs;
   if (win <= 0) return [];
   const fi = Math.max(0, Math.min(fadeInMs || 0, win));
   const fo = Math.max(0, Math.min(fadeOutMs || 0, win));
-  const xOf = (ms) => (ms / fileMs) * width;
+  const xOf = (ms) => ((ms - viewStartMs) / viewSpanMs) * width;
   const gIn = (ms) => {
     if (fi <= 0 || ms >= inMs + fi) return 1;
     return curveValue(curveIn, (ms - inMs) / fi);
