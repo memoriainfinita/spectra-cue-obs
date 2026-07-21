@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
+import { channelBands } from "/waveform_peaks.mjs";
 import { requestPeaks } from "/waveform_data.js";
 import { envelopePoints } from "/curves.mjs";
 import { postCmd } from "/api.js";
@@ -19,26 +20,38 @@ export function waveformAvailable(st) {
   return !!cue && (cue.type === "audio" || cue.type === "video");
 }
 
-// Draw peaks to the canvas. Axis = the file (0..durationMs). The region outside
-// [inMs, outMs] is dimmed. The fade envelope (gain over the playing window) is
-// stroked on top, then the playhead. Called from a callback ref on every render.
-function paint(canvas, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs, curveIn, curveOut) {
+// Draw peaks to the canvas. Axis = the file (0..durationMs). In split mode
+// (stereo && >=2 channels) one stacked band per channel is drawn; otherwise a
+// single mono band. The region outside [inMs, outMs] is dimmed. The fade
+// envelope and playhead are stroked full-height over the stack. Called from a
+// callback ref on every render.
+function paint(canvas, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs, curveIn, curveOut, split) {
   const w = canvas.clientWidth, hgt = canvas.clientHeight;
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== hgt) canvas.height = hgt;
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, w, hgt);
-  const peaks = pk.peaks, n = peaks.length / 2, mid = hgt / 2;
   const pxPerMs = w / pk.duration;
   const inPx = inMs * pxPerMs, outPx = outMs * pxPerMs;
-  for (let i = 0; i < n; i++) {
-    const x = (i / n) * w;
-    const mn = peaks[i * 2], mx = peaks[i * 2 + 1];
-    ctx.strokeStyle = (x >= inPx && x <= outPx) ? "#7fb0ff" : "#3a4353";
-    ctx.beginPath();
-    ctx.moveTo(x, mid - mx * mid);
-    ctx.lineTo(x, mid - mn * mid);
-    ctx.stroke();
+  const useSplit = split && pk.channels >= 2 && pk.channelPeaks;
+  const lanes = useSplit ? pk.channelPeaks : [pk.peaks];
+  const bands = channelBands(hgt, lanes.length);
+  for (let li = 0; li < lanes.length; li++) {
+    const peaks = lanes[li], n = peaks.length / 2;
+    const mid = bands[li].mid, half = bands[li].half;
+    for (let i = 0; i < n; i++) {
+      const x = (i / n) * w;
+      const mn = peaks[i * 2], mx = peaks[i * 2 + 1];
+      ctx.strokeStyle = (x >= inPx && x <= outPx) ? "#7fb0ff" : "#3a4353";
+      ctx.beginPath();
+      ctx.moveTo(x, mid - mx * half);
+      ctx.lineTo(x, mid - mn * half);
+      ctx.stroke();
+    }
+    if (useSplit && li < lanes.length - 1) {   // thin separator between channels
+      ctx.strokeStyle = "#2a323e";
+      ctx.beginPath(); ctx.moveTo(0, mid + half); ctx.lineTo(w, mid + half); ctx.stroke();
+    }
   }
   const env = envelopePoints({ inMs, outMs, fadeInMs, fadeOutMs, curveIn, curveOut,
                                fileMs: pk.duration, width: w, height: hgt });
@@ -59,9 +72,11 @@ function paint(canvas, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs, curveIn
     ctx.strokeStyle = "#ffd479";
     ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, hgt); ctx.stroke();
   }
+  canvas.dataset.view = useSplit ? "split" : "mono";
+  canvas.dataset.channels = String(pk.channels);
 }
 
-export function WaveformPanel({ st }) {
+export function WaveformPanel({ st, stereo, onToggleStereo }) {
   const cue = findCue(st.show, st.playheads[st.activeListId]);
   if (!cue) return null;
   const pk = requestPeaks(cue.id, cue.target);
@@ -153,10 +168,15 @@ export function WaveformPanel({ st }) {
 
   const onCanvas = (node) => {
     if (node) paint(node, pk, inMs, outMs, playheadMs, fadeInMs, fadeOutMs,
-                    cue.fade_in?.curve, cue.fade_out?.curve);
+                    cue.fade_in?.curve, cue.fade_out?.curve, stereo);
   };
   return html`<div class="wf">
-    <div class="wf-title">${cue.number}${cue.name ? " " + cue.name : ""}</div>
+    <div class="wf-head">
+      <span class="wf-title">${cue.number}${cue.name ? " " + cue.name : ""}</span>
+      <button class=${"wf-toggle " + (stereo ? "on" : "off")}
+        disabled=${pk.channels < 2}
+        onClick=${onToggleStereo}>${stereo ? S.wf_channels : S.wf_mono}</button>
+    </div>
     <div class="wf-lane" onPointerDown=${onSeek}>
       <canvas class="wf-canvas" ref=${onCanvas}></canvas>
       <span class="wf-handle wf-in" style=${`left:${pct(inMs)}`} onPointerDown=${onIn}></span>
