@@ -44,3 +44,52 @@ export function channelBands(height, n) {
   for (let i = 0; i < n; i++) out.push({ mid: bandH * i + bandH / 2, half: bandH / 2 });
   return out;
 }
+
+// Downsample mono samples over [startSample, endSample) to `buckets` [min,max]
+// pairs. Indices are clamped to [0, mono.length]. Empty range or buckets<=0 ->
+// zeros. computePeaks(mono, b) === computePeaksRange(mono, 0, mono.length, b).
+export function computePeaksRange(mono, startSample, endSample, buckets) {
+  const out = new Float32Array(buckets * 2);
+  if (buckets <= 0) return out;
+  const s0 = Math.max(0, Math.min(mono.length, Math.floor(startSample)));
+  const s1 = Math.max(0, Math.min(mono.length, Math.floor(endSample)));
+  const span = s1 - s0;
+  if (span <= 0) return out;
+  const per = span / buckets;
+  for (let b = 0; b < buckets; b++) {
+    const start = s0 + Math.floor(b * per);
+    const end = Math.min(s1, s0 + Math.floor((b + 1) * per));
+    let mn = 0, mx = 0, seen = false;
+    for (let i = start; i < end; i++) {
+      const v = mono[i];
+      if (!seen) { mn = mx = v; seen = true; }
+      else { if (v < mn) mn = v; if (v > mx) mx = v; }
+    }
+    out[b * 2] = mn; out[b * 2 + 1] = mx;
+  }
+  return out;
+}
+
+// New visible window after applying `factor` (>1 zoom in, <1 zoom out) while
+// keeping `anchorMs` at the same relative x. Not clamped: callers compose
+// clampWindow(zoomWindow(...)).
+export function zoomWindow({ startMs, endMs }, fileMs, factor, anchorMs) {
+  const span = endMs - startMs;
+  const newSpan = span / factor;
+  const rel = span > 0 ? (anchorMs - startMs) / span : 0;
+  const s = anchorMs - rel * newSpan;
+  return { startMs: s, endMs: s + newSpan };
+}
+
+// Force 0 <= startMs < endMs <= fileMs with minWinMs <= span <= fileMs. On
+// overflow the window is anchored to the nearest edge, preserving the span.
+export function clampWindow({ startMs, endMs }, fileMs, minWinMs) {
+  let span = endMs - startMs;
+  if (span > fileMs) span = fileMs;
+  if (span < minWinMs) span = Math.min(minWinMs, fileMs);
+  let s = startMs;
+  if (s < 0) s = 0;
+  if (s + span > fileMs) s = fileMs - span;
+  if (s < 0) s = 0;
+  return { startMs: s, endMs: s + span };
+}
