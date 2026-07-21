@@ -13,10 +13,15 @@ def _fixture_wav(ms=500, hz=8000, freq=220):
     n = int(hz * ms / 1000)
     buf = io.BytesIO()
     w = wave.open(buf, "wb")
-    w.setnchannels(1); w.setsampwidth(2); w.setframerate(hz)
-    w.writeframes(b"".join(
-        struct.pack("<h", int(0.6 * 32767 * math.sin(2 * math.pi * freq * i / hz)))
-        for i in range(n)))
+    w.setnchannels(2); w.setsampwidth(2); w.setframerate(hz)
+    frames = bytearray()
+    for i in range(n):
+        # Left: base tone. Right: octave up at half amplitude, so the two lanes
+        # are visibly different in split view.
+        left = int(0.6 * 32767 * math.sin(2 * math.pi * freq * i / hz))
+        right = int(0.3 * 32767 * math.sin(2 * math.pi * freq * 2 * i / hz))
+        frames += struct.pack("<hh", left, right)
+    w.writeframes(bytes(frames))
     w.close()
     return buf.getvalue()
 
