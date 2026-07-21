@@ -390,7 +390,7 @@ Verified by the CDP probe in Task 7.
 
 - [ ] **Step 1: Add the toggle helper**
 
-In `host/data/ui/app.js`, next to `setZoom` (around line 33), add:
+In `host/data/ui/app.js`, immediately after the `setLayout` function (ends line 38), add:
 
 ```javascript
 function toggleWaveformStereo() {
