@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-22 (sesión 60)
+last_updated: 2026-07-22 (sesión 61)
 ---
 
 # plugin spectra v0 — State
@@ -363,12 +363,66 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   El modelo de botones/triggers/cue-type ya lo soporta en cuanto se registre el cue-type (el spec de Action
   Buttons lo dejó explícitamente "Fuera", territorio §7/Plan 4). Relacionado con "ejes de extensibilidad".
   Recuperado del diseño en la revisión del 2026-07-20
+- [ ] **Choke groups / exclusividad (no es de QLab, idea del usuario 2026-07-22)** — modo donde
+  disparar un miembro corta los otros vivos del conjunto (exclusividad estilo drum pads / sample
+  fingering). Uso principal pensado: **Action Buttons** usados como pads de percusión. Los group
+  modes actuales (`none`/`timeline`/`start_first_enter`/`start_first_exit`/`playlist`) no cubren
+  choke. Sin spec/plan/código; decidir si vive como group mode nuevo, como flag de button set, o ambos
+- [ ] **Nuevos cue-types afines de QLab (investigados 2026-07-22, `docs/investigacion-hallazgos-3.md`)** —
+  altos en valor y fáciles en OBS: **Camera cue** (fuente dshow/webcam en vivo), **Text cue** (fuente de
+  texto), **Mic cue** (entrada de micro en vivo enrutada a buses). Sin spec/plan/código. Camera y Text
+  son casi triviales sobre el motor de sources; Mic es afín al modelo de audio/buses ya existente
+- [ ] **Corner-pin / keystone de una superficie de vídeo (recomendado, `investigacion-hallazgos-3.md` §C/D)** —
+  warp de las 4 esquinas para proyección en superficies no perpendiculares. Vía filtro shader
+  (`obs-shaderfilter` de exeldro o StreamFX 3D Transform), NO toca el modelo de cue (1 cue = 1 source con
+  warp). Mejor relación valor/coste del mapping de vídeo. Sin spec/plan/código
+- [ ] **Multi-surface — IDEA PARADA (no en cola), `investigacion-hallazgos-3.md` §D)** — mismo vídeo en N
+  geometrías independientes dentro del program. Viable (N regiones de render con transform propio) pero
+  rompe "1 cue = 1 geometría" y es de nicho. Decisión del usuario 2026-07-22: no comprometer; retomar solo
+  ante necesidad real. **Multi-device DESCARTADO** (OBS ya es la capa de salida; no encaja)
+- [ ] **Familia action/integration restante de QLab (`investigacion-hallazgos-3.md` §E/F)** — solapa con
+  §7/Plan 4: Light/DMX, MIDI File, Timecode, Script (automatización), y los de control GoTo/Target/Wait/Memo
+  (Devamp ya hecho s59; Arm existe en core `cue.armed`). Sin priorizar; paraguas para no perderlos
 - [x] `play_count` finito (N>1): **fundido con "Loop desde el in-point"**, ejecutado sesión 45 (ver
   la entrada de arriba). El motor lo cuenta vía `media_ended`, no lo necesita de ffmpeg
 
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-22 — Sesión 61: gap-check roadmap + features de QLab no cubiertas (investigación 3)
+
+Sesión de análisis, sin código. Arranca leyendo `state.md`; deriva a revisar el roadmap y qué queda
+diseñado por implementar.
+
+- **Roadmap**: confirmado en `.archive/state-history-2026-07.md` (sesión 4) que eran **4 planes
+  secuenciales** (core / host / bridge+UI / control externo). **No hay Plan 5**: el Plan 4 (§7 control
+  externo, MIDI/OSC) es el último. Todo lo posterior fueron slices de gap-check, no planes numerados.
+- **Gap-check dominio QLab (inv 1 y 2)**: todo implementado o en TODO. Verificado en código que faltaba
+  confirmar: fill modes fit/fill/stretch **sí existen** (`enum FillMode` en `obs_backend.h`, en host no
+  en core — por eso un grep a core dio vacío); campo `notes` existe (`cue.h:65`); arm/disarm existe en
+  core (`cue.armed`). Curvas de fade separadas subida/bajada: **subsumido en los keypoints** (decisión
+  del usuario), sin TODO propio; los fades actuales (modos + tiempos) se quedan como están.
+- **Choke groups**: idea del usuario (no es de QLab). Exclusividad estilo drum pads para Action Buttons.
+  Apuntado como TODO nuevo. Decidir si group mode nuevo, flag de button set, o ambos.
+- **Investigación 3** (`docs/investigacion-hallazgos-3.md`, nueva): el usuario detecta que las
+  investigaciones 1/2 no barrieron todo QLab. Búsquedas web (docs oficiales v5 + foros/GitHub OBS):
+  - **Modelo de vídeo QLab v5**: jerarquía Stage → Region → Output Route → Device; stages ilimitados;
+    cues targetean stages no devices; warp Perspective/Linear/Bézier; edge blending; masking; per-region
+    warping. Spectra hoy = un stage con una region rectangular sin warp.
+  - **Viabilidad OBS**: corner-pin viable (shader `obs-shaderfilter`/StreamFX); bézier/mesh y edge-blend
+    difíciles (shader propio); masking viable (filtro nativo); multi-device no encaja (OBS ya es la capa
+    de salida); multi-surface viable pero complejo.
+  - **Tipos de cue v5**: ~20 (Audio, Mic, Video, Camera, Text, Light, Network, MIDI, MIDI File, Timecode,
+    Group, Start/Stop/Pause/Load/Reset, Devamp, GoTo, Target, Arm, Disarm, Wait, Memo, Script).
+- **Decisiones del usuario**: multi-device **descartado**; corner-pin de una superficie **recomendado**
+  (mejor valor/coste, filtro shader, no toca el modelo de cue); multi-surface **idea parada** (sin cola);
+  nuevos cue-types afines **Camera/Text/Mic** a TODO (fáciles en OBS, altos en valor); familia
+  action/integration restante (Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo) bajo el
+  paraguas §7/Plan 4.
+- **5 TODOs nuevos** en `state.md`: choke groups, cue-types afines, corner-pin, multi-surface parado +
+  multi-device descartado, familia action/integration.
+- Sin cambios de código; árbol solo con `state.md` + `docs/investigacion-hallazgos-3.md`.
 
 ### 2026-07-22 — Sesión 60: gap-check diseño vs código, `preserve_pitch` eliminado
 
