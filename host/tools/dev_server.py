@@ -373,7 +373,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 # without touching the default fixture. entries: [{cue_id,paused?}].
                 entries = cmd.get("entries", [])
                 SNAPSHOT["live"] = [{"cue_id": e["cue_id"], "state": "running",
-                                     "paused": e.get("paused", False)} for e in entries]
+                                     "paused": e.get("paused", False),
+                                     "vamping": e.get("vamping", False)} for e in entries]
                 TICK_IDS[:] = [e["cue_id"] for e in entries
                                if not e.get("paused") and e["cue_id"] in SNAPSHOT["durations"]]
                 GENERATION += 1
@@ -394,6 +395,14 @@ class H(http.server.SimpleHTTPRequestHandler):
                 SNAPSHOT["live"] = [l for l in SNAPSHOT["live"] if l.get("cue_id") != cid]
                 if cid in TICK_IDS:
                     TICK_IDS.remove(cid)
+                GENERATION += 1
+            elif cmd.get("cmd") == "devamp_cue":
+                # Leaving the loop clears the vamping flag; the row's devamp
+                # button disappears (mirrors the cue_devamped event in store.js).
+                cid = cmd.get("cue_id", "")
+                for l in SNAPSHOT["live"]:
+                    if l.get("cue_id") == cid:
+                        l["vamping"] = False
                 GENERATION += 1
             elif cmd.get("cmd") in ("pause", "resume"):
                 paused = cmd.get("cmd") == "pause"
