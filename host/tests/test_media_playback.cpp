@@ -339,3 +339,78 @@ TEST_CASE("a single-play cue ends at its out-point by position", "[media_playbac
     mp.update(10ms);
     REQUIRE(finished == 1);
 }
+
+TEST_CASE("devamp leaves the loop and the tail ends at the out-point", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.out_ms = 9000ms;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+
+    mp.devamp();
+    REQUIRE_FALSE(mp.vamping());
+
+    obs.rec(h)->time = 6100ms;
+    mp.update(10ms);
+    REQUIRE(obs.rec(h)->time == 6100ms);     // no jump back: playing the tail
+    REQUIRE(finished == 0);
+
+    obs.rec(h)->time = 9000ms;
+    mp.update(20ms);
+    REQUIRE(finished == 1);                   // out-point ends the cue
+
+    obs.rec(h)->time = 9500ms;
+    mp.update(30ms);
+    REQUIRE(finished == 1);                   // guarded by done_
+}
+
+TEST_CASE("devamp on a non-vamping instance is a no-op", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav";
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    mp.devamp();
+    REQUIRE_FALSE(mp.vamping());
+}
+
+TEST_CASE("devamped region cue with no explicit out ends at the file end", "[media_playback]") {
+    // Region, infinite, out empty -> tail plays to file end; media_ended must
+    // end the cue, not restart it.
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms;   // out empty
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    mp.devamp();
+    obs.end_media(mp.handle());   // file reached its end
+    mp.update(10ms);
+    REQUIRE(finished == 1);       // ended, not restarted
+}
+
+TEST_CASE("seeking past the loop end implicitly devamps", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.out_ms = 9000ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    REQUIRE(mp.vamping());
+    mp.seek(7000ms);              // playback time; start_ms_ is 0 here
+    REQUIRE_FALSE(mp.vamping());  // dragged into the tail: do not yank back
+}
+
+TEST_CASE("seeking inside the loop keeps vamping", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    mp.seek(3000ms);
+    REQUIRE(mp.vamping());
+}

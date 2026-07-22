@@ -79,6 +79,9 @@ public:
     // real file position, consistent with apply_in_point.
     void seek(spectra::Ms t) {
         if (!handle_) return;
+        // Landing past the loop end is an implicit devamp: the operator asked to
+        // be in the tail, so do not yank playback back into the region.
+        if (vamping_ && t + start_ms_ >= loop_end_) vamping_ = false;
         bool was_paused = paused_;
         obs_.pause_backing(handle_);
         obs_.seek_media(handle_, t + start_ms_);
