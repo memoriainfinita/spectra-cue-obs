@@ -235,6 +235,7 @@ Cue cue_from_json(const nlohmann::json& j) {
     c.pre_wait = Ms{j.value("pre_wait_ms", 0)};
     if (j.contains("duration_ms")) c.duration_override = Ms{j["duration_ms"].get<int64_t>()};
     c.post_wait = Ms{j.value("post_wait_ms", 0)};
+    // (media out-point migration runs after params load, below)
     c.next_action = next_action_from(j.value("next_action", "do_nothing"));
     c.retrigger = retrigger_from(j.value("retrigger", "restart"));
     c.armed = j.value("armed", true);
@@ -246,6 +247,18 @@ Cue cue_from_json(const nlohmann::json& j) {
     for (const auto& child : j.value("children", nlohmann::json::array()))
         c.children.push_back(cue_from_json(child));
     c.params = j.value("params", nlohmann::json::object());
+    // Schema migration: media cues stored their out-point as the duration
+    // override. The out is a media property (symmetric with media_in_ms), and
+    // an override also schedules a hard stop that would cut a looping cue, so
+    // it moves into params. duration_ms was a length from the in-point;
+    // media_out_ms is an absolute file position, so the in-point is added back.
+    if ((c.type == "audio" || c.type == "video") && c.duration_override) {
+        if (!c.params.contains("media_out_ms")) {
+            c.params["media_out_ms"] =
+                c.duration_override->count() + c.params.value("media_in_ms", 0);
+        }
+        c.duration_override.reset();
+    }
     return c;
 }
 

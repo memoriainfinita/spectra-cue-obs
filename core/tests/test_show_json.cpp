@@ -75,7 +75,11 @@ TEST_CASE("show json round-trip preserves everything but execution state", "[sho
     REQUIRE(a.type == "audio");
     REQUIRE(a.target == "C:/media/intro.wav");
     REQUIRE(a.pre_wait == 250ms);
-    REQUIRE(a.duration_override == 5000ms);
+    // A media cue's out-point migrates out of duration_override into
+    // media_out_ms on load (spec 2026-07-21): the override would otherwise
+    // schedule a hard stop that cuts a looping cue.
+    REQUIRE_FALSE(a.duration_override.has_value());
+    REQUIRE(a.params.value("media_out_ms", 0) == 5000);
     REQUIRE(a.post_wait == 100ms);
     REQUIRE(a.next_action == NextAction::trigger_after_end);
     REQUIRE(a.retrigger == RetriggerPolicy::new_instance);
@@ -93,6 +97,49 @@ TEST_CASE("show json round-trip preserves everything but execution state", "[sho
     const Cue& plain = r.lists[0].cues[0];
     REQUIRE_FALSE(plain.playlist_repeat);   // default stays false
     REQUIRE_FALSE(plain.playlist_shuffle);
+}
+
+TEST_CASE("legacy media out migrates from duration_ms to media_out_ms", "[show_json]") {
+    Show s;
+    CueList list;
+    list.id = "l";
+    Cue a = Cue::make("1", "audio");
+    a.target = "a.wav";
+    a.duration_override = 5000ms;
+    a.params = {{"media_in_ms", 2000}};
+    list.cues.push_back(a);
+    s.lists.push_back(list);
+    s.active_list_id = "l";
+
+    auto result = show_from_json(show_to_json(s));
+    REQUIRE(result.ok);
+    const Cue& c = result.show.lists[0].cues[0];
+    REQUIRE(c.params.value("media_out_ms", 0) == 7000);   // 5000 length + 2000 in
+    REQUIRE_FALSE(c.duration_override.has_value());
+}
+
+TEST_CASE("media out migration is idempotent and spares non-media cues", "[show_json]") {
+    Show s;
+    CueList list;
+    list.id = "l";
+    Cue a = Cue::make("1", "audio");
+    a.target = "a.wav";
+    a.duration_override = 5000ms;
+    a.params = {{"media_out_ms", 9000}};   // already migrated
+    Cue img = Cue::make("2", "image");
+    img.target = "i.png";
+    img.duration_override = 3000ms;
+    list.cues.push_back(a);
+    list.cues.push_back(img);
+    s.lists.push_back(list);
+    s.active_list_id = "l";
+
+    auto result = show_from_json(show_to_json(s));
+    REQUIRE(result.ok);
+    const Cue& c = result.show.lists[0].cues[0];
+    REQUIRE(c.params.value("media_out_ms", 0) == 9000);   // untouched
+    REQUIRE_FALSE(c.duration_override.has_value());        // still dropped
+    REQUIRE(result.show.lists[0].cues[1].duration_override == 3000ms);  // image keeps it
 }
 
 TEST_CASE("unknown cue-type and unknown fields survive intact", "[show_json]") {
