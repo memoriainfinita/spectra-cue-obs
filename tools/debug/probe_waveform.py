@@ -3,7 +3,7 @@
 #   - select c1 (audio) -> boton "Waveform" en .bottom-tabs; select g1 (grupo) -> sin boton
 #   - abrir la pestana -> tras decode async, .wf-canvas + los 4 .wf-handle renderizan
 #   - arrastrar .wf-in a la derecha  -> edit_cue con params.media_in_ms > 0
-#   - arrastrar .wf-out a la izquierda -> edit_cue con duration_ms menor que el eje del archivo
+#   - arrastrar .wf-out a la izquierda -> edit_cue con params.media_out_ms menor que el eje del archivo
 #   - arrastrar .wf-fadein a la derecha -> edit_cue con fade_in.duration_ms > 0
 #   - clicar a media onda en .wf-lane -> seek_cue con position_ms > 0
 #   - sin errores de pagina
@@ -183,12 +183,12 @@ def main():
         out["in_media"] = (lp.get("cue") or {}).get("params", {}).get("media_in_ms")
         errs += ev(ws, "window.__errs") or []
 
-        # A4: drag out-point left -> duration_ms below the file axis (~500ms fixture).
+        # A4: drag out-point left -> media_out_ms below the file axis (~500ms fixture).
         nav_fresh(ws, "c1", reset=True); open_wf(ws)
         drag(ws, ".wf-handle.wf-out", -100); time.sleep(0.3)
         lp = lastpost()
         out["out_lastpost"] = lp.get("cmd")
-        out["out_duration"] = (lp.get("cue") or {}).get("duration_ms")
+        out["out_duration"] = (lp.get("cue") or {}).get("params", {}).get("media_out_ms")
         errs += ev(ws, "window.__errs") or []
 
         # A5: drag fade-in right -> fade_in.duration_ms > 0.

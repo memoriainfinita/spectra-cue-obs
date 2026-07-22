@@ -109,8 +109,11 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
 
   const fileMs = pk.duration;
   const inMs = (cue.params && cue.params.media_in_ms) || 0;
+  // Out-point is a media param (spec 2026-07-21). Legacy fallback: a show not
+  // yet migrated reports its window through the snapshot durations.
+  const paramOut = cue.params && cue.params.media_out_ms;
   const durMs = st.durations[cue.id] || 0;
-  const outMs = Math.min(fileMs, inMs + durMs);
+  const outMs = Math.min(fileMs, paramOut != null ? paramOut : inMs + durMs);
   const winMs = outMs - inMs;                 // playing window on the file axis
   const fadeInMs = cue.fade_in ? cue.fade_in.duration_ms : 0;
   const fadeOutMs = cue.fade_out ? cue.fade_out.duration_ms : 0;
@@ -143,16 +146,18 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
 
   const clampMs = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-  // Left handle: pinned in-point. Out edge fixed -> duration compensates.
+  // Left handle: pinned in-point. Out edge fixed -> only the in moves.
   const onIn = (e) => drag(e, (dMs) => {
     const ni = clampMs(inMs + dMs, 0, outMs - 100);
-    return { ...cue, duration_ms: outMs - ni,
-             params: { ...(cue.params || {}), media_in_ms: Math.round(ni) } };
+    return { ...cue,
+             params: { ...(cue.params || {}), media_in_ms: Math.round(ni),
+                       media_out_ms: Math.round(outMs) } };
   });
-  // Right handle: out-point -> duration.
+  // Right handle: out-point.
   const onOut = (e) => drag(e, (dMs) => {
     const no = clampMs(outMs + dMs, inMs + 100, fileMs);
-    return { ...cue, duration_ms: Math.round(no - inMs) };
+    return { ...cue,
+             params: { ...(cue.params || {}), media_out_ms: Math.round(no) } };
   });
   // Fade handles: length clamped to the playing window. Preserve the curve so
   // dragging the marker does not reset the shape to linear.
