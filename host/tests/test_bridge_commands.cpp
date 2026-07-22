@@ -153,6 +153,15 @@ TEST_CASE("pause_cue and resume_cue act on a single live cue") {
     REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "resume_cue"}}).ok);   // missing cue_id
 }
 
+TEST_CASE("devamp_cue reaches the engine and validates the cue_id") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<HoldType>());
+    f.engine.load_show(hold_cue_show());
+    apply_command(f.ctx, {{"cmd", "play_cue"}, {"cue_id", "c1"}});
+    REQUIRE(apply_command(f.ctx, {{"cmd", "devamp_cue"}, {"cue_id", "c1"}}).ok);
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "devamp_cue"}}).ok);   // missing cue_id
+}
+
 TEST_CASE("go and panic are accepted") {
     EngineFixture f;
     f.engine.load_show(two_cue_show());

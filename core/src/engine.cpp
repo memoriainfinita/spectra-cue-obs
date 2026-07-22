@@ -952,7 +952,8 @@ EngineSnapshot Engine::snapshot() const {
     EngineSnapshot snap;
     for (const auto& l : live_)
         if (l->state != CueState::done)
-            snap.live.push_back({l->cue_id, l->state, l->paused});
+            snap.live.push_back({l->cue_id, l->state, l->paused,
+                                 l->media && l->media->vamping()});
     for (const auto& list : show_.lists)
         snap.playheads.emplace_back(list.id, list.playhead_cue_id);
     snap.active_list_id = show_.active_list_id;

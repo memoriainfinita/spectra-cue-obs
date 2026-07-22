@@ -47,7 +47,8 @@ export function createStore() {
     applySnapshot(snap) {
       const live = {};
       for (const l of snap.live)
-        live[l.cue_id] = { state: l.state, paused: l.paused, progress: 0, position: 0 };
+        live[l.cue_id] = { state: l.state, paused: l.paused, vamping: !!l.vamping,
+                           progress: 0, position: 0 };
       state = {
         ...state,
         show: snap.show,
@@ -92,6 +93,9 @@ export function createStore() {
           break;
         case "cue_resumed":
           if (live[ev.cue_id]) live[ev.cue_id] = { ...live[ev.cue_id], paused: false };
+          break;
+        case "cue_devamped":
+          if (live[ev.cue_id]) live[ev.cue_id] = { ...live[ev.cue_id], vamping: false };
           break;
         case "cue_broken": {
           const b = new Set(broken); b.add(ev.cue_id);

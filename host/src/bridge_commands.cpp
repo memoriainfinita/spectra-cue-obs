@@ -137,6 +137,12 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             engine.resume(id);
             return {true, {}};
         }
+        if (cmd == "devamp_cue") {
+            std::string id = need_cue();
+            if (id.empty()) return {false, "missing cue_id"};
+            engine.devamp(id);
+            return {true, {}};
+        }
         if (cmd == "add_cue") {
             std::string type = body.value("type", std::string());
             if (type.empty()) return {false, "missing type"};

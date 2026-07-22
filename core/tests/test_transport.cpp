@@ -274,6 +274,18 @@ TEST_CASE("devamp with no live instance is a no-op", "[transport]") {
     REQUIRE(f.fake->created.empty());
 }
 
+TEST_CASE("snapshot reports a vamping instance", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    f.engine.trigger(a.id);
+    f.fake->created[0]->vamping_flag = true;
+    auto snap = f.engine.snapshot();
+    auto it = std::find_if(snap.live.begin(), snap.live.end(),
+                           [&](const LiveInfo& l) { return l.cue_id == a.id; });
+    REQUIRE(it != snap.live.end());
+    REQUIRE(it->vamping);
+}
+
 TEST_CASE("second panic during the panic fade hard-cuts", "[transport]") {
     Fixture f;
     Cue& a = f.add_cue("1");

@@ -49,7 +49,8 @@ nlohmann::json snapshot_json(spectra::Engine& engine, const SessionState* sessio
     for (const auto& l : snap.live)
         j["live"].push_back({{"cue_id", l.cue_id},
                              {"state", state_name(l.state)},
-                             {"paused", l.paused}});
+                             {"paused", l.paused},
+                             {"vamping", l.vamping}});
     j["playheads"] = nlohmann::json::object();
     for (const auto& [list_id, cue_id] : snap.playheads) j["playheads"][list_id] = cue_id;
     j["active_list_id"] = snap.active_list_id;

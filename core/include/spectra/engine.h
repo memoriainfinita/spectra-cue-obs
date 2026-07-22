@@ -29,6 +29,7 @@ struct LiveInfo {
     std::string cue_id;
     CueState state;
     bool paused;
+    bool vamping{false};
 };
 
 // Full engine state for a reconnecting UI (spec §5).
