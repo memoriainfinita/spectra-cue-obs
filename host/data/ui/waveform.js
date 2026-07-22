@@ -270,14 +270,14 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
       <canvas class="wf-canvas" ref=${onCanvas}></canvas>
       ${looping && html`<span class="wf-loop-region"
         style=${`left:${pct(loopStartMs)};width:${((loopEndMs - loopStartMs) / spanMs) * 100}%`}></span>`}
-      ${looping && html`<span class="wf-handle wf-loopstart"
-        style=${`left:${pct(loopStartMs)}`} onPointerDown=${onLoopStart}></span>`}
-      ${looping && html`<span class="wf-handle wf-loopend"
-        style=${`left:${pct(loopEndMs)}`} onPointerDown=${onLoopEnd}></span>`}
       <span class="wf-handle wf-in" style=${`left:${pct(inMs)}`} onPointerDown=${onIn}></span>
       <span class="wf-handle wf-out" style=${`left:${pct(outMs)}`} onPointerDown=${onOut}></span>
       <span class="wf-handle wf-fadein" style=${`left:${pct(inMs + fadeInMs)}`} onPointerDown=${onFadeIn}></span>
       <span class="wf-handle wf-fadeout" style=${`left:${pct(outMs - fadeOutMs)}`} onPointerDown=${onFadeOut}></span>
+      ${looping && html`<span class="wf-handle wf-loopstart"
+        style=${`left:${pct(loopStartMs)}`} onPointerDown=${onLoopStart}></span>`}
+      ${looping && html`<span class="wf-handle wf-loopend"
+        style=${`left:${pct(loopEndMs)}`} onPointerDown=${onLoopEnd}></span>`}
     </div>
     <div class="wf-scroll">
       <span class="wf-scroll-thumb" style=${`left:${(v.startMs / fileMs) * 100}%;width:${(spanMs / fileMs) * 100}%`}

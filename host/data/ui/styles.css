@@ -320,4 +320,7 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
 .wf-fadein, .wf-fadeout { top: 0; bottom: 60%; background: rgba(255,212,121,0.6); }
 .wf-loop-region { position: absolute; top: 0; bottom: 0; z-index: 1;
   background: rgba(120,220,160,0.12); pointer-events: none; }
-.wf-loopstart, .wf-loopend { background: rgba(120,220,160,0.7); }
+/* Loop handles sit in the bottom band and paint above in/out so they stay
+   visible even when the region defaults to the full [in, out] window. */
+.wf-loopstart, .wf-loopend { top: 55%; bottom: 0; z-index: 3;
+  background: rgba(90,225,150,0.95); }
