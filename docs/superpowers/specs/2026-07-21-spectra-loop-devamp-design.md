@@ -94,6 +94,12 @@ Consecuencias:
 
 - `engine.cpp:542` no se toca. Como el out ya no escribe el override, no hay nada que
   cortocircuite: una cue en loop reporta `nullopt` y el vamp sobrevive solo.
+- **Corrección al escribir el plan**: el override no solo cortocircuita la duración, además hace
+  que el engine **programe una parada dura** (`engine.cpp:254-255`,
+  `timeline_.schedule_in(*cue.duration_override, ...)`). Refuerza que el out debe salir de ahí: sin
+  eso, ni siquiera un `duration_of` indefinido salvaría el vamp. Y obliga a matizar "el core no se
+  toca": la migración de esquema vive en `show_io.cpp:236`, que es donde ya viven las de su clase.
+  Lo que se evita es lo importante — el core sigue sin conocer el concepto de vamp.
 - Un solo campo, sin lógica condicional en el handle ni migración por toggle.
 - Se deshace un atajo: hoy el out lo hace cumplir el reloj de `elapsed` del engine, no el media.
   Derivado del param, pasa a ser una propiedad del clip, que es lo que es. La nota de la sesión 25

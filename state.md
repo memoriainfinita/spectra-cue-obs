@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-21 (sesión 58)
+last_updated: 2026-07-22 (sesión 59)
 ---
 
 # plugin spectra v0 — State
@@ -238,7 +238,18 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     selección en `draw`), peaks recomputados por rango desde muestras crudas retenidas (memoizados),
     rueda (zoom al cursor) + botones +/− + barra de scroll + shift-rueda. UI pura. Spec/plan en
     `docs/superpowers/{specs,plans}/2026-07-21-spectra-waveform-zoom*`. Smoke del usuario OK;
-    (2) loop start / release points sobre la onda — PENDIENTE; (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) —
+    (2) loop start / release points sobre la onda — **RESUELTO sesión 59** (17 tasks TDD, 18 commits
+    `172a153`…`d64710b`): región de loop (loop_start_ms/loop_end_ms, ms absolutos) + verbo devamp
+    estilo QLab. Parte A: out-point migrado de `duration_override` a `media_out_ms` (era la sede del
+    out desde s25 por atajo; el override programaba una parada dura que mataba el vamp), migración de
+    esquema en `show_io.cpp`, duración derivada de `media_out−media_in`. Parte B: el host dirige el
+    loop por posición (`MediaPlayback::update` sondea `media_time`, salta a loop_start al pasar
+    loop_end); `devamp()` baja la bandera → sigue a la cola hasta el out; `Engine::devamp` +
+    `cue_devamped` + acción `devamp` en cue control + comando `devamp_cue`; flag `vamping` de core a
+    UI (LiveInfo→snapshot→store); handles de loop + sombreado en la onda, botón ⤼ en Active Cues.
+    Spec/plan en `docs/superpowers/{specs,plans}/2026-07-21-spectra-loop-devamp*`. Smoke del usuario
+    OK tras fix del render de handles (nacían sobre in/out y tapados → banda inferior, verdes,
+    encima); (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) —
     fuera del A+B, esfuerzo propio; (4) thumbnails de vídeo — PENDIENTE (grupo C); (5) onda estéreo
     L/R generalizada a N canales, toggle mono/canales — **RESUELTO sesión 57** (commits
     `59a4f5f`…`a545051`): peaks por canal en `waveform_data.js`, flag global `waveformStereo` en
@@ -350,6 +361,63 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-22 — Sesión 59: loop points + devamp (diferido nº2 del editor de audio)
+
+Cuarto y último slice del grupo A+B (orden 7→5→1→2). Brainstorming → spec → gap-check spec → plan →
+gap-check plan → ejecución inline (17 tasks TDD), todo en una sesión. **No UI pura**: toca core, host
+y UI, con recompilación de dll. Commits `172a153`…`d64710b` (spec `dc68cf8`, plan `3a69de4`).
+Spec/plan en `docs/superpowers/{specs,plans}/2026-07-21-spectra-loop-devamp*`.
+
+- **Precedente QLab** (verificado en docs durante brainstorming): slices con cuenta de repeticiones;
+  salir del loop es un verbo propio (Devamp cue), no el stop; salida precisa al final del loop. Se
+  copió el verbo aparte; NO los slices de N tramos (una región + cola basta). El usuario validó QLab
+  como referencia ("mucho mejor").
+- **Diseño** (decisiones del usuario, una a una): región de loop gateada en Loop on; devamp por dos
+  vías (cue control + botón Active Cues), sin hotkey; el out corta la cola; seek más allá de loop end
+  = devamp implícito. La costura del salto ya estaba medida (spec s45: ~44 ms, inapreciable) → sin
+  spike. El usuario paró a preguntar "¿es lo mejor para la app?" cuando el spec creció; se acordó
+  **partir en parte A (mover el out) + parte B (loop/devamp)** dentro de un solo slice/deploy.
+- **Parte A — el out-point deja de ser `duration_override`**: hallazgo crítico del gap-check del spec.
+  El override no solo daba duración finita (cortaba el vamp) sino que programaba una **parada dura**
+  (`engine.cpp:254`). Cuarta vía elegida (recomendación mía sobre las 3 del spec): sacar el out a
+  `media_out_ms` **siempre** (simétrico con `media_in_ms`), no solo con Loop on. Migración de esquema
+  en `show_io.cpp` (`duration_ms`→`media_out_ms`, suma el in-point porque pasa de longitud a posición
+  absoluta); `duration_of` deriva de `media_out−media_in`. El show real (`test-show.spectra`) intacto:
+  su único `duration_ms` está en una cue image, que conserva el override. Consecuencia: el corte en
+  out lo hace ahora el sondeo de posición de `update()` (Task 8), no el reloj del engine.
+- **Parte B — el loop vuelve por posición**: `MediaSettings` transporta loop+out; `MediaPlayback`
+  gana `setup_region` (clamp a [in,out], región efectiva solo con play_count 0 y end>start),
+  `update()` sondea `media_time` y salta a loop_start con `seek_file` (coordenadas de archivo, sin
+  sumar in-point — por eso helper aparte de `seek()`); `devamp()` baja la bandera; el bucle de
+  `pending_ends_` gana `devamped_end` (una cue de región devampeada cuya cola llega al fin del archivo
+  termina en `media_ended`, no reinicia — el loop infinito sin región de s45 queda intacto).
+- **El verbo por las capas**: `CueInstance::devamp/vamping` (virtuales no-op); `Engine::devamp` +
+  evento `cue_devamped`; acción `devamp` en la cue control; comando `devamp_cue`; flag `vamping` en
+  `LiveInfo`→snapshot JSON→`store.js` (reset por `cue_devamped`, preservado entre ticks de progreso);
+  `flattenActive` lo lleva a la fila; botón ⤼ en Active Cues solo si vampea.
+- **Gap-check del plan** (7 huecos corregidos antes de ejecutar): cadena de `vamping` rota (el bridge
+  no ve `live->media`, el flag debía nacer en core); corte del devamp roto para colas al fin del
+  archivo; el out sin funcionar entre tasks 1 y 8; `pass_ms_` en `create_instance` no en `start()`;
+  `Engine::devamp` con `live_of`/`live_` reales; 3 llamadas a `effective_media_duration` por archivo
+  no 2; forma de fila `row.cue.id`. Hallazgo extra en ejecución: **vídeo comparte `AudioParams`**, no
+  hay params separados.
+- **Verificación**: core 759, host 708, node 97, sondas `probe_loop_devamp` (nueva) +
+  `probe_waveform`/`probe_fade_curve`/`probe_stereo_waveform`/`probe_waveform_zoom` PASS en
+  aislamiento. dev_server refleja `devamp_cue` + flag `vamping` en `_set_live`; la sonda activa Loop
+  vía `edit_cue` para no tocar el fixture (probe_waveform sigue viendo 4 handles).
+- **Deploy**: dll recompilado (backup `spectra-obs.dll.20260722-134924.bak`) + 6 archivos UI
+  (`waveform.js`, `sidebar.js`, `active_cues.mjs`, `styles.css`, `strings.json`, `store.js`), OBS
+  (Steam) relanzado.
+- **Smoke del usuario**: destapó que los handles de loop nacían **sobre** los de in/out (loop_start=in,
+  loop_end=out por defecto) y pintados debajo → se veían azules, parecía que in/out desaparecían; y sin
+  poder mover loop_end hacia dentro no había cola. Fix (commit `d64710b`, UI pura): handles de loop a
+  la banda inferior, verdes, pintados encima (z-index 3). Redeploy de `waveform.js`+`styles.css`.
+  **Revalidación del usuario OK ("ahora está perfecto").** Aclarado al usuario: in/out (recorte del
+  clip) y loop (subtramo que repite) conviven, no se sustituyen; la cola es el tramo loop_end→out.
+
+**Grupo A+B COMPLETO (7→5→1→2, sesiones 56/57/58/59).** Diferidos del editor que quedan fuera del
+A+B: (3) automatización de keypoints, (4) thumbnails de vídeo, (6) precomputar peaks al importar.
 
 ### 2026-07-21 — Sesión 58: zoom + scroll en la onda (diferido nº1 del editor de audio)
 
