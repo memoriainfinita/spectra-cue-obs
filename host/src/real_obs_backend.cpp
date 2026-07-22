@@ -48,10 +48,10 @@ SourceHandle RealObsBackend::create_media_source(const std::string& name, const 
     obs_data_t* settings = obs_data_create();
     obs_data_set_string(settings, "local_file", s.file.c_str());
     obs_data_set_bool(settings, "looping", s.looping);
-    // ffmpeg_source's speed_percent is an int property with range 1..200; out of
-    // range the source misbehaves, so the design's 0.03..33 rate degrades to
-    // 0.01..2.0 here. It also has no pitch preservation: s.preserve_pitch cannot
-    // be honored (speed changes pitch). Both limits recorded in state.md TODO.
+    // Varispeed only: the pitch shifts with the speed, like tape (pitch-preserving
+    // time-stretch was discarded, user decision 2026-07-22: DAW territory).
+    // ffmpeg_source's speed_percent is an int clamped to 1..200, so the descriptor
+    // caps rate at 0.1..2.0 and we clamp here as a guard.
     int speed = static_cast<int>(std::lround(s.rate * 100.0));
     obs_data_set_int(settings, "speed_percent", std::clamp(speed, 1, 200));
     // Without this, activation restarts the media: it clobbers the armed in-point

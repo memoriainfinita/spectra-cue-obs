@@ -20,7 +20,6 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
         p.play_count = j.value("play_count", 1) == 0 ? 0 : 1;
     }
     p.rate = j.value("rate", 1.0);
-    p.preserve_pitch = j.value("preserve_pitch", true);
     // Multi-bus sends (spec 2026-07-13). Migration: an explicit "sends" wins;
     // a legacy single "bus" becomes one send at unity (volume stays the master);
     // neither -> one send to main.

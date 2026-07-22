@@ -24,8 +24,7 @@ struct MediaSettings {
     std::string file;
     bool looping{false};       // true when play_count is infinite
     int play_count{1};         // 0 = infinite
-    double rate{1.0};          // 0.03..33
-    bool preserve_pitch{true};
+    double rate{1.0};          // varispeed; pitch shifts with speed
     spectra::Ms start_ms{0};   // media in-point: start playback from here (spec 3c-3b)
     // Loop region and out-point, absolute file ms (spec 2026-07-21). The host
     // drives the loop by polling the media position when a region is effective.

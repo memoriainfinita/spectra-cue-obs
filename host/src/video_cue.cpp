@@ -32,7 +32,6 @@ public:
         s.file = aparams_.file;
         s.play_count = aparams_.play_count;
         s.rate = aparams_.rate;
-        s.preserve_pitch = aparams_.preserve_pitch;
         s.start_ms = aparams_.media_in;
         s.loop_start_ms = aparams_.loop_start;
         s.loop_end_ms = aparams_.loop_end;
@@ -150,7 +149,7 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
         {"volume", "Volume", "fader", {}},
         {"loop", "Loop", "bool", {}},
         {"play_count", "Play count", "number", {{"min", 1}, {"show_when", {{"loop", false}}}}},
-        {"rate", "Speed (1 = normal)", "number", {{"min", 0.1}, {"max", 2.0}}},
+        {"rate", "Speed (1 = normal; pitch shifts)", "number", {{"min", 0.1}, {"max", 2.0}}},
         {"media_in_ms", "Media in (ms)", "number", {{"min", 0}}},
         {"x", "X (px)", "number", {}},
         {"y", "Y (px)", "number", {}},

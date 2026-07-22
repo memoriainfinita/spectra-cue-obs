@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-22 (sesión 59)
+last_updated: 2026-07-22 (sesión 60)
 ---
 
 # plugin spectra v0 — State
@@ -250,7 +250,9 @@ recopiar (el dll queda bloqueado mientras OBS corre).
     Spec/plan en `docs/superpowers/{specs,plans}/2026-07-21-spectra-loop-devamp*`. Smoke del usuario
     OK tras fix del render de handles (nacían sobre in/out y tapados → banda inferior, verdes,
     encima); (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) —
-    fuera del A+B, esfuerzo propio; (4) thumbnails de vídeo — PENDIENTE (grupo C); (5) onda estéreo
+    fuera del A+B, esfuerzo propio. **En esa sesión de envelopes retomar también el varispeed**
+    (control de velocidad, `rate` 0.1–2.0, ya funciona; el usuario lo quiere ligado a los envelopes,
+    decisión sesión 60); (4) thumbnails de vídeo — PENDIENTE (grupo C); (5) onda estéreo
     L/R generalizada a N canales, toggle mono/canales — **RESUELTO sesión 57** (commits
     `59a4f5f`…`a545051`): peaks por canal en `waveform_data.js`, flag global `waveformStereo` en
     `layout.mjs`, N bandas apiladas en un canvas único (overlays a altura completa), toggle en la
@@ -266,6 +268,12 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   persistido, aplicado en la mezcla propia del `spectra_bus` (no el balance nativo de OBS: la
   columna gris de las props avanzadas es global de OBS y no nos afecta); slider en el panel de
   buses, doble clic centra. Smoke del usuario OK
+- [ ] **Slices de audio (feature de QLab, no artefacto)** — verificado en `qlab.app/docs/v5` (sesión 60):
+  marcadores de slice (tecla M) que trocean el clip en secciones, cada una con play count propio (números
+  verdes bajo la onda; 0 = saltar sección con tinte oscurecido, letra = loop infinito de esa sección).
+  Recogido en `docs/investigacion-hallazgos-2.md:30` y en `diseno.md` §1b, sin spec/plan/código. Es la
+  generalización de la región de loop de la s59 (una región + cola) a N secciones con repeticiones
+  independientes. Sin abrir aún; decidir prioridad
 - [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (regla sesión 33: el
   `<select>` nativo corrompe el commit de Preact en el CEF; hoy los del inspector funcionan y el
   usuario decidió dejarlos)
@@ -361,6 +369,29 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-22 — Sesión 60: gap-check diseño vs código, `preserve_pitch` eliminado
+
+Revisión de `diseno.md` completo contra los TODO buscando huecos perdidos (petición del usuario).
+Cubierto ya: crosspoints, geometría vídeo/imagen (`geometry_params.cpp`), autosave + recuperación
+de crash (§3, en `bridge_server.cpp`/`plugin_main.cpp`), multi-listas, Action Buttons, logging,
+hotkeys. Tres huecos reales encontrados:
+
+- **`preserve_pitch` (flag que miente) — ELIMINADO del código vivo.** No era código muerto: el rate
+  es una feature viva (campo "Speed" en el descriptor de audio y vídeo, 0.1–2.0, aplicado vía
+  `speed_percent`). Lo falso era `preserve_pitch`: parseado, guardado y pasado al backend, pero
+  **nunca honrado** (ffmpeg no preserva pitch), sin UI, default `true`. Decisión del usuario:
+  preservar pitch (time-stretch) **descartado totalmente** (territorio de DAW, no se hará bien); el
+  **varispeed se conserva** (control de velocidad con el tono desplazándose, útil en directo; el
+  usuario lo retomará al construir los envelopes). Quitado de `audio_params.{cpp,h}`, `obs_backend.h`,
+  `audio_cue.cpp`, `video_cue.cpp`, `test_audio_params.cpp`, `test-show.spectra`; nota falsa de
+  `real_obs_backend.cpp` (que decía "recorded in state.md TODO" sin existir) corregida a la realidad;
+  campo relabelado a "Speed (1 = normal; pitch shifts)" en ambos descriptores y en `dev_server`.
+  `diseno.md` §1b actualizado. Behavior-preserving → **sin redeploy del dll** (sale con el próximo).
+  Verificación: host 707 assertions / 180 test cases PASS (−1 assertion vs s59, la de `preserve_pitch`).
+- **Slices de audio** — verificado como feature real de QLab (`qlab.app/docs/v5`), no relleno del
+  diseño. Añadido como TODO nuevo (ver TODO). Sin abrir.
+- **Rate 0.03–33** del diseño: inalcanzable (ffmpeg clampa 1..200 → 0.1..2.0). Anotado en `diseno.md`.
 
 ### 2026-07-22 — Sesión 59: loop points + devamp (diferido nº2 del editor de audio)
 

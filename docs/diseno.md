@@ -68,7 +68,10 @@ Parámetros por tipo, referencia QLab v5 (investigación 2):
 - Semántica de "salidas" en OBS: tracks de audio (1-6) + monitoring. Validado en PoC ronda 3 (`obs_source_set_audio_mixers` + `obs_source_set_monitoring_type`)
 - Envelope de fade integrado: curva lineal o custom con puntos de control editables
 - Play count: entero o infinito; slices con play count propio (0 = saltar sección)
-- Rate 0.03–33 (1.0 = normal) con "preserve pitch" opcional
+- Rate (varispeed): control de velocidad con el tono desplazándose, rango 0.1–2.0 (límite de
+  `ffmpeg_source`; el 0.03–33 del diseño original no es alcanzable). **Preservar el pitch
+  (time-stretch) DESCARTADO** (decisión del usuario 2026-07-22): territorio de DAW, no se hará bien.
+  El campo `preserve_pitch` se eliminó del código en la sesión 60
 
 ### Video cue
 

@@ -11,12 +11,11 @@ using namespace spectra::host;
 TEST_CASE("audio params parse from cue with defaults") {
     Cue c = Cue::make("1", "audio");
     c.target = "audio/foo.wav";
-    c.params = {{"loop", true}, {"rate", 1.5}, {"preserve_pitch", false}};
+    c.params = {{"loop", true}, {"rate", 1.5}};
     AudioParams p = audio_params_from_cue(c);
     REQUIRE(p.file == "audio/foo.wav");
     REQUIRE(p.play_count == 0);
     REQUIRE(p.rate == Catch::Approx(1.5));
-    REQUIRE(p.preserve_pitch == false);
 }
 
 TEST_CASE("loop param maps to play_count") {

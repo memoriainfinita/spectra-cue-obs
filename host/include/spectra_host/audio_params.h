@@ -23,8 +23,7 @@ struct Send {
 struct AudioParams {
     std::string file;
     int play_count{1};        // 0 = infinite loop; otherwise plays once
-    double rate{1.0};
-    bool preserve_pitch{true};
+    double rate{1.0};         // varispeed; pitch shifts with speed (no time-stretch)
     std::vector<Send> sends;  // multi-bus sends; each with its own linear trim
     float volume{1.0f};       // master: multiplies every send
     std::optional<spectra::FadeSpec> fade_in;
