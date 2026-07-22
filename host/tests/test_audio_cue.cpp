@@ -202,6 +202,20 @@ TEST_CASE("looping audio cue does not fire on_finished at a loop boundary") {
     REQUIRE_FALSE(finished);              // suppressed for looping cues
 }
 
+TEST_CASE("a looping audio cue with a region is vamping and can be devamped") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    Cue c = make_audio("a.wav");
+    c.params["loop"] = true;                    // play_count 0
+    c.params["loop_start_ms"] = 1000;
+    c.params["loop_end_ms"] = 3000;
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    REQUIRE(inst->vamping());
+    inst->devamp();
+    REQUIRE_FALSE(inst->vamping());
+}
+
 TEST_CASE("audio instance ramps the master across update ticks and freezes on pause") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);

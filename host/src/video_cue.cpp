@@ -81,6 +81,8 @@ public:
     void pause() override { paused_ = true; mp_.pause(); }
     void resume() override { paused_ = false; opacity_fade_.reseat(); mp_.resume(); }
     void seek(spectra::Ms position) override { mp_.seek(position); }
+    void devamp() override { mp_.devamp(); }
+    bool vamping() const override { return mp_.vamping(); }
 
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {
@@ -190,6 +192,10 @@ std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
     auto base = obs_.probe_duration(p.file);
     auto dur = effective_media_duration(base, p.rate, p.play_count, p.media_in, p.media_out);
     auto pass = effective_media_duration(base, p.rate, 1, p.media_in, p.media_out);  // one-pass window
+    // With a loop region the steady-state pass is the region itself (mirrors
+    // audio_cue: first pass longer via the in-point, the tail after a devamp).
+    if (p.play_count == 0 && p.loop_start && p.loop_end && *p.loop_end > *p.loop_start)
+        pass = *p.loop_end - *p.loop_start;
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
     return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur, pass,
                                               std::move(callbacks), startable);
