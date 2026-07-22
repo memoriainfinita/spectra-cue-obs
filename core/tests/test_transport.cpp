@@ -244,6 +244,36 @@ TEST_CASE("per-cue pause emits cue events", "[transport]") {
     REQUIRE(types == std::vector<EventType>{EventType::cue_paused, EventType::cue_resumed});
 }
 
+TEST_CASE("per-cue devamp reaches the instance and emits when vamping", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    f.engine.trigger(a.id);
+    f.fake->created[0]->vamping_flag = true;
+    std::vector<EventType> types;
+    f.bus.subscribe([&](const Event& e) { types.push_back(e.type); });
+    f.engine.devamp(a.id);
+    REQUIRE(f.fake->created[0]->devamps == 1);
+    REQUIRE(types == std::vector<EventType>{EventType::cue_devamped});
+}
+
+TEST_CASE("devamp on a non-vamping cue reaches the instance but emits nothing", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    f.engine.trigger(a.id);                 // vamping_flag stays false
+    std::vector<EventType> types;
+    f.bus.subscribe([&](const Event& e) { types.push_back(e.type); });
+    f.engine.devamp(a.id);
+    REQUIRE(f.fake->created[0]->devamps == 1);
+    REQUIRE(types.empty());
+}
+
+TEST_CASE("devamp with no live instance is a no-op", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    f.engine.devamp(a.id);                  // never triggered
+    REQUIRE(f.fake->created.empty());
+}
+
 TEST_CASE("second panic during the panic fade hard-cuts", "[transport]") {
     Fixture f;
     Cue& a = f.add_cue("1");

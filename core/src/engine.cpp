@@ -638,6 +638,15 @@ void Engine::resume(const std::string& cue_id) {
     if (any) emit(EventType::cue_resumed, cue_id);
 }
 
+void Engine::devamp(const std::string& cue_id) {
+    bool any = false;
+    for (auto& live : live_of(cue_id)) {
+        if (live->media && live->media->vamping()) any = true;
+        if (live->media) live->media->devamp();
+    }
+    if (any) emit(EventType::cue_devamped, cue_id);
+}
+
 void Engine::panic() {
     emit(EventType::panic, "");
     // Nothing survives a panic paused; leaving the transport in pause mode

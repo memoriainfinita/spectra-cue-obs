@@ -28,8 +28,9 @@ public:
     void fail(const std::string& msg) { callbacks.on_error(msg); }
 
     spectra::CueTypeCallbacks callbacks;
-    int starts{0}, stops{0}, pauses{0}, resumes{0};
+    int starts{0}, stops{0}, pauses{0}, resumes{0}, devamps{0};
     bool start_result{true};
+    bool vamping_flag{false};
     std::vector<FadeCall> fades;
     std::optional<spectra::Ms> dur;
     spectra::Ms last_update_{0};
@@ -51,6 +52,8 @@ public:
     }
     void update(spectra::Ms t) override { rec_->last_update_ = t; }
     void seek(spectra::Ms position) override { rec_->seeks.push_back(position); }
+    void devamp() override { ++rec_->devamps; }
+    bool vamping() const override { return rec_->vamping_flag; }
     std::optional<spectra::Ms> duration() const override { return rec_->dur; }
 
 private:

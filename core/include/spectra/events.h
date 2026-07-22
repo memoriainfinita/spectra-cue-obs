@@ -20,6 +20,7 @@ enum class EventType {
     cue_error,
     cue_paused,
     cue_resumed,
+    cue_devamped,       // a looping cue left its loop (tail plays to the out)
     playhead_moved,
     cue_armed,          // Load to Time: a start offset armed (or cleared) on a stopped cue
     active_list_changed,   // the active cue list changed (navigation, not an edit)
@@ -43,6 +44,7 @@ inline const char* event_type_name(EventType t) {
     case EventType::cue_error: return "cue_error";
     case EventType::cue_paused: return "cue_paused";
     case EventType::cue_resumed: return "cue_resumed";
+    case EventType::cue_devamped: return "cue_devamped";
     case EventType::playhead_moved: return "playhead_moved";
     case EventType::cue_armed: return "cue_armed";
     case EventType::active_list_changed: return "active_list_changed";

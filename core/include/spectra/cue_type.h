@@ -55,6 +55,11 @@ public:
     // Reposition playback to `position` (playback time from the audible start).
     // Default no-op: metadata-only and instant cue-types ignore it.
     virtual void seek(Ms position) {}
+    // Leave a loop and continue into whatever follows it. Cue-types without a
+    // loop ignore it. vamping() reports whether the instance is still looping,
+    // so a surface can offer the verb only while it applies.
+    virtual void devamp() {}
+    virtual bool vamping() const { return false; }
     // Effective duration (rate, play count, slices applied) reported by the
     // cue-type; nullopt = indefinite / unknown (spec §1).
     virtual std::optional<Ms> duration() const = 0;

@@ -76,6 +76,7 @@ public:
     void stop(const std::string& cue_id);
     void pause(const std::string& cue_id);
     void resume(const std::string& cue_id);
+    void devamp(const std::string& cue_id);
     void fade_to(const std::string& cue_id, const std::string& param, double value,
                  const Curve& curve, Ms duration);
 
