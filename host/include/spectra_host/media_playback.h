@@ -15,9 +15,12 @@ namespace spectra::host {
 // Effective duration from a probed base and rate, minus the media in-point,
 // times the play count. play_count 0 = infinite loop (unknown duration) -> nullopt.
 // An in-point at/past the end also yields nullopt (no usable window, never zero).
+// media_out (absolute file position) trims the base before the in-point is
+// subtracted; it never extends past the file. Empty = play to the file end.
 std::optional<spectra::Ms> effective_media_duration(std::optional<spectra::Ms> base,
                                                     double rate, int play_count,
-                                                    spectra::Ms media_in);
+                                                    spectra::Ms media_in,
+                                                    std::optional<spectra::Ms> media_out = std::nullopt);
 
 // Channel + media-source lifecycle + volume (with fade). Shared by audio and
 // video cue instances. Start is split in two so a video instance can inject

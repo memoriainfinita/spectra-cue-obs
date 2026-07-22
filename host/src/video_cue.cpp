@@ -175,7 +175,8 @@ bool VideoCueType::validate(const spectra::Cue& cue) const {
 
 std::optional<Ms> VideoCueType::duration_of(const spectra::Cue& cue) const {
     AudioParams p = audio_params_from_cue(cue);
-    return effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count, p.media_in);
+    return effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count, p.media_in,
+                                    p.media_out);
 }
 
 std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
@@ -183,8 +184,8 @@ std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
     AudioParams p = audio_params_from_cue(cue);
     GeometryParams g = geometry_params_from_cue(cue);
     auto base = obs_.probe_duration(p.file);
-    auto dur = effective_media_duration(base, p.rate, p.play_count, p.media_in);
-    auto pass = effective_media_duration(base, p.rate, 1, p.media_in);   // one-pass window
+    auto dur = effective_media_duration(base, p.rate, p.play_count, p.media_in, p.media_out);
+    auto pass = effective_media_duration(base, p.rate, 1, p.media_in, p.media_out);  // one-pass window
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
     return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur, pass,
                                               std::move(callbacks), startable);

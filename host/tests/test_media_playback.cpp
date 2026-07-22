@@ -39,6 +39,20 @@ TEST_CASE("effective_media_duration multiplies the usable window by finite play_
     REQUIRE_FALSE(effective_media_duration(ms{1000}, 1.0, 0, ms{0}).has_value());
 }
 
+TEST_CASE("effective_media_duration is trimmed by the out-point") {
+    using ms = std::chrono::milliseconds;
+    // base 10s, in 1s, out 6s -> window 5s
+    REQUIRE(effective_media_duration(ms{10000}, 1.0, 1, ms{1000}, ms{6000}) == ms{5000});
+    // out beyond the file is clamped to the file (no extension)
+    REQUIRE(effective_media_duration(ms{10000}, 1.0, 1, ms{0}, ms{99000}) == ms{10000});
+    // out at or before the in-point yields no usable window
+    REQUIRE_FALSE(effective_media_duration(ms{10000}, 1.0, 1, ms{5000}, ms{5000}).has_value());
+    // infinite play count stays indefinite regardless of the out
+    REQUIRE_FALSE(effective_media_duration(ms{10000}, 1.0, 0, ms{0}, ms{6000}).has_value());
+    // absent out (default) leaves the duration unchanged
+    REQUIRE(effective_media_duration(ms{10000}, 1.0, 1, ms{1000}) == ms{9000});
+}
+
 TEST_CASE("media playback: create acquires a channel and configures, attach assigns it") {
     FakeObsBackend obs; ChannelPool pool(50, 55);
     MediaPlayback mp(obs, pool);

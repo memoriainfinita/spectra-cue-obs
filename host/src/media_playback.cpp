@@ -6,9 +6,11 @@ namespace spectra::host {
 using spectra::Ms;
 
 std::optional<Ms> effective_media_duration(std::optional<Ms> base, double rate, int play_count,
-                                           Ms media_in) {
+                                           Ms media_in, std::optional<Ms> media_out) {
     if (!base || play_count == 0 || rate <= 0.0) return std::nullopt;  // infinite/unknown
-    long long usable = base->count() - media_in.count();
+    Ms end = *base;
+    if (media_out && *media_out < end) end = *media_out;               // out trims, never extends
+    long long usable = end.count() - media_in.count();
     if (usable <= 0) return std::nullopt;                              // in-point past the end
     return Ms{static_cast<long long>(static_cast<double>(usable) * play_count / rate)};
 }
