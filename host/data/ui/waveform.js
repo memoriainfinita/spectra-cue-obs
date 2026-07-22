@@ -117,6 +117,13 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
   const winMs = outMs - inMs;                 // playing window on the file axis
   const fadeInMs = cue.fade_in ? cue.fade_in.duration_ms : 0;
   const fadeOutMs = cue.fade_out ? cue.fade_out.duration_ms : 0;
+  // Loop region: only meaningful with Loop on (play_count 0). Defaults to
+  // [in, out] so an untouched cue shows the region spanning the whole window.
+  const looping = !!(cue.params && cue.params.loop);
+  const loopStartMs = (cue.params && cue.params.loop_start_ms != null)
+    ? cue.params.loop_start_ms : inMs;
+  const loopEndMs = (cue.params && cue.params.loop_end_ms != null)
+    ? cue.params.loop_end_ms : outMs;
   const live = st.live[cue.id];
   const playheadMs = (live && live.position != null) ? inMs + live.position : null;
 
@@ -174,6 +181,15 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
     if (f > 0) c.fade_out = { duration_ms: f, ...(cue.fade_out?.curve ? { curve: cue.fade_out.curve } : {}) };
     else delete c.fade_out;
     return c;
+  });
+  // Loop handles: clamped within [in, out], start before end.
+  const onLoopStart = (e) => drag(e, (dMs) => {
+    const n = clampMs(loopStartMs + dMs, inMs, loopEndMs - 100);
+    return { ...cue, params: { ...(cue.params || {}), loop_start_ms: Math.round(n) } };
+  });
+  const onLoopEnd = (e) => drag(e, (dMs) => {
+    const n = clampMs(loopEndMs + dMs, loopStartMs + 100, outMs);
+    return { ...cue, params: { ...(cue.params || {}), loop_end_ms: Math.round(n) } };
   });
 
   // Click/drag on the canvas: seek. Commit absolute file ms on release.
@@ -252,6 +268,12 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
     </div>
     <div class="wf-lane" onPointerDown=${onSeek} onWheel=${onWheel}>
       <canvas class="wf-canvas" ref=${onCanvas}></canvas>
+      ${looping && html`<span class="wf-loop-region"
+        style=${`left:${pct(loopStartMs)};width:${((loopEndMs - loopStartMs) / spanMs) * 100}%`}></span>`}
+      ${looping && html`<span class="wf-handle wf-loopstart"
+        style=${`left:${pct(loopStartMs)}`} onPointerDown=${onLoopStart}></span>`}
+      ${looping && html`<span class="wf-handle wf-loopend"
+        style=${`left:${pct(loopEndMs)}`} onPointerDown=${onLoopEnd}></span>`}
       <span class="wf-handle wf-in" style=${`left:${pct(inMs)}`} onPointerDown=${onIn}></span>
       <span class="wf-handle wf-out" style=${`left:${pct(outMs)}`} onPointerDown=${onOut}></span>
       <span class="wf-handle wf-fadein" style=${`left:${pct(inMs + fadeInMs)}`} onPointerDown=${onFadeIn}></span>
