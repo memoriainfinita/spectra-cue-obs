@@ -28,12 +28,16 @@ public:
         MediaSettings s;
         s.file = params_.file;
         s.play_count = params_.play_count;
-        // Native gapless loop only when infinite AND no in-point; otherwise the
-        // host drives the loop (MediaPlayback) so it can reseat to the in-point.
-        s.looping = params_.play_count == 0 && params_.media_in == Ms{0};
         s.rate = params_.rate;
         s.preserve_pitch = params_.preserve_pitch;
         s.start_ms = params_.media_in;
+        s.loop_start_ms = params_.loop_start;
+        s.loop_end_ms = params_.loop_end;
+        s.out_ms = params_.media_out;
+        // Native gapless loop only when infinite, no in-point, no loop region and
+        // no out: any of those needs the host to drive the loop by position.
+        s.looping = params_.play_count == 0 && params_.media_in == Ms{0} &&
+                    !params_.loop_start && !params_.loop_end && !params_.media_out;
         auto cb = cb_;
         std::function<void()> on_finished = [cb] { if (cb.on_finished) cb.on_finished(); };
         if (!mp_.create_for_bus("spectra_audio", s, std::move(on_finished)))

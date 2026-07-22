@@ -27,6 +27,11 @@ struct MediaSettings {
     double rate{1.0};          // 0.03..33
     bool preserve_pitch{true};
     spectra::Ms start_ms{0};   // media in-point: start playback from here (spec 3c-3b)
+    // Loop region and out-point, absolute file ms (spec 2026-07-21). The host
+    // drives the loop by polling the media position when a region is effective.
+    std::optional<spectra::Ms> loop_start_ms{};
+    std::optional<spectra::Ms> loop_end_ms{};
+    std::optional<spectra::Ms> out_ms{};
 };
 
 enum class Anchor {

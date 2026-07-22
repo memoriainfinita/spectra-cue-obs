@@ -31,12 +31,16 @@ public:
         MediaSettings s;
         s.file = aparams_.file;
         s.play_count = aparams_.play_count;
-        // Native gapless loop only when infinite AND no in-point; otherwise the
-        // host drives the loop (MediaPlayback) so it can reseat to the in-point.
-        s.looping = aparams_.play_count == 0 && aparams_.media_in == Ms{0};
         s.rate = aparams_.rate;
         s.preserve_pitch = aparams_.preserve_pitch;
         s.start_ms = aparams_.media_in;
+        s.loop_start_ms = aparams_.loop_start;
+        s.loop_end_ms = aparams_.loop_end;
+        s.out_ms = aparams_.media_out;
+        // Native gapless loop only when infinite, no in-point, no loop region and
+        // no out: any of those needs the host to drive the loop by position.
+        s.looping = aparams_.play_count == 0 && aparams_.media_in == Ms{0} &&
+                    !aparams_.loop_start && !aparams_.loop_end && !aparams_.media_out;
         auto cb = cb_;
         std::function<void()> on_finished = [cb] { if (cb.on_finished) cb.on_finished(); };
         master_ = aparams_.volume;
