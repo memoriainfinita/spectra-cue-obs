@@ -31,6 +31,10 @@ struct AudioParams {
     spectra::Ms media_in{0};   // in-point into the file (spec 3c-3b)
     // Out-point into the file, absolute. Empty = play to the end of the file.
     std::optional<spectra::Ms> media_out{};
+    // Loop region inside the clip, absolute file ms. Empty start = media_in,
+    // empty end = media_out. Only honored when play_count == 0 (Loop on).
+    std::optional<spectra::Ms> loop_start{};
+    std::optional<spectra::Ms> loop_end{};
 };
 
 AudioParams audio_params_from_cue(const spectra::Cue& cue);

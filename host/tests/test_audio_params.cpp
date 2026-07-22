@@ -149,3 +149,15 @@ TEST_CASE("audio params parse the media out-point") {
     Cue d = Cue::make("2", "audio");                 // absent -> end of file
     REQUIRE_FALSE(audio_params_from_cue(d).media_out.has_value());
 }
+
+TEST_CASE("audio params parse the loop region") {
+    Cue c = Cue::make("1", "audio");
+    c.params = {{"loop_start_ms", 2000}, {"loop_end_ms", 6000}};
+    auto p = audio_params_from_cue(c);
+    REQUIRE(*p.loop_start == Ms{2000});
+    REQUIRE(*p.loop_end == Ms{6000});
+
+    Cue d = Cue::make("2", "audio");                 // absent -> nullopt
+    REQUIRE_FALSE(audio_params_from_cue(d).loop_start.has_value());
+    REQUIRE_FALSE(audio_params_from_cue(d).loop_end.has_value());
+}

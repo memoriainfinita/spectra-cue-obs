@@ -47,6 +47,8 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
     p.fade_in = cue.fade_in;  // FadeSpec lives on the Cue, not in params
     p.media_in = Ms{j.value("media_in_ms", 0)};
     if (j.contains("media_out_ms")) p.media_out = Ms{j["media_out_ms"].get<int64_t>()};
+    if (j.contains("loop_start_ms")) p.loop_start = Ms{j["loop_start_ms"].get<int64_t>()};
+    if (j.contains("loop_end_ms")) p.loop_end = Ms{j["loop_end_ms"].get<int64_t>()};
     return p;
 }
 
