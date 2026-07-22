@@ -137,3 +137,15 @@ TEST_CASE("audio params parse media in-point") {
     Cue d = Cue::make("2", "audio");                 // absent -> zero
     REQUIRE(audio_params_from_cue(d).media_in == Ms{0});
 }
+
+TEST_CASE("audio params parse the media out-point") {
+    Cue c = Cue::make("1", "audio");
+    c.params = {{"media_in_ms", 1000}, {"media_out_ms", 8000}};
+    auto p = audio_params_from_cue(c);
+    REQUIRE(p.media_in == Ms{1000});
+    REQUIRE(p.media_out.has_value());
+    REQUIRE(*p.media_out == Ms{8000});
+
+    Cue d = Cue::make("2", "audio");                 // absent -> end of file
+    REQUIRE_FALSE(audio_params_from_cue(d).media_out.has_value());
+}
