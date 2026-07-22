@@ -127,7 +127,7 @@ function onActiveSeekDown(cue, durations) {
 }
 
 function ActiveCueRow({ row, st }) {
-  const { cue, depth, listId } = row;
+  const { cue, depth, listId, vamping } = row;
   const live = st.live[cue.id] || {};
   const paused = !!live.paused;
   const seekable = acSeekable(cue, st.durations);
@@ -148,6 +148,8 @@ function ActiveCueRow({ row, st }) {
         onClick=${(e) => { e.stopPropagation();
           postCmd(paused ? "resume_cue" : "pause_cue", { cue_id: cue.id }); }}>
         ${paused ? "▶" : "⏸"}</button>
+      ${vamping && html`<button class="ac-btn ac-devamp" title=${S.devamp}
+        onClick=${(e) => { e.stopPropagation(); postCmd("devamp_cue", { cue_id: cue.id }); }}>⤼</button>`}
       <button class="ac-btn" title=${S.stop}
         onClick=${(e) => { e.stopPropagation(); postCmd("stop_cue", { cue_id: cue.id }); }}>⏹</button>
     </div>

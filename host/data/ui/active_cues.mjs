@@ -9,7 +9,8 @@ export function flattenActive(show, live) {
   const walk = (cues, depth) => {
     for (const c of cues) {
       const isLive = !!live[c.id];
-      if (isLive) rows.push({ cue: c, depth, listId: undefined });
+      if (isLive) rows.push({ cue: c, depth, listId: undefined,
+                              vamping: !!(live[c.id] && live[c.id].vamping) });
       if (c.children && c.children.length) walk(c.children, isLive ? depth + 1 : depth);
     }
   };
