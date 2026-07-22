@@ -58,6 +58,7 @@ public:
     }
     SourceHandle handle() const { return handle_; }
     int plays_done() const { return plays_done_; }
+    bool vamping() const { return vamping_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
     // Apply the media in-point (after attach): pause the backing media (this opens
     // the file synchronously), seek while paused (the demux thread honors a paused
@@ -84,6 +85,10 @@ public:
         if (!was_paused) obs_.resume_backing(handle_);
     }
 
+    // Leave the loop: playback continues past loop_end into the tail, which
+    // ends at the out-point. No-op when not vamping.
+    void devamp() { vamping_ = false; }
+
     void stop();
     void pause() { paused_ = true; if (handle_) obs_.pause_backing(handle_); }
     void resume() { paused_ = false; vol_.reseat(); if (handle_) obs_.resume_backing(handle_); }
@@ -108,7 +113,11 @@ public:
         // on this (engine) thread. Reseat to the in-point between passes.
         for (int n = pending_ends_.exchange(0); n > 0 && handle_ && !done_; --n) {
             ++plays_done_;
-            if (play_count_ != 0 && plays_done_ >= play_count_) {
+            bool finite_done = play_count_ != 0 && plays_done_ >= play_count_;
+            // A region cue that has been devamped ends when its tail hits the
+            // file end; a plain infinite loop (no region) keeps restarting.
+            bool devamped_end = play_count_ == 0 && has_region_ && !vamping_;
+            if (finite_done || devamped_end) {
                 done_ = true;
                 if (on_finished_) on_finished_();
             } else {
@@ -116,7 +125,21 @@ public:
                 apply_in_point();
             }
         }
-        if (paused_ || !handle_ || !vol_.active()) return;
+        if (paused_ || !handle_) return;
+        // Position-driven loop and out-point. media_time is file-time.
+        if (auto t = obs_.media_time(handle_)) {
+            if (vamping_ && *t >= loop_end_) {
+                seek_file(loop_start_);
+            } else if (!vamping_ && out_ && *t >= *out_ && !done_) {
+                // Reached the out-point. Task 1 removed the engine hard-stop that
+                // used to fire here, so this is now the only mechanism that ends
+                // ANY media cue with an out before the file end -- not just the
+                // devamped tail. Guarded by done_ against a later media_ended.
+                done_ = true;
+                if (on_finished_) on_finished_();
+            }
+        }
+        if (!vol_.active()) return;
         double v = vol_.advance(engine_now);
         if (!buses_.empty()) obs_.set_source_master(handle_, static_cast<float>(v));
         else obs_.set_volume(handle_, static_cast<float>(v));
@@ -136,6 +159,36 @@ private:
     int play_count_{1};       // 0 = infinite; drives the host loop
     int plays_done_{0};
     bool done_{false};        // true once on_finished_ fired (guards extra passes)
+    Ms loop_start_{0};
+    Ms loop_end_{0};
+    bool has_region_{false};  // an effective loop region: vamp until devamped
+    bool vamping_{false};
+    std::optional<Ms> out_{}; // out-point; ends the cue when the tail reaches it
+
+    // Derive the loop region from the settings (absolute file ms). Defaults:
+    // start = in-point, end = out (or 0 if none). Clamp into [in, out], and an
+    // inverted region (end <= start) disables looping. A region is effective
+    // only for an infinite loop (play_count 0); a finite count never vamps.
+    void setup_region(const MediaSettings& s) {
+        out_ = s.out_ms;
+        loop_start_ = s.loop_start_ms.value_or(start_ms_);
+        loop_end_ = s.loop_end_ms.value_or(out_.value_or(Ms{0}));
+        if (loop_start_ < start_ms_) loop_start_ = start_ms_;
+        if (out_ && loop_end_ > *out_) loop_end_ = *out_;
+        has_region_ = s.play_count == 0 && loop_end_ > loop_start_;
+        vamping_ = has_region_;
+    }
+
+    // Reposition to an absolute file position (not offset by the in-point, so
+    // it cannot use seek()). Same gate as apply_in_point: the demux thread only
+    // honors a seek while the backing media is paused.
+    void seek_file(Ms file_pos) {
+        if (!handle_) return;
+        bool was_paused = paused_;
+        obs_.pause_backing(handle_);
+        obs_.seek_media(handle_, file_pos);
+        if (!was_paused) obs_.resume_backing(handle_);
+    }
     std::atomic<int> pending_ends_{0};    // bumped by the media_ended signal (OBS thread)
     std::function<void()> on_finished_;   // true end of the cue (marshaled by the engine)
 };

@@ -280,3 +280,62 @@ TEST_CASE("MediaPlayback pass end is a no-op after stop", "[media_playback]") {
     mp.update(0ms);                         // processed on engine thread: handle_ null -> guarded
     REQUIRE(finished == 0);                 // no crash, no fire
 }
+
+TEST_CASE("loop region returns to loop start by position", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+    REQUIRE(mp.vamping());
+
+    obs.rec(h)->time = 5000ms;
+    mp.update(0ms);
+    REQUIRE(obs.rec(h)->time == 5000ms);          // inside the region: no jump
+
+    obs.rec(h)->media_ops.clear();
+    obs.rec(h)->time = 6100ms;
+    mp.update(10ms);
+    REQUIRE(obs.rec(h)->time == 2000ms);          // jumped back to loop start
+    REQUIRE(obs.rec(h)->media_ops == std::vector<std::string>{"pause", "seek", "resume"});
+    REQUIRE(finished == 0);
+}
+
+TEST_CASE("a paused instance does not vamp", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    auto h = mp.handle();
+    mp.pause();
+    obs.rec(h)->time = 6100ms;
+    mp.update(10ms);
+    REQUIRE(obs.rec(h)->time == 6100ms);          // frozen
+}
+
+TEST_CASE("an inverted loop region is ignored", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 6000ms; s.loop_end_ms = 2000ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    REQUIRE_FALSE(mp.vamping());
+}
+
+TEST_CASE("a single-play cue ends at its out-point by position", "[media_playback]") {
+    // Task 1 removed the engine hard-stop; the out is now enforced here.
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "a.wav"; s.play_count = 1; s.out_ms = 4000ms;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    obs.rec(mp.handle())->time = 4000ms;
+    mp.update(10ms);
+    REQUIRE(finished == 1);
+}

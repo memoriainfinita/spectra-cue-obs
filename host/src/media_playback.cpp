@@ -30,6 +30,7 @@ bool MediaPlayback::create(const std::string& name, const MediaSettings& s,
     handle_ = obs_.create_media_source(name, s, std::move(ended));
     if (!handle_) { pool_->release(channel_); channel_ = -1; return false; }
     start_ms_ = s.start_ms;
+    setup_region(s);
     return true;
 }
 
@@ -41,6 +42,7 @@ bool MediaPlayback::create_for_bus(const std::string& name, const MediaSettings&
         s.looping ? std::function<void()>{} : [this] { pending_ends_.fetch_add(1); };
     handle_ = obs_.create_media_source(name, s, std::move(ended));
     start_ms_ = s.start_ms;
+    setup_region(s);
     return static_cast<bool>(handle_);
 }
 
