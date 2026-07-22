@@ -152,6 +152,14 @@ TEST_CASE("control cue actions drive the target transport", "[fades]") {
         f.engine.trigger(ctl.id);
         REQUIRE_FALSE(f.engine.is_paused(a.id));
     }
+    SECTION("devamp leaves the target loop and the control cue ends at once") {
+        f.engine.trigger(a.id);
+        ctl.params = {{"action", "devamp"}};
+        f.engine.trigger(ctl.id);
+        f.step(Ms{0});
+        REQUIRE(f.fake->created[0]->devamps == 1);
+        REQUIRE(f.engine.live_count(ctl.id) == 0);
+    }
 }
 
 TEST_CASE("stop with fade_out ramps then stops", "[fades]") {

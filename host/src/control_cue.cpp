@@ -10,7 +10,7 @@ spectra::PropertyDescriptor ControlCueType::descriptor() const {
     d.properties = {
         {"target_cue", "Target cue", "cue", {}},
         {"action", "Action", "enum",
-         {{"values", {"fade", "start", "stop", "pause", "resume"}}}},
+         {{"values", {"fade", "start", "stop", "pause", "resume", "devamp"}}}},
         // kind "duration" edits the cue's duration override (the fade/ramp
         // time); it is the same value as Duration in Basics, surfaced here.
         {"fade_time", "Fade time", "duration",

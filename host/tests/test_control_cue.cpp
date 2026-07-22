@@ -17,7 +17,7 @@ TEST_CASE("control cue type exposes metadata for the UI") {
     // target_cue is the cue-picker convention (inspector commits cue.target);
     // fade_time edits the cue's duration override
     REQUIRE(d.properties[0].kind == "cue");
-    REQUIRE(d.properties[1].extra["values"].size() == 5);
+    REQUIRE(d.properties[1].extra["values"].size() == 6);   // fade/start/stop/pause/resume/devamp
     REQUIRE(d.properties[2].kind == "duration");
     // fade settings hide behind action == fade; fade_time and curve also show
     // for start (they shape the forced fade-in)

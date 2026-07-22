@@ -393,6 +393,7 @@ void Engine::begin_control(const LivePtr& live) {
         else if (action == "stop") stop(cue.target);
         else if (action == "pause") pause(cue.target);
         else if (action == "resume") resume(cue.target);
+        else if (action == "devamp") devamp(cue.target);
         handle_finished(live);
         return;
     }
