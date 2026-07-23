@@ -225,7 +225,7 @@ En `trigger_cue`, tras el bloque `switch (cue.retrigger)` y justo antes de `star
     choke(cue);
 ```
 
-Asegurar `#include <algorithm>` al principio de `engine.cpp` (para `std::find`); añadirlo solo si no está.
+`std::find` ya está disponible: `engine.cpp:4` incluye `<algorithm>`. No hace falta tocar includes.
 
 - [ ] **Step 6: Run tests to verify they pass**
 
@@ -285,16 +285,20 @@ TEST_CASE("choking a group hard-cuts its subtree", "[choke]") {
     auto* list = f.engine.show().active_list();
     list->cues.push_back(g);
     Cue* group = &list->cues.back();
+    // live_count keys on cue id (a generated "cue-..." string), NOT the number
+    // "1.1"; capture the children ids from the stored copy.
+    std::string child0 = group->children[0].id;
+    std::string child1 = group->children[1].id;
     Cue* b = f.add("2", 1);
 
     f.engine.trigger(group->id);
     f.step(0ms);
-    REQUIRE(f.engine.live_count("1.1") == 1);
+    REQUIRE(f.engine.live_count(child0) == 1);
     f.engine.trigger(b->id);
     f.step(0ms);
     REQUIRE(f.engine.live_count(group->id) == 0);  // group gone
-    REQUIRE(f.engine.live_count("1.1") == 0);       // child gone
-    REQUIRE(f.engine.live_count("1.2") == 0);       // child gone
+    REQUIRE(f.engine.live_count(child0) == 0);      // child gone
+    REQUIRE(f.engine.live_count(child1) == 0);      // child gone
 }
 ```
 
@@ -347,12 +351,12 @@ Se muestra para todos los tipos (mismo nivel que `armed`, sin gating por `group_
 
 - [ ] **Step 3: Write the probe**
 
-Crear `tools/debug/probe_choke_group.py` copiando la estructura de `tools/debug/probe_cue_add_palette.py` (arranque de `dev_server`, conexión CDP offline con las trampas de sesión 28: `awaitPromise:true` + `returnByValue:true`, `--window-size 1400,1400`). El probe debe:
-  1. Seleccionar una cue de tipo hoja y verificar que el `label` "Choke group" está presente en el inspector.
-  2. Seleccionar un grupo y verificar que "Choke group" también está presente.
-  3. Escribir `2` en el input `#<id>:choke`, disparar blur, y leer `GET /api/lastpost`: aseverar que el último `edit_cue` lleva `cue.choke_group == 2`.
+Crear `tools/debug/probe_choke_group.py` copiando la estructura de `tools/debug/probe_cue_add_palette.py` (arranque de `dev_server`, conexión CDP offline con las trampas de sesión 28: `awaitPromise:true` + `returnByValue:true`, `--window-size 1400,1400`). El fixture de `dev_server` ya tiene una hoja `c1` (audio) y un grupo `g1` (`host/tools/dev_server.py:56,65`). El probe debe:
+  1. Seleccionar `c1` (hoja) y verificar que el `label` "Choke group" está presente en el inspector.
+  2. Seleccionar `g1` (grupo) y verificar que "Choke group" también está presente (se muestra para todos los tipos).
+  3. Con `c1` seleccionado, escribir `2` en el input `#c1:choke`, disparar blur, y leer `GET /api/lastpost`: aseverar que el último `edit_cue` lleva `cue.choke_group == 2`.
 
-Leer `tools/debug/probe_cue_add_palette.py` completo antes de escribirlo para reutilizar sus helpers (no reescribir la conexión de cero). Si `dev_server` no refleja `edit_cue` sobre el snapshot, la aserción va contra `/api/lastpost` (enlatado), no contra el snapshot — igual que el palette probe.
+Leer `tools/debug/probe_cue_add_palette.py` completo antes de escribirlo para reutilizar sus helpers (no reescribir la conexión de cero). La aserción del commit va contra `/api/lastpost` (el `edit_cue` de `dev_server` es enlatado), no contra el snapshot — igual que el palette probe.
 
 - [ ] **Step 4: Run the probe**
 
