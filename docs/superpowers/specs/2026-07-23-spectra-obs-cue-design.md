@@ -52,7 +52,7 @@ Verbos explícitos, no un toggle booleano (se lee claro en la cuelist; el icono 
 | Grabación stop | `rec_stop` | — |
 | Streaming start | `stream_start` | — |
 | Streaming stop | `stream_stop` | — |
-| Disparar hotkey (escotilla) | `trigger_hotkey` | `hotkey_id` (UI muestra el nombre legible) |
+| Disparar hotkey (escotilla) | `trigger_hotkey` | `hotkey` = nombre de registro estable (UI muestra el nombre legible) |
 
 Criterio: modelar explícitas las acciones comunes (buena UX con desplegables) y una acción genérica
 "escotilla" (disparar hotkey) para la cola larga sin modelarla — OBS y sus plugins exponen casi todo
@@ -70,6 +70,9 @@ Semántica de casos límite:
   escena, buscando dentro de grupos recursivamente. Se guarda (nombre de escena, nombre de source),
   no el id de scene item (no estable entre recargas). Limitación aceptada: un source repetido en la
   misma escena → actúa sobre la primera instancia.
+- **`trigger_hotkey`**: se guarda el **nombre de registro estable** (`obs_hotkey_get_name`), no el
+  `obs_hotkey_id` (handle de sesión, no sobrevive a la recarga). Se resuelve nombre→id **en disparo**;
+  primera coincidencia si hay nombres duplicados (algunos hotkeys son parametrizados).
 
 ## Modelo de datos
 
@@ -89,7 +92,12 @@ de inspector:
   inspector los reconoce y puebla sus opciones desde `obs_environment` (no desde `extra.values`).
 - **Dependencia** declarada en `extra`: `obs_source` lleva `{"depends_on": "scene"}` (filtra los
   sources por la escena elegida en el campo `scene`); `obs_filter` lleva `{"depends_on": "source"}`.
-  El inspector reevalúa las opciones del campo dependiente cuando cambia el campo del que depende.
+  El inspector reevalúa las opciones del campo dependiente cuando cambia el campo del que depende, y
+  también **al cargar** la cue (puebla el hijo desde el valor **guardado** del padre, no solo al
+  cambiarlo).
+- **Valor obsoleto**: si al cambiar el padre el valor guardado del hijo ya no existe entre las
+  opciones, se **conserva** (no se autolimpia — un cambio transitorio de OBS no debe borrar el target
+  del usuario) y se muestra como **ausente** vía el chequeo blando de existencia (ver Validación).
 - Render con **`dropdown.js`** (no `<select>` nativo — regla sesión 33: el select nativo corrompe el
   commit de Preact en el CEF).
 
@@ -99,19 +107,22 @@ Hoy el seam `ObsBackend` solo crea sources (media/imagen); no consulta ni contro
 
 - **Seam `ObsBackend`** gana:
   - Consultas: listar escenas, listar sources de una escena (recursivo por grupos), listar sources de
-    audio, listar filtros de un source, listar hotkeys (nombre legible vía `obs_hotkey_get_description`,
-    fallback al nombre de registro).
+    audio (= sources con el flag `OBS_SOURCE_AUDIO`), listar filtros de un source, listar hotkeys
+    (nombre legible vía `obs_hotkey_get_description`, más el nombre de registro estable que se guarda).
   - Setters: set escena de programa, set visibilidad de un scene item, set mute de un source, set
     enabled de un filtro, disparar transición, grabación start/stop, streaming start/stop, disparar
-    hotkey por id.
+    hotkey por nombre de registro.
   - El fake backend los implementa con listas enlatadas + registro de llamadas para los tests.
 - **Filtrado de objetos internos de spectra**: la enumeración **excluye** los wrappers privados de
-  spectra (escenas privadas + sources de media/imagen en canales altos). El usuario nunca ve ni
-  targetea la fontanería interna.
+  spectra (escenas privadas + sources de media/imagen en canales altos) **y los buses de spectra**
+  (sources de audio en canales altos): que una OBS cue no pueda mutear redundantemente un bus de
+  spectra. El usuario nunca ve ni targetea la fontanería interna.
 - **Bridge**: ruta **GET** `obs_environment` que devuelve escenas/sources/filtros/hotkeys **actuales**
   como JSON — mismo patrón que la ruta del snapshot y `/api/media` (el bridge ya sirve GET→JSON, no
   hace falta mecanismo nuevo). No va en el snapshot: es dato de **edición**, cambia por su cuenta y
-  puede ser grande. El inspector la pide al seleccionar/editar una OBS cue.
+  puede ser grande. El inspector la pide al seleccionar/editar una OBS cue, más un **botón de
+  refresco** en el inspector (OBS cambia mientras el inspector está abierto → un fetch único queda
+  obsoleto).
 
 ## Hilos
 
@@ -122,6 +133,13 @@ Hoy el seam `ObsBackend` solo crea sources (media/imagen); no consulta ni contro
   start/stop, transición) debe correr en el **hilo de UI**. Hoy no hay ningún `obs_queue_task` en el
   código y las cues disparan en el hilo del engine. La acción se marshalla con
   `obs_queue_task(OBS_TASK_UI, …)`. El fake backend ejecuta la acción en línea (sin marshalling).
+- **Vida de la tarea encolada (corrección).** La OBS cue es instantánea: `start()` encola la tarea de
+  UI, dispara `on_finished` (seguro: el engine lo envuelve en `marshal_`, `engine.cpp:210`, así que se
+  postea, no re-entra) y la instancia **se destruye** enseguida. La tarea de UI corre **después**,
+  cuando la instancia ya no existe → debe capturar **solo** los strings de target resueltos + el
+  puntero al backend (singleton de vida larga), **nunca** la instancia ni sus callbacks. Corolario:
+  `cb.on_error` es inservible para la acción asíncrona (la instancia ya no está); los errores de la
+  acción van al **EventLogger** directamente.
 
 ## Validación y estado
 
@@ -165,3 +183,6 @@ Hoy el seam `ObsBackend` solo crea sources (media/imagen); no consulta ni contro
   `dropdown.js` (no select nativo); icono por acción; alta en la paleta.
 - **Sonda CDP offline**: se extiende `dev_server` con la ruta GET `obs_environment` (entorno enlatado)
   y el eco de la acción + target a `/api/lastpost`.
+- **Persistencia (a verificar, no asumir)**: comprobar que los params de la OBS cue serializan
+  genéricos en `show_io` sin cambio (un cue-type nuevo no debería tocar el guardado); si no lo hacen,
+  el plan lo recoge.
