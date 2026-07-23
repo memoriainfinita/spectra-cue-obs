@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-23 (sesión 62 cont.)
+last_updated: 2026-07-23 (sesión 62 cont.2)
 ---
 
 # plugin spectra v0 — State
@@ -104,7 +104,9 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    s62 cont.): Camera/Text descartados (OBS los hace nativos), Mic aparcado; en su lugar una cue-type
    `obs` que controla objetos de OBS (escena, mostrar/ocultar source, mute, filtro, transición,
    grabación/streaming, hotkey) vía la frontend API de libobs. Smoke del usuario OK
-2. Choke groups (sin diseñar → brainstorming primero)
+2. ~~Choke groups~~ — **HECHO s62 cont.2** (ver History): campo `choke_group` por cue (mute-group de
+   sampler); disparar corta las vivas del mismo grupo, con fade o corte según el `fade_out` de cada una.
+   Smoke del usuario OK
 3. Slices de audio (generalización directa del loop/devamp de s59)
 4. Corner-pin / keystone (territorio nuevo: shader filter; no toca el modelo de cue)
 5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper)
@@ -384,11 +386,13 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   El modelo de botones/triggers/cue-type ya lo soporta en cuanto se registre el cue-type (el spec de Action
   Buttons lo dejó explícitamente "Fuera", territorio §7/Plan 4). Relacionado con "ejes de extensibilidad".
   Recuperado del diseño en la revisión del 2026-07-20
-- [ ] **Choke groups / exclusividad (no es de QLab, idea del usuario 2026-07-22)** — modo donde
-  disparar un miembro corta los otros vivos del conjunto (exclusividad estilo drum pads / sample
-  fingering). Uso principal pensado: **Action Buttons** usados como pads de percusión. Los group
-  modes actuales (`none`/`timeline`/`start_first_enter`/`start_first_exit`/`playlist`) no cubren
-  choke. Sin spec/plan/código; decidir si vive como group mode nuevo, como flag de button set, o ambos
+- [x] **Choke groups / exclusividad (no es de QLab, idea del usuario 2026-07-22)** — **HECHO
+  s62 cont.2**. Resuelto como campo `int choke_group` por cue (mute-group de sampler), NO como group
+  mode ni flag de button set (ambos subsumidos: mismo número a las cues que quieras exclusivas).
+  `Engine::choke` en `trigger_cue` para las instancias vivas de otras cues con el mismo grupo vía
+  `stop()` (honra el `fade_out` de cada víctima; grupo víctima = corte seco del subárbol). Campo en el
+  inspector para todos los tipos. Spec/plan en `docs/superpowers/{specs,plans}/2026-07-23-spectra-choke-groups*`.
+  Smoke del usuario OK ("funciona todo perfectamente")
 - [x] **Nuevos cue-types afines de QLab** — **REPLANTEADO y HECHO como OBS cue (s62 cont.)**. En vez de
   recrear sources (duplicar OBS = slop), una cue-type `obs` que **controla** objetos de OBS. Camera/Text
   descartados (se montan en OBS y la OBS cue los muestra/oculta); **Mic aparcado** (su valor era enrutar
@@ -411,6 +415,41 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-23 — Sesión 62 (cont.2): choke groups (punto 2 del plan)
+
+Punto 2 del plan ejecutado. Brainstorming → spec (2 rondas de gap-check) → plan (2 rondas de
+gap-check) → ejecución inline (5 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-23-spectra-choke-groups*`. Commits `b0b8156`…`f806c04`.
+
+- **Modelo (decisión del usuario)**: campo `int choke_group{0}` por cue, estilo mute-group de sampler.
+  Descartados en brainstorming group mode nuevo (sobrecarga un eje que va de secuenciar hijas, y no
+  cubre cues detached de botón) y flag de button set (atado a esa superficie); el número por cue
+  subsume ambos. Fade o corte: **lo elige el usuario con el `fade_out` que cada cue ya tiene**, sin
+  campo nuevo (verificado que `Engine::stop` ya lo honra).
+- **Engine**: `Engine::choke(const Cue&)` en `trigger_cue` (paso común de GO/directo/auto-follow),
+  antes de `start_instance`. Escanea `live_`, recoge ids distintos de otras cues con el mismo
+  `choke_group` (cualquier estado no `done`), y `stop()` cada uno. No se dispara en secuenciación
+  interna de grupos ni en seek (esos llaman a `start_instance` directamente). Nunca se choka a sí
+  misma (el retrigger ya lo gestiona).
+- **Serialización**: un solo cambio en `cue_to_json`/`cue_from_json` cubre archivo + snapshot del UI
+  (`show_to_json`) + commit del inspector (`edit_cue` usa `cue_from_json`). Sin tocar bridge.
+- **UI**: campo numérico "Choke group" en `BasicsTab` para todos los tipos (junto a Armed), clamp a
+  entero ≥ 0.
+- **Casos límite documentados**: víctima que es grupo = corte seco del subárbol (comportamiento
+  existente de `stop_now`, sin fade); chokar una hija secuenciada por un grupo vivo notifica al padre
+  como hija terminada (aceptado; el uso de pads crea instancias independientes con `parent_serial=0`).
+- **Gap-checks**: 2 rondas en spec (recogida de víctimas, asimetría de grupo, hija secuenciada,
+  serialización única, validación del campo) y 2 en plan (bug real: el test de grupo referenciaba
+  hijas por número cuando `live_count` toma el id → habría sido test falso; ids concretos del fixture
+  en el probe; `<algorithm>` ya incluido; añadidos tests de pre-wait y de secuenciación interna que
+  faltaban). En ejecución: el probe localiza el campo por texto de la label (el `id` de `Field` es la
+  `key` de Preact, no un atributo HTML).
+- **Verificación**: core 213 casos / 781 assertions PASS (+22 vs s62 cont.), 7 tests de choke, sonda
+  `probe_choke_group` PASS (campo en hoja y grupo, `edit_cue` con `choke_group`). Plugin recompilado
+  limpio.
+- **Deploy**: dll (backup `spectra-obs.dll.20260723-212344.bak`) + `inspector.js` + `strings.json`,
+  OBS (Steam) relanzado. **Smoke del usuario: "funciona todo perfectamente"**.
 
 ### 2026-07-23 — Sesión 62 (cont.): OBS cue ejecutada (punto 1 del plan)
 
