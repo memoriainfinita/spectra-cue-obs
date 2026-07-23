@@ -40,12 +40,13 @@
 - Modify `host/src/plugin_main.cpp:131` — register `ObsCueType`.
 - Modify `host/include/spectra_host/bridge_snapshot.h` + `host/src/bridge_snapshot.cpp` — `obs_environment_json`.
 - Modify `host/include/spectra_host/bridge_routes.h` + `host/src/bridge_routes.cpp` — `Route::api_obs_env`.
-- Modify `host/src/bridge_server.cpp` — `case Route::api_obs_env`.
+- Modify `host/src/bridge_server.h` + `host/src/bridge_server.cpp` — `ObsBackend& obs_` ctor arg + member; `case Route::api_obs_env`.
 - Modify `host/tests/test_bridge_routes.cpp` + `host/tests/test_bridge_snapshot.cpp` — route + serializer tests.
 - Create `host/data/ui/obs_fields.mjs` + `host/data/ui/obs_fields.test.mjs` — pure option/dependency helper.
 - Modify `host/data/ui/cue_icons.mjs` + `host/data/ui/cue_icons.test.mjs` — `obs` icon + per-action mapping.
 - Modify `host/data/ui/inspector.js` — `obs_*` field kinds + refresh button.
-- Modify `host/data/ui/store.js` + `host/data/ui/app.js` — fetch `st.obsEnv`.
+- Modify `host/data/ui/api.js` — `getObsEnvironment()`.
+- Modify `host/data/ui/store.js` + `host/data/ui/app.js` — `obsEnv` state, `setObsEnv`/`refreshObsEnv`, boot + selection fetch, `obsTargetLabel` in the row.
 - Modify `host/data/ui/strings.json` — labels.
 - Modify `host/tools/dev_server.py` — canned `/api/obs_environment` + action echo.
 - Create `host/tools/debug/probe_obs_cue.py` — offline CDP probe.
@@ -87,7 +88,7 @@ TEST_CASE("fake backend records setter calls and returns the canned environment"
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `cmake --build host/build --config Debug`
-Expected: FAIL to compile — `ObsEnvironment`, `set_program_scene`, `env`, `obs_calls` undefined. (Add `test_obs_cue.cpp` to `host/tests/CMakeLists.txt` alongside the other `test_*.cpp` entries first; rerun to get the symbol errors.)
+Expected: FAIL to compile — `ObsEnvironment`, `set_program_scene`, `env`, `obs_calls` undefined. (First add `tests/test_obs_cue.cpp` to the `spectra-host-tests` source list in `host/CMakeLists.txt`, after `tests/test_event_logger.cpp`. There is NO `host/tests/CMakeLists.txt`: every source is listed explicitly in the two `add_executable`/`add_library` blocks of `host/CMakeLists.txt`.)
 
 - [ ] **Step 3: Add the structs and methods to the seam**
 
@@ -175,7 +176,7 @@ Expected: the seam test PASSES; every other `ObsBackend` subclass still compiles
 - [ ] **Step 6: Commit**
 
 ```bash
-git add host/include/spectra_host/obs_backend.h host/tests/fake_obs_backend.h host/tests/test_obs_cue.cpp host/tests/CMakeLists.txt
+git add host/include/spectra_host/obs_backend.h host/tests/fake_obs_backend.h host/tests/test_obs_cue.cpp host/CMakeLists.txt
 git commit -m "feat(host): OBS environment seam (queries + setters) + fake"
 ```
 
@@ -211,7 +212,7 @@ TEST_CASE("obs cue-type identity and defaults") {
     ObsCueType t(obs);
     REQUIRE(t.id() == "obs");
     REQUIRE(t.default_params()["action"] == "set_scene");
-    REQUIRE(t.duration_of(obs_cue({{"action", "set_scene"}})) == std::nullopt);
+    REQUIRE(t.duration_of(obs_cue({{"action", "set_scene"}})) == spectra::Ms{0});  // instant, not indefinite
 }
 
 TEST_CASE("obs cue validate is structural and action-dependent") {
@@ -268,6 +269,10 @@ public:
     spectra::PropertyDescriptor descriptor() const override;
     bool validate(const spectra::Cue& cue) const override;
     nlohmann::json default_params() const override;
+    // Instant action cue: 0, not indefinite (the base default is nullopt).
+    std::optional<spectra::Ms> duration_of(const spectra::Cue&) const override {
+        return spectra::Ms{0};
+    }
     std::unique_ptr<spectra::CueInstance> create_instance(
         const spectra::Cue& cue, spectra::CueTypeCallbacks callbacks) override;
 
@@ -359,7 +364,7 @@ std::unique_ptr<spectra::CueInstance> ObsCueType::create_instance(
 }  // namespace spectra::host
 ```
 
-Add `host/src/obs_cue.cpp` to the host library sources in `host/CMakeLists.txt` (next to `control_cue.cpp`).
+Add `src/obs_cue.cpp` to **both** source lists in `host/CMakeLists.txt`: the `spectra-host-tests` executable (after `src/control_cue.cpp`, ~line 26) **and** the `spectra-obs` plugin library (after its `src/control_cue.cpp`, ~line 88). Missing the second breaks the plugin link in Task 9.
 
 - [ ] **Step 5: Run to verify it passes**
 
@@ -607,9 +612,14 @@ In `host/include/spectra_host/bridge_routes.h`, add `api_obs_env` to the `Route`
         return header_token_ok(r, token) ? Route::api_obs_env : Route::forbidden;
 ```
 
-- [ ] **Step 5: Handle the route in the server**
+- [ ] **Step 5: Handle the route in the server (plugin-only; builds in Task 9)**
 
-In `host/src/bridge_server.cpp`, mirror the `case Route::api_descriptors:` block. The environment must be read where OBS enumeration is safe; enumeration is any-thread (ref-counted), so it may run directly on the bridge thread:
+`BridgeServer` does **not** hold an `ObsBackend` today (its ctor takes `EngineThread&`, `EventBus&`, `CueTypeRegistry& registry`, `SessionState*`). Add one:
+
+- In `host/src/bridge_server.h`: add `ObsBackend& obs` as a ctor parameter and store `ObsBackend& obs_;` next to `registry_`.
+- In `host/src/plugin_main.cpp`: pass the existing global backend `g_backend` where `BridgeServer` is constructed.
+
+Then, in `host/src/bridge_server.cpp`, mirror the `case Route::api_descriptors:` block. Enumeration is any-thread (ref-counted), so it may run directly on the bridge thread:
 
 ```cpp
         case Route::api_obs_env:
@@ -618,7 +628,7 @@ In `host/src/bridge_server.cpp`, mirror the `case Route::api_descriptors:` block
             break;
 ```
 
-Confirm `bridge_server` holds an `ObsBackend& obs_` (it constructs cue-types with one). If not, thread it through the `BridgeServer` constructor from `plugin_main.cpp` next to the registry.
+`bridge_server.{h,cpp}` and `plugin_main.cpp` are plugin-only (not in `spectra-host-tests`), so this change compiles under `BUILD_SPECTRA_PLUGIN` and is verified in Task 9. The unit tests below cover only the serializer and the route function.
 
 - [ ] **Step 6: Run to verify it passes**
 
@@ -628,7 +638,7 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add host/include/spectra_host/bridge_snapshot.h host/src/bridge_snapshot.cpp host/include/spectra_host/bridge_routes.h host/src/bridge_routes.cpp host/src/bridge_server.cpp host/tests/test_bridge_snapshot.cpp host/tests/test_bridge_routes.cpp
+git add host/include/spectra_host/bridge_snapshot.h host/src/bridge_snapshot.cpp host/include/spectra_host/bridge_routes.h host/src/bridge_routes.cpp host/src/bridge_server.cpp host/src/bridge_server.h host/src/plugin_main.cpp host/tests/test_bridge_snapshot.cpp host/tests/test_bridge_routes.cpp
 git commit -m "feat(host): serve GET /api/obs_environment"
 ```
 
@@ -645,23 +655,22 @@ git commit -m "feat(host): serve GET /api/obs_environment"
 
 - [ ] **Step 1: Write the failing test**
 
-Append to `host/data/ui/cue_icons.test.mjs` (follow the file's existing assert style):
+Append to `host/data/ui/cue_icons.test.mjs`, matching the file's `node:test` + `assert/strict` style (it already imports `test` from `node:test` and `assert` from `node:assert/strict`):
 
 ```javascript
-import { iconForCue, ICONS } from "./cue_icons.mjs";
-// obs base + per-action
-console.assert(iconForCue({ type: "obs", params: { action: "set_scene" } }) === "obs_scene", "scene icon");
-console.assert(iconForCue({ type: "obs", params: { action: "show_source" } }) === "obs_show", "show icon");
-console.assert(iconForCue({ type: "obs", params: { action: "hide_source" } }) === "obs_hide", "hide icon");
-console.assert(iconForCue({ type: "obs", params: { action: "rec_start" } }) === "obs", "fallback base");
-console.assert(typeof ICONS.obs === "string" && ICONS.obs.startsWith("<svg"), "obs svg present");
-console.log("cue_icons obs ok");
+test("obs cue maps to a per-action icon, falling back to the base", () => {
+  assert.equal(iconForCue({ type: "obs", params: { action: "set_scene" } }), "obs_scene");
+  assert.equal(iconForCue({ type: "obs", params: { action: "show_source" } }), "obs_show");
+  assert.equal(iconForCue({ type: "obs", params: { action: "hide_source" } }), "obs_hide");
+  assert.equal(iconForCue({ type: "obs", params: { action: "rec_start" } }), "obs");
+  assert.ok(typeof ICONS.obs === "string" && ICONS.obs.startsWith("<svg"));
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `node cue_icons.test.mjs` (from `host/data/ui`)
-Expected: assertion failures / `ICONS.obs` undefined.
+Run: `node --test cue_icons.test.mjs` (from `host/data/ui`)
+Expected: the new test fails — `ICONS.obs` undefined / wrong key.
 
 - [ ] **Step 3: Implement**
 
@@ -701,8 +710,8 @@ Add to the `ICONS` object (Lucide line icons):
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `node cue_icons.test.mjs`
-Expected: `cue_icons obs ok`.
+Run: `node --test cue_icons.test.mjs`
+Expected: all tests pass.
 
 - [ ] **Step 5: Commit**
 
@@ -720,15 +729,17 @@ git commit -m "feat(ui): obs cue icon + per-action mapping"
 - Test: `host/data/ui/obs_fields.test.mjs`
 
 **Interfaces:**
-- Produces: `obsOptions(env, prop, cue)` → `[{value, label}]`, resolving dynamic values from `env` and honoring `prop.extra.depends_on` against the cue's stored parent param; `stalePresent(env, prop, cue)` → `bool` (a stored value not in the current options).
+- Produces: `obsOptions(env, prop, cue)` → `[{value, label}]`, resolving dynamic values from `env` and honoring `prop.extra.depends_on` against the cue's stored parent param; `stalePresent(env, prop, cue)` → `bool` (a stored value not in the current options); `obsTargetLabel(cue)` → a compact string for the cuelist Target column.
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `host/data/ui/obs_fields.test.mjs`:
+Create `host/data/ui/obs_fields.test.mjs` (project style: `node:test` + `assert/strict`):
 
 ```javascript
 // SPDX-License-Identifier: GPL-3.0
-import { obsOptions, stalePresent } from "./obs_fields.mjs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { obsOptions, stalePresent, obsTargetLabel } from "./obs_fields.mjs";
 
 const env = {
   scenes: ["Main", "Cam"],
@@ -738,37 +749,52 @@ const env = {
   hotkeys: [{ name: "OBSBasic.StartRecording", description: "Start Recording" }],
 };
 
-// scene dropdown: all scenes
-console.assert(obsOptions(env, { kind: "obs_scene" }, { params: {} }).length === 2, "scenes");
+test("obs_scene lists every scene", () => {
+  assert.equal(obsOptions(env, { kind: "obs_scene" }, { params: {} }).length, 2);
+});
 
-// source dropdown for a visibility action depends on the chosen scene
-const srcMain = obsOptions(env, { kind: "obs_source", extra: { depends_on: "scene" } },
-                           { params: { action: "show_source", scene: "Main" } });
-console.assert(srcMain.map((o) => o.value).join() === "Cam1,Logo", "sources of Main");
+test("obs_source depends on the chosen scene for visibility actions", () => {
+  const srcMain = obsOptions(env, { kind: "obs_source", extra: { depends_on: "scene" } },
+                             { params: { action: "show_source", scene: "Main" } });
+  assert.equal(srcMain.map((o) => o.value).join(), "Cam1,Logo");
+});
 
-// mute/unmute have no scene -> the whole audio_sources list
-const audio = obsOptions(env, { kind: "obs_source", extra: { depends_on: "scene" } },
-                         { params: { action: "mute" } });
-console.assert(audio.map((o) => o.value).join() === "Mic", "audio sources");
+test("mute/unmute ignore the scene and list audio sources", () => {
+  const audio = obsOptions(env, { kind: "obs_source", extra: { depends_on: "scene" } },
+                           { params: { action: "mute" } });
+  assert.equal(audio.map((o) => o.value).join(), "Mic");
+});
 
-// filter depends on source
-const filt = obsOptions(env, { kind: "obs_filter", extra: { depends_on: "source" } },
-                        { params: { source: "Cam1" } });
-console.assert(filt.map((o) => o.value).join() === "Blur,Color", "filters of Cam1");
+test("obs_filter depends on the chosen source", () => {
+  const filt = obsOptions(env, { kind: "obs_filter", extra: { depends_on: "source" } },
+                          { params: { source: "Cam1" } });
+  assert.equal(filt.map((o) => o.value).join(), "Blur,Color");
+});
 
-// hotkey uses the readable description as the label, name as the value
-const hk = obsOptions(env, { kind: "obs_hotkey" }, { params: {} });
-console.assert(hk[0].value === "OBSBasic.StartRecording" && hk[0].label === "Start Recording", "hotkey");
+test("obs_hotkey uses description as label, name as value", () => {
+  const hk = obsOptions(env, { kind: "obs_hotkey" }, { params: {} });
+  assert.equal(hk[0].value, "OBSBasic.StartRecording");
+  assert.equal(hk[0].label, "Start Recording");
+});
 
-// stale stored value surfaced
-console.assert(stalePresent(env, { kind: "obs_scene" }, { params: { scene: "Gone" } }) === true, "stale");
-console.assert(stalePresent(env, { kind: "obs_scene" }, { params: { scene: "Main" } }) === false, "not stale");
-console.log("obs_fields ok");
+test("stalePresent flags a stored value absent from the options", () => {
+  assert.equal(stalePresent(env, { kind: "obs_scene" }, { params: { scene: "Gone" } }), true);
+  assert.equal(stalePresent(env, { kind: "obs_scene" }, { params: { scene: "Main" } }), false);
+});
+
+test("obsTargetLabel renders the compound target per action", () => {
+  assert.equal(obsTargetLabel({ params: { action: "set_scene", scene: "Main" } }), "Main");
+  assert.equal(obsTargetLabel({ params: { action: "show_source", scene: "Main", source: "Cam1" } }), "Cam1 @ Main");
+  assert.equal(obsTargetLabel({ params: { action: "hide_source", source: "Cam1" } }), "Cam1 @ (current)");
+  assert.equal(obsTargetLabel({ params: { action: "mute", source: "Mic" } }), "Mic");
+  assert.equal(obsTargetLabel({ params: { action: "enable_filter", source: "Cam1", filter: "Blur" } }), "Blur on Cam1");
+  assert.equal(obsTargetLabel({ params: { action: "rec_start" } }), "");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `node obs_fields.test.mjs`
+Run: `node --test obs_fields.test.mjs`
 Expected: module not found.
 
 - [ ] **Step 3: Implement the helper**
@@ -819,12 +845,37 @@ export function stalePresent(env, prop, cue) {
   if (cur == null || cur === "") return false;
   return !obsOptions(env, prop, cue).some((o) => o.value === cur);
 }
+
+// Compact label for the cuelist Target column (a compound obs target is not a
+// single cue.target string). Empty for actions without a target.
+export function obsTargetLabel(cue) {
+  const p = (cue && cue.params) || {};
+  const scene = p.scene || "(current)";
+  switch (p.action) {
+    case "set_scene":
+    case "transition":
+      return p.scene || "";
+    case "show_source":
+    case "hide_source":
+      return p.source ? `${p.source} @ ${scene}` : "";
+    case "mute":
+    case "unmute":
+      return p.source || "";
+    case "enable_filter":
+    case "disable_filter":
+      return p.filter && p.source ? `${p.filter} on ${p.source}` : "";
+    case "trigger_hotkey":
+      return p.hotkey || "";
+    default:
+      return "";  // rec/stream start/stop have no target
+  }
+}
 ```
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `node obs_fields.test.mjs`
-Expected: `obs_fields ok`.
+Run: `node --test obs_fields.test.mjs`
+Expected: all tests pass.
 
 - [ ] **Step 5: Commit**
 
@@ -897,7 +948,7 @@ In `host/data/ui/strings.json`, add:
 
 - [ ] **Step 4: Verify existing UI tests still pass**
 
-Run: `node cue_icons.test.mjs && node obs_fields.test.mjs` (from `host/data/ui`).
+Run: `node --test cue_icons.test.mjs obs_fields.test.mjs` (from `host/data/ui`).
 Expected: both pass. (`inspector.js` has no node test; it is exercised by the CDP probe in Task 8.)
 
 - [ ] **Step 5: Commit**
@@ -918,24 +969,48 @@ git commit -m "feat(ui): inspector obs_* field kinds + refresh button"
 
 **Interfaces:**
 - Consumes: `GET /api/obs_environment` (Task 4).
-- Produces: `st.obsEnv` populated when an `obs` cue is selected; `store.refreshObsEnv()`; a canned dev_server route; the probe.
+- Produces: `getObsEnvironment()` in `api.js`; store state `obsEnv` + `setObsEnv(e)` + `refreshObsEnv()`; `st.obsEnv` populated when an `obs` cue is selected; a canned dev_server route; the probe.
 
-- [ ] **Step 1: Fetch obs_environment into the store**
+- [ ] **Step 1: Add the fetch helper (mirror getDescriptors)**
 
-In `host/data/ui/store.js`, add state `obsEnv: {}` and a fetch that mirrors how the store loads `/api/descriptors` (same token header). Add:
+`api.js` already has `getDescriptors()` fetching `/api/descriptors` with header `X-Spectra-Token` (`TOKEN = window.SPECTRA_TOKEN`). Add next to it:
 
 ```javascript
-  async function refreshObsEnv() {
-    try {
-      const r = await fetch("/api/obs_environment", { headers: { "x-spectra-token": window.SPECTRA_TOKEN } });
-      if (r.ok) { st.obsEnv = await r.json(); emit(); }
-    } catch (e) { /* offline / OBS not ready: keep the last snapshot */ }
-  }
+export async function getObsEnvironment() {
+  const res = await fetch("/api/obs_environment", { headers: { "X-Spectra-Token": TOKEN } });
+  if (!res.ok) throw new Error("obs_environment " + res.status);
+  return res.json();
+}
 ```
 
-Expose `refreshObsEnv` on the store object and call it once on load and whenever the selected cue's type becomes `obs` (in the selection-change path, guard so it fires only on transition into an obs cue, not every tick).
+- [ ] **Step 2: Wire the store (immutable state + notify + setter)**
 
-- [ ] **Step 2: Serve a canned environment in dev_server**
+`store.js` holds `state` in a closure, mutates via `state = { ...state, ... }; notify();`, and exposes setter methods (e.g. `setDescriptors`). Add `obsEnv: {}` to the initial `state`, and a setter + refresh on the returned store object:
+
+```javascript
+    setObsEnv(e) { state = { ...state, obsEnv: e }; notify(); },
+    async refreshObsEnv() {
+      try { this.setObsEnv(await getObsEnvironment()); }
+      catch (e) { /* offline / OBS not ready: keep the last snapshot */ }
+    },
+```
+
+Import `getObsEnvironment` at the top of `store.js` from `/api.js`.
+
+- [ ] **Step 3: Fetch on boot and on selecting an obs cue**
+
+`app.js:758` already does `store.setDescriptors(await getDescriptors())` at boot; add `store.refreshObsEnv();` right after it. Then, in the selection-change path, call `store.refreshObsEnv()` only when the newly selected cue's `type === "obs"` and the previously selected one was not (guard against firing every tick).
+
+- [ ] **Step 4: Show the compound target in the cuelist Target column**
+
+The generic Target column renders `cue.target` (empty for obs cues, whose target lives in params). In `host/data/ui/app.js`, import `obsTargetLabel` from `/obs_fields.mjs` and, in the row's Target cell, use it for obs cues:
+
+```javascript
+// where the Target cell text is computed for a row:
+const targetText = cue.type === "obs" ? obsTargetLabel(cue) : /* existing target/number·name resolution */;
+```
+
+- [ ] **Step 5: Serve a canned environment in dev_server**
 
 In `host/tools/dev_server.py`, add a handler for `GET /api/obs_environment` returning a fixed dict, and make sure `edit_cue` on an obs cue is echoed to `/api/lastpost` (the dev_server already echoes commands there):
 
@@ -954,7 +1029,7 @@ if self.path.startswith("/api/obs_environment"):
 
 Also add an `obs` descriptor to the canned `/api/descriptors` payload (copy the `ObsCueType::descriptor()` shape from Task 2 as JSON) so the palette and inspector render it, and seed one `obs` cue in the fixture show so the probe can select it.
 
-- [ ] **Step 3: Write the probe**
+- [ ] **Step 6: Write the probe**
 
 Create `host/tools/debug/probe_obs_cue.py`, following `probe_cue_icons.py` / `probe_active_cues.py` (headless Chrome via CDP, `--window-size 1400,1400`, `Runtime.evaluate` with `awaitPromise:true, returnByValue:true`, fresh `Page.navigate` before each gesture — session 28 traps). Assertions:
 
@@ -964,16 +1039,17 @@ Create `host/tools/debug/probe_obs_cue.py`, following `probe_cue_icons.py` / `pr
 4. Choosing `Scene=Main` populates `Source` with `Cam1, Logo`; choosing `Scene=Cam` re-populates it with `Cam1` (dependency).
 5. Every dropdown is a `.dropdown` (custom), never a native `<select>`.
 6. Committing `action=mute, source=Mic` posts `edit_cue` (assert via `/api/lastpost`).
+7. The cue's row Target cell shows `Mic` (via `obsTargetLabel`).
 
-- [ ] **Step 4: Run the probe**
+- [ ] **Step 7: Run the probe**
 
 Run: `python host/tools/debug/probe_obs_cue.py`
 Expected: all assertions PASS.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add host/data/ui/store.js host/data/ui/app.js host/tools/dev_server.py host/tools/debug/probe_obs_cue.py
+git add host/data/ui/api.js host/data/ui/store.js host/data/ui/app.js host/tools/dev_server.py host/tools/debug/probe_obs_cue.py
 git commit -m "feat(ui): fetch obs_environment; dev_server + CDP probe for the obs cue"
 ```
 
@@ -1000,7 +1076,7 @@ Add `#include <spectra_host/obs_cue.h>` to the includes.
 
 - [ ] **Step 2: Implement the queries in the real backend**
 
-In `real_obs_backend.cpp`, implement `enumerate_environment()` with the libobs enumeration APIs. Exclude spectra's internal objects (private wrapper scenes + sources/buses in the pool channels — reuse the same name prefix / channel range the backend already uses for its wrappers):
+In `real_obs_backend.cpp`, implement `enumerate_environment()` with the libobs enumeration APIs. **Exclusion of spectra internals:** the media/image/visual-scene wrappers are created with `obs_source_create_private` / `obs_scene_create_private` (see `real_obs_backend.cpp:65,87,182`), and libobs does **not** return private sources/scenes from `obs_enum_sources` / `obs_frontend_get_scenes` — they are excluded for free. The **buses are public** (`obs_source_create("spectra_bus", …)`, line 254), so they DO appear in `obs_enum_sources`; filter them out of `audio_sources` by source id: skip any source whose `obs_source_get_unversioned_id(s)` equals `"spectra_bus"`. `is_internal(name)` below is therefore only the bus-id check.
 
 ```cpp
 ObsEnvironment RealObsBackend::enumerate_environment() {
@@ -1086,7 +1162,7 @@ Run core, host, and node suites:
 ```
 cmake --build core/build --config Debug && core\build\Debug\spectra-core-tests.exe
 cmake --build host/build --config Debug && host\build\Debug\spectra-host-tests.exe
-node host/data/ui/cue_icons.test.mjs && node host/data/ui/obs_fields.test.mjs
+node --test host/data/ui/cue_icons.test.mjs host/data/ui/obs_fields.test.mjs
 ```
 
 Expected: all PASS. Re-run `python host/tools/debug/probe_obs_cue.py` and, as regression, `probe_cue_icons.py` + `probe_cue_add_palette.py`.
@@ -1117,12 +1193,10 @@ On smoke OK, update `state.md` (TODO point 1 done, History entry) and commit.
 - Hilos (queries any-thread, setters `OBS_TASK_UI`, task captures resolved values) → Task 9 Step 3 + Task 3 comment.
 - Validación estructural + existencia blanda → Task 2 (`validate`) + Task 7 (stale shown) + Task 9 (no-op + log at fire).
 - Icono base + por acción + alta en paleta → Task 5 (palette is auto-driven by descriptors, `app.js:218/241`).
-- Columna Target → covered by `iconForCue` + existing Target column; no dedicated task needed (the column already renders `cue.target`/params generically — verify during Task 8 probe, extend if blank).
+- Columna Target → `obsTargetLabel` (Task 6) wired into the cuelist row (Task 8 Step 4), asserted by the probe (Task 8 Step 6, assertion 7).
 - Testing (core/host/node/probe + persistence) → Tasks 2, 3, 4, 5, 6, 8, 10.
 - Hotkey stable name → Task 1 (`ObsHotkeyInfo.name`), Task 6 (value=name), Task 9 (resolve name→id at fire).
 - obs_environment refresh button → Task 7 + Task 8.
-
-**Gap noted for execution:** the "Columna Target" rendering of a compound obs target (e.g. "Cam1 @ Main") is not given its own task; if the generic Target column shows only `cue.target` (empty for obs cues), add a small formatter in the cuelist row during Task 8. Flag, not a blocker.
 
 **Placeholder scan:** no TBD/TODO; every code step carries real code. Real-backend libobs helpers (`collect_scene_items`, `enum_audio_cb`) are described with their exact libobs calls rather than full bodies because they are smoke-verified, not unit-tested — consistent with the codebase's untested real backend.
 
