@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-22 (sesión 61)
+last_updated: 2026-07-23 (sesión 62 cont.)
 ---
 
 # plugin spectra v0 — State
@@ -94,6 +94,27 @@ macro `emit` de Qt choca con el método privado `Engine::emit`.
 `%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`
 (test-show.spectra, panel.html, audio\beep.wav, locale\en-US.ini). Cerrar OBS antes de
 recopiar (el dll queda bloqueado mientras OBS corre).
+
+## Plan de trabajo (sesión 62)
+
+Decisión del usuario: ejecutar **todo el backlog abierto menos la familia action/integration
+restante (§E/F)**. Orden acordado por valor/coste creciente:
+
+1. ~~Cue-types afines: Camera / Text / Mic~~ — **REPLANTEADO y HECHO como OBS cue** (ver History
+   s62 cont.): Camera/Text descartados (OBS los hace nativos), Mic aparcado; en su lugar una cue-type
+   `obs` que controla objetos de OBS (escena, mostrar/ocultar source, mute, filtro, transición,
+   grabación/streaming, hotkey) vía la frontend API de libobs. Smoke del usuario OK
+2. Choke groups (sin diseñar → brainstorming primero)
+3. Slices de audio (generalización directa del loop/devamp de s59)
+4. Corner-pin / keystone (territorio nuevo: shader filter; no toca el modelo de cue)
+5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper)
+6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
+7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance)
+
+Fuera: multi-surface (idea parada), multi-device (descartado), familia action/integration §E/F
+restante (Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo — el excluido), y Reset +
+Load (descartados: stop+retrigger ya reinicia, y el standby visual se hace encadenando mostrar
+vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 ## TODO
 
@@ -368,10 +389,11 @@ recopiar (el dll queda bloqueado mientras OBS corre).
   fingering). Uso principal pensado: **Action Buttons** usados como pads de percusión. Los group
   modes actuales (`none`/`timeline`/`start_first_enter`/`start_first_exit`/`playlist`) no cubren
   choke. Sin spec/plan/código; decidir si vive como group mode nuevo, como flag de button set, o ambos
-- [ ] **Nuevos cue-types afines de QLab (investigados 2026-07-22, `docs/investigacion-hallazgos-3.md`)** —
-  altos en valor y fáciles en OBS: **Camera cue** (fuente dshow/webcam en vivo), **Text cue** (fuente de
-  texto), **Mic cue** (entrada de micro en vivo enrutada a buses). Sin spec/plan/código. Camera y Text
-  son casi triviales sobre el motor de sources; Mic es afín al modelo de audio/buses ya existente
+- [x] **Nuevos cue-types afines de QLab** — **REPLANTEADO y HECHO como OBS cue (s62 cont.)**. En vez de
+  recrear sources (duplicar OBS = slop), una cue-type `obs` que **controla** objetos de OBS. Camera/Text
+  descartados (se montan en OBS y la OBS cue los muestra/oculta); **Mic aparcado** (su valor era enrutar
+  entrada viva a los buses de spectra; retomar solo ante necesidad real). Spec/plan en
+  `docs/superpowers/{specs,plans}/2026-07-23-spectra-obs-cue*`. Smoke del usuario OK
 - [ ] **Corner-pin / keystone de una superficie de vídeo (recomendado, `investigacion-hallazgos-3.md` §C/D)** —
   warp de las 4 esquinas para proyección en superficies no perpendiculares. Vía filtro shader
   (`obs-shaderfilter` de exeldro o StreamFX 3D Transform), NO toca el modelo de cue (1 cue = 1 source con
@@ -389,6 +411,62 @@ recopiar (el dll queda bloqueado mientras OBS corre).
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-23 — Sesión 62 (cont.): OBS cue ejecutada (punto 1 del plan)
+
+Punto 1 del plan (originalmente Camera/Text/Mic) **replanteado y ejecutado como una sola cue-type
+`obs`** que controla objetos de OBS, tras un brainstorming que descartó recrear sources. Brainstorming
+→ spec (2 rondas de gap-check) → plan (2 rondas de gap-check) → ejecución inline (10 tasks TDD).
+Spec/plan en `docs/superpowers/{specs,plans}/2026-07-23-spectra-obs-cue*`.
+
+- **Replanteo (decisión del usuario)**: Camera/Text descartados (OBS los hace nativos y mejor;
+  recrear el source = duplicar OBS = slop); Mic aparcado (su único valor era enrutar entrada viva a
+  los buses de spectra). Línea: **OBS posee la composición; spectra la secuencia y dispara.** Como
+  plugin nativo, llama a la frontend API de libobs directamente (sin obs-websocket).
+- **Diseño**: cue-type `obs`, instantánea, con `CueInstance` real (NO interceptada por el engine como
+  la control cue). Acciones v1: set escena, mostrar/ocultar source, mute/unmute, activar/desactivar
+  filtro, transición (modo estudio), grabación/streaming start-stop, disparar hotkey (escotilla).
+  Verbos explícitos. Target compuesto en params (`action`+`scene`/`source`/`filter`/`hotkey`),
+  `cue.target` sin usar. Validate estructural por acción; existencia del objeto = blanda (edición +
+  disparo), no rompe la carga.
+- **Infraestructura nueva**: seam `ObsBackend` gana `enumerate_environment()` + 8 setters; bridge
+  sirve `GET /api/obs_environment` (patrón del snapshot; `BridgeServer` gana un `ObsBackend&`);
+  inspector con kinds dinámicos+dependientes `obs_scene`/`obs_source`(dep. scene)/`obs_filter`(dep.
+  source)/`obs_hotkey` poblados desde la query, con `dropdown.js` (no select nativo). Icono `obs` +
+  variantes por acción en la paleta. Columna Target vía `obsTargetLabel`.
+- **Hilos**: queries any-thread (ref-counted); setters marshallados al hilo de UI con
+  `obs_queue_task(OBS_TASK_UI)` (primer uso en el código); la tarea captura strings resueltos, nunca
+  la instancia (que ya se destruyó). Errores al log, no por `on_error`.
+- **Backend real**: enumeración excluye los wrappers privados (libobs no los enumera) y los buses
+  `spectra_bus` (públicos); scene item por primera coincidencia recursiva en grupos; grabación/
+  streaming idempotentes; transición no-op sin modo estudio; hotkey por nombre de registro estable.
+- **Gap-checks**: 2 rondas en spec (camino de ejecución vs control cue, campos dinámicos/dependientes,
+  modelo de datos, hilos, vida de la tarea, hotkey id estable, exclusión de buses…) y 2 en plan
+  (CMake con dos listas, BridgeServer sin `ObsBackend&`, estilo `node:test`, store inmutable) — todos
+  corregidos antes de ejecutar. En ejecución: include de Catch2 (`catch_amalgamated.hpp`), y la sonda
+  usa IIFE async para leer `/api/lastpost`.
+- **Verificación**: core 759, host 772 (+ tests de obs), node 13, sonda `probe_obs_cue` PASS (paleta,
+  sección, show_when, dependencia scene→source, post de edit_cue, label de Target);
+  `probe_cue_add_palette` actualizada al 6º icono. Plugin recompilado limpio.
+- **Deploy**: dll (backup `spectra-obs.dll.20260723-154318.bak`) + 7 archivos UI, OBS (Steam)
+  relanzado. **Smoke del usuario: "funciona todo perfectamente"** (incluida la escotilla del hotkey).
+
+### 2026-07-22 — Sesión 62: plan de trabajo del backlog (orden acordado)
+
+Continuación de la 61. Sin código. El usuario decide ejecutar todo el backlog abierto menos la
+familia action/integration restante (§E/F) y pide orden de arranque. Orden acordado por valor/coste
+creciente (registrado en la sección "Plan de trabajo" arriba): (1) cue-types Camera/Text/Mic,
+(2) choke groups, (3) slices de audio, (4) corner-pin, (5) keypoints de automatización + varispeed,
+(6) ejes de extensibilidad, (7) MIDI/OSC. Fuera: multi-surface (parado), multi-device (descartado),
+§E/F restante (el excluido). El usuario pidió barrer la investigación 3 por si había más cue-types
+afines: dentro de la categoría source solo hay 3 (Camera/Text/Mic, confirmado en §F). Los dos únicos
+huecos extra de la tabla §E eran de transporte/control (Reset, Load) — se evaluaron y **se
+descartaron** (decisión del usuario): stop+retrigger ya reinicia el estado (Reset redundante), no hay
+latencia de carga que justifique Load, y el standby visual de vídeo se resuelve encadenando mostrar
+vídeo + pausar (no hace falta un cue-type nuevo). Razonamiento del arranque: los cue-types afines son
+casi triviales sobre el motor de sources, alto valor, y dan material empírico para el análisis
+posterior de ejes de extensibilidad. Próximo: brainstorming para acotar Camera/Text/Mic antes de
+tocar código.
 
 ### 2026-07-22 — Sesión 61: gap-check roadmap + features de QLab no cubiertas (investigación 3)
 
