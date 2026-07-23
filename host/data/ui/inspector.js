@@ -6,6 +6,7 @@ import { toDb, volToPos, posToVol } from "/fader.js";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { Dropdown } from "/dropdown.js";
+import { obsOptions, stalePresent } from "/obs_fields.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -285,6 +286,22 @@ function TypeField({ cue, prop, buses, st, store }) {
         </div>
       </label>`;
     }
+    case "obs_scene":
+    case "obs_source":
+    case "obs_filter":
+    case "obs_hotkey": {
+      const env = st.obsEnv || {};
+      const opts = obsOptions(env, prop, cue);
+      const stale = stalePresent(env, prop, cue);
+      // Changing the parent (scene/source) does NOT clear a now-invalid child:
+      // the stored value is kept and shown as missing until the user re-picks.
+      const shown = stale
+        ? [{ value: value, label: (value || "") + " " + (S.obs_missing || "(missing)") }, ...opts]
+        : opts;
+      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
+        value=${value || ""} placeholder=${S.obs_pick || "—"}
+        options=${shown} onChange=${set} /></label>`;
+    }
     default:
       // Unknown kind (third-party cue-type): show, never break (spec 3b §C).
       return html`<label>${prop.label}<pre class="ro-json">${JSON.stringify(value, null, 1)}</pre></label>`;
@@ -347,6 +364,8 @@ export function Inspector({ st, store, abSelected }) {
                              st=${st} store=${store} />`)}
         ${desc.properties.some((p) => p.key === "media_in_ms")
           ? html`<${MediaOutField} cue=${cue} st=${st} />` : null}
+        ${cue.type === "obs" ? html`<button class="obs-refresh"
+          onClick=${() => store.refreshObsEnv && store.refreshObsEnv()}>${S.obs_refresh || "Refresh OBS"}</button>` : null}
       </div></details>` : null}
   </div>`;
 }
