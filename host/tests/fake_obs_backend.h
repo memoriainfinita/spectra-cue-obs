@@ -6,6 +6,8 @@
 #include <memory>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 namespace spectra::host {
 
 // Records operations and lets tests drive media time and the "ended" signal.
@@ -141,6 +143,38 @@ public:
     }
     void set_source_name(SourceHandle h, const std::string& n) override {
         if (h) rec(h)->name = n;
+    }
+
+    // --- OBS environment control (obs cue-type) ---
+    ObsEnvironment env;                       // canned; tests populate it
+    std::vector<nlohmann::json> obs_calls;    // ordered setter log
+
+    ObsEnvironment enumerate_environment() override { return env; }
+    void set_program_scene(const std::string& s) override {
+        obs_calls.push_back({{"op", "set_program_scene"}, {"scene", s}});
+    }
+    void set_source_visible(const std::string& scene, const std::string& src, bool vis) override {
+        obs_calls.push_back({{"op", "set_source_visible"}, {"scene", scene},
+                             {"source", src}, {"visible", vis}});
+    }
+    void set_muted(const std::string& src, bool m) override {
+        obs_calls.push_back({{"op", "set_muted"}, {"source", src}, {"muted", m}});
+    }
+    void set_filter_enabled(const std::string& src, const std::string& f, bool en) override {
+        obs_calls.push_back({{"op", "set_filter_enabled"}, {"source", src},
+                             {"filter", f}, {"enabled", en}});
+    }
+    void trigger_transition(const std::string& preview) override {
+        obs_calls.push_back({{"op", "trigger_transition"}, {"scene", preview}});
+    }
+    void set_recording(bool a) override {
+        obs_calls.push_back({{"op", "set_recording"}, {"active", a}});
+    }
+    void set_streaming(bool a) override {
+        obs_calls.push_back({{"op", "set_streaming"}, {"active", a}});
+    }
+    void trigger_hotkey(const std::string& name) override {
+        obs_calls.push_back({{"op", "trigger_hotkey"}, {"hotkey", name}});
     }
 
     // Test helpers.

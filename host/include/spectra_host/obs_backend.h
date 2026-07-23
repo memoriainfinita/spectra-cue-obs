@@ -2,8 +2,10 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <spectra/clock.h>  // spectra::Ms
 
@@ -51,6 +53,18 @@ struct GeometryParams {
     double opacity{1.0};    // 0..1
     Anchor anchor{Anchor::center};
     FillMode fill{FillMode::fit};
+};
+
+struct ObsHotkeyInfo {
+    std::string name;         // stable registration name (obs_hotkey_get_name)
+    std::string description;  // human-readable (obs_hotkey_get_description)
+};
+struct ObsEnvironment {
+    std::vector<std::string> scenes;
+    std::map<std::string, std::vector<std::string>> scene_sources;
+    std::vector<std::string> audio_sources;
+    std::map<std::string, std::vector<std::string>> source_filters;
+    std::vector<ObsHotkeyInfo> hotkeys;
 };
 
 // Everything the media cue-types need from OBS. The real impl calls libobs;
@@ -120,6 +134,25 @@ public:
     virtual MonitoringType monitoring(SourceHandle) = 0;     // read-back at save
     // Renaming a bus must rename its mixer entry (the source name is set at creation).
     virtual void set_source_name(SourceHandle, const std::string& name) = 0;
+
+    // --- OBS environment control (obs cue-type, spec 2026-07-23) ---
+    // Queries build the inspector's dropdowns; setters run the cue's action.
+    // The real backend marshals setters to the OBS UI thread; the fake runs
+    // them inline. scene_sources / source_filters are flattened recursively
+    // through groups and EXCLUDE spectra's own internal scenes/sources/buses.
+    virtual ObsEnvironment enumerate_environment() = 0;
+    virtual void set_program_scene(const std::string& scene) = 0;
+    // scene empty = the current program scene, resolved at fire time.
+    virtual void set_source_visible(const std::string& scene, const std::string& source,
+                                    bool visible) = 0;
+    virtual void set_muted(const std::string& source, bool muted) = 0;
+    virtual void set_filter_enabled(const std::string& source, const std::string& filter,
+                                    bool enabled) = 0;
+    // No-op + log if studio mode is inactive; uses the active transition.
+    virtual void trigger_transition(const std::string& preview_scene) = 0;
+    virtual void set_recording(bool active) = 0;   // idempotent
+    virtual void set_streaming(bool active) = 0;    // idempotent
+    virtual void trigger_hotkey(const std::string& hotkey_name) = 0;  // by stable reg name
 };
 
 }  // namespace spectra::host

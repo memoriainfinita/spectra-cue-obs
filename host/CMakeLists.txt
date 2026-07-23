@@ -52,6 +52,7 @@ add_executable(spectra-host-tests
     tests/test_bridge_snapshot.cpp
     tests/test_media_import.cpp
     tests/test_event_logger.cpp
+    tests/test_obs_cue.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
