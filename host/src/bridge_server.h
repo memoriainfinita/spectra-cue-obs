@@ -6,6 +6,7 @@
 #include <spectra_host/bridge_events.h>
 #include <spectra_host/bridge_http.h>
 #include <spectra_host/bus_manager.h>
+#include <spectra_host/obs_backend.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -34,7 +35,7 @@ class BridgeServer : public QObject {
 public:
     BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
                  spectra::CueTypeRegistry& registry, SessionState* session,
-                 BusManager* buses, QObject* parent = nullptr);
+                 BusManager* buses, ObsBackend& obs, QObject* parent = nullptr);
     ~BridgeServer() override;   // calls shutdown()
 
     bool start();               // listen on 127.0.0.1, ephemeral port
@@ -61,6 +62,7 @@ private:
     spectra::CueTypeRegistry& registry_;
     SessionState* session_;
     BusManager* buses_;
+    ObsBackend& obs_;
     QTcpServer* server_{nullptr};
     std::string token_;
     std::map<QTcpSocket*, HttpRequestBuffer> buffers_;

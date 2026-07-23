@@ -78,4 +78,15 @@ nlohmann::json snapshot_json(spectra::Engine& engine, const SessionState* sessio
     return j;
 }
 
+nlohmann::json obs_environment_json(ObsBackend& obs) {
+    ObsEnvironment e = obs.enumerate_environment();
+    nlohmann::json hk = nlohmann::json::array();
+    for (auto& h : e.hotkeys) hk.push_back({{"name", h.name}, {"description", h.description}});
+    return {{"scenes", e.scenes},
+            {"scene_sources", e.scene_sources},
+            {"audio_sources", e.audio_sources},
+            {"source_filters", e.source_filters},
+            {"hotkeys", hk}};
+}
+
 }  // namespace spectra::host

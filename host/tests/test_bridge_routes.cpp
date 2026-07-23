@@ -95,3 +95,10 @@ TEST_CASE("mime types cover audio/video media") {
     REQUIRE(mime_for("track.mp3") == "audio/mpeg");
     REQUIRE(mime_for("clip.mp4") == "video/mp4");
 }
+
+TEST_CASE("GET /api/obs_environment routes with a valid header token") {
+    REQUIRE(route_request(req("GET", "/api/obs_environment", {{"x-spectra-token", "T"}}), "T")
+            == Route::api_obs_env);
+    REQUIRE(route_request(req("GET", "/api/obs_environment", {{"x-spectra-token", "BAD"}}), "T")
+            == Route::forbidden);
+}

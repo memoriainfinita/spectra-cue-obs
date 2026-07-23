@@ -187,3 +187,19 @@ TEST_CASE("snapshot reports duration for an owned button cue", "[action-buttons]
     REQUIRE(j["durations"].contains("own1"));
     REQUIRE(j["durations"]["own1"] == 4000);
 }
+
+TEST_CASE("obs_environment_json serializes the backend environment") {
+    FakeObsBackend obs;
+    obs.env.scenes = {"Main", "Cam"};
+    obs.env.scene_sources = {{"Main", {"Cam1", "Logo"}}};
+    obs.env.audio_sources = {"Mic"};
+    obs.env.source_filters = {{"Cam1", {"Blur"}}};
+    obs.env.hotkeys = {{"OBSBasic.StartRecording", "Start Recording"}};
+    auto j = obs_environment_json(obs);
+    REQUIRE(j["scenes"] == nlohmann::json::array({"Main", "Cam"}));
+    REQUIRE(j["scene_sources"]["Main"] == nlohmann::json::array({"Cam1", "Logo"}));
+    REQUIRE(j["audio_sources"] == nlohmann::json::array({"Mic"}));
+    REQUIRE(j["source_filters"]["Cam1"] == nlohmann::json::array({"Blur"}));
+    REQUIRE(j["hotkeys"][0]["name"] == "OBSBasic.StartRecording");
+    REQUIRE(j["hotkeys"][0]["description"] == "Start Recording");
+}

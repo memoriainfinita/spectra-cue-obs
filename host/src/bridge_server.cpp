@@ -38,9 +38,9 @@ std::string random_token() {
 
 BridgeServer::BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
                            spectra::CueTypeRegistry& registry, SessionState* session,
-                           BusManager* buses, QObject* parent)
+                           BusManager* buses, ObsBackend& obs, QObject* parent)
     : QObject(parent), engine_(engine), bus_(bus), registry_(registry),
-      session_(session), buses_(buses), token_(random_token()) {}
+      session_(session), buses_(buses), obs_(obs), token_(random_token()) {}
 
 BridgeServer::~BridgeServer() { shutdown(); }
 
@@ -122,6 +122,12 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
     case Route::api_descriptors:
         sock->write(QByteArray::fromStdString(http_response(
             200, "application/json", descriptors_json(registry_).dump())));
+        sock->disconnectFromHost();
+        return;
+    case Route::api_obs_env:
+        // Enumeration is any-thread (ref-counted in libobs); serve inline.
+        sock->write(QByteArray::fromStdString(http_response(
+            200, "application/json", obs_environment_json(obs_).dump())));
         sock->disconnectFromHost();
         return;
     case Route::api_media:
