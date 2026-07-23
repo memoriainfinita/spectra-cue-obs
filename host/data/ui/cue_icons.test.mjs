@@ -33,3 +33,11 @@ test("ICONS has an SVG for every key the mapper can return", () => {
     assert.ok(ICONS[k].includes('stroke="currentColor"'), `ICON ${k} not currentColor`);
   }
 });
+
+test("obs cue maps to a per-action icon, falling back to the base", () => {
+  assert.equal(iconForCue({ type: "obs", params: { action: "set_scene" } }), "obs_scene");
+  assert.equal(iconForCue({ type: "obs", params: { action: "show_source" } }), "obs_show");
+  assert.equal(iconForCue({ type: "obs", params: { action: "hide_source" } }), "obs_hide");
+  assert.equal(iconForCue({ type: "obs", params: { action: "rec_start" } }), "obs");
+  assert.ok(typeof ICONS.obs === "string" && ICONS.obs.startsWith("<svg"));
+});
