@@ -85,7 +85,11 @@ SNAPSHOT = {
                  ,{"id": "i1", "number": "5", "name": "Logo still", "type": "image",
                   "target": "image/logo.png", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
-                  "children": [], "params": {}}]}]},
+                  "children": [], "params": {}}
+                 ,{"id": "o1", "number": "6", "name": "Switch to Cam", "type": "obs",
+                  "target": "", "pre_wait_ms": 0, "post_wait_ms": 0,
+                  "next_action": "do_nothing", "armed": True, "group_mode": "none",
+                  "children": [], "params": {"action": "set_scene", "scene": "Main"}}]}]},
     # g1b preselected: the inspector shows a media cue (Media in/out fields) and
     # the Timeline tab still resolves via the ancestor group (option B).
     # g1b seeded live so its row renders a draggable progress bar (seek probe).
@@ -163,6 +167,31 @@ DESCRIPTORS = {
                    "show_when": {"action": ["fade", "start"]}}},
         {"key": "stop_target", "label": "Stop target at end", "kind": "bool",
          "extra": {"show_when": {"action": "fade"}}}]},
+    "obs": {"schema_version": 1, "default_fade_param": None, "properties": [
+        {"key": "action", "label": "Action", "kind": "enum",
+         "extra": {"values": ["set_scene", "show_source", "hide_source", "mute", "unmute",
+                              "enable_filter", "disable_filter", "transition",
+                              "rec_start", "rec_stop", "stream_start", "stream_stop",
+                              "trigger_hotkey"]}},
+        {"key": "scene", "label": "Scene", "kind": "obs_scene",
+         "extra": {"show_when": {"action": ["set_scene", "show_source", "hide_source", "transition"]}}},
+        {"key": "source", "label": "Source", "kind": "obs_source",
+         "extra": {"depends_on": "scene",
+                   "show_when": {"action": ["show_source", "hide_source", "mute", "unmute",
+                                            "enable_filter", "disable_filter"]}}},
+        {"key": "filter", "label": "Filter", "kind": "obs_filter",
+         "extra": {"depends_on": "source",
+                   "show_when": {"action": ["enable_filter", "disable_filter"]}}},
+        {"key": "hotkey", "label": "Hotkey", "kind": "obs_hotkey",
+         "extra": {"show_when": {"action": "trigger_hotkey"}}}]},
+}
+
+OBS_ENV = {
+    "scenes": ["Main", "Cam"],
+    "scene_sources": {"Main": ["Cam1", "Logo"], "Cam": ["Cam1"]},
+    "audio_sources": ["Mic"],
+    "source_filters": {"Cam1": ["Blur", "Color"]},
+    "hotkeys": [{"name": "OBSBasic.StartRecording", "description": "Start Recording"}],
 }
 
 def _replace_cue(cues, cue):
@@ -288,6 +317,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 self._json(copy.deepcopy(SNAPSHOT))
         elif self.path.startswith("/api/descriptors"):
             self._json(DESCRIPTORS)
+        elif self.path.startswith("/api/obs_environment"):
+            self._json(OBS_ENV)
         elif self.path.startswith("/api/events"):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")

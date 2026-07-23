@@ -16,6 +16,7 @@ import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomH
 import { findCue, computeMove, resolveDropTarget } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 import { iconForCue, ICONS } from "/cue_icons.mjs";
+import { obsTargetLabel } from "/obs_fields.mjs";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -465,7 +466,7 @@ function CueRow({ cue, st, depth }) {
     <tr class=${cls + (uiState.drag && uiState.drag.overId === cue.id ? " drop-" + uiState.drag.zone : "")}
       style=${rowStyle} data-cue-id=${cue.id}
       onPointerDown=${(e) => onRowPointerDown(e, cue)}
-      onClick=${() => { if (suppressClick) return; if (uiState.abSelected) setUi({ abSelected: null }); postCmd("select", { cue_id: cue.id }); }}>
+      onClick=${() => { if (suppressClick) return; if (uiState.abSelected) setUi({ abSelected: null }); postCmd("select", { cue_id: cue.id }); if (cue.type === "obs") store.refreshObsEnv(); }}>
       <td class="cue-icon" data-icon=${iconKey} title=${iconKey}
         style=${color ? `border-left:3px solid ${color}` : ""}
         dangerouslySetInnerHTML=${{ __html: ICONS[iconKey] || ICONS.unknown }}></td>
@@ -506,6 +507,8 @@ function CueRow({ cue, st, depth }) {
             const t = cue.target ? findCue(st.show, cue.target) : null;
             return t ? "→ " + t.number + " · " + (t.name || t.type) : "";
           })()
+        : cue.type === "obs"
+        ? obsTargetLabel(cue)   // compound target lives in params, not cue.target
         : targetSpans(cue.target || "")}</td>
       <td class="actions">
         ${!live
@@ -756,6 +759,8 @@ async function boot() {
   setSidebarStrings(S);
   setWaveformStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
+  store.refreshObsEnv();   // obs cue inspector dropdowns; refreshed on selecting an obs cue
+
   uiState.layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
   setDropdownRedraw(() => draw(store.getState()));
   setWaveformRedraw(() => draw(store.getState()));

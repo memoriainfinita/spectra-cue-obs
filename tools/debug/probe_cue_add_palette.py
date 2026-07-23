@@ -171,8 +171,8 @@ def main():
                     and (lp.get("location") or {}).get("index") == index)
 
         out["PASS"] = (
-            out["icon_count"] == 5
-            and out["icon_types"] == ["audio", "video", "image", "control", "group"]
+            out["icon_count"] == 6
+            and out["icon_types"] == ["audio", "video", "image", "control", "obs", "group"]
             and out["selected_playhead"] == "c1"
             and is_add(out["click"], "audio", "", 1)
             and is_add(out["drag_before"], "video", "", 0)

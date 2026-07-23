@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 // Single store: snapshot + events applied on top. No show logic here — the
 // core is the single source of truth; this only mirrors it.
+import { getObsEnvironment } from "/api.js";
+
 export function createStore() {
   let noticeTimer = null;
   let state = {
@@ -22,6 +24,7 @@ export function createStore() {
     redoLabel: null,
     busLevels: {},            // bus_id -> { volume, mute } (live mirror)
     descriptors: {},          // type_id -> descriptor (fetched once at boot)
+    obsEnv: {},               // obs cue: current OBS scenes/sources/filters/hotkeys (edit-time)
     confirm: null,            // { message, action, saveButton? } for guarded commands
     notice: null,             // transient message (auto-clears)
   };
@@ -33,6 +36,11 @@ export function createStore() {
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     setConnected(c) { state = { ...state, connected: c }; notify(); },
     setDescriptors(d) { state = { ...state, descriptors: d }; notify(); },
+    setObsEnv(e) { state = { ...state, obsEnv: e }; notify(); },
+    async refreshObsEnv() {
+      try { this.setObsEnv(await getObsEnvironment()); }
+      catch (e) { /* offline / OBS not ready: keep the last snapshot */ }
+    },
     setConfirm(c) { state = { ...state, confirm: c }; notify(); },
     setNotice(message) {
       state = { ...state, notice: message }; notify();
