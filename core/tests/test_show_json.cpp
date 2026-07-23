@@ -246,3 +246,15 @@ TEST_CASE("button_sets round-trip through json", "[show_json][sets]") {
     REQUIRE(res.show.button_sets[1].id == "SB");
     REQUIRE(res.show.active_set_id == "SB");
 }
+
+TEST_CASE("choke_group round-trips and defaults to 0", "[show_json]") {
+    Cue c = Cue::make("1", "fake");
+    c.choke_group = 3;
+    Cue back = cue_from_json(cue_to_json(c));
+    REQUIRE(back.choke_group == 3);
+
+    // absent in JSON => 0
+    nlohmann::json j = cue_to_json(Cue::make("2", "fake"));
+    REQUIRE(j.contains("choke_group") == false);       // not emitted when 0
+    REQUIRE(cue_from_json(j).choke_group == 0);
+}
