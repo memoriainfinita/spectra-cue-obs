@@ -169,6 +169,7 @@ private:
     std::string next_after(const std::string& cue_id);
     void begin_control(const LivePtr& live);
     void trigger_cue(const Cue& cue, TriggerMode mode);   // cue may be a modified copy
+    void choke(const Cue& cue);   // stop live cues sharing cue.choke_group
     std::string default_fade_param_of(const std::string& cue_id) const;
     void hard_stop(const std::string& cue_id);
     void finish_if_complete(const LivePtr& live);

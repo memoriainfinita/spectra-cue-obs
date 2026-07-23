@@ -146,6 +146,23 @@ void Engine::trigger(const std::string& cue_id, TriggerMode mode) {
     trigger_cue(*cue, mode);
 }
 
+// Sampler-style exclusivity: stopping every live instance of *other* cues
+// that share this cue's non-zero choke group. Same-id retrigger is handled
+// separately in trigger_cue, so it is excluded here. stop() honors each
+// victim's fade_out (a group victim has no media and hard-cuts its subtree).
+void Engine::choke(const Cue& cue) {
+    if (cue.choke_group == 0) return;
+    std::vector<std::string> victims;
+    for (auto& l : live_) {
+        if (l->state == CueState::done) continue;
+        if (l->snapshot.choke_group != cue.choke_group) continue;
+        if (l->snapshot.id == cue.id) continue;
+        if (std::find(victims.begin(), victims.end(), l->cue_id) == victims.end())
+            victims.push_back(l->cue_id);
+    }
+    for (const auto& id : victims) stop(id);
+}
+
 // The cue may be a modified copy (a control cue forcing a fade-in): the
 // instance snapshots it, the show is never touched.
 void Engine::trigger_cue(const Cue& cue, TriggerMode mode) {
@@ -160,6 +177,7 @@ void Engine::trigger_cue(const Cue& cue, TriggerMode mode) {
             break;
         }
     }
+    choke(cue);
     start_instance(cue, 0, /*out_of_sequence=*/mode == TriggerMode::direct);
 }
 
