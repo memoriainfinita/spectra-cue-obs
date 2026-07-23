@@ -24,6 +24,7 @@ add_executable(spectra-host-tests
     src/video_cue.cpp
     src/image_cue.cpp
     src/control_cue.cpp
+    src/obs_cue.cpp
     src/bus_manager.cpp
     src/bridge_http.cpp
     src/bridge_routes.cpp
@@ -87,6 +88,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/video_cue.cpp
         src/image_cue.cpp
         src/control_cue.cpp
+        src/obs_cue.cpp
         src/bus_manager.cpp
         src/app_settings.cpp
         src/bridge_http.cpp
