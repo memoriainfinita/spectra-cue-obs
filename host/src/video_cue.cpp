@@ -155,6 +155,7 @@ spectra::PropertyDescriptor VideoCueType::descriptor() const {
         {"volume", "Volume", "fader", {}},
         {"loop", "Loop", "bool", {}},
         {"play_count", "Play count", "number", {{"min", 1}, {"show_when", {{"loop", false}}}}},
+        {"loop_count", "Loop count", "number", {{"min", 0}, {"show_when", {{"loop", true}}}}},
         {"rate", "Speed (1 = normal; pitch shifts)", "number", {{"min", 0.1}, {"max", 2.0}}},
         {"media_in_ms", "Media in (ms)", "number", {{"min", 0}}},
         {"x", "X (px)", "number", {}},

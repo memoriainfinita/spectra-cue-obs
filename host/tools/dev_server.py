@@ -119,6 +119,8 @@ DESCRIPTORS = {
         {"key": "loop", "label": "Loop", "kind": "bool", "extra": {}},
         {"key": "play_count", "label": "Play count", "kind": "number",
          "extra": {"min": 1, "show_when": {"loop": False}}},
+        {"key": "loop_count", "label": "Loop count", "kind": "number",
+         "extra": {"min": 0, "show_when": {"loop": True}}},
         {"key": "rate", "label": "Speed (1 = normal; pitch shifts)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}},
         {"key": "media_in_ms", "label": "Media in (ms)", "kind": "number", "extra": {"min": 0}}]},
     "video": {"schema_version": 1, "default_fade_param": "opacity", "properties": [
@@ -129,6 +131,8 @@ DESCRIPTORS = {
         {"key": "loop", "label": "Loop", "kind": "bool", "extra": {}},
         {"key": "play_count", "label": "Play count", "kind": "number",
          "extra": {"min": 1, "show_when": {"loop": False}}},
+        {"key": "loop_count", "label": "Loop count", "kind": "number",
+         "extra": {"min": 0, "show_when": {"loop": True}}},
         {"key": "rate", "label": "Speed (1 = normal; pitch shifts)", "kind": "number", "extra": {"min": 0.1, "max": 2.0}},
         {"key": "media_in_ms", "label": "Media in (ms)", "kind": "number", "extra": {"min": 0}},
         {"key": "x", "label": "X (px)", "kind": "number", "extra": {}},

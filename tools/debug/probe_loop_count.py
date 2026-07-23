@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: GPL-3.0
+# CDP probe (offline, dev_server) of the inspector "Loop count" field:
+#   - with Loop off, c1 shows NO "Loop count" field (only "Play count")
+#   - with Loop on, c1 shows a "Loop count" number input
+#   - typing 3 into it posts edit_cue with cue.params.loop_count == 3
+# The dev_server reflects edit_cue so show_when re-renders; the commit is canned,
+# so we assert /api/lastpost, not the snapshot.
+import json, subprocess, time, urllib.request, socket, os, sys
+import websocket
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+URL = "http://127.0.0.1:8765/"
+PORT = 9346
+PROFILE = os.path.join(HERE, "cdp_profile_loop_count")
+
+BASE_C1 = {"id": "c1", "number": "1", "name": "Intro music", "type": "audio",
+           "target": "audio/loop.wav", "pre_wait_ms": 0, "post_wait_ms": 0,
+           "next_action": "do_nothing", "armed": True, "group_mode": "none",
+           "color": 16746496, "children": [],
+           "params": {"sends": [{"bus": "main", "level": 1.0}], "volume": 1.0, "loop": False}}
+LOOP_C1 = json.loads(json.dumps(BASE_C1))
+LOOP_C1["params"]["loop"] = True
+
+
+def wait_port(host, port, t=10):
+    end = time.time() + t
+    while time.time() < end:
+        try:
+            socket.create_connection((host, port), 0.3).close(); return True
+        except OSError:
+            time.sleep(0.1)
+    return False
+
+
+def cdp():
+    targets = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))
+    page = next(t for t in targets if t["type"] == "page")
+    return websocket.create_connection(page["webSocketDebuggerUrl"], max_size=None)
+
+
+_id = [0]
+def send(ws, method, params=None):
+    _id[0] += 1; mid = _id[0]
+    ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+    while True:
+        msg = json.loads(ws.recv())
+        if msg.get("id") == mid:
+            return msg
+
+
+def ev(ws, expr):
+    r = send(ws, "Runtime.evaluate", {"expression": expr, "awaitPromise": True, "returnByValue": True})
+    res = r.get("result", {})
+    if "exceptionDetails" in res:
+        return {"__exc": res["exceptionDetails"].get("text")}
+    return res.get("result", {}).get("value")
+
+
+def post(cmd):
+    urllib.request.urlopen(urllib.request.Request(
+        "http://127.0.0.1:8765/api/cmd", data=json.dumps(cmd).encode(),
+        headers={"Content-Type": "application/json"}))
+
+
+def lastpost():
+    return json.load(urllib.request.urlopen("http://127.0.0.1:8765/api/lastpost"))
+
+
+def nav_fresh(ws, cue):
+    post({"cmd": "edit_cue", "cue": json.loads(json.dumps(cue))})
+    post({"cmd": "select", "cue_id": cue["id"]})
+    send(ws, "Page.reload", {"ignoreCache": True})
+    for _ in range(80):
+        if ev(ws, "!!document.querySelector('.cuelist tbody tr')"):
+            break
+        time.sleep(0.1)
+    ev(ws, "window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message)));")
+    time.sleep(0.3)
+
+
+def loop_count_present(ws):
+    return ev(ws, """(() => {
+      const lab = [...document.querySelectorAll('.inspector label')]
+        .find(l => l.textContent.includes('Loop count'));
+      return !!(lab && lab.querySelector('input[type="number"]'));
+    })()""")
+
+
+def main():
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "host", "tools", "dev_server.py")],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    chrome = None
+    try:
+        assert wait_port("127.0.0.1", 8765), "dev_server did not start"
+        chrome = subprocess.Popen([
+            CHROME, "--headless=new", f"--remote-debugging-port={PORT}",
+            "--remote-allow-origins=*", "--user-data-dir=" + PROFILE,
+            "--window-size=1400,1400", "--no-first-run", "--no-default-browser-check",
+            URL], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        assert wait_port("127.0.0.1", PORT), "no CDP port"
+        time.sleep(1.0)
+        ws = cdp()
+        send(ws, "Runtime.enable"); send(ws, "Page.enable")
+        send(ws, "Network.enable"); send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
+
+        out = {}
+        nav_fresh(ws, BASE_C1)
+        out["hidden_when_loop_off"] = loop_count_present(ws) is False
+        nav_fresh(ws, LOOP_C1)
+        out["shown_when_loop_on"] = loop_count_present(ws) is True
+        ev(ws, """(() => {
+          const lab = [...document.querySelectorAll('.inspector label')]
+            .find(l => l.textContent.includes('Loop count'));
+          const inp = lab.querySelector('input[type="number"]');
+          inp.value = "3";
+          inp.dispatchEvent(new Event("blur"));
+          return true;
+        })()""")
+        time.sleep(0.3)
+        lp = lastpost()
+        out["commit_cmd"] = lp.get("cmd")
+        out["commit_val"] = (lp.get("cue") or {}).get("params", {}).get("loop_count")
+        out["errors"] = ev(ws, "window.__errs") or []
+        out["PASS"] = (
+            out["hidden_when_loop_off"] and out["shown_when_loop_on"]
+            and out["commit_cmd"] == "edit_cue" and out["commit_val"] == 3
+            and not out["errors"]
+        )
+        print(json.dumps(out, indent=2))
+        return 0 if out["PASS"] else 1
+    finally:
+        if chrome is not None:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(chrome.pid)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server.terminate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -440,6 +440,18 @@ TEST_CASE("finite loop_count progress is monotonic across region passes") {
     REQUIRE(ps.back() == Catch::Approx(1.0).margin(0.02));
 }
 
+TEST_CASE("audio descriptor exposes loop_count gated on loop on") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    auto d = type.descriptor();
+    auto it = std::find_if(d.properties.begin(), d.properties.end(),
+                           [](const auto& p) { return p.key == "loop_count"; });
+    REQUIRE(it != d.properties.end());
+    REQUIRE(it->kind == "number");
+    REQUIRE(it->extra.at("min") == 0);
+    REQUIRE(it->extra.at("show_when").at("loop") == true);
+}
+
 TEST_CASE("audio descriptor exposes play_count gated on loop off") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
