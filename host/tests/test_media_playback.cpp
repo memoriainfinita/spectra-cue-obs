@@ -459,6 +459,21 @@ TEST_CASE("loop_count of 1 plays the region once then into the tail", "[media_pl
     REQUIRE(mp.region_consumed() == 0ms);
 }
 
+TEST_CASE("finite loop_count counts region passes at the file end (no tail)", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.loop_count = 2;   // no out: ends at file end
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+    obs.end_media(h); mp.update(0ms);     // pass 1 via EOF -> restart
+    REQUIRE(finished == 0);
+    obs.end_media(h); mp.update(0ms);     // pass 2 via EOF -> finish (no tail)
+    REQUIRE(finished == 1);
+}
+
 TEST_CASE("loop_count 0 keeps the region infinite (regression)", "[media_playback]") {
     FakeObsBackend obs;
     MediaPlayback mp(obs);

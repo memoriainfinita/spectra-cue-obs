@@ -121,10 +121,16 @@ public:
             // A region cue that has been devamped ends when its tail hits the
             // file end; a plain infinite loop (no region) keeps restarting.
             bool devamped_end = play_count_ == 0 && has_region_ && !vamping_;
-            if (finite_done || devamped_end) {
+            // A finite region whose loop_end sits at the file end loops via the
+            // ended signal, not the position poll: count the pass here too.
+            bool region_eof = finite_loop_ && vamping_;
+            if (region_eof) ++region_reps_;
+            bool region_eof_done = region_eof && region_reps_ >= loop_count_;
+            if (finite_done || devamped_end || region_eof_done) {
                 done_ = true;
                 if (on_finished_) on_finished_();
             } else {
+                if (region_eof) region_consumed_ += loop_end_ - loop_start_;
                 obs_.media_restart(handle_);
                 apply_in_point();
             }
