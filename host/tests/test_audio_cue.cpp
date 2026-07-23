@@ -414,6 +414,32 @@ TEST_CASE("infinite loop reports per-pass progress that resets each pass") {
     REQUIRE(last == Catch::Approx(0.0).margin(0.02));
 }
 
+TEST_CASE("finite loop_count progress is monotonic across region passes") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    using ms = std::chrono::milliseconds;
+    f.obs.probe_table["a.wav"] = ms{10000};
+    Cue c = make_audio("a.wav");
+    c.params = {{"loop", true}, {"loop_start_ms", 2000}, {"loop_end_ms", 6000}, {"loop_count", 2}};
+    // duration_ = 10000 + (2-1)*(6000-2000) = 14000
+    CueTypeCallbacks cb;
+    std::vector<double> ps;
+    cb.on_progress = [&](double p, Ms) { ps.push_back(p); };
+    auto inst = type.create_instance(c, std::move(cb));
+    REQUIRE(inst->duration() == ms{14000});
+    REQUIRE(inst->start());
+    auto h = f.member_handle();
+    f.obs.set_time(h, ms{4000}); inst->update(ms{10});    // rep 1 mid  -> 4000/14000
+    f.obs.set_time(h, ms{6100}); inst->update(ms{20});    // cross -> seek back, consumed 4000
+    f.obs.set_time(h, ms{4000}); inst->update(ms{30});    // rep 2 mid  -> (4000+4000)/14000
+    f.obs.set_time(h, ms{6100}); inst->update(ms{40});    // cross -> auto-devamp (no seek)
+    f.obs.set_time(h, ms{10000}); inst->update(ms{50});   // tail end  -> 14000/14000
+    REQUIRE(ps.size() == 5);
+    for (size_t i = 1; i < ps.size(); ++i) REQUIRE(ps[i] >= ps[i - 1] - 0.001);   // non-decreasing
+    REQUIRE(ps.front() == Catch::Approx(4000.0 / 14000.0).margin(0.02));
+    REQUIRE(ps.back() == Catch::Approx(1.0).margin(0.02));
+}
+
 TEST_CASE("audio descriptor exposes play_count gated on loop off") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);

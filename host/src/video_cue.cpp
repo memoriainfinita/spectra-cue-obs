@@ -108,11 +108,16 @@ public:
                 if (played < Ms{0}) played = Ms{0};
                 double prog = 0.0;
                 if (duration_ && duration_->count() > 0) {
-                    int n = aparams_.play_count < 1 ? 1 : aparams_.play_count;
-                    double per_pass = static_cast<double>(duration_->count()) / n;
-                    double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
-                    prog = std::min(1.0, (mp_.plays_done() + frac) / n);
-                    played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                    if (aparams_.play_count == 0) {
+                        played += mp_.region_consumed();
+                        prog = std::min(1.0, played.count() / static_cast<double>(duration_->count()));
+                    } else {
+                        int n = aparams_.play_count < 1 ? 1 : aparams_.play_count;
+                        double per_pass = static_cast<double>(duration_->count()) / n;
+                        double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
+                        prog = std::min(1.0, (mp_.plays_done() + frac) / n);
+                        played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                    }
                 } else if (pass_ms_ && pass_ms_->count() > 0) {
                     // Infinite loop: fraction within the current pass, resets each loop.
                     prog = std::min(1.0, played.count() / static_cast<double>(pass_ms_->count()));

@@ -83,12 +83,19 @@ public:
                 if (played < Ms{0}) played = Ms{0};
                 double prog = 0.0;
                 if (duration_ && duration_->count() > 0) {
-                    // Cumulative across finite passes: per-pass window = duration_/N.
-                    int n = params_.play_count < 1 ? 1 : params_.play_count;
-                    double per_pass = static_cast<double>(duration_->count()) / n;
-                    double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
-                    prog = std::min(1.0, (mp_.plays_done() + frac) / n);
-                    played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                    if (params_.play_count == 0) {
+                        // Finite loop region: accumulate the closed region passes so
+                        // the bar is monotonic despite media_time jumping to loop start.
+                        played += mp_.region_consumed();
+                        prog = std::min(1.0, played.count() / static_cast<double>(duration_->count()));
+                    } else {
+                        // Cumulative across finite whole-cue passes: window = duration_/N.
+                        int n = params_.play_count < 1 ? 1 : params_.play_count;
+                        double per_pass = static_cast<double>(duration_->count()) / n;
+                        double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
+                        prog = std::min(1.0, (mp_.plays_done() + frac) / n);
+                        played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                    }
                 } else if (pass_ms_ && pass_ms_->count() > 0) {
                     // Infinite loop: no finite total, but each pass has a window.
                     // Report the fraction within the current pass; it resets each loop.

@@ -151,3 +151,27 @@ TEST_CASE("video in-point past the end marks the cue broken") {
     auto inst = type.create_instance(c, {});
     REQUIRE_FALSE(inst->start());
 }
+
+TEST_CASE("video finite loop_count progress is monotonic") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    using ms = std::chrono::milliseconds;
+    f.obs.probe_table["v.mp4"] = ms{10000};
+    Cue c = Cue::make("1", "video");
+    c.target = "v.mp4";
+    c.params = {{"loop", true}, {"loop_start_ms", 2000}, {"loop_end_ms", 6000}, {"loop_count", 2}};
+    CueTypeCallbacks cb;
+    std::vector<double> ps;
+    cb.on_progress = [&](double p, Ms) { ps.push_back(p); };
+    auto inst = type.create_instance(c, std::move(cb));
+    REQUIRE(inst->duration() == ms{14000});
+    REQUIRE(inst->start());
+    SourceHandle h{f.member()};
+    f.obs.set_time(h, ms{4000}); inst->update(ms{10});
+    f.obs.set_time(h, ms{6100}); inst->update(ms{20});
+    f.obs.set_time(h, ms{4000}); inst->update(ms{30});
+    f.obs.set_time(h, ms{6100}); inst->update(ms{40});
+    f.obs.set_time(h, ms{10000}); inst->update(ms{50});
+    for (size_t i = 1; i < ps.size(); ++i) REQUIRE(ps[i] >= ps[i - 1] - 0.001);
+    REQUIRE(ps.back() == Catch::Approx(1.0).margin(0.02));
+}
