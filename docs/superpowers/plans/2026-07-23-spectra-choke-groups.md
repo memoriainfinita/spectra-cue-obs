@@ -241,13 +241,13 @@ git commit -m "feat(core): choke live cues sharing a group at trigger time"
 
 ---
 
-### Task 3: Fade vs corte según `fade_out`, y víctima que es grupo
+### Task 3: Casos límite del choke (fade vs corte, grupo, pre-wait, secuenciación interna)
 
 **Files:**
 - Test: `core/tests/test_choke.cpp` (ampliar)
 
 **Interfaces:**
-- Consumes: `Engine::choke` (Task 2); `FakeCueType` con instancias que exponen `finish()` y estado de parada.
+- Consumes: `Engine::choke` (Task 2); `FakeCueType` con instancias que exponen `finish()` y estado de parada. Recordatorio: `live_count` (`engine.cpp:746`) cuenta instancias vivas incluidas las `done` aún no reapeadas; el reap ocurre en `tick()`, así que hay que hacer `f.step(0ms)` antes de aseverar 0.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -299,6 +299,40 @@ TEST_CASE("choking a group hard-cuts its subtree", "[choke]") {
     REQUIRE(f.engine.live_count(group->id) == 0);  // group gone
     REQUIRE(f.engine.live_count(child0) == 0);      // child gone
     REQUIRE(f.engine.live_count(child1) == 0);      // child gone
+}
+
+TEST_CASE("choke cancels a victim still in pre-wait", "[choke]") {
+    Fixture f;
+    Cue* a = f.add("1", 1);
+    a->pre_wait = 1000ms;
+    Cue* b = f.add("2", 1);
+    f.engine.trigger(a->id);
+    REQUIRE(f.engine.live_count(a->id) == 1);  // scheduled, pre-waiting
+    f.engine.trigger(b->id);
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(a->id) == 0);  // cancelled before it started
+    f.step(1000ms);
+    REQUIRE(f.engine.live_count(a->id) == 0);  // the scheduled begin never fires
+}
+
+TEST_CASE("internal group sequencing does not choke siblings", "[choke]") {
+    Fixture f;
+    Cue g = Cue::make("1", "group");
+    g.group_mode = GroupMode::timeline;   // children start together, internally
+    g.children.push_back(Cue::make("1.1", "fake"));
+    g.children.push_back(Cue::make("1.2", "fake"));
+    g.children[0].choke_group = 1;
+    g.children[1].choke_group = 1;        // same group, but not triggered directly
+    auto* list = f.engine.show().active_list();
+    list->cues.push_back(g);
+    Cue* group = &list->cues.back();
+    std::string child0 = group->children[0].id;
+    std::string child1 = group->children[1].id;
+
+    f.engine.trigger(group->id);          // group's own choke_group is 0
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(child0) == 1);  // start_instance never chokes
+    REQUIRE(f.engine.live_count(child1) == 1);  // both siblings coexist
 }
 ```
 
@@ -400,6 +434,6 @@ Actualizar `state.md` (History + marcar el TODO de choke groups como hecho) y co
 
 ## Notas de verificación (self-review del plan)
 
-- Cobertura del spec: modelo de datos (Task 1), comportamiento engine + recogida de víctimas + no-self-choke + grupos internos no chokan (Task 2, cubierto porque el hook está en `trigger_cue`, no en `start_instance`), fade-vs-corte + víctima-grupo (Task 3), UI para todos los tipos + clamp ≥ 0 (Task 4), serialización única que cubre archivo/snapshot/edit_cue (Task 1), deploy + smoke (Task 5).
+- Cobertura del spec: modelo de datos (Task 1), comportamiento engine + recogida de víctimas + no-self-choke (Task 2), fade-vs-corte + víctima-grupo + víctima en pre-wait + secuenciación interna que no choka (Task 3), UI para todos los tipos + clamp ≥ 0 (Task 4), serialización única que cubre archivo/snapshot/edit_cue (Task 1), deploy + smoke (Task 5). Todos los ítems de la sección Verificación del spec tienen test asociado.
 - Caso límite "chokar hija secuenciada notifica al padre": aceptado en el spec, no requiere código ni test propio (comportamiento emergente de `stop_now`).
 - Nombres consistentes: `choke_group` (campo), `Engine::choke` (función), `f_choke_group` (string), `#<id>:choke` (input id).
