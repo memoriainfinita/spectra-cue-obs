@@ -160,3 +160,11 @@ TEST_CASE("audio params parse the loop region") {
     REQUIRE_FALSE(audio_params_from_cue(d).loop_start.has_value());
     REQUIRE_FALSE(audio_params_from_cue(d).loop_end.has_value());
 }
+
+TEST_CASE("audio params read loop_count, defaulting to 0") {
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    REQUIRE(audio_params_from_cue(c).loop_count == 0);        // absent = 0
+    c.params["loop_count"] = 4;
+    REQUIRE(audio_params_from_cue(c).loop_count == 4);
+}

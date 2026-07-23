@@ -34,6 +34,9 @@ struct AudioParams {
     // empty end = media_out. Only honored when play_count == 0 (Loop on).
     std::optional<spectra::Ms> loop_start{};
     std::optional<spectra::Ms> loop_end{};
+    // Finite loop-region repeats. 0 = infinite (vamp until devamp). Only honored
+    // with play_count == 0 and an explicit region (loop_start && loop_end).
+    int loop_count{0};
 };
 
 AudioParams audio_params_from_cue(const spectra::Cue& cue);
