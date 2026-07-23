@@ -7,6 +7,7 @@
 
 #include <obs.h>
 #include <obs-module.h>
+#include <obs-frontend-api.h>
 #include <media-io/audio-io.h>
 #include <util/platform.h>
 
@@ -497,6 +498,188 @@ void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
     out.speakers = static_cast<enum speaker_layout>(chans);
     out.timestamp = audio->timestamp;
     obs_source_output_audio(ctx->bus->source, &out);
+}
+
+// ---- OBS environment control (obs cue-type) ----
+namespace {
+
+// A public bus source is spectra's own; keep it out of the enumeration.
+bool is_internal_bus(obs_source_t* s) {
+    const char* id = obs_source_get_unversioned_id(s);
+    return id && std::string(id) == "spectra_bus";
+}
+
+// Flatten a scene's source names, recursing through groups.
+bool collect_item_cb(obs_scene_t*, obs_sceneitem_t* item, void* param) {
+    auto* out = static_cast<std::vector<std::string>*>(param);
+    if (obs_sceneitem_is_group(item)) {
+        obs_sceneitem_group_enum_items(item, collect_item_cb, param);
+        return true;
+    }
+    obs_source_t* s = obs_sceneitem_get_source(item);
+    const char* n = s ? obs_source_get_name(s) : nullptr;
+    if (n) out->push_back(n);
+    return true;
+}
+
+// First scene item whose source matches by name (recursive, first match wins).
+struct FindItemCtx { std::string name; obs_sceneitem_t* found{nullptr}; };
+bool find_item_cb(obs_scene_t*, obs_sceneitem_t* item, void* param) {
+    auto* ctx = static_cast<FindItemCtx*>(param);
+    if (ctx->found) return false;
+    if (obs_sceneitem_is_group(item)) {
+        obs_sceneitem_group_enum_items(item, find_item_cb, param);
+        return ctx->found == nullptr;
+    }
+    obs_source_t* s = obs_sceneitem_get_source(item);
+    const char* n = s ? obs_source_get_name(s) : nullptr;
+    if (n && ctx->name == n) { ctx->found = item; return false; }
+    return true;
+}
+
+bool enum_audio_cb(void* param, obs_source_t* s) {
+    auto* env = static_cast<ObsEnvironment*>(param);
+    if (is_internal_bus(s)) return true;
+    const char* n = obs_source_get_name(s);
+    if (!n) return true;
+    if (obs_source_get_output_flags(s) & OBS_SOURCE_AUDIO) env->audio_sources.push_back(n);
+    std::vector<std::string> fl;
+    obs_source_enum_filters(s, [](obs_source_t*, obs_source_t* f, void* p) {
+        const char* fn = obs_source_get_name(f);
+        if (fn) static_cast<std::vector<std::string>*>(p)->push_back(fn);
+    }, &fl);
+    if (!fl.empty()) env->source_filters[n] = fl;
+    return true;
+}
+
+// Run a task on the OBS UI thread. The task copies the strings it needs by
+// value, so nothing depends on the (already destroyed) instant cue instance.
+void on_ui(std::function<void()> fn) {
+    obs_queue_task(OBS_TASK_UI, [](void* p) {
+        auto* f = static_cast<std::function<void()>*>(p);
+        (*f)();
+        delete f;
+    }, new std::function<void()>(std::move(fn)), false);
+}
+
+}  // namespace
+
+ObsEnvironment RealObsBackend::enumerate_environment() {
+    ObsEnvironment env;
+    // Private wrapper scenes/sources are excluded by libobs enumeration; only the
+    // public spectra_bus sources need filtering (done in enum_audio_cb).
+    obs_frontend_source_list scenes = {};
+    obs_frontend_get_scenes(&scenes);
+    for (size_t i = 0; i < scenes.sources.num; ++i) {
+        obs_source_t* s = scenes.sources.array[i];
+        const char* nm = obs_source_get_name(s);
+        if (!nm) continue;
+        env.scenes.push_back(nm);
+        std::vector<std::string> items;
+        if (obs_scene_t* scene = obs_scene_from_source(s))
+            obs_scene_enum_items(scene, collect_item_cb, &items);
+        env.scene_sources[nm] = items;
+    }
+    obs_frontend_source_list_free(&scenes);
+    obs_enum_sources(enum_audio_cb, &env);
+    obs_enum_hotkeys([](void* param, obs_hotkey_id, obs_hotkey_t* key) -> bool {
+        auto* e = static_cast<ObsEnvironment*>(param);
+        const char* name = obs_hotkey_get_name(key);
+        const char* desc = obs_hotkey_get_description(key);
+        if (name) e->hotkeys.push_back({name, desc ? desc : name});
+        return true;
+    }, &env);
+    return env;
+}
+
+void RealObsBackend::set_program_scene(const std::string& scene) {
+    on_ui([scene] {
+        obs_source_t* s = obs_get_source_by_name(scene.c_str());
+        if (s) { obs_frontend_set_current_scene(s); obs_source_release(s); }
+        else blog(LOG_WARNING, "spectra: obs cue scene missing: %s", scene.c_str());
+    });
+}
+
+void RealObsBackend::set_source_visible(const std::string& scene, const std::string& source,
+                                        bool visible) {
+    on_ui([scene, source, visible] {
+        obs_source_t* sc = scene.empty() ? obs_frontend_get_current_scene()
+                                         : obs_get_source_by_name(scene.c_str());
+        if (!sc) { blog(LOG_WARNING, "spectra: obs cue scene missing: %s", scene.c_str()); return; }
+        if (obs_scene_t* s = obs_scene_from_source(sc)) {
+            FindItemCtx fc{source};
+            obs_scene_enum_items(s, find_item_cb, &fc);
+            if (fc.found) obs_sceneitem_set_visible(fc.found, visible);
+            else blog(LOG_WARNING, "spectra: obs cue source missing: %s", source.c_str());
+        }
+        obs_source_release(sc);
+    });
+}
+
+void RealObsBackend::set_muted(const std::string& source, bool muted) {
+    on_ui([source, muted] {
+        obs_source_t* s = obs_get_source_by_name(source.c_str());
+        if (s) { obs_source_set_muted(s, muted); obs_source_release(s); }
+        else blog(LOG_WARNING, "spectra: obs cue source missing: %s", source.c_str());
+    });
+}
+
+void RealObsBackend::set_filter_enabled(const std::string& source, const std::string& filter,
+                                        bool enabled) {
+    on_ui([source, filter, enabled] {
+        obs_source_t* s = obs_get_source_by_name(source.c_str());
+        if (!s) { blog(LOG_WARNING, "spectra: obs cue source missing: %s", source.c_str()); return; }
+        obs_source_t* f = obs_source_get_filter_by_name(s, filter.c_str());
+        if (f) { obs_source_set_enabled(f, enabled); obs_source_release(f); }
+        else blog(LOG_WARNING, "spectra: obs cue filter missing: %s", filter.c_str());
+        obs_source_release(s);
+    });
+}
+
+void RealObsBackend::trigger_transition(const std::string& preview_scene) {
+    on_ui([preview_scene] {
+        if (!obs_frontend_preview_program_mode_active()) {
+            blog(LOG_WARNING, "spectra: obs cue transition needs studio mode");
+            return;
+        }
+        obs_source_t* s = obs_get_source_by_name(preview_scene.c_str());
+        if (s) { obs_frontend_set_current_preview_scene(s); obs_source_release(s); }
+        obs_frontend_preview_program_trigger_transition();
+    });
+}
+
+void RealObsBackend::set_recording(bool active) {
+    on_ui([active] {
+        if (active) { if (!obs_frontend_recording_active()) obs_frontend_recording_start(); }
+        else { if (obs_frontend_recording_active()) obs_frontend_recording_stop(); }
+    });
+}
+
+void RealObsBackend::set_streaming(bool active) {
+    on_ui([active] {
+        if (active) { if (!obs_frontend_streaming_active()) obs_frontend_streaming_start(); }
+        else { if (obs_frontend_streaming_active()) obs_frontend_streaming_stop(); }
+    });
+}
+
+void RealObsBackend::trigger_hotkey(const std::string& hotkey_name) {
+    on_ui([hotkey_name] {
+        struct HKCtx { std::string name; obs_hotkey_id id; } ctx{hotkey_name, OBS_INVALID_HOTKEY_ID};
+        obs_enum_hotkeys([](void* p, obs_hotkey_id id, obs_hotkey_t* key) -> bool {
+            auto* c = static_cast<HKCtx*>(p);
+            const char* n = obs_hotkey_get_name(key);
+            if (n && c->name == n) { c->id = id; return false; }
+            return true;
+        }, &ctx);
+        if (ctx.id == OBS_INVALID_HOTKEY_ID) {
+            blog(LOG_WARNING, "spectra: obs cue hotkey missing: %s", hotkey_name.c_str());
+            return;
+        }
+        // Best-effort: fire the routed callback edges. Does not toggle global
+        // rerouting (that would hijack every OBS hotkey).
+        obs_hotkey_trigger_routed_callback(ctx.id, true);
+        obs_hotkey_trigger_routed_callback(ctx.id, false);
+    });
 }
 
 }  // namespace spectra::host

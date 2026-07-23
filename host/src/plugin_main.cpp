@@ -13,6 +13,7 @@
 #include <spectra_host/control_cue.h>
 #include <spectra_host/event_logger.h>
 #include <spectra_host/image_cue.h>
+#include <spectra_host/obs_cue.h>
 #include <spectra_host/video_cue.h>
 #include <spectra_host/bridge_commands.h>
 #include <spectra_host/bus_manager.h>
@@ -129,6 +130,7 @@ void obs_module_post_load(void) {
         std::make_shared<VideoCueType>(g_backend, *g_pool, *g_buses));
     g_registry.register_type(std::make_shared<ImageCueType>(g_backend, *g_pool));
     g_registry.register_type(std::make_shared<ControlCueType>());
+    g_registry.register_type(std::make_shared<ObsCueType>(g_backend));
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
     g_buses->set_poster([](std::function<void(Engine&)> fn) {

@@ -63,6 +63,18 @@ public:
     MonitoringType monitoring(SourceHandle) override;
     void set_source_name(SourceHandle, const std::string&) override;
 
+    // OBS environment control (obs cue-type). Queries run inline (any-thread,
+    // ref-counted); setters marshal to the OBS UI thread via obs_queue_task.
+    ObsEnvironment enumerate_environment() override;
+    void set_program_scene(const std::string& scene) override;
+    void set_source_visible(const std::string& scene, const std::string& source, bool visible) override;
+    void set_muted(const std::string& source, bool muted) override;
+    void set_filter_enabled(const std::string& source, const std::string& filter, bool enabled) override;
+    void trigger_transition(const std::string& preview_scene) override;
+    void set_recording(bool active) override;
+    void set_streaming(bool active) override;
+    void trigger_hotkey(const std::string& hotkey_name) override;
+
 private:
     // inner source -> its private-scene wrapper (scene owns the item; the filter
     // lives on the inner source's filter list).
