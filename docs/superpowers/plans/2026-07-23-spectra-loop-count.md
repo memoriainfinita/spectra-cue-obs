@@ -563,7 +563,19 @@ Expected: PASS.
 
 - [ ] **Step 5: Mirror the branch in video and add its test**
 
-In `host/src/video_cue.cpp`, apply the same replacement to its finite-duration progress block (uses `aparams_.play_count` instead of `params_.play_count`):
+In `host/src/video_cue.cpp`, `update()`, replace the finite-duration progress block — the block:
+
+```cpp
+                if (duration_ && duration_->count() > 0) {
+                    int n = aparams_.play_count < 1 ? 1 : aparams_.play_count;
+                    double per_pass = static_cast<double>(duration_->count()) / n;
+                    double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
+                    prog = std::min(1.0, (mp_.plays_done() + frac) / n);
+                    played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                } else if (pass_ms_ && pass_ms_->count() > 0) {
+```
+
+with (uses `aparams_.play_count` instead of `params_.play_count`):
 
 ```cpp
                 if (duration_ && duration_->count() > 0) {
