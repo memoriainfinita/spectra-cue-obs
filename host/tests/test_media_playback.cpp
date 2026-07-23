@@ -414,3 +414,62 @@ TEST_CASE("seeking inside the loop keeps vamping", "[media_playback]") {
     mp.seek(3000ms);
     REQUIRE(mp.vamping());
 }
+
+TEST_CASE("finite loop_count repeats the region then auto-devamps into the tail", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.out_ms = 9000ms; s.loop_count = 3;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+    REQUIRE(mp.vamping());
+
+    obs.rec(h)->time = 6100ms; mp.update(0ms);              // pass 1 -> jump back
+    REQUIRE(obs.rec(h)->time == 2000ms);
+    REQUIRE(mp.vamping());
+    REQUIRE(mp.region_consumed() == 4000ms);
+
+    obs.rec(h)->time = 6100ms; mp.update(0ms);              // pass 2 -> jump back
+    REQUIRE(obs.rec(h)->time == 2000ms);
+    REQUIRE(mp.region_consumed() == 8000ms);
+
+    obs.rec(h)->time = 6100ms; mp.update(0ms);              // pass 3 -> auto-devamp, no jump
+    REQUIRE(obs.rec(h)->time == 6100ms);
+    REQUIRE_FALSE(mp.vamping());
+    REQUIRE(mp.region_consumed() == 8000ms);                // last pass not accumulated
+    REQUIRE(finished == 0);
+
+    obs.rec(h)->time = 9000ms; mp.update(10ms);             // tail ends at the out-point
+    REQUIRE(finished == 1);
+}
+
+TEST_CASE("loop_count of 1 plays the region once then into the tail", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.out_ms = 9000ms; s.loop_count = 1;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    auto h = mp.handle();
+    obs.rec(h)->time = 6100ms; mp.update(0ms);
+    REQUIRE(obs.rec(h)->time == 6100ms);                    // no jump back
+    REQUIRE_FALSE(mp.vamping());
+    REQUIRE(mp.region_consumed() == 0ms);
+}
+
+TEST_CASE("loop_count 0 keeps the region infinite (regression)", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms;       // loop_count defaults to 0
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    auto h = mp.handle();
+    for (int i = 0; i < 5; ++i) {
+        obs.rec(h)->time = 6100ms; mp.update(0ms);
+        REQUIRE(obs.rec(h)->time == 2000ms);
+    }
+    REQUIRE(mp.vamping());
+}

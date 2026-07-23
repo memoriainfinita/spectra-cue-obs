@@ -256,6 +256,16 @@ TEST_CASE("audio instance reports progress from media time") {
     REQUIRE(last_progress == Catch::Approx(0.25).margin(0.01));
 }
 
+TEST_CASE("audio cue passes loop_count to the media source settings") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    Cue c = make_audio("a.wav");
+    c.params = {{"loop", true}, {"loop_start_ms", 1000}, {"loop_end_ms", 3000}, {"loop_count", 4}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    REQUIRE(f.member()->settings.loop_count == 4);
+}
+
 TEST_CASE("audio cue passes the in-point to the media source settings") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);

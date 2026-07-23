@@ -59,6 +59,7 @@ public:
     SourceHandle handle() const { return handle_; }
     int plays_done() const { return plays_done_; }
     bool vamping() const { return vamping_; }
+    Ms region_consumed() const { return region_consumed_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
     // Apply the media in-point (after attach): pause the backing media (this opens
     // the file synchronously), seek while paused (the demux thread honors a paused
@@ -132,7 +133,17 @@ public:
         // Position-driven loop and out-point. media_time is file-time.
         if (auto t = obs_.media_time(handle_)) {
             if (vamping_ && *t >= loop_end_) {
-                seek_file(loop_start_);
+                if (finite_loop_) {
+                    ++region_reps_;
+                    if (region_reps_ >= loop_count_) {
+                        vamping_ = false;                        // auto-devamp: into the tail
+                    } else {
+                        region_consumed_ += loop_end_ - loop_start_;
+                        seek_file(loop_start_);
+                    }
+                } else {
+                    seek_file(loop_start_);                      // infinite region, unchanged
+                }
             } else if (!vamping_ && out_ && *t >= *out_ && !done_) {
                 // Reached the out-point. Task 1 removed the engine hard-stop that
                 // used to fire here, so this is now the only mechanism that ends
@@ -167,6 +178,10 @@ private:
     bool has_region_{false};  // an effective loop region: vamp until devamped
     bool vamping_{false};
     std::optional<Ms> out_{}; // out-point; ends the cue when the tail reaches it
+    int loop_count_{0};       // finite region repeats; 0 = infinite
+    int region_reps_{0};      // region passes completed (loop_end crossings)
+    Ms region_consumed_{0};   // file-time of the closed region passes (monotonic progress)
+    bool finite_loop_{false}; // an explicit region with a finite loop_count
 
     // Derive the loop region from the settings (absolute file ms). Defaults:
     // start = in-point, end = out (or 0 if none). Clamp into [in, out], and an
@@ -180,6 +195,8 @@ private:
         if (out_ && loop_end_ > *out_) loop_end_ = *out_;
         has_region_ = s.play_count == 0 && loop_end_ > loop_start_;
         vamping_ = has_region_;
+        loop_count_ = s.loop_count;
+        finite_loop_ = has_region_ && s.loop_count >= 1 && s.loop_start_ms && s.loop_end_ms;
     }
 
     // Reposition to an absolute file position (not offset by the in-point, so

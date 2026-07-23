@@ -33,6 +33,7 @@ struct MediaSettings {
     std::optional<spectra::Ms> loop_start_ms{};
     std::optional<spectra::Ms> loop_end_ms{};
     std::optional<spectra::Ms> out_ms{};
+    int loop_count{0};   // finite loop-region repeats; 0 = infinite (spec 2026-07-23)
 };
 
 enum class Anchor {

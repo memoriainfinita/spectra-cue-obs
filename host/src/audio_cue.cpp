@@ -33,6 +33,7 @@ public:
         s.loop_start_ms = params_.loop_start;
         s.loop_end_ms = params_.loop_end;
         s.out_ms = params_.media_out;
+        s.loop_count = params_.loop_count;
         // Native gapless loop only when infinite, no in-point, no loop region and
         // no out: any of those needs the host to drive the loop by position.
         s.looping = params_.play_count == 0 && params_.media_in == Ms{0} &&
