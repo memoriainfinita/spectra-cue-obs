@@ -123,6 +123,9 @@ function BasicsTab({ cue }) {
     </select></label>
     <label>${S.f_armed}<input type="checkbox" checked=${cue.armed !== false}
       onChange=${(e) => commit(cue, { armed: e.target.checked })} /></label>
+    <label>${S.f_choke_group}<${Field} id=${cue.id + ":choke"} type="number"
+      value=${cue.choke_group || 0} extra=${{ min: 0 }}
+      onCommit=${(v) => commit(cue, { choke_group: Math.max(0, Math.floor(num(v, 0))) })} /></label>
     ${cue.group_mode && cue.group_mode !== "none" ? html`<label>${S.f_group_mode}
       <select value=${cue.group_mode}
         onChange=${(e) => commit(cue, { group_mode: e.target.value })}>

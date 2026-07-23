@@ -58,6 +58,7 @@
   "na_trigger_after_end": "Auto-follow",
   "f_retrigger": "Retrigger",
   "f_armed": "Armed",
+  "f_choke_group": "Choke group",
   "f_group_mode": "Group mode",
   "balance": "Balance L/R (double-click centers)",
   "f_playlist_repeat": "Repeat",
