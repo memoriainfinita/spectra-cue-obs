@@ -22,6 +22,15 @@ std::optional<spectra::Ms> effective_media_duration(std::optional<spectra::Ms> b
                                                     spectra::Ms media_in,
                                                     std::optional<spectra::Ms> media_out = std::nullopt);
 
+// Finite duration when a finite loop_count repeats an explicit loop region under
+// an infinite play_count: the plain window (out - in) plus (loop_count - 1) extra
+// region passes, scaled by rate. Falls back to effective_media_duration when there
+// is no such finite region loop.
+std::optional<spectra::Ms> finite_loop_duration(
+    std::optional<spectra::Ms> base, double rate, int play_count, int loop_count,
+    spectra::Ms media_in, std::optional<spectra::Ms> media_out,
+    std::optional<spectra::Ms> loop_start, std::optional<spectra::Ms> loop_end);
+
 // Channel + media-source lifecycle + volume (with fade). Shared by audio and
 // video cue instances. Start is split in two so a video instance can inject
 // set_geometry between source creation and channel assignment (ordering

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra_host/media_playback.h>
 
+#include <algorithm>
+
 namespace spectra::host {
 
 using spectra::Ms;
@@ -13,6 +15,23 @@ std::optional<Ms> effective_media_duration(std::optional<Ms> base, double rate, 
     long long usable = end.count() - media_in.count();
     if (usable <= 0) return std::nullopt;                              // in-point past the end
     return Ms{static_cast<long long>(static_cast<double>(usable) * play_count / rate)};
+}
+
+std::optional<Ms> finite_loop_duration(std::optional<Ms> base, double rate, int play_count,
+                                       int loop_count, Ms media_in, std::optional<Ms> media_out,
+                                       std::optional<Ms> loop_start, std::optional<Ms> loop_end) {
+    bool effective = play_count == 0 && loop_count >= 1 && base && rate > 0.0 &&
+                     loop_start && loop_end && *loop_end > *loop_start;
+    if (!effective)
+        return effective_media_duration(base, rate, play_count, media_in, media_out);
+    Ms end = (media_out && *media_out < *base) ? *media_out : *base;   // tail end
+    long long ls = std::max(loop_start->count(), media_in.count());
+    long long le = std::min(loop_end->count(), end.count());
+    long long window = end.count() - media_in.count();
+    if (window <= 0 || le <= ls)
+        return effective_media_duration(base, rate, play_count, media_in, media_out);
+    long long total = window + static_cast<long long>(loop_count - 1) * (le - ls);
+    return Ms{static_cast<long long>(static_cast<double>(total) / rate)};
 }
 
 bool MediaPlayback::create(const std::string& name, const MediaSettings& s,

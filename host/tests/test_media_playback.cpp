@@ -53,6 +53,24 @@ TEST_CASE("effective_media_duration is trimmed by the out-point") {
     REQUIRE(effective_media_duration(ms{10000}, 1.0, 1, ms{1000}) == ms{9000});
 }
 
+TEST_CASE("finite_loop_duration adds (N-1) region passes to the window") {
+    using ms = std::chrono::milliseconds;
+    // base 10s, in 0, out none(->10s), region [2s,6s], loop_count 3 -> 10000 + 2*4000 = 18000
+    REQUIRE(finite_loop_duration(ms{10000}, 1.0, 0, 3, ms{0}, std::nullopt, ms{2000}, ms{6000}) == ms{18000});
+    // loop_count 1 -> just the window
+    REQUIRE(finite_loop_duration(ms{10000}, 1.0, 0, 1, ms{0}, std::nullopt, ms{2000}, ms{6000}) == ms{10000});
+    // out at 8s: window 8000 + 2*4000 = 16000
+    REQUIRE(finite_loop_duration(ms{10000}, 1.0, 0, 3, ms{0}, ms{8000}, ms{2000}, ms{6000}) == ms{16000});
+    // rate 2 halves it
+    REQUIRE(finite_loop_duration(ms{10000}, 2.0, 0, 3, ms{0}, std::nullopt, ms{2000}, ms{6000}) == ms{9000});
+    // loop_count 0 -> infinite
+    REQUIRE_FALSE(finite_loop_duration(ms{10000}, 1.0, 0, 0, ms{0}, std::nullopt, ms{2000}, ms{6000}).has_value());
+    // no explicit region -> infinite for play_count 0
+    REQUIRE_FALSE(finite_loop_duration(ms{10000}, 1.0, 0, 3, ms{0}, std::nullopt, std::nullopt, std::nullopt).has_value());
+    // finite play_count -> falls back to the plain window
+    REQUIRE(finite_loop_duration(ms{10000}, 1.0, 1, 3, ms{0}, std::nullopt, ms{2000}, ms{6000}) == ms{10000});
+}
+
 TEST_CASE("media playback: create acquires a channel and configures, attach assigns it") {
     FakeObsBackend obs; ChannelPool pool(50, 55);
     MediaPlayback mp(obs, pool);

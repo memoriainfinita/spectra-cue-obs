@@ -256,6 +256,19 @@ TEST_CASE("audio instance reports progress from media time") {
     REQUIRE(last_progress == Catch::Approx(0.25).margin(0.01));
 }
 
+TEST_CASE("a finite loop_count gives the cue a finite duration") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    using ms = std::chrono::milliseconds;
+    f.obs.probe_table["a.wav"] = ms{10000};
+    Cue c = make_audio("a.wav");
+    c.params = {{"loop", true}, {"loop_start_ms", 2000}, {"loop_end_ms", 6000}, {"loop_count", 3}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->duration() == ms{18000});   // 10000 + 2*4000
+    c.params["loop_count"] = 0;
+    REQUIRE(type.create_instance(c, {})->duration() == std::nullopt);
+}
+
 TEST_CASE("audio cue passes loop_count to the media source settings") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);

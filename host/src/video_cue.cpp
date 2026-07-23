@@ -181,8 +181,8 @@ bool VideoCueType::validate(const spectra::Cue& cue) const {
 
 std::optional<Ms> VideoCueType::duration_of(const spectra::Cue& cue) const {
     AudioParams p = audio_params_from_cue(cue);
-    return effective_media_duration(obs_.probe_duration(p.file), p.rate, p.play_count, p.media_in,
-                                    p.media_out);
+    return finite_loop_duration(obs_.probe_duration(p.file), p.rate, p.play_count, p.loop_count,
+                                p.media_in, p.media_out, p.loop_start, p.loop_end);
 }
 
 std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
@@ -190,7 +190,8 @@ std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
     AudioParams p = audio_params_from_cue(cue);
     GeometryParams g = geometry_params_from_cue(cue);
     auto base = obs_.probe_duration(p.file);
-    auto dur = effective_media_duration(base, p.rate, p.play_count, p.media_in, p.media_out);
+    auto dur = finite_loop_duration(base, p.rate, p.play_count, p.loop_count, p.media_in,
+                                    p.media_out, p.loop_start, p.loop_end);
     auto pass = effective_media_duration(base, p.rate, 1, p.media_in, p.media_out);  // one-pass window
     // With a loop region the steady-state pass is the region itself (mirrors
     // audio_cue: first pass longer via the in-point, the tail after a devamp).
