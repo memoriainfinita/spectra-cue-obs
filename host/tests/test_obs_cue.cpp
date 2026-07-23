@@ -3,6 +3,7 @@
 #include "fake_obs_backend.h"
 #include <spectra_host/obs_cue.h>
 #include <spectra/cue.h>
+#include <spectra/cue_type.h>
 
 using namespace spectra::host;
 
@@ -53,4 +54,55 @@ TEST_CASE("obs cue descriptor exposes action plus obs_* fields with show_when", 
         if (p.kind == "obs_hotkey") has_hotkey = true;
     }
     REQUIRE((has_scene && has_source && has_filter && has_hotkey));
+}
+
+static bool run(FakeObsBackend& obs, nlohmann::json params, bool& finished) {
+    ObsCueType t(obs);
+    spectra::CueTypeCallbacks cb;
+    cb.on_finished = [&] { finished = true; };
+    auto inst = t.create_instance(obs_cue(std::move(params)), std::move(cb));
+    REQUIRE(inst);
+    REQUIRE(inst->duration() == spectra::Ms{0});
+    return inst->start();
+}
+
+TEST_CASE("obs instance dispatches each action to the right backend setter", "[obs]") {
+    FakeObsBackend obs; bool fin = false;
+
+    REQUIRE(run(obs, {{"action", "set_scene"}, {"scene", "Cam"}}, fin));
+    REQUIRE(fin);
+    REQUIRE(obs.obs_calls.back() == nlohmann::json({{"op", "set_program_scene"}, {"scene", "Cam"}}));
+
+    REQUIRE(run(obs, {{"action", "show_source"}, {"scene", "Main"}, {"source", "Cam1"}}, fin));
+    REQUIRE(obs.obs_calls.back() ==
+            nlohmann::json({{"op", "set_source_visible"}, {"scene", "Main"},
+                            {"source", "Cam1"}, {"visible", true}}));
+
+    REQUIRE(run(obs, {{"action", "hide_source"}, {"source", "Cam1"}}, fin));  // blank scene = current
+    REQUIRE(obs.obs_calls.back() ==
+            nlohmann::json({{"op", "set_source_visible"}, {"scene", ""},
+                            {"source", "Cam1"}, {"visible", false}}));
+
+    REQUIRE(run(obs, {{"action", "mute"}, {"source", "Mic"}}, fin));
+    REQUIRE(obs.obs_calls.back() == nlohmann::json({{"op", "set_muted"}, {"source", "Mic"}, {"muted", true}}));
+
+    REQUIRE(run(obs, {{"action", "unmute"}, {"source", "Mic"}}, fin));
+    REQUIRE(obs.obs_calls.back() == nlohmann::json({{"op", "set_muted"}, {"source", "Mic"}, {"muted", false}}));
+
+    REQUIRE(run(obs, {{"action", "enable_filter"}, {"source", "Cam"}, {"filter", "Blur"}}, fin));
+    REQUIRE(obs.obs_calls.back() ==
+            nlohmann::json({{"op", "set_filter_enabled"}, {"source", "Cam"}, {"filter", "Blur"}, {"enabled", true}}));
+
+    REQUIRE(run(obs, {{"action", "transition"}, {"scene", "Cam"}}, fin));
+    REQUIRE(obs.obs_calls.back() == nlohmann::json({{"op", "trigger_transition"}, {"scene", "Cam"}}));
+
+    REQUIRE(run(obs, {{"action", "rec_start"}}, fin));
+    REQUIRE(obs.obs_calls.back() == nlohmann::json({{"op", "set_recording"}, {"active", true}}));
+
+    REQUIRE(run(obs, {{"action", "stream_stop"}}, fin));
+    REQUIRE(obs.obs_calls.back() == nlohmann::json({{"op", "set_streaming"}, {"active", false}}));
+
+    REQUIRE(run(obs, {{"action", "trigger_hotkey"}, {"hotkey", "OBSBasic.StartRecording"}}, fin));
+    REQUIRE(obs.obs_calls.back() ==
+            nlohmann::json({{"op", "trigger_hotkey"}, {"hotkey", "OBSBasic.StartRecording"}}));
 }
