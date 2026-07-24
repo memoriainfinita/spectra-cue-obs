@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-23 (sesión 62 cont.2)
+last_updated: 2026-07-24 (sesión 63)
 ---
 
 # plugin spectra v0 — State
@@ -107,7 +107,9 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
 2. ~~Choke groups~~ — **HECHO s62 cont.2** (ver History): campo `choke_group` por cue (mute-group de
    sampler); disparar corta las vivas del mismo grupo, con fade o corte según el `fade_out` de cada una.
    Smoke del usuario OK
-3. Slices de audio (generalización directa del loop/devamp de s59)
+3. ~~Slices de audio~~ — **REDUCIDO a "cuenta finita de la región de loop" y ejecutado en código
+   (s63), pero con BUG ABIERTO en OBS real** (ver History s63): el contador de vueltas de Active Cues
+   no se ve y la finitud del loop no se pudo verificar en vivo. Retomar por ahí.
 4. Corner-pin / keystone (territorio nuevo: shader filter; no toca el modelo de cue)
 5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper)
 6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
@@ -415,6 +417,49 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-24 — Sesión 63: cuenta finita de loop (punto 3 reducido) — BUG ABIERTO en real
+
+Punto 3 del plan ("slices de audio") **reducido por decisión del usuario** a lo único con valor para
+directo: repetir la región de loop N veces y salir sola (auto-devamp), más un contador de vueltas en
+Active Cues. Brainstorming → spec (2 gap-checks) → plan (2 gap-checks) → ejecución inline (7 tasks).
+Spec/plan en `docs/superpowers/{specs,plans}/2026-07-23-spectra-loop-count*`. **Aparcados** N tramos,
+skip (0) y múltiples regiones.
+
+- **Diseño**: campo `loop_count` por cue (0/ausente = infinito; N≥1 = N vueltas y auto-devamp).
+  Opción A elegida: duración finita para barra real + auto-follow. Contador Active Cues formato "2/3"
+  (vuelta actual/total; ∞ = infinito; 1 = nada).
+- **Ejecutado (commits `f34fc06`…`8931021`)**: `loop_count` en AudioParams+MediaSettings, conteo y
+  auto-devamp por posición (`MediaPlayback`), conteo en camino EOF, helper `finite_loop_duration`,
+  progreso monótono (`region_consumed`), campo "Loop count" en el inspector (`show_when loop:true`).
+- **FIX de alcance (commit `5ae845b`)**: el primer smoke falló (loop infinito con y sin región). Causa:
+  el conteo exigía handles de región explícitos en params. Ampliado: clip entero sin región + loop_count
+  se pliega a `play_count=N` en `audio_params` (reusa la maquinaria de play_count); región explícita o
+  derivada del out mantiene play_count 0. `finite_loop_` ya no exige handles.
+- **Contador Active Cues (commit `8931021`)**: `loops_done`/`loops_total` de `CueInstance`→`LiveInfo`→
+  snapshot→store→`sidebar.js` (`loopsLabel`). Getters en `MediaPlayback`.
+- **Verificación offline**: core 213, host 202 (todos los nuevos + regresiones), sondas
+  `probe_loop_count` y `probe_active_loops` PASS.
+- **BUG ABIERTO (sin resolver al cierre)**: en OBS real el contador de Active Cues **no se ve** y la
+  finitud del loop no se pudo verificar en vivo.
+  - **Causa confirmada del 1er fallo**: el dll desplegado a media sesión era VIEJO — el deploy
+    (15:22:59) corrió antes de que terminara el build del plugin (15:23:41) y copió el binario de
+    anoche (sin `loops_total`, sin remap). Redesplegado el dll correcto (verificado en binario:
+    contiene `loops_total`, +8KB). Tras redeploy el usuario seguía sin ver el contador.
+  - **Diagnóstico live-CEF (read-only, :9222)**: el campo del inspector SÍ commitea `loop_count` y el
+    bridge SÍ lo persiste (verificado con `edit_cue` directo, status 200); el descriptor del dll trae
+    `loop_count`. El `live` del snapshot con el dll viejo NO traía `loops_done/loops_total`.
+  - **Hipótesis principal para la próxima**: los campos `loops_*` viajan solo en el snapshot completo
+    (`bridge_snapshot.cpp`), no en los eventos SSE incrementales (`cue_started`/`cue_progress`) que
+    crean/actualizan las entradas `live` del store durante la reproducción → el contador queda vacío
+    hasta un snapshot completo. Revisar `store.js` (handlers de eventos live) y si el engine emite
+    snapshot en transiciones de vuelta. Verificar también en vivo la finitud del loop (no se pudo:
+    OBS entró en diálogo de crash/safe-mode por cierres forzados repetidos, bloqueando el CDP).
+  - Scripts de diagnóstico en scratchpad (`diag_loops.py`, `diag_field2.py`, `diag_bridge.py`,
+    `diag_run.py`), no commiteados.
+- **Estado del deploy**: dll correcto en `%ProgramData%\...\spectra-obs\bin\64bit\` (backups de la
+  sesión con fecha 20260724). UI (`sidebar.js`/`store.js`/`styles.css`) desplegada. La cue 1 del show
+  real quedó con `loop_count=2` de las pruebas.
 
 ### 2026-07-23 — Sesión 62 (cont.2): choke groups (punto 2 del plan)
 
