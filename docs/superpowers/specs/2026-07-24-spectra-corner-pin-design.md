@@ -1,0 +1,116 @@
+---
+created: 2026-07-24
+status: diseño
+responde-a: plan de trabajo sesión 62, punto 4 (corner-pin / keystone)
+origen: investigacion-hallazgos-3.md §C/D + exploración del código (geometry seam) + decisiones del usuario en la sesión 65
+---
+
+# Corner-pin / keystone — diseño
+
+## Objetivo
+
+Warp proyectivo de las 4 esquinas de una superficie de vídeo, para proyectar sobre
+superficies no perpendiculares al proyector. Una cue = un source con su warp
+(`investigacion-hallazgos-3.md` §D). No toca el modelo de cue ni añade cue-type.
+
+## Alcance
+
+Dentro:
+- Corner-pin de 4 esquinas por cue de vídeo e imagen.
+- Editor interactivo en el panel (arrastrar esquinas) con preview en vivo en el program de OBS.
+- Filtro shader autocontenido enviado con el plugin (sin dependencia de StreamFX ni obs-shaderfilter).
+
+Fuera:
+- Bézier / mesh warp para superficies curvas (`investigacion-hallazgos-3.md` §C: difícil, aparcado).
+- Edge blending, masking, multi-surface, multi-device (mismo doc §C/D).
+- Corner-pin en la OBS cue (controla objetos de OBS, no source visual propio) ni en audio.
+
+## Decisiones del usuario (sesión 65)
+
+- Flujo: ajuste en vivo arrastrando las esquinas (no valores fijos por cue).
+- Preview: botón "Preview on output" en el editor que rutea el source de la cue al program
+  para calibrar; no depende de que la cue esté reproduciéndose.
+- Shader propio dentro del plugin (decisión técnica presentada y validada): nada de pedir
+  instalar un plugin externo.
+
+## Modelo de datos
+
+Corner-pin como parte de la geometría de la cue visual. Se añade a `GeometryParams`
+(`host/include/spectra_host/obs_backend.h`) cuatro esquinas en coordenadas normalizadas
+(fracciones 0..1 del cuadro del source), independientes de la resolución del canvas y del
+fill mode.
+
+- Estructura `CornerPin { Point tl, tr, br, bl; }` con `Point { double x, y; }`.
+- Default = identidad: `tl(0,0) tr(1,0) br(1,1) bl(0,1)` → sin warp, comportamiento actual intacto.
+- Serialización solo si difiere de la identidad (shows viejos cargan sin warp, sin migración de esquema).
+- Aplica a cues de vídeo e imagen.
+
+## Homografía
+
+Función pura en el host (`host/.../corner_pin.h` + `corner_pin.cpp`): 4 esquinas normalizadas →
+matriz homográfica 3x3 (mapea el cuadro unidad a las 4 esquinas). Matemática testeable en
+aislamiento, sin OBS ni GPU. El shader recibe la matriz ya resuelta.
+
+Casos límite: identidad → matriz identidad; configuración degenerada (esquinas colineales o
+cruzadas) → no crash (la matriz resultante puede colapsar la imagen, aceptado; el editor limita
+el arrastre a lo razonable con clamp, no impone convexidad en v1).
+
+## Shader y seam de backend
+
+- Filtro shader `spectra_cornerpin`: `obs_source_info` de tipo filtro de vídeo con su `.effect`,
+  registrado por el plugin. Muestreo perspectiva-correcto (`w`-divide por píxel); clamp fuera del
+  cuadro a transparente (sin bordes repetidos).
+- Se añade al source interno dentro del wrapper `Visual` que ya existe
+  (`host/src/real_obs_backend.cpp`), junto al `color_filter_v2` de opacidad.
+- Orden de composición: el filtro warpea en el espacio del source primero; después el scene item
+  aplica el transform afín existente (escala/rotación/anchor/bounds/posición). El filtro corre
+  antes que el transform del scene item, así que el orden es natural.
+
+Seam nuevo en `ObsBackend`:
+
+- `set_corner_pin(SourceHandle, const CornerPin&)` — crea el filtro perezosamente (como
+  `set_geometry` crea la scene) y le pasa la homografía. Idempotente. Esquinas en identidad =
+  filtro desactivado (coste cero cuando no se usa).
+- `FakeObsBackend` registra las llamadas para los tests (sin GPU).
+
+La cue visual llama a `set_corner_pin` al arrancar, junto a `set_geometry` (mismo punto de
+`video_cue.cpp` / `image_cue.cpp`).
+
+## Preview y edición en vivo
+
+Editor (UI pura, patrón del editor de onda): pestaña nueva del panel inferior, junto a
+Inspector | Timeline | Buses, visible solo con una cue de vídeo/imagen seleccionada. Contiene:
+
+- Canvas con el rectángulo del source y 4 handles de esquina arrastrables (hit-testing y clamp
+  en módulo puro `corner_pin_editor.mjs` con tests node).
+- Lectura numérica de las 4 esquinas + botón Reset (vuelve a identidad).
+- Toggle "Preview on output".
+
+Seam de engine / comandos de bridge:
+
+- `preview_corner_pin{cue, on}` — el engine instancia esa cue visual congelada en su in-point
+  sobre un canal del `ChannelPool` (reusa la maquinaria de instancia + canal existente; vídeo se
+  crea y se pausa en el frame, imagen se muestra). Si la cue ya está viva, el editor se engancha a
+  esa instancia en vez de crear otra. `on:false` = teardown y restaura.
+- `set_corner_pin_live{cue, corners}` — mientras se arrastra, aplica las esquinas a la instancia
+  viva/preview vía `set_corner_pin` sin commitear al show (feedback inmediato en el program).
+- Al soltar el handle, el panel commitea las esquinas a la cue por el camino normal `edit_cue`
+  (persiste, marca dirty).
+
+Separa "ver el warp mientras calibras" (efímero) de "guardar el warp en la cue" (al soltar),
+igual que el scrub del timeline commitea al soltar.
+
+## Testing
+
+- Host C++ puro: `corner_pin.cpp` (esquinas → homografía): identidad → identidad, esquinas
+  conocidas → puntos conocidos, degenerado → sin crash.
+- Engine/backend: `FakeObsBackend` registra `set_corner_pin`; tests de que la cue visual pasa las
+  esquinas al backend al arrancar, del preview (instancia congelada en in-point + canal, teardown
+  en off) y de `set_corner_pin_live` sobre la instancia viva sin tocar el show.
+- UI pura: `corner_pin_editor.mjs` con tests node: hit-testing de handles, clamp, arrastrar →
+  nuevas esquinas, reset a identidad, serialización a/desde el commit.
+- Sonda CDP offline contra `dev_server` (`probe_corner_pin.py`): el editor renderiza, arrastrar un
+  handle emite `set_corner_pin_live`, soltar emite `edit_cue`, el toggle emite `preview_corner_pin`.
+
+No cubrible offline (patrón "offline pasa, real falla"): que el shader deforme los píxeles en el
+CEF/GPU de OBS. Smoke del usuario en OBS real: preview on → arrastrar → ver warp → soltar → persistir.
