@@ -211,7 +211,7 @@ private:
         has_region_ = s.play_count == 0 && loop_end_ > loop_start_;
         vamping_ = has_region_;
         loop_count_ = s.loop_count;
-        finite_loop_ = has_region_ && s.loop_count >= 1 && s.loop_start_ms && s.loop_end_ms;
+        finite_loop_ = has_region_ && s.loop_count >= 1;
     }
 
     // Reposition to an absolute file position (not offset by the in-point, so

@@ -69,6 +69,8 @@ TEST_CASE("finite_loop_duration adds (N-1) region passes to the window") {
     REQUIRE_FALSE(finite_loop_duration(ms{10000}, 1.0, 0, 3, ms{0}, std::nullopt, std::nullopt, std::nullopt).has_value());
     // finite play_count -> falls back to the plain window
     REQUIRE(finite_loop_duration(ms{10000}, 1.0, 1, 3, ms{0}, std::nullopt, ms{2000}, ms{6000}) == ms{10000});
+    // out-derived region (no explicit handles), loop_count 2 -> 2 * (6000-0) = 12000
+    REQUIRE(finite_loop_duration(ms{10000}, 1.0, 0, 2, ms{0}, ms{6000}, std::nullopt, std::nullopt) == ms{12000});
 }
 
 TEST_CASE("media playback: create acquires a channel and configures, attach assigns it") {
@@ -490,6 +492,21 @@ TEST_CASE("finite loop_count counts region passes at the file end (no tail)", "[
     REQUIRE(finished == 0);
     obs.end_media(h); mp.update(0ms);     // pass 2 via EOF -> finish (no tail)
     REQUIRE(finished == 1);
+}
+
+TEST_CASE("finite loop_count without explicit handles loops the in..out region", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0; s.out_ms = 6000ms; s.loop_count = 2;   // region [0, 6000]
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    auto h = mp.handle();
+    REQUIRE(mp.vamping());
+    obs.rec(h)->time = 6100ms; mp.update(0ms);   // pass 1 -> jump to loop start (0)
+    REQUIRE(obs.rec(h)->time == 0ms);
+    REQUIRE(mp.vamping());
+    obs.rec(h)->time = 6100ms; mp.update(0ms);   // pass 2 -> auto-devamp
+    REQUIRE_FALSE(mp.vamping());
 }
 
 TEST_CASE("loop_count 0 keeps the region infinite (regression)", "[media_playback]") {

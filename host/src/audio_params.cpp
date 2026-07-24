@@ -49,6 +49,17 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
     if (j.contains("loop_start_ms")) p.loop_start = Ms{j["loop_start_ms"].get<int64_t>()};
     if (j.contains("loop_end_ms")) p.loop_end = Ms{j["loop_end_ms"].get<int64_t>()};
     p.loop_count = j.value("loop_count", 0);
+    // Loop on + a finite loop_count with no loop region == play the whole clip N
+    // times. Fold it into play_count so the finite-play machinery (duration,
+    // progress, counting) applies. A real region (explicit handles or an out that
+    // makes [in,out] a loop) keeps play_count 0 and uses the region loop. Mirrors
+    // MediaPlayback::setup_region's has_region test (loop_end defaults to out).
+    Ms r_ls = p.loop_start.value_or(p.media_in);
+    Ms r_le = p.loop_end.value_or(p.media_out.value_or(Ms{0}));
+    if (p.play_count == 0 && p.loop_count >= 1 && !(r_le > r_ls)) {
+        p.play_count = p.loop_count;
+        p.loop_count = 0;
+    }
     return p;
 }
 

@@ -166,5 +166,30 @@ TEST_CASE("audio params read loop_count, defaulting to 0") {
     c.target = "a.wav";
     REQUIRE(audio_params_from_cue(c).loop_count == 0);        // absent = 0
     c.params["loop_count"] = 4;
+    // No region -> folds into play_count (see the fold test); read raw with a region.
+    c.params["loop_start_ms"] = 1000;
+    c.params["loop_end_ms"] = 3000;
     REQUIRE(audio_params_from_cue(c).loop_count == 4);
+}
+
+TEST_CASE("loop with a finite count and no region folds into play_count") {
+    Cue c = Cue::make("1", "audio");
+    c.params = {{"loop", true}, {"loop_count", 3}};   // whole clip, no region
+    auto p = audio_params_from_cue(c);
+    REQUIRE(p.play_count == 3);
+    REQUIRE(p.loop_count == 0);
+
+    // An explicit region keeps play_count 0 and a live loop_count (region loop).
+    Cue d = Cue::make("2", "audio");
+    d.params = {{"loop", true}, {"loop_count", 3}, {"loop_start_ms", 1000}, {"loop_end_ms", 3000}};
+    auto q = audio_params_from_cue(d);
+    REQUIRE(q.play_count == 0);
+    REQUIRE(q.loop_count == 3);
+
+    // An out (no handles) makes [in,out] a region -> also keeps play_count 0.
+    Cue e = Cue::make("3", "audio");
+    e.params = {{"loop", true}, {"loop_count", 3}, {"media_out_ms", 5000}};
+    auto r = audio_params_from_cue(e);
+    REQUIRE(r.play_count == 0);
+    REQUIRE(r.loop_count == 3);
 }
