@@ -398,34 +398,50 @@ En `host/tests/test_video_cue.cpp`, añadir (adaptar el arranque al helper local
 
 ```cpp
 TEST_CASE("video cue applies corner-pin corners on start") {
+    BusFixture f;   // existing fixture in this file: obs + ChannelPool{50,55} + BusManager + main/fx buses
+    VideoCueType type(f.obs, f.pool, f.buses);
     Cue c = Cue::make("1", "video");
-    c.params["file"] = "movie.mp4";
-    c.params["corners"] = {{0.2, 0.0}, {0.8, 0.0}, {1.0, 1.0}, {0.0, 1.0}};
-    FakeObsBackend obs; ChannelPool pool; BusManager buses(obs);
-    VideoCueType type(obs, pool, buses);
-    auto inst = type.create_instance(c, {});
+    c.target = "v.mp4";
+    c.params = {{"corners", {{0.2, 0.0}, {0.8, 0.0}, {1.0, 1.0}, {0.0, 1.0}}}};
+    auto inst = type.create_instance(c, CueTypeCallbacks{});
     REQUIRE(inst->start());
-    // The live source is the last non-bus source created.
-    auto* rec = obs.sources.back().get();
-    REQUIRE(rec->corner_pin_set);
-    REQUIRE(rec->corner_pin.tr.x == Catch::Approx(0.8));
+    auto* member = f.member();   // = obs.sources.back(): the media source
+    REQUIRE(member->corner_pin_set);
+    REQUIRE(member->corner_pin.tr.x == Catch::Approx(0.8));
 }
 
 TEST_CASE("video cue set_corner_pin updates the live warp") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
     Cue c = Cue::make("1", "video");
-    c.params["file"] = "movie.mp4";
-    FakeObsBackend obs; ChannelPool pool; BusManager buses(obs);
-    VideoCueType type(obs, pool, buses);
-    auto inst = type.create_instance(c, {});
+    c.target = "v.mp4";
+    auto inst = type.create_instance(c, CueTypeCallbacks{});
     REQUIRE(inst->start());
     inst->set_corner_pin({0.1, 0.0, 0.9, 0.0, 1.0, 1.0, 0.0, 1.0});
-    auto* rec = obs.sources.back().get();
-    REQUIRE(rec->corner_pin.tl.x == Catch::Approx(0.1));
-    REQUIRE(rec->corner_pin.bl.y == Catch::Approx(1.0));
+    auto* member = f.member();
+    REQUIRE(member->corner_pin.tl.x == Catch::Approx(0.1));
+    REQUIRE(member->corner_pin.bl.y == Catch::Approx(1.0));
 }
 ```
 
-Test análogo en `host/tests/test_image_cue.cpp` (tipo `ImageCueType`, sin `file` de vídeo: `c.params["file"] = "pic.png"`, mismo patrón de `corners` y `set_corner_pin`). Ajustar los nombres de constructor/args a los que ya usa cada archivo de test.
+Añadir en `host/tests/test_image_cue.cpp` (la imagen no lleva buses; el source vive en `channels[50]`):
+
+```cpp
+TEST_CASE("image cue applies corner-pin corners on start") {
+    FakeObsBackend obs; ChannelPool pool(50, 55);
+    ImageCueType type(obs, pool);
+    Cue c = Cue::make("1", "image");
+    c.target = "s.png";
+    c.params = {{"corners", {{0.2, 0.0}, {0.8, 0.0}, {1.0, 1.0}, {0.0, 1.0}}}};
+    auto inst = type.create_instance(c, CueTypeCallbacks{});
+    REQUIRE(inst->start());
+    auto h = obs.channels[50];
+    REQUIRE(obs.rec(h)->corner_pin_set);
+    REQUIRE(obs.rec(h)->corner_pin.tr.x == Catch::Approx(0.8));
+    inst->set_corner_pin({0.1, 0.0, 0.9, 0.0, 1.0, 1.0, 0.0, 1.0});
+    REQUIRE(obs.rec(h)->corner_pin.tl.x == Catch::Approx(0.1));
+}
+```
 
 - [ ] **Step 2: Compilar y ver fallar**
 
@@ -659,32 +675,33 @@ git commit -m "feat(core): isolated corner-pin preview slot + Engine::set_corner
 
 **Interfaces:**
 - Consumes: `Engine::preview_corner_pin`, `Engine::set_corner_pin` (Task 5).
-- Produces: comandos `preview_corner_pin{cue, on}` (gated a tipos visuales) y `set_corner_pin_live{cue, corners:[[x,y]×4]}`.
+- Produces: comandos `preview_corner_pin{cue_id, on}` (gated a tipos visuales) y `set_corner_pin_live{cue_id, corners:[[x,y]×4]}`. Clave `cue_id` (convención de `need_cue()`), NO `cue`.
 
 - [ ] **Step 1: Escribir el test que falla**
 
-Añadir a `host/tests/test_bridge_commands.cpp` (seguir el patrón de setup ya presente en el archivo — `BridgeContext`/`apply_command` con un `Engine` real y una cue de vídeo registrada):
+Añadir a `host/tests/test_bridge_commands.cpp`. Reusar `EngineFixture` y `two_cue_show()` (ambos ya en el archivo: cues `audio` c1/c2 con el tipo "audio" registrado; audio es no-visual, justo lo que necesita el gate). Los tests fijan el contrato del dispatch (ok/error/validación); el comportamiento del engine ya lo cubre `core/tests/test_corner_pin.cpp` (Task 5):
 
 ```cpp
-TEST_CASE("set_corner_pin_live applies corners to a live video cue") {
-    // ... setup: engine with a registered video cue-type + a video cue "vid" ...
-    engine.trigger(vid_id, spectra::TriggerMode::direct);
-    nlohmann::json body = {{"cmd", "set_corner_pin_live"}, {"cue", vid_id},
-                           {"corners", {{0.1, 0.0}, {0.9, 0.0}, {1.0, 1.0}, {0.0, 1.0}}}};
-    CommandResult r = apply_command(ctx, body);
-    REQUIRE(r.ok);
-    // Assert via the fake backend that the live source got the warp (last source rec).
+TEST_CASE("set_corner_pin_live dispatch: ok on a cue, errors on bad input") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    nlohmann::json ok = {{"cmd", "set_corner_pin_live"}, {"cue_id", "c1"},
+                         {"corners", {{0.1, 0.0}, {0.9, 0.0}, {1.0, 1.0}, {0.0, 1.0}}}};
+    REQUIRE(apply_command(f.ctx, ok).ok);
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "set_corner_pin_live"}}).ok);   // missing cue_id
+    nlohmann::json bad = {{"cmd", "set_corner_pin_live"}, {"cue_id", "c1"},
+                          {"corners", {{0.1, 0.0}, {0.9, 0.0}}}};                // 2 corners
+    REQUIRE_FALSE(apply_command(f.ctx, bad).ok);
 }
 
 TEST_CASE("preview_corner_pin on a non-visual cue is a no-op success") {
-    nlohmann::json body = {{"cmd", "preview_corner_pin"}, {"cue", audio_id}, {"on", true}};
-    CommandResult r = apply_command(ctx, body);
-    REQUIRE(r.ok);
-    REQUIRE(engine.live_count(audio_id) == 0);   // no preview started for audio
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());   // c1/c2 are type "audio", not visual
+    nlohmann::json body = {{"cmd", "preview_corner_pin"}, {"cue_id", "c1"}, {"on", true}};
+    REQUIRE(apply_command(f.ctx, body).ok);
+    REQUIRE(f.engine.live_count("c1") == 0);   // no preview started for a non-visual cue
 }
 ```
-
-(Ajustar el bloque de setup a los helpers concretos del archivo; audio_id = una cue de audio existente.)
 
 - [ ] **Step 2: Compilar y ver fallar**
 
@@ -973,8 +990,8 @@ git commit -m "feat(ui): pure corner-pin editor module"
 - Create: `host/data/ui/warp.js`
 - Modify: `host/data/ui/layout.mjs` (`resolveBottomTab` gana `canWarp`)
 - Modify: `host/data/ui/layout.test.mjs`
-- Modify: `host/data/ui/app.js` (tab button + branch + `warpAvailable` + `postCmd`)
-- Modify: `host/data/ui/strings` (label `tab_warp`; ubicar el archivo de strings usado por `S.tab_waveform`)
+- Modify: `host/data/ui/app.js` (tab button + branch + `warpAvailable` + `postCmd` + string `tab_warp` en el objeto `S`)
+- Modify: `host/data/ui/strings.json` (clave `tab_warp`, junto a `tab_waveform`)
 
 **Interfaces:**
 - Consumes: `corner_pin_editor.mjs` (Task 8), `resolveBottomTab` (layout.mjs), `postCmd` (app.js).
@@ -1014,7 +1031,12 @@ Run: `node --test host/data/ui/layout.test.mjs` → PASS.
 
 - [ ] **Step 4: Crear el panel Warp**
 
-Crear `host/data/ui/warp.js` — componente Preact (mismo estilo que `waveform.js`): dibuja el cuadro unidad con diagonales de referencia en un `<canvas>`, los 4 handles desde `corners`, gestiona el arrastre (`hitTest`/`dragCorner` de `corner_pin_editor.mjs`) mapeando píxeles↔normalizado, emite `set_corner_pin_live` en cada movimiento (throttle con `requestAnimationFrame`, last-write-wins) y `edit_cue` al soltar; botón Reset (identidad + `edit_cue`); toggle "Preview on output" (`preview_corner_pin{cue,on}`). Exporta:
+Crear `host/data/ui/warp.js` — componente Preact (mismo estilo que `waveform.js`): dibuja el cuadro unidad con diagonales de referencia en un `<canvas>`, los 4 handles desde `corners`, gestiona el arrastre (`hitTest`/`dragCorner` de `corner_pin_editor.mjs`) mapeando píxeles↔normalizado, emite `set_corner_pin_live` en cada movimiento (throttle con `requestAnimationFrame`, last-write-wins) y `edit_cue` al soltar; botón Reset (identidad + `edit_cue`); toggle "Preview on output". Formas exactas de los `postCmd` (claves):
+- `postCmd("set_corner_pin_live", { cue_id: cue.id, corners })` durante el arrastre.
+- `postCmd("preview_corner_pin", { cue_id: cue.id, on })` en el toggle.
+- `postCmd("edit_cue", { cue: { ...cue, params: { ...cue.params, corners } } })` al soltar (`edit_cue` toma el objeto cue completo bajo la clave `cue`, no `cue_id`).
+
+Exporta:
 
 ```javascript
 export function warpAvailable(st) {
@@ -1025,7 +1047,7 @@ export function warpAvailable(st) {
 export function WarpPanel({ st, postCmd }) { /* canvas + handles + Reset + preview toggle */ }
 ```
 
-Las corners iniciales salen de `cue.params.corners` (o `identityCorners()`). El commit al soltar hace `postCmd("edit_cue", { cue: { ...cue, params: { ...cue.params, corners } } })` (omitir la clave si `isIdentity`).
+Las corners iniciales salen de `cue.params.corners` (o `identityCorners()` si ausente). En el commit al soltar, si `isIdentity(corners)` omitir la clave `params.corners` (no ensuciar el show con la identidad).
 
 - [ ] **Step 5: Wire en app.js**
 
@@ -1043,7 +1065,7 @@ En `host/data/ui/app.js`:
   : tab === "warp"
   ? html`<${WarpPanel} st=${st} postCmd=${postCmd} />`
   ```
-- Añadir `tab_warp: "Warp"` al objeto de strings (donde vive `tab_waveform`).
+- Añadir `"tab_warp": "Warp"` a `host/data/ui/strings.json` y al objeto `S` de `app.js`, junto a `tab_waveform` en ambos.
 
 - [ ] **Step 6: Verificación de humo de UI (offline rápido)**
 
@@ -1053,7 +1075,7 @@ Expected: PASS. (El render del panel se ejercita en la sonda CDP, Task 10.)
 - [ ] **Step 7: Commit**
 
 ```bash
-git add host/data/ui/warp.js host/data/ui/layout.mjs host/data/ui/layout.test.mjs host/data/ui/app.js
+git add host/data/ui/warp.js host/data/ui/layout.mjs host/data/ui/layout.test.mjs host/data/ui/app.js host/data/ui/strings.json
 git commit -m "feat(ui): warp panel tab + corner-pin editor wiring"
 ```
 
@@ -1081,13 +1103,13 @@ En `host/tools/dev_server.py`, junto a `elif cmd.get("cmd") == "seek_cue":`, añ
                 pass
 ```
 
-(El registro en `/api/lastpost` ya lo hace el manejador POST genérico; verificar que el fixture por defecto incluye al menos una cue de tipo `video`. Si no, añadir una a `TICK_IDS`/al snapshot base sin romper sondas existentes — patrón de sesión 52.) Verificar además que `edit_cue` ya persiste `params.corners` en el snapshot servido (es genérico sobre `params`).
+(El registro en `/api/lastpost` ya lo hace el manejador POST genérico — `LAST_POST`, `dev_server.py:32`. El fixture por defecto ya trae una cue de vídeo, `c2` "Titles" `type:"video"` — usarla como diana, sin tocar el fixture. `edit_cue` ya persiste `params` genéricamente en el snapshot servido, así que `params.corners` se refleja sin cambios extra.)
 
 - [ ] **Step 2: Escribir la sonda**
 
 Crear `host/tools/debug/probe_corner_pin.py` siguiendo el patrón de `probe_active_cues.py` / `probe_cue_add_palette.py`:
 - Lanzar dev_server, Chrome headless `--window-size 1400,1400`, navegar fresco.
-- Seleccionar una cue de vídeo (`select`), abrir la pestaña Warp.
+- Seleccionar la cue de vídeo `c2` (`select`), abrir la pestaña Warp.
 - Simular un arrastre de un handle del canvas (mousedown → mousemove → mouseup con navegación fresca antes del gesto — trampa de sesión 28).
 - Aserciones vía `/api/lastpost`: durante el arrastre hubo `set_corner_pin_live`; al soltar hubo `edit_cue` con `params.corners`; el toggle Preview emitió `preview_corner_pin`.
 
@@ -1124,7 +1146,7 @@ Expected: todos PASS; `spectra-obs.dll` fresco. Verificar timestamp del dll POST
 Cerrar OBS **con gracia** (no `Stop-Process -Force`; lección sesión 64). Copiar a `%ProgramData%\obs-studio\plugins\spectra-obs\`:
 - `bin\64bit\spectra-obs.dll` (backup con fecha del anterior primero)
 - `data\shaders\corner_pin.effect`
-- `data\` UI: `warp.js`, `corner_pin_editor.mjs`, `layout.mjs`, `app.js`, strings
+- `data\` UI: `warp.js`, `corner_pin_editor.mjs`, `layout.mjs`, `app.js`, `strings.json`
 
 Relanzar OBS; elegir **Ejecutar normalmente** si aparece el diálogo (no Modo Seguro).
 
@@ -1147,4 +1169,5 @@ git commit -m "docs: record corner-pin done (plan point 4)"
 
 - Cobertura del spec: modelo de datos (T1,T2), homografía (T1), shader+seam (T3,T7), frontera core/host (T4,T5), preview aislado + audio silenciado por pause (T5), comandos de bridge + hilo del engine (T6), editor UI + resolveBottomTab canWarp (T8,T9), dev_server + sonda (T10), smoke real (T11). Limitación clamp `[0,1]`: aplicada en `dragCorner` (T8).
 - El plugin build (real backend) solo queda verde tras T7; T1–T6 se validan contra la host-test lib (FakeObsBackend), gate correcto por tarea.
-- Ajustar en T4/T6 los helpers de setup a los constructores reales de `VideoCueType`/`ImageCueType` y del test de bridge (leer el archivo antes de escribir el test).
+- Setup de tests fijado contra el código real (gap-check 2): T4 usa `BusFixture`/`f.member()` (vídeo) y `ChannelPool(50,55)`/`channels[50]` (imagen), target en `c.target`; T6 usa `EngineFixture`+`two_cue_show()`. `GeometryParams` no tiene init posicional (añadir campo seguro). `two_cue_show`/`EngineFixture`/`BusFixture` ya existen en sus archivos.
+- Convención de clave: los comandos usan `cue_id` (lo que lee `need_cue()`); `edit_cue` usa el objeto `cue` completo. El dev_server ya expone `/api/lastpost` y trae la cue de vídeo `c2` en el fixture.

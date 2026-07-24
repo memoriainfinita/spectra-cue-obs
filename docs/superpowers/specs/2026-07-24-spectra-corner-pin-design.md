@@ -137,7 +137,7 @@ Preview como slot dedicado del engine, aislado de la reproducción:
 - El engine guarda una instancia `preview_` **fuera de `live_`**: no entra en el snapshot ni en
   Active Cues, no cuenta para choke, auto-follow ni `live_count`. Es un artefacto de calibración,
   no una reproducción.
-- `preview_corner_pin{cue, on}` — `on:true` instancia esa cue visual sobre un canal del
+- `preview_corner_pin{cue_id, on}` — `on:true` instancia esa cue visual sobre un canal del
   `ChannelPool` con el audio suprimido (calibrar warp no debe sonar: no se enganchan sends/buses);
   vídeo congelado en su in-point (start + pause del backing), imagen mostrada (estática). `on:false`
   = teardown del `preview_` y liberación del canal. Si `pool_.acquire()` falla (pool agotado), el
@@ -151,7 +151,7 @@ Preview como slot dedicado del engine, aislado de la reproducción:
 
 Comandos de bridge:
 
-- `set_corner_pin_live{cue, corners}` — mientras se arrastra, aplica las esquinas vía
+- `set_corner_pin_live{cue_id, corners}` — mientras se arrastra, aplica las esquinas vía
   `Engine::set_corner_pin` sin commitear al show (feedback inmediato en el program). El panel throttlea
   los envíos (last-write-wins por frame) para no inundar el bridge, como el scrub de timeline/onda.
 - Al soltar el handle, el panel commitea las esquinas a la cue por el camino normal `edit_cue`
