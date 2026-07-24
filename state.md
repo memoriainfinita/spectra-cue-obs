@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-24 (sesión 63)
+last_updated: 2026-07-24 (sesión 64)
 ---
 
 # plugin spectra v0 — State
@@ -107,9 +107,10 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
 2. ~~Choke groups~~ — **HECHO s62 cont.2** (ver History): campo `choke_group` por cue (mute-group de
    sampler); disparar corta las vivas del mismo grupo, con fade o corte según el `fade_out` de cada una.
    Smoke del usuario OK
-3. ~~Slices de audio~~ — **REDUCIDO a "cuenta finita de la región de loop" y ejecutado en código
-   (s63), pero con BUG ABIERTO en OBS real** (ver History s63): el contador de vueltas de Active Cues
-   no se ve y la finitud del loop no se pudo verificar en vivo. Retomar por ahí.
+3. ~~Slices de audio~~ — **REDUCIDO a "cuenta finita de la región de loop" (s63) + 3 fixes de loop
+   en vivo (s64)** (ver History s63/s64). Contador Active Cues, playhead que recorre el loop y cuenta
+   finita correcta arreglados en código y desplegados; **pendiente smoke del usuario** (OBS quedó en
+   diálogo de recuperación de fallo por cierre forzado).
 4. Corner-pin / keystone (territorio nuevo: shader filter; no toca el modelo de cue)
 5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper)
 6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
@@ -417,6 +418,44 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-24 — Sesión 64: 3 fixes de loop en vivo (cierre del bug abierto de s63)
+
+Retomada la s63 desde su bug abierto. El usuario reportó tres síntomas en OBS real; los tres
+resueltos con `superpowers:systematic-debugging`. Dos causas raíz distintas. Commits `17b7a48`
+(contador) y `97b01ff` (playhead + doble conteo).
+
+- **Síntoma A — contador de Active Cues invisible en vivo** (el bug abierto de s63). Causa
+  confirmada en código: `loops_done/loops_total` solo viajaban en el snapshot completo
+  (`applySnapshot`); las entradas `live` que nacen de los eventos SSE (`cue_started`/`cue_progress`)
+  durante la reproducción no los llevaban → etiqueta vacía. La sonda offline pasaba porque
+  `_set_live` inyecta por el camino del snapshot (patrón "offline pasa, real falla"). **Fix**
+  (`17b7a48`): `Event` gana `loops_done/loops_total`, rellenados desde la instancia media en el
+  callback `on_progress`; bridge los serializa en el frame SSE; `store.js` los aplica en
+  `cue_progress`. Comando `_sse_live` nuevo en dev_server (crea la entrada solo por eventos, sin
+  refetch) + escenario de regresión en `probe_active_loops`.
+- **Síntoma B — playhead de la onda no recorre el loop; con fade "se para y no hace el loop"**
+  (mismos síntomas 1 y 3 del usuario = una causa). El playhead estaba atado a `live.position`, que
+  es monótona (acumula las vueltas cerradas para que la barra no retroceda). Al llegar a la duración
+  se satura y el playhead se queda clavado al final —encima del fade— sin volver. **Fix** (`97b01ff`):
+  `cue_progress` lleva ahora un `media_pos` aparte (posición real relativa al in-point, que sí salta
+  atrás); `CueInstance::media_position()` nuevo (default nullopt → fallback a la monótona), audio/vídeo
+  lo devuelven, `store.js` guarda `mediaPos`, la onda lo usa para el playhead.
+- **Síntoma C — puso loop_count=3, hizo 2 y saltó**. OBS aplica los seeks en el hilo de media, así
+  que tras el salto atrás `media_time` sigue devolviendo una posición pasada `loop_end` durante varios
+  ticks; esos sondeos rancios contaban vueltas de más → auto-devamp prematuro (y con `loop_end == out`
+  disparaban el fin por out-point antes de tiempo). **Fix** (`97b01ff`): detector de cruce armado
+  (`region_armed_`), que solo cuenta un cruce estando armado y se re-arma con un sondeo desde dentro
+  de la región (`rearm_if_landed`). `FakeObsBackend` gana `seek_latency` para reproducir el seek
+  asíncrono; 2 tests de regresión (doble conteo y caso `loop_end == out`).
+- **Verificación offline**: core 215 casos / host 205 casos, todos PASS (los tests nuevos rojos antes
+  del fix). Sondas `probe_active_loops` (con escenario SSE), `probe_active_cues`, `probe_loop_count` PASS.
+- **Deploy**: dll RelWithDebInfo recompilado (17:29, verificado fresco y con símbolos `media_pos`/
+  `loops_total` en binario; backup con fecha 20260724) + `store.js`/`waveform.js`. OBS relanzado
+  **pero quedó en el diálogo "Se ha detectado un error"** por un cierre con `Stop-Process -Force`
+  (lección: cerrar OBS con gracia, no matar el proceso). El usuario debe elegir **Ejecutar
+  normalmente** (no Modo Seguro, que desactiva el plugin) antes del smoke.
+- **PENDIENTE**: smoke del usuario de los tres fixes en OBS real.
 
 ### 2026-07-24 — Sesión 63: cuenta finita de loop (punto 3 reducido) — BUG ABIERTO en real
 
