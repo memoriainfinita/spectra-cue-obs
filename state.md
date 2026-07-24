@@ -108,9 +108,9 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    sampler); disparar corta las vivas del mismo grupo, con fade o corte según el `fade_out` de cada una.
    Smoke del usuario OK
 3. ~~Slices de audio~~ — **REDUCIDO a "cuenta finita de la región de loop" (s63) + 3 fixes de loop
-   en vivo (s64)** (ver History s63/s64). Contador Active Cues, playhead que recorre el loop y cuenta
-   finita correcta arreglados en código y desplegados; **pendiente smoke del usuario** (OBS quedó en
-   diálogo de recuperación de fallo por cierre forzado).
+   en vivo (s64), CERRADO** (ver History s63/s64). Contador Active Cues, playhead que recorre el loop,
+   cuenta finita y auto-devamp verificados en OBS real. **Smoke del usuario OK** ("va perfectamente...
+   hace las vueltas, lo marca con el playhead y además hace el devamp").
 4. Corner-pin / keystone (territorio nuevo: shader filter; no toca el modelo de cue)
 5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper)
 6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
@@ -455,7 +455,8 @@ resueltos con `superpowers:systematic-debugging`. Dos causas raíz distintas. Co
   **pero quedó en el diálogo "Se ha detectado un error"** por un cierre con `Stop-Process -Force`
   (lección: cerrar OBS con gracia, no matar el proceso). El usuario debe elegir **Ejecutar
   normalmente** (no Modo Seguro, que desactiva el plugin) antes del smoke.
-- **PENDIENTE**: smoke del usuario de los tres fixes en OBS real.
+- **Smoke del usuario OK** (tras Ejecutar normalmente): "va perfectamente... hace las vueltas, lo
+  marca con el playhead y además hace el devamp". Punto 3 del plan CERRADO.
 
 ### 2026-07-24 — Sesión 63: cuenta finita de loop (punto 3 reducido) — BUG ABIERTO en real
 
