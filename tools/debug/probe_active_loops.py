@@ -108,10 +108,18 @@ def main():
         post({"cmd": "_set_live", "entries": [{"cue_id": "c1", "loops_done": 0, "loops_total": 1}]})
         time.sleep(0.4)
         out["single"] = loops_text(ws, "c1")
+        # SSE path: the live entry is born from cue_progress ticks only (no
+        # snapshot refetch), so the counter must ride the event itself.
+        # Regression for the real-OBS bug of s63 (counter invisible live).
+        post({"cmd": "_set_live", "entries": []})
+        time.sleep(0.4)
+        post({"cmd": "_sse_live", "entries": [{"cue_id": "c1", "loops_done": 1, "loops_total": 3}]})
+        time.sleep(0.8)  # > one 0.5 s tick
+        out["sse"] = loops_text(ws, "c1")
         out["errors"] = ev(ws, "window.__errs") or []
         out["PASS"] = (
             out["finite"] == "2/3" and out["infinite"] == "∞"
-            and out["single"] == "" and not out["errors"]
+            and out["single"] == "" and out["sse"] == "2/3" and not out["errors"]
         )
         print(json.dumps(out, indent=2))
         return 0 if out["PASS"] else 1

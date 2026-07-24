@@ -96,7 +96,9 @@ export function createStore() {
           // the elapsed ms (drives the timeline playhead even when open-ended).
           live[ev.cue_id] = { state: "running", paused: false,
                               ...(live[ev.cue_id] || {}),
-                              progress: ev.progress, position: ev.position };
+                              progress: ev.progress, position: ev.position,
+                              loopsDone: ev.loops_done || 0,
+                              loopsTotal: ev.loops_total == null ? 1 : ev.loops_total };
           break;
         case "cue_paused":
           if (live[ev.cue_id]) live[ev.cue_id] = { ...live[ev.cue_id], paused: true };

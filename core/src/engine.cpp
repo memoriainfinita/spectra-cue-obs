@@ -238,6 +238,10 @@ void Engine::begin(const LivePtr& live) {
                         e.cue_id = l->cue_id;
                         e.progress = p;
                         e.position = position;
+                        if (l->media) {
+                            e.loops_done = l->media->loops_done();
+                            e.loops_total = l->media->loops_total();
+                        }
                         e.time = timeline_.now();
                         bus_.emit(e);
                     }

@@ -67,6 +67,8 @@ struct Event {
     std::string set_id;      // active_set_changed
     double progress{0.0};
     Ms position{0};  // media position for cue_progress
+    int loops_done{0};   // cue_progress: completed loop passes
+    int loops_total{1};  // cue_progress: 0 = infinite, 1 = single play
     std::string message;
     std::string bus_id;      // bus_level
     double volume{1.0};      // bus_level

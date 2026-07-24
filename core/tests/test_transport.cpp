@@ -42,6 +42,22 @@ TEST_CASE("direct trigger fires no next action and leaves the playhead", "[trans
     REQUIRE(f.engine.show().active_list()->playhead_cue_id == a.id);
 }
 
+TEST_CASE("cue_progress carries the loop pass counters", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    std::vector<Event> progress;
+    f.bus.subscribe([&](const Event& e) {
+        if (e.type == EventType::cue_progress) progress.push_back(e);
+    });
+    f.engine.trigger(a.id);
+    f.fake->created[0]->loops_done_v = 1;
+    f.fake->created[0]->loops_total_v = 3;
+    f.fake->created[0]->callbacks.on_progress(0.5, Ms{500});
+    REQUIRE(progress.size() == 1);
+    REQUIRE(progress[0].loops_done == 1);
+    REQUIRE(progress[0].loops_total == 3);
+}
+
 TEST_CASE("panic fades every live instance then stops it", "[transport]") {
     Fixture f;
     Cue& a = f.add_cue("1");

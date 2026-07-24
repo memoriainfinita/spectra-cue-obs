@@ -31,6 +31,8 @@ public:
     int starts{0}, stops{0}, pauses{0}, resumes{0}, devamps{0};
     bool start_result{true};
     bool vamping_flag{false};
+    int loops_done_v{0};
+    int loops_total_v{1};
     std::vector<FadeCall> fades;
     std::optional<spectra::Ms> dur;
     spectra::Ms last_update_{0};
@@ -54,6 +56,8 @@ public:
     void seek(spectra::Ms position) override { rec_->seeks.push_back(position); }
     void devamp() override { ++rec_->devamps; }
     bool vamping() const override { return rec_->vamping_flag; }
+    int loops_done() const override { return rec_->loops_done_v; }
+    int loops_total() const override { return rec_->loops_total_v; }
     std::optional<spectra::Ms> duration() const override { return rec_->dur; }
 
 private:

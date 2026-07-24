@@ -20,6 +20,18 @@ TEST_CASE("sse_frame carries id and the full event as json") {
     REQUIRE(j["time"] == 1500);
 }
 
+TEST_CASE("cue_progress frames carry the loop pass counters") {
+    Event e;
+    e.type = EventType::cue_progress;
+    e.cue_id = "c1";
+    e.loops_done = 1;
+    e.loops_total = 3;
+    std::string f = sse_frame(e, 1);
+    auto j = nlohmann::json::parse(f.substr(f.find("data: ") + 6));
+    REQUIRE(j["loops_done"] == 1);
+    REQUIRE(j["loops_total"] == 3);
+}
+
 TEST_CASE("progress throttles to 10 Hz per cue, independent per cue") {
     ProgressThrottle th;
     auto prog = [](const char* id, long long t) {

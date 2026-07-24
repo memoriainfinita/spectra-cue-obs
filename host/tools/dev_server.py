@@ -344,9 +344,16 @@ class H(http.server.SimpleHTTPRequestHandler):
                         # stopped so the Load-to-Time armed playhead can be probed
                         # (a live group's position would otherwise win over armed).
                         for cid in list(TICK_IDS):
+                            # Mirror the bridge: cue_progress carries the loop
+                            # counters, taken from the live entry for that cue.
+                            loops = {"loops_done": 0, "loops_total": 1}
+                            for l in SNAPSHOT.get("live", []):
+                                if l.get("cue_id") == cid:
+                                    loops = {"loops_done": l.get("loops_done", 0),
+                                             "loops_total": l.get("loops_total", 1)}
                             ev = {"type": "cue_progress", "cue_id": cid, "list_id": "L",
                                   "message": "", "progress": (i % 40) / 40.0,
-                                  "position": i * 100, "time": i * 100}
+                                  "position": i * 100, "time": i * 100, **loops}
                             self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
                         self.wfile.flush(); i += 1
                     tick += 1; time.sleep(0.1)
@@ -403,6 +410,18 @@ class H(http.server.SimpleHTTPRequestHandler):
                     # Stopped cue: Load to Time arms a start offset (timeline playhead).
                     SNAPSHOT["armed"] = {"cue_id": cid, "position_ms": pos}
                 GENERATION += 1
+            elif cmd.get("cmd") == "_sse_live":
+                # Dev-only: like _set_live but WITHOUT bumping GENERATION, so the
+                # app never refetches the snapshot and the live entry is born
+                # purely from cue_progress SSE ticks (the real-playback path).
+                entries = cmd.get("entries", [])
+                SNAPSHOT["live"] = [{"cue_id": e["cue_id"], "state": "running",
+                                     "paused": e.get("paused", False),
+                                     "vamping": e.get("vamping", False),
+                                     "loops_done": e.get("loops_done", 0),
+                                     "loops_total": e.get("loops_total", 1)} for e in entries]
+                TICK_IDS[:] = [e["cue_id"] for e in entries
+                               if not e.get("paused") and e["cue_id"] in SNAPSHOT["durations"]]
             elif cmd.get("cmd") == "_set_live":
                 # Dev-only: install a live hierarchy for the Active Cues probe
                 # without touching the default fixture. entries: [{cue_id,paused?}].
