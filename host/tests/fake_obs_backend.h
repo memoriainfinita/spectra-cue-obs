@@ -21,6 +21,8 @@ public:
         std::uint32_t track_mask{0};
         MonitoringType monitoring{MonitoringType::none};
         Ms time{0};
+        std::optional<Ms> pending_seek;      // async seek in flight (seek_latency)
+        int seek_countdown{0};               // media_time polls until it lands
         std::vector<std::string> media_ops;  // pause/seek/resume order (in-point)
         bool released{false};
         bool paused{false};
@@ -38,6 +40,9 @@ public:
         bool destroyed{false};       // bus: destroy_bus called
     };
 
+    // Real OBS applies seeks on the media thread: media_time keeps returning
+    // the old position for a while. >0 = polls before a seek lands; 0 = sync.
+    int seek_latency{0};
     std::map<int, SourceHandle> channels;                 // channel -> handle (or null)
     std::vector<std::unique_ptr<SourceRec>> sources;      // stable addresses
     std::map<std::string, Ms> probe_table;                // file -> duration
@@ -61,7 +66,12 @@ public:
     void media_restart(SourceHandle h) override { if (h) rec(h)->time = Ms{0}; }
     void seek_media(SourceHandle h, Ms t) override {
         if (!h) return;
-        rec(h)->time = t;
+        if (seek_latency > 0) {
+            rec(h)->pending_seek = t;
+            rec(h)->seek_countdown = seek_latency;
+        } else {
+            rec(h)->time = t;
+        }
         rec(h)->media_ops.push_back("seek");
     }
     void set_volume(SourceHandle h, float v) override { if (h) rec(h)->volume = v; }
@@ -78,7 +88,13 @@ public:
         rec(h)->media_ops.push_back("resume");
     }
     std::optional<Ms> media_time(SourceHandle h) override {
-        return h ? std::optional<Ms>(rec(h)->time) : std::nullopt;
+        if (!h) return std::nullopt;
+        auto* r = rec(h);
+        if (r->pending_seek && --r->seek_countdown <= 0) {
+            r->time = *r->pending_seek;
+            r->pending_seek.reset();
+        }
+        return r->time;
     }
     std::optional<Ms> probe_duration(const std::string& f) override {
         auto it = probe_table.find(f);

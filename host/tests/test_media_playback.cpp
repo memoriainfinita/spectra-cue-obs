@@ -509,6 +509,72 @@ TEST_CASE("finite loop_count without explicit handles loops the in..out region",
     REQUIRE_FALSE(mp.vamping());
 }
 
+TEST_CASE("stale media_time after the loop jump does not double-count passes", "[media_playback]") {
+    // Real OBS applies seeks on the media thread: for a few ticks after the
+    // jump back, media_time still reports a position past loop_end. Those
+    // stale polls must not count extra region passes.
+    FakeObsBackend obs;
+    obs.seek_latency = 3;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.out_ms = 9000ms; s.loop_count = 3;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+
+    obs.rec(h)->time = 6100ms; mp.update(0ms);   // pass 1 -> jump back (in flight)
+    REQUIRE(mp.loops_done() == 1);
+    mp.update(0ms);                              // stale poll: still past loop_end
+    REQUIRE(mp.loops_done() == 1);               // not double-counted
+    REQUIRE(mp.vamping());
+    mp.update(0ms);                              // seek lands at loop start
+    REQUIRE(obs.rec(h)->time == 2000ms);
+
+    obs.rec(h)->time = 6100ms; mp.update(0ms);   // pass 2 -> jump back
+    REQUIRE(mp.loops_done() == 2);
+    mp.update(0ms); mp.update(0ms);              // stale + landing
+    REQUIRE(mp.loops_done() == 2);
+
+    obs.rec(h)->time = 6100ms; mp.update(0ms);   // pass 3 -> auto-devamp, no jump
+    REQUIRE(mp.loops_done() == 3);
+    REQUIRE_FALSE(mp.vamping());
+    REQUIRE(finished == 0);
+    obs.rec(h)->time = 9000ms; mp.update(0ms);   // tail ends at the out-point
+    REQUIRE(finished == 1);
+}
+
+TEST_CASE("region ending at the out-point repeats fully despite stale polls", "[media_playback]") {
+    // loop_end == out: a stale poll after the jump back must neither count a
+    // pass nor trip the out-point end (the cue would die after one pass).
+    FakeObsBackend obs;
+    obs.seek_latency = 3;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.out_ms = 6000ms; s.loop_count = 3;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+
+    obs.rec(h)->time = 6000ms; mp.update(0ms);   // pass 1 -> jump back (in flight)
+    mp.update(0ms);                              // stale poll
+    REQUIRE(mp.loops_done() == 1);
+    REQUIRE(mp.vamping());
+    REQUIRE(finished == 0);                      // out-point must not fire while stale
+    mp.update(0ms);                              // seek lands
+
+    obs.rec(h)->time = 6000ms; mp.update(0ms);   // pass 2
+    mp.update(0ms); mp.update(0ms);
+    REQUIRE(mp.loops_done() == 2);
+    REQUIRE(finished == 0);
+
+    obs.rec(h)->time = 6000ms; mp.update(0ms);   // pass 3 -> auto-devamp, empty tail
+    REQUIRE(mp.loops_done() == 3);
+    mp.update(0ms);                              // out-point ends the cue
+    REQUIRE(finished == 1);
+}
+
 TEST_CASE("loops_total and loops_done report region and whole-clip passes", "[media_playback]") {
     FakeObsBackend obs;
     {   // region finite loop

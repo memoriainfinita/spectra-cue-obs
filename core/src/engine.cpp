@@ -54,6 +54,7 @@ void Engine::tick() {
             e.cue_id = l->cue_id;
             e.progress = p;
             e.position = l->elapsed;
+            e.media_pos = l->elapsed;
             e.time = t;
             bus_.emit(e);
         }
@@ -238,9 +239,11 @@ void Engine::begin(const LivePtr& live) {
                         e.cue_id = l->cue_id;
                         e.progress = p;
                         e.position = position;
+                        e.media_pos = position;
                         if (l->media) {
                             e.loops_done = l->media->loops_done();
                             e.loops_total = l->media->loops_total();
+                            if (auto mpos = l->media->media_position()) e.media_pos = *mpos;
                         }
                         e.time = timeline_.now();
                         bus_.emit(e);

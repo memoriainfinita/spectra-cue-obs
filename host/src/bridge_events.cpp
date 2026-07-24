@@ -16,6 +16,7 @@ std::string sse_frame(const spectra::Event& e, std::uint64_t id) {
         {"position", e.position.count()},
         {"loops_done", e.loops_done},
         {"loops_total", e.loops_total},
+        {"media_pos", e.media_pos.count()},
         {"bus_id", e.bus_id},
         {"volume", e.volume},
         {"mute", e.mute},

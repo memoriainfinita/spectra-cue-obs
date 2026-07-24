@@ -353,7 +353,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                                              "loops_total": l.get("loops_total", 1)}
                             ev = {"type": "cue_progress", "cue_id": cid, "list_id": "L",
                                   "message": "", "progress": (i % 40) / 40.0,
-                                  "position": i * 100, "time": i * 100, **loops}
+                                  "position": i * 100, "media_pos": i * 100,
+                                  "time": i * 100, **loops}
                             self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
                         self.wfile.flush(); i += 1
                     tick += 1; time.sleep(0.1)

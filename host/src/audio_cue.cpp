@@ -70,6 +70,12 @@ public:
     bool vamping() const override { return mp_.vamping(); }
     int loops_done() const override { return mp_.loops_done(); }
     int loops_total() const override { return mp_.loops_total(); }
+    std::optional<Ms> media_position() const override {
+        auto t = mp_.media_time();
+        if (!t) return std::nullopt;
+        Ms p = *t - params_.media_in;
+        return p < Ms{0} ? Ms{0} : p;
+    }
 
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {

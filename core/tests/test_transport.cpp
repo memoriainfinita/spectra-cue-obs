@@ -58,6 +58,28 @@ TEST_CASE("cue_progress carries the loop pass counters", "[transport]") {
     REQUIRE(progress[0].loops_total == 3);
 }
 
+TEST_CASE("cue_progress carries the real media position beside the monotonic one", "[transport]") {
+    // position is monotonic (loop passes accumulate); media_pos is the real
+    // in-relative playback position, so the waveform playhead can jump back.
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    std::vector<Event> progress;
+    f.bus.subscribe([&](const Event& e) {
+        if (e.type == EventType::cue_progress) progress.push_back(e);
+    });
+    f.engine.trigger(a.id);
+    f.fake->created[0]->media_pos_v = Ms{700};
+    f.fake->created[0]->callbacks.on_progress(0.5, Ms{4700});
+    REQUIRE(progress.size() == 1);
+    REQUIRE(progress[0].position == Ms{4700});
+    REQUIRE(progress[0].media_pos == Ms{700});
+
+    // An instance without a media position falls back to the monotonic one.
+    f.fake->created[0]->media_pos_v = std::nullopt;
+    f.fake->created[0]->callbacks.on_progress(0.6, Ms{5000});
+    REQUIRE(progress[1].media_pos == Ms{5000});
+}
+
 TEST_CASE("panic fades every live instance then stops it", "[transport]") {
     Fixture f;
     Cue& a = f.add_cue("1");

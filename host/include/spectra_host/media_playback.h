@@ -148,9 +148,14 @@ public:
             }
         }
         if (paused_ || !handle_) return;
-        // Position-driven loop and out-point. media_time is file-time.
+        // Position-driven loop and out-point. media_time is file-time. OBS
+        // applies seeks on the media thread, so after the jump back the polled
+        // position stays past loop_end for a few ticks: a crossing only counts
+        // while armed, and re-arming needs a poll from inside the region.
         if (auto t = obs_.media_time(handle_)) {
-            if (vamping_ && *t >= loop_end_) {
+            if (*t < loop_end_) region_armed_ = true;
+            if (vamping_ && *t >= loop_end_ && region_armed_) {
+                region_armed_ = false;
                 if (finite_loop_) {
                     ++region_reps_;
                     if (region_reps_ >= loop_count_) {
@@ -158,9 +163,11 @@ public:
                     } else {
                         region_consumed_ += loop_end_ - loop_start_;
                         seek_file(loop_start_);
+                        rearm_if_landed();
                     }
                 } else {
                     seek_file(loop_start_);                      // infinite region, unchanged
+                    rearm_if_landed();
                 }
             } else if (!vamping_ && out_ && *t >= *out_ && !done_) {
                 // Reached the out-point. Task 1 removed the engine hard-stop that
@@ -198,6 +205,7 @@ private:
     std::optional<Ms> out_{}; // out-point; ends the cue when the tail reaches it
     int loop_count_{0};       // finite region repeats; 0 = infinite
     int region_reps_{0};      // region passes completed (loop_end crossings)
+    bool region_armed_{true}; // crossing detector armed (last poll was in-region)
     Ms region_consumed_{0};   // file-time of the closed region passes (monotonic progress)
     bool finite_loop_{false}; // an explicit region with a finite loop_count
 
@@ -215,6 +223,13 @@ private:
         vamping_ = has_region_;
         loop_count_ = s.loop_count;
         finite_loop_ = has_region_ && s.loop_count >= 1;
+    }
+
+    // After a loop jump, re-arm only if the backend already reports a position
+    // inside the region (a synchronous seek); an in-flight seek stays disarmed
+    // until a later poll lands inside.
+    void rearm_if_landed() {
+        if (auto t = obs_.media_time(handle_)) region_armed_ = *t < loop_end_;
     }
 
     // Reposition to an absolute file position (not offset by the in-point, so

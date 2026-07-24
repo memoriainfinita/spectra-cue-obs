@@ -125,7 +125,10 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView }) {
   const loopEndMs = (cue.params && cue.params.loop_end_ms != null)
     ? cue.params.loop_end_ms : outMs;
   const live = st.live[cue.id];
-  const playheadMs = (live && live.position != null) ? inMs + live.position : null;
+  // Real media position: unlike the monotonic .position (loop passes
+  // accumulate for the bar), it jumps back so the playhead rides the loop.
+  const playheadMs = (live && live.position != null)
+    ? inMs + (live.mediaPos != null ? live.mediaPos : live.position) : null;
 
   const full = { cueId: cue.id, startMs: 0, endMs: fileMs };
   const v = (view && view.cueId === cue.id) ? view : full;

@@ -26,10 +26,12 @@ TEST_CASE("cue_progress frames carry the loop pass counters") {
     e.cue_id = "c1";
     e.loops_done = 1;
     e.loops_total = 3;
+    e.media_pos = Ms{700};
     std::string f = sse_frame(e, 1);
     auto j = nlohmann::json::parse(f.substr(f.find("data: ") + 6));
     REQUIRE(j["loops_done"] == 1);
     REQUIRE(j["loops_total"] == 3);
+    REQUIRE(j["media_pos"] == 700);
 }
 
 TEST_CASE("progress throttles to 10 Hz per cue, independent per cue") {

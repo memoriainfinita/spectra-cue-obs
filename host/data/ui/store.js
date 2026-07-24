@@ -97,6 +97,7 @@ export function createStore() {
           live[ev.cue_id] = { state: "running", paused: false,
                               ...(live[ev.cue_id] || {}),
                               progress: ev.progress, position: ev.position,
+                              mediaPos: ev.media_pos == null ? ev.position : ev.media_pos,
                               loopsDone: ev.loops_done || 0,
                               loopsTotal: ev.loops_total == null ? 1 : ev.loops_total };
           break;

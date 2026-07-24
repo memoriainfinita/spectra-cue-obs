@@ -33,6 +33,7 @@ public:
     bool vamping_flag{false};
     int loops_done_v{0};
     int loops_total_v{1};
+    std::optional<spectra::Ms> media_pos_v;
     std::vector<FadeCall> fades;
     std::optional<spectra::Ms> dur;
     spectra::Ms last_update_{0};
@@ -58,6 +59,7 @@ public:
     bool vamping() const override { return rec_->vamping_flag; }
     int loops_done() const override { return rec_->loops_done_v; }
     int loops_total() const override { return rec_->loops_total_v; }
+    std::optional<spectra::Ms> media_position() const override { return rec_->media_pos_v; }
     std::optional<spectra::Ms> duration() const override { return rec_->dur; }
 
 private:

@@ -65,6 +65,10 @@ public:
     // done = passes completed so far.
     virtual int loops_done() const { return 0; }
     virtual int loops_total() const { return 1; }
+    // Real in-relative playback position (non-monotonic: a loop jumps it back),
+    // for surfaces that map to media time (waveform playhead). nullopt = the
+    // instance has no media position; progress falls back to the monotonic one.
+    virtual std::optional<Ms> media_position() const { return std::nullopt; }
     // Effective duration (rate, play count, slices applied) reported by the
     // cue-type; nullopt = indefinite / unknown (spec §1).
     virtual std::optional<Ms> duration() const = 0;
