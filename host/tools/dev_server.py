@@ -409,7 +409,9 @@ class H(http.server.SimpleHTTPRequestHandler):
                 entries = cmd.get("entries", [])
                 SNAPSHOT["live"] = [{"cue_id": e["cue_id"], "state": "running",
                                      "paused": e.get("paused", False),
-                                     "vamping": e.get("vamping", False)} for e in entries]
+                                     "vamping": e.get("vamping", False),
+                                     "loops_done": e.get("loops_done", 0),
+                                     "loops_total": e.get("loops_total", 1)} for e in entries]
                 TICK_IDS[:] = [e["cue_id"] for e in entries
                                if not e.get("paused") and e["cue_id"] in SNAPSHOT["durations"]]
                 GENERATION += 1

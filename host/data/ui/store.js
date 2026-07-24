@@ -56,6 +56,8 @@ export function createStore() {
       const live = {};
       for (const l of snap.live)
         live[l.cue_id] = { state: l.state, paused: l.paused, vamping: !!l.vamping,
+                           loopsDone: l.loops_done || 0,
+                           loopsTotal: l.loops_total == null ? 1 : l.loops_total,
                            progress: 0, position: 0 };
       state = {
         ...state,

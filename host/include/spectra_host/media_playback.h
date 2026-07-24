@@ -69,6 +69,9 @@ public:
     int plays_done() const { return plays_done_; }
     bool vamping() const { return vamping_; }
     Ms region_consumed() const { return region_consumed_; }
+    // Loop/play counting for a surface. total 0 = infinite; 1 = single play.
+    int loops_total() const { return play_count_ != 0 ? play_count_ : (finite_loop_ ? loop_count_ : 0); }
+    int loops_done() const { return play_count_ != 0 ? plays_done_ : region_reps_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
     // Apply the media in-point (after attach): pause the backing media (this opens
     // the file synchronously), seek while paused (the demux thread honors a paused

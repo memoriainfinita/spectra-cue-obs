@@ -286,6 +286,7 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
 .ac-num { color: #888; min-width: 24px; }
 .ac-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-remain { color: #aaa; font-variant-numeric: tabular-nums; font-size: 11px; }
+.ac-loops { color: #8ab4f8; font-variant-numeric: tabular-nums; font-size: 11px; margin-left: 6px; }
 .ac-btn { background: none; border: none; color: var(--dim); cursor: pointer; padding: 0 2px; }
 .ac-btn:hover { color: var(--text); }
 .ac-track { position: relative; height: 4px; margin: 3px 0 1px; background: #333;

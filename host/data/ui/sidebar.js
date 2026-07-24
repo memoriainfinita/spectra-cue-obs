@@ -98,6 +98,16 @@ function remainingLabel(cue, live, durations) {
 // A row is scrubbable only with a finite duration; loops/open-ended show a
 // visual-only bar (matches the cuelist row behavior).
 function acSeekable(cue, durations) { return durations[cue.id] != null; }
+
+// Loop/play pass counter: "2/3" = on the 2nd of 3 passes. Infinite loop -> ∞.
+// A single play (total 1) shows nothing.
+function loopsLabel(live) {
+  const total = live.loopsTotal;
+  const done = live.loopsDone || 0;
+  if (total === 0) return "∞";
+  if (total == null || total <= 1) return "";
+  return `${Math.min(done + 1, total)}/${total}`;
+}
 function acPct(live) {
   return live && live.progress != null ? (live.progress * 100).toFixed(1) : "0";
 }
@@ -143,6 +153,7 @@ function ActiveCueRow({ row, st }) {
       <span class=${"ac-state" + (paused ? " paused" : " running")}></span>
       <span class="ac-num">${cue.number}</span>
       <span class="ac-name">${cue.name}</span>
+      <span class="ac-loops">${loopsLabel(live)}</span>
       <span class="ac-remain">${remainingLabel(cue, live, st.durations)}</span>
       <button class="ac-btn" title=${paused ? S.resume : S.pause}
         onClick=${(e) => { e.stopPropagation();

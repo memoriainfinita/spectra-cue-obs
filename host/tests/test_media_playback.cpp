@@ -509,6 +509,35 @@ TEST_CASE("finite loop_count without explicit handles loops the in..out region",
     REQUIRE_FALSE(mp.vamping());
 }
 
+TEST_CASE("loops_total and loops_done report region and whole-clip passes", "[media_playback]") {
+    FakeObsBackend obs;
+    {   // region finite loop
+        MediaPlayback mp(obs);
+        MediaSettings s; s.file = "a.wav"; s.play_count = 0;
+        s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.loop_count = 3;
+        REQUIRE(mp.create_for_bus("m", s, [] {}));
+        auto h = mp.handle();
+        REQUIRE(mp.loops_total() == 3);
+        REQUIRE(mp.loops_done() == 0);
+        obs.rec(h)->time = 6100ms; mp.update(0ms);
+        REQUIRE(mp.loops_done() == 1);
+    }
+    {   // whole-clip finite play (the remapped case)
+        MediaPlayback mp(obs);
+        MediaSettings s; s.file = "a.wav"; s.play_count = 2;
+        REQUIRE(mp.create_for_bus("m", s, [] {}));
+        REQUIRE(mp.loops_total() == 2);
+        REQUIRE(mp.loops_done() == 0);
+    }
+    {   // infinite region -> total 0
+        MediaPlayback mp(obs);
+        MediaSettings s; s.file = "a.wav"; s.play_count = 0;
+        s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms;   // no loop_count
+        REQUIRE(mp.create_for_bus("m", s, [] {}));
+        REQUIRE(mp.loops_total() == 0);
+    }
+}
+
 TEST_CASE("loop_count 0 keeps the region infinite (regression)", "[media_playback]") {
     FakeObsBackend obs;
     MediaPlayback mp(obs);

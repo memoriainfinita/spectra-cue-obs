@@ -30,6 +30,8 @@ struct LiveInfo {
     CueState state;
     bool paused;
     bool vamping{false};
+    int loops_done{0};
+    int loops_total{1};
 };
 
 // Full engine state for a reconnecting UI (spec §5).

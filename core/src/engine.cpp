@@ -969,9 +969,11 @@ void Engine::revalidate_cue(const std::string& id) {
 EngineSnapshot Engine::snapshot() const {
     EngineSnapshot snap;
     for (const auto& l : live_)
-        if (l->state != CueState::done)
-            snap.live.push_back({l->cue_id, l->state, l->paused,
-                                 l->media && l->media->vamping()});
+        if (l->state != CueState::done) {
+            LiveInfo li{l->cue_id, l->state, l->paused, l->media && l->media->vamping()};
+            if (l->media) { li.loops_done = l->media->loops_done(); li.loops_total = l->media->loops_total(); }
+            snap.live.push_back(li);
+        }
     for (const auto& list : show_.lists)
         snap.playheads.emplace_back(list.id, list.playhead_cue_id);
     snap.active_list_id = show_.active_list_id;

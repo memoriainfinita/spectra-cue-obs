@@ -83,6 +83,8 @@ public:
     void seek(spectra::Ms position) override { mp_.seek(position); }
     void devamp() override { mp_.devamp(); }
     bool vamping() const override { return mp_.vamping(); }
+    int loops_done() const override { return mp_.loops_done(); }
+    int loops_total() const override { return mp_.loops_total(); }
 
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {

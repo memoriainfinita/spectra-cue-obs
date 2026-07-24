@@ -60,6 +60,11 @@ public:
     // so a surface can offer the verb only while it applies.
     virtual void devamp() {}
     virtual bool vamping() const { return false; }
+    // Loop/play counting for a surface to show progress across passes. total 0 =
+    // infinite (no fixed number of passes); total 1 = a single play (not shown).
+    // done = passes completed so far.
+    virtual int loops_done() const { return 0; }
+    virtual int loops_total() const { return 1; }
     // Effective duration (rate, play count, slices applied) reported by the
     // cue-type; nullopt = indefinite / unknown (spec §1).
     virtual std::optional<Ms> duration() const = 0;

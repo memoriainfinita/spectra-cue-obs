@@ -112,6 +112,28 @@ TEST_CASE("live entry reports vamping for a looping cue with a region") {
     REQUIRE(found);
 }
 
+TEST_CASE("live entry reports the loop pass count") {
+    Fixture f;
+    Show s;
+    CueList l; l.id = "L";
+    Cue a = Cue::make("1", "audio"); a.id = "c1"; a.target = "a.wav";
+    a.params = {{"loop", true}, {"loop_start_ms", 1000}, {"loop_end_ms", 3000}, {"loop_count", 3}};
+    l.cues = {a};
+    s.lists = {l}; s.active_list_id = "L";
+    f.engine.load_show(std::move(s));
+    f.engine.select("c1");
+    f.engine.go();
+    auto j = snapshot_json(f.engine);
+    bool found = false;
+    for (auto& e : j["live"])
+        if (e["cue_id"] == "c1") {
+            REQUIRE(e["loops_total"] == 3);
+            REQUIRE(e["loops_done"] == 0);
+            found = true;
+        }
+    REQUIRE(found);
+}
+
 TEST_CASE("snapshot carries modified, undo labels and buses") {
     Fixture f;
     Show s;
