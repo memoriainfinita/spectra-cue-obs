@@ -62,6 +62,11 @@ Casos límite: identidad → matriz identidad; configuración degenerada (esquin
 cruzadas) → no crash (la matriz resultante puede colapsar la imagen, aceptado; el editor limita
 el arrastre a lo razonable con clamp, no impone convexidad en v1).
 
+Limitación v1 — esquinas dentro de `[0,1]`: el render target del filtro es del tamaño del source,
+así que empujar una esquina fuera del cuadro la recortaría. Keystone se corrige moviendo esquinas
+hacia dentro (trapecio inverso), que es el caso común; para agrandar la superficie se combina el
+warp hacia dentro con el `scale` del transform afín. El editor clampea el arrastre a `[0,1]`.
+
 ## Shader y seam de backend
 
 - Filtro shader `spectra_cornerpin`: `obs_source_info` de tipo filtro de vídeo con su `.effect`,
@@ -84,6 +89,12 @@ Seam nuevo en `ObsBackend`:
 "todo es geometría"): el warp pasa siempre por `set_corner_pin`. Así el arranque de la cue y la
 edición en vivo comparten un único camino, y arrastrar no re-ejecuta el transform afín completo.
 
+Hilo y empaquetado: `set_corner_pin` corre en el hilo del engine (arranque de cue + edición en
+vivo), igual que `set_geometry` ya crea el `color_filter_v2` y llama `obs_source_filter_add` desde
+ahí — no necesita el marshalling al hilo de UI de la OBS cue. El `.effect` se envía en el `data/`
+del plugin (añadir a la lista de instalación de `state.md`), cargado con `obs_module_file` +
+`gs_effect_create_from_file`.
+
 La cue visual llama a `set_corner_pin` al arrancar, junto a `set_geometry` (mismo punto de
 `video_cue.cpp` / `image_cue.cpp`).
 
@@ -98,8 +109,12 @@ que `seek(Ms)`:
   lo ignoran; solo las impl de vídeo/imagen lo implementan, traduciendo a `CornerPin` de host y
   llamando `obs_.set_corner_pin`.
 - `Engine::set_corner_pin(const std::string& cue_id, const std::array<double,8>&)` aplica el virtual
-  a la instancia de preview (si activa para esa cue) y a `live_of(cue_id)` (si la cue está viva).
-  Patrón de `Engine::seek`/`devamp`.
+  a la instancia de preview (si activa para esa cue) y a **todas** las de `live_of(cue_id)` (si la cue
+  está viva con varias instancias por retrigger, todas reciben el mismo warp). Patrón de
+  `Engine::seek`/`devamp`.
+- El comando `set_corner_pin_live` corre en el hilo del engine por el camino existente
+  (`apply_command` dentro de `EngineThread::post`, `bridge_server.cpp:163`), igual que `seek_cue`.
+  Sin diseño de hilos nuevo.
 
 ## Preview y edición en vivo
 
@@ -108,10 +123,13 @@ Inspector | Timeline | Buses, visible solo con una cue de vídeo/imagen seleccio
 
 - Punto de extensión: `resolveBottomTab` (`host/data/ui/layout.mjs:59`) gana un arg `canWarp`
   (cue seleccionada de vídeo/imagen); `if (chosen === "warp") return canWarp ? "warp" : "inspector"`.
-- Canvas con el rectángulo del source (corregido al aspecto del canvas/source para arrastre
-  intuitivo) y 4 handles de esquina arrastrables (hit-testing y clamp en módulo puro
-  `corner_pin_editor.mjs` con tests node).
-- Lectura numérica de las 4 esquinas + botón Reset (vuelve a identidad).
+- Canvas con el cuadro unidad del source (sin thumbnail del medio — los thumbnails de vídeo son un
+  pendiente aparte del grupo C; el aspecto del cuadro es cosmético porque las esquinas son
+  normalizadas, se dibuja en la caja disponible del panel, con diagonales de referencia) y 4 handles
+  de esquina arrastrables (hit-testing y clamp a `[0,1]` en módulo puro `corner_pin_editor.mjs` con
+  tests node).
+- Lectura numérica de las 4 esquinas (solo lectura en v1; el arrastre es la entrada) + botón Reset
+  (vuelve a identidad, commitea al momento).
 - Toggle "Preview on output".
 
 Preview como slot dedicado del engine, aislado de la reproducción:
@@ -122,7 +140,9 @@ Preview como slot dedicado del engine, aislado de la reproducción:
 - `preview_corner_pin{cue, on}` — `on:true` instancia esa cue visual sobre un canal del
   `ChannelPool` con el audio suprimido (calibrar warp no debe sonar: no se enganchan sends/buses);
   vídeo congelado en su in-point (start + pause del backing), imagen mostrada (estática). `on:false`
-  = teardown del `preview_` y liberación del canal.
+  = teardown del `preview_` y liberación del canal. Si `pool_.acquire()` falla (pool agotado), el
+  preview no arranca: se reporta el fallo al panel y el toggle queda en off (sin crash, como una cue
+  que se rompe por pool agotado).
 - Si la cue ya está viva (reproduciéndose de verdad), no se crea preview: la edición en vivo se
   aplica a esa instancia (ver `Engine::set_corner_pin`).
 - Teardown del `preview_` también al cambiar la cue seleccionada, cerrar la pestaña warp, o
