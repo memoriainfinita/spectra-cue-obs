@@ -471,6 +471,29 @@ con 2 gap-checks → ejecución inline 11 tasks TDD). Spec/plan en
   `set_geometry` la usa. Ahora anchor center + (0,0) = centrado; x/y son offset desde el anchor. Host
   219 casos PASS. dll redesplegado (backup 20260725), OBS relanzado. **Smoke del usuario OK** ("va
   perfecto").
+- **Mejora del preview: transporte + scrub (petición del usuario, brainstorming corto)**. El usuario
+  pidió play/pause y un indicador pinchable de posición para ajustar sobre el vídeo en marcha (loop
+  descartado por él para simplificar). Backend: `Engine::preview_play/pause/seek/preview_state`
+  (delegan en la instancia `preview_`, sin ticking; loop no), comandos bridge
+  `preview_play/pause/seek` + `preview_state` (devuelve `data`; sin ruta GET nueva). UI: fila de
+  transporte en `warp.js` (▶/⏸ + barra de scrub con cabeza amarilla), el panel **sondea**
+  `preview_state` cada 120 ms mientras el preview está on (`setWarpPreview` gestiona el intervalo;
+  se autolimpia cuando el server reporta `active:false`). Core 11 casos corner_pin + host dispatch
+  PASS; sonda extendida con round-trip del poll (fila aparece, ▶→⏸, scrub 50%). **Smoke OK**.
+- **Fixes de UI del panel Warp (reportados en el smoke, systematic-debugging)**:
+  1. El panel no tenía CSS → recuadro no encajaba y empujaba los controles fuera. Añadido CSS flex
+     (`.warp` columna, `.warp-lane` crece, transporte fijo abajo).
+  2. Recuadro pequeño + handles desalineados: el `<canvas>` es elemento reemplazado; con
+     `position:absolute` y tamaño auto mantenía su 300×150 intrínseco. Fix: `width/height:100%`
+     explícitos (verificado midiendo canvas vs lane en la sonda: `canvas_fills_lane`).
+  3. Proporción: el recuadro se estiraba. Fix: `.warp-stage` centra un `.warp-lane` con
+     `aspect-ratio:16/9` + `height:100%` (deriva el ancho; el panel siempre es ancho-corto).
+     Letterbox/pillarbox que mantiene 16:9 (canvas OBS por defecto; si el canvas fuera otra
+     proporción no coincidiría — pendiente si surge). Sonda: `lane_is_16_9`.
+  4. Al pinchar una esquina el preview se destruía: `onCorner` posteaba `select` y `Engine::select`
+     hacía `preview_stop()` incondicional. Fix: `select` solo tira el preview si cambias a **otra**
+     cue; el arrastre ya no postea `select`. Core: tests "otra cue lo tira" / "misma cue lo mantiene".
+  **Smoke del usuario OK final** ("todo perfecto"). Todos los fixes desplegados, OBS relanzado.
 
 ### 2026-07-24 — Sesión 64: 3 fixes de loop en vivo (cierre del bug abierto de s63)
 
