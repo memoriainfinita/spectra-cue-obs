@@ -72,6 +72,32 @@ TEST_CASE("video start sets geometry before the channel") {
     REQUIRE(member->opacity == Catch::Approx(0.8));
 }
 
+TEST_CASE("video cue applies corner-pin corners on start") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    Cue c = Cue::make("1", "video");
+    c.target = "v.mp4";
+    c.params = {{"corners", {{0.2, 0.0}, {0.8, 0.0}, {1.0, 1.0}, {0.0, 1.0}}}};
+    auto inst = type.create_instance(c, CueTypeCallbacks{});
+    REQUIRE(inst->start());
+    auto* member = f.member();   // = obs.sources.back(): the media source
+    REQUIRE(member->corner_pin_set);
+    REQUIRE(member->corner_pin.tr.x == Catch::Approx(0.8));
+}
+
+TEST_CASE("video cue set_corner_pin updates the live warp") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    Cue c = Cue::make("1", "video");
+    c.target = "v.mp4";
+    auto inst = type.create_instance(c, CueTypeCallbacks{});
+    REQUIRE(inst->start());
+    inst->set_corner_pin({0.1, 0.0, 0.9, 0.0, 1.0, 1.0, 0.0, 1.0});
+    auto* member = f.member();
+    REQUIRE(member->corner_pin.tl.x == Catch::Approx(0.1));
+    REQUIRE(member->corner_pin.bl.y == Catch::Approx(1.0));
+}
+
 TEST_CASE("coupled opacity fade ramps opacity and member gain together") {
     BusFixture f;
     VideoCueType type(f.obs, f.pool, f.buses);

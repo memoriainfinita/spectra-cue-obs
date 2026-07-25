@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -55,6 +56,11 @@ public:
     // Reposition playback to `position` (playback time from the audible start).
     // Default no-op: metadata-only and instant cue-types ignore it.
     virtual void seek(Ms position) {}
+    // Live-edit the projective warp (spec 2026-07-24). Coordinates cross the
+    // core/host boundary raw (core cannot see the host CornerPin type):
+    // tl.x,tl.y, tr.x,tr.y, br.x,br.y, bl.x,bl.y. Default no-op; only visual
+    // cue-types implement it.
+    virtual void set_corner_pin(const std::array<double, 8>&) {}
     // Leave a loop and continue into whatever follows it. Cue-types without a
     // loop ignore it. vamping() reports whether the instance is still looping,
     // so a surface can offer the verb only while it applies.

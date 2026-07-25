@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra_host/image_cue.h>
 
+#include <spectra_host/corner_pin.h>
 #include <spectra_host/fade_ramp.h>
 #include <spectra_host/geometry_params.h>
 
+#include <array>
 #include <filesystem>
 
 namespace spectra::host {
@@ -29,6 +31,7 @@ public:
         handle_ = obs_.create_image_source("spectra_image", file_);
         if (!handle_) { pool_.release(channel_); channel_ = -1; return false; }
         obs_.set_geometry(handle_, geom_);
+        obs_.set_corner_pin(handle_, geom_.corners);
         obs_.set_opacity(handle_, geom_.opacity);
         last_opacity_ = geom_.opacity;
         obs_.set_output_channel(channel_, handle_);
@@ -51,6 +54,10 @@ public:
 
     void pause() override { paused_ = true; }
     void resume() override { paused_ = false; opacity_fade_.reseat(); }
+    void set_corner_pin(const std::array<double, 8>& c) override {
+        geom_.corners = {{c[0], c[1]}, {c[2], c[3]}, {c[4], c[5]}, {c[6], c[7]}};
+        if (handle_) obs_.set_corner_pin(handle_, geom_.corners);
+    }
 
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {

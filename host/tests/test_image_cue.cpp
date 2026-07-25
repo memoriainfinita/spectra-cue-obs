@@ -13,6 +13,21 @@ static Cue make_image(const std::string& file) {
     return c;
 }
 
+TEST_CASE("image cue applies corner-pin corners on start") {
+    FakeObsBackend obs; ChannelPool pool(50, 55);
+    ImageCueType type(obs, pool);
+    Cue c = Cue::make("1", "image");
+    c.target = "s.png";
+    c.params = {{"corners", {{0.2, 0.0}, {0.8, 0.0}, {1.0, 1.0}, {0.0, 1.0}}}};
+    auto inst = type.create_instance(c, CueTypeCallbacks{});
+    REQUIRE(inst->start());
+    auto h = obs.channels[50];
+    REQUIRE(obs.rec(h)->corner_pin_set);
+    REQUIRE(obs.rec(h)->corner_pin.tr.x == Catch::Approx(0.8));
+    inst->set_corner_pin({0.1, 0.0, 0.9, 0.0, 1.0, 1.0, 0.0, 1.0});
+    REQUIRE(obs.rec(h)->corner_pin.tl.x == Catch::Approx(0.1));
+}
+
 TEST_CASE("image cue type identity, descriptor, duration deferred to the engine") {
     FakeObsBackend obs; ChannelPool pool(50, 55);
     ImageCueType type(obs, pool);

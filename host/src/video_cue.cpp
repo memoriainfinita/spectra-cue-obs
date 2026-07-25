@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra_host/video_cue.h>
 
+#include <spectra_host/corner_pin.h>
 #include <spectra_host/fade_ramp.h>
 #include <spectra_host/geometry_params.h>
 #include <spectra_host/media_playback.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <utility>
 #include <vector>
@@ -49,6 +51,7 @@ public:
         // Geometry BEFORE the channel (ordering contract): the backend wraps the
         // source in a private scene that must exist when the channel is assigned.
         obs_.set_geometry(mp_.handle(), geom_);
+        obs_.set_corner_pin(mp_.handle(), geom_.corners);
         obs_.set_opacity(mp_.handle(), geom_.opacity);
         last_opacity_ = geom_.opacity;
         mp_.attach_to_channel();
@@ -81,6 +84,10 @@ public:
     void pause() override { paused_ = true; mp_.pause(); }
     void resume() override { paused_ = false; opacity_fade_.reseat(); mp_.resume(); }
     void seek(spectra::Ms position) override { mp_.seek(position); }
+    void set_corner_pin(const std::array<double, 8>& c) override {
+        geom_.corners = {{c[0], c[1]}, {c[2], c[3]}, {c[4], c[5]}, {c[6], c[7]}};
+        obs_.set_corner_pin(mp_.handle(), geom_.corners);
+    }
     void devamp() override { mp_.devamp(); }
     bool vamping() const override { return mp_.vamping(); }
     int loops_done() const override { return mp_.loops_done(); }
