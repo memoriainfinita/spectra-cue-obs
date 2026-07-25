@@ -43,6 +43,16 @@ enum class Anchor {
 };
 enum class FillMode { fit, fill, stretch };
 
+// Projective 4-corner warp (corner-pin / keystone, spec 2026-07-24). Corners are
+// normalized to [0,1] of the source frame; identity = the unit square (no warp).
+struct CornerPin {
+    struct Pt { double x{0.0}; double y{0.0}; };
+    Pt tl{0.0, 0.0};
+    Pt tr{1.0, 0.0};
+    Pt br{1.0, 1.0};
+    Pt bl{0.0, 1.0};
+};
+
 // Pure geometry for a visual cue. Defined here (not in geometry_params.h) so the
 // backend seam never includes the core Cue type. x/y are an offset in canvas
 // pixels from the anchor; scale multiplies on top of the fill mode.
@@ -54,6 +64,7 @@ struct GeometryParams {
     double opacity{1.0};    // 0..1
     Anchor anchor{Anchor::center};
     FillMode fill{FillMode::fit};
+    CornerPin corners{};    // identity by default: no warp
 };
 
 struct ObsHotkeyInfo {

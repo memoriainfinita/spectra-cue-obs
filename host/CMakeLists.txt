@@ -21,6 +21,7 @@ add_executable(spectra-host-tests
     src/audio_cue.cpp
     src/media_playback.cpp
     src/geometry_params.cpp
+    src/corner_pin.cpp
     src/video_cue.cpp
     src/image_cue.cpp
     src/control_cue.cpp
@@ -41,6 +42,7 @@ add_executable(spectra-host-tests
     tests/test_fade_ramp.cpp
     tests/test_media_playback.cpp
     tests/test_geometry_params.cpp
+    tests/test_corner_pin.cpp
     tests/test_video_cue.cpp
     tests/test_image_cue.cpp
     tests/test_control_cue.cpp
@@ -85,6 +87,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/audio_cue.cpp
         src/media_playback.cpp
         src/geometry_params.cpp
+        src/corner_pin.cpp
         src/video_cue.cpp
         src/image_cue.cpp
         src/control_cue.cpp
