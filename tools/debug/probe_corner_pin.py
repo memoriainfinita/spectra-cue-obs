@@ -162,7 +162,17 @@ def main():
           const h = document.querySelector('.warp-scrub-head');
           return h ? parseFloat(h.style.left) : null;
         })()""")
+        # The canvas must fill its lane; otherwise the quad renders small while the
+        # % positioned handles spread across the (larger) lane.
+        out["lane_rect"] = ev(ws, "(() => { const r = document.querySelector('.warp-lane').getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height)}; })()")
+        out["canvas_rect"] = ev(ws, "(() => { const r = document.querySelector('.warp-canvas').getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height)}; })()")
         out["errors"] = ev(ws, "window.__errs")
+
+        lane = out["lane_rect"] or {}
+        canv = out["canvas_rect"] or {}
+        canvas_fills = (abs(lane.get("w", 0) - canv.get("w", -99)) <= 2
+                        and abs(lane.get("h", 0) - canv.get("h", -99)) <= 2)
+        out["canvas_fills_lane"] = canvas_fills
 
         live = out["live"] or {}
         commit = out["commit"] or {}
@@ -184,6 +194,7 @@ def main():
             and out["playpause_after"] == "⏸"        # pause glyph (playing)
             and isinstance(out["scrub_head_pct"], (int, float))
             and 40 <= out["scrub_head_pct"] <= 60
+            and out["canvas_fills_lane"] is True
             and not out["errors"]
         )
         print(json.dumps(out, indent=2))
