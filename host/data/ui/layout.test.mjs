@@ -73,3 +73,7 @@ test("resolveBottomTab: waveform honored when available, else inspector", () => 
   assert.equal(resolveBottomTab("buses", false, false), "buses");
   assert.equal(resolveBottomTab("inspector", false, false), "inspector");
 });
+test("resolveBottomTab: warp honored when available, else inspector", () => {
+  assert.equal(resolveBottomTab("warp", false, false, true), "warp");
+  assert.equal(resolveBottomTab("warp", false, false, false), "inspector");
+});
