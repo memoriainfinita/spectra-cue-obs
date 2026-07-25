@@ -23,6 +23,29 @@ TEST_CASE("geometry corners default to identity when absent") {
     REQUIRE(corner_pin_is_identity(g.corners));
 }
 
+TEST_CASE("resolve_position: center anchor with no offset centers on the canvas") {
+    CanvasPos p = resolve_position(Anchor::center, 0.0, 0.0, 1920.0, 1080.0);
+    REQUIRE(p.x == Catch::Approx(960.0));
+    REQUIRE(p.y == Catch::Approx(540.0));
+}
+
+TEST_CASE("resolve_position: offset is relative to the anchor point") {
+    CanvasPos p = resolve_position(Anchor::center, 100.0, -50.0, 1920.0, 1080.0);
+    REQUIRE(p.x == Catch::Approx(1060.0));
+    REQUIRE(p.y == Catch::Approx(490.0));
+}
+
+TEST_CASE("resolve_position: corner anchors reference the matching canvas corner") {
+    REQUIRE(resolve_position(Anchor::top_left, 0.0, 0.0, 1920.0, 1080.0).x == Catch::Approx(0.0));
+    REQUIRE(resolve_position(Anchor::top_left, 0.0, 0.0, 1920.0, 1080.0).y == Catch::Approx(0.0));
+    CanvasPos br = resolve_position(Anchor::bottom_right, 0.0, 0.0, 1920.0, 1080.0);
+    REQUIRE(br.x == Catch::Approx(1920.0));
+    REQUIRE(br.y == Catch::Approx(1080.0));
+    CanvasPos tc = resolve_position(Anchor::top_center, 0.0, 0.0, 1920.0, 1080.0);
+    REQUIRE(tc.x == Catch::Approx(960.0));
+    REQUIRE(tc.y == Catch::Approx(0.0));
+}
+
 TEST_CASE("geometry defaults when the cue carries no geometry section") {
     Cue c = Cue::make("1", "video");
     GeometryParams g = geometry_params_from_cue(c);

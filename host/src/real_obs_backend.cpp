@@ -14,6 +14,7 @@
 #include <util/platform.h>
 
 #include <spectra_host/corner_pin.h>
+#include <spectra_host/geometry_params.h>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -197,7 +198,10 @@ void RealObsBackend::set_geometry(SourceHandle h, const GeometryParams& g) {
     else if (g.fill == FillMode::stretch) bt = OBS_BOUNDS_STRETCH;
     struct vec2 bounds = {static_cast<float>(ovi.base_width * g.scale),
                           static_cast<float>(ovi.base_height * g.scale)};
-    struct vec2 pos = {static_cast<float>(g.x), static_cast<float>(g.y)};
+    // x/y are an offset from the anchor's reference point on the canvas, so the
+    // default (center anchor, 0,0) centers the source (spec 2026-07-05).
+    CanvasPos cp = resolve_position(g.anchor, g.x, g.y, ovi.base_width, ovi.base_height);
+    struct vec2 pos = {static_cast<float>(cp.x), static_cast<float>(cp.y)};
     obs_sceneitem_set_alignment(v.item, anchor_to_align(g.anchor));
     obs_sceneitem_set_bounds_type(v.item, bt);
     obs_sceneitem_set_bounds(v.item, &bounds);

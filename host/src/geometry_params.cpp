@@ -24,6 +24,27 @@ static FillMode fill_parse(const std::string& s) {
     return FillMode::fit;
 }
 
+CanvasPos resolve_position(Anchor anchor, double x, double y,
+                           double canvas_w, double canvas_h) {
+    // Horizontal reference on the canvas from the anchor.
+    double ref_x = canvas_w / 2.0;   // center columns
+    if (anchor == Anchor::top_left || anchor == Anchor::center_left ||
+        anchor == Anchor::bottom_left)
+        ref_x = 0.0;
+    else if (anchor == Anchor::top_right || anchor == Anchor::center_right ||
+             anchor == Anchor::bottom_right)
+        ref_x = canvas_w;
+    // Vertical reference on the canvas from the anchor.
+    double ref_y = canvas_h / 2.0;   // center rows
+    if (anchor == Anchor::top_left || anchor == Anchor::top_center ||
+        anchor == Anchor::top_right)
+        ref_y = 0.0;
+    else if (anchor == Anchor::bottom_left || anchor == Anchor::bottom_center ||
+             anchor == Anchor::bottom_right)
+        ref_y = canvas_h;
+    return {ref_x + x, ref_y + y};
+}
+
 GeometryParams geometry_params_from_cue(const spectra::Cue& cue) {
     GeometryParams g;
     const auto& j = cue.params;
