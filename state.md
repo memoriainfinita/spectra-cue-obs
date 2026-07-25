@@ -407,6 +407,15 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   descartados (se montan en OBS y la OBS cue los muestra/oculta); **Mic aparcado** (su valor era enrutar
   entrada viva a los buses de spectra; retomar solo ante necesidad real). Spec/plan en
   `docs/superpowers/{specs,plans}/2026-07-23-spectra-obs-cue*`. Smoke del usuario OK
+- [ ] **Auto fade-out antes del final natural (decisión del usuario s66, tras el smoke del envelope)** —
+  causa raíz verificada: `fade_out` solo se aplica en `stop()`/panic (`engine.cpp:638`), nunca en el
+  final natural (`handle_finished`, `engine.cpp:577`, no lo toca); el `fade_in` sí se aplica siempre en
+  `start()`. Con keyframes + fade in/out, el inicio multiplica fade-in×env pero el final solo lleva los
+  keyframes. Pre-existente, el envelope lo hizo visible. **Decisión del usuario: auto-aplicar el fade-out
+  antes del final, simétrico al fade-in** (se multiplica con el envelope). Verificado que al PARAR sí
+  funciona (test faithful: steady con envelope → `fade_to(volume,0)` rampa a 0). Bordes a diseñar:
+  loops/duración indefinida (sin final no hay ancla → solo stop/devamp), rate, seek, coordinación con el
+  stop manual, acoplo opacity+volume en vídeo. Pendiente brainstorm→spec→plan. Sin código aún
 - [ ] **Corner-pin / keystone de una superficie de vídeo (recomendado, `investigacion-hallazgos-3.md` §C/D)** —
   warp de las 4 esquinas para proyección en superficies no perpendiculares. Vía filtro shader
   (`obs-shaderfilter` de exeldro o StreamFX 3D Transform), NO toca el modelo de cue (1 cue = 1 source con
