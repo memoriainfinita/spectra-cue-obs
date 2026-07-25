@@ -26,7 +26,8 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0,
                   sidebarTab: "lists", editingListId: null, editingSetId: null,
                   waveformView: null, wfSelId: null, warpPreview: null,
-                  previewState: null, previewPoll: null };
+                  previewState: null, previewPoll: null,
+                  waveformEnvMode: false, envLive: null };
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setEditing(v) { uiState.editing = v; draw(store.getState()); }
@@ -36,6 +37,12 @@ function setEditingListId(v) { uiState.editingListId = v; draw(store.getState())
 function setEditingSetId(v) { uiState.editingSetId = v; draw(store.getState()); }
 function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
 function setWaveformView(v) { uiState.waveformView = v; draw(store.getState()); }
+function toggleWaveformEnvMode() { uiState.waveformEnvMode = !uiState.waveformEnvMode; draw(store.getState()); }
+let envRaf = 0;
+function setEnvLive(v) {
+  uiState.envLive = v;
+  if (!envRaf) envRaf = requestAnimationFrame(() => { envRaf = 0; draw(store.getState()); });
+}
 function stopPreviewPoll() {
   if (uiState.previewPoll) { clearInterval(uiState.previewPoll); uiState.previewPoll = null; }
   uiState.previewState = null;
@@ -615,7 +622,9 @@ function BottomPanel({ st }) {
         : tab === "waveform"
         ? html`<${WaveformPanel} st=${st} stereo=${uiState.layout.waveformStereo}
             onToggleStereo=${toggleWaveformStereo}
-            view=${uiState.waveformView} setView=${setWaveformView} />`
+            view=${uiState.waveformView} setView=${setWaveformView}
+            envMode=${uiState.waveformEnvMode} onToggleEnvMode=${toggleWaveformEnvMode}
+            envLive=${uiState.envLive} setEnvLive=${setEnvLive} />`
         : tab === "warp"
         ? html`<${WarpPanel} st=${st} preview=${uiState.warpPreview} setPreview=${setWarpPreview}
             previewState=${uiState.previewState} />`
@@ -685,7 +694,7 @@ function App({ st }) {
 // page reloads. On failure, tear the root down and remount from scratch.
 function draw(st) {
   const wfSel = st.playheads ? st.playheads[st.activeListId] : null;
-  if (wfSel !== uiState.wfSelId) { uiState.wfSelId = wfSel; uiState.waveformView = null; }
+  if (wfSel !== uiState.wfSelId) { uiState.wfSelId = wfSel; uiState.waveformView = null; uiState.envLive = null; }
   const root = document.getElementById("root");
   try {
     render(html`<${App} st=${st} />`, root);

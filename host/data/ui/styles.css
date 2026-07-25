@@ -325,6 +325,9 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
    visible even when the region defaults to the full [in, out] window. */
 .wf-loopstart, .wf-loopend { top: 55%; bottom: 0; z-index: 3;
   background: rgba(90,225,150,0.95); }
+.wf-env-pt { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px;
+  border-radius: 50%; background: #7fe0a0; border: 1px solid #0c1017; z-index: 4;
+  cursor: grab; }
 
 /* Corner-pin warp panel: flex column filling the bottom panel, lane grows,
    transport row pinned below (spec 2026-07-24/25). */
