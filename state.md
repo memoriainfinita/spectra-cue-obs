@@ -111,9 +111,10 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    en vivo (s64), CERRADO** (ver History s63/s64). Contador Active Cues, playhead que recorre el loop,
    cuenta finita y auto-devamp verificados en OBS real. **Smoke del usuario OK** ("va perfectamente...
    hace las vueltas, lo marca con el playhead y además hace el devamp").
-4. ~~Corner-pin / keystone~~ — **EJECUTADO s65 (11 tasks TDD), desplegado, SMOKE PENDIENTE** (ver
-   History s65). Warp proyectivo de 4 esquinas por cue de vídeo/imagen vía filtro shader propio
-   (`spectra_cornerpin`), con editor en el panel (pestaña Warp) y preview en vivo
+4. ~~Corner-pin / keystone~~ — **HECHO s65 (11 tasks TDD), smoke del usuario OK** ("el warp funciona
+   perfectamente"). Warp proyectivo de 4 esquinas por cue de vídeo/imagen vía filtro shader propio
+   (`spectra_cornerpin`), con editor en el panel (pestaña Warp) y preview en vivo. En el smoke surgió
+   y se resolvió un bug preexistente de posición (ver History s65)
 5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper)
 6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
 7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance)
@@ -421,7 +422,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
 
-### 2026-07-25 — Sesión 65: corner-pin / keystone (punto 4 del plan) — desplegado, smoke pendiente
+### 2026-07-25 — Sesión 65: corner-pin / keystone (punto 4 del plan) — HECHO, smoke OK
 
 Punto 4 del plan ejecutado entero con `superpowers` (brainstorming → spec con 2 gap-checks → plan
 con 2 gap-checks → ejecución inline 11 tasks TDD). Spec/plan en
@@ -456,9 +457,20 @@ con 2 gap-checks → ejecución inline 11 tasks TDD). Spec/plan en
   Plugin `spectra-obs.dll` recompilado limpio (verificado símbolos `spectra_cornerpin`/`shaders/corner_pin.effect`).
 - **Deploy**: dll (backup con fecha 20260725) + `data/shaders/corner_pin.effect` + UI
   (`warp.js`, `corner_pin_editor.mjs`, `layout.mjs`, `app.js`, `strings.json`). OBS (Steam) relanzado.
-- **SMOKE PENDIENTE**: falta la verificación del usuario en OBS real (lo único no cubrible offline: que
-  el shader deforme los píxeles en la GPU). Guion: cue de vídeo → pestaña Warp → Preview on output →
-  arrastrar esquina → ver deformación en el program → soltar (persiste) → Reset → repetir con imagen.
+- **Smoke del usuario OK**: "el warp funciona perfectamente" (deformación en vivo en el program,
+  preview, persistencia). Punto 4 CERRADO.
+- **Bug de posición preexistente (resuelto en el mismo smoke, commit posterior)**: al probar, el
+  usuario notó que una cue de vídeo con posición 0,0 aparecía en la esquina superior izquierda, no
+  centrada. Causa raíz (systematic-debugging): `set_geometry` (`real_obs_backend.cpp`) pasaba x/y como
+  coordenadas absolutas de escena con origen arriba-izquierda y alignment center, así que (0,0) ponía
+  el CENTRO del vídeo en la esquina del canvas. Contradecía el diseño (`2026-07-05...:71` default
+  "posición centrada") y el propio comentario de `GeometryParams` ("x/y offset from the anchor"). Fix
+  (confirmado con el usuario, cambia dónde caen las cues con x/y no-cero previas): función pura nueva
+  `resolve_position(anchor, x, y, canvas_w, canvas_h)` (host, 3 tests) que mapea el anchor a su punto
+  de referencia en el canvas (center→centro, top_left→(0,0), bottom_right→(w,h)…) y suma el offset;
+  `set_geometry` la usa. Ahora anchor center + (0,0) = centrado; x/y son offset desde el anchor. Host
+  219 casos PASS. dll redesplegado (backup 20260725), OBS relanzado. **Smoke del usuario OK** ("va
+  perfecto").
 
 ### 2026-07-24 — Sesión 64: 3 fixes de loop en vivo (cierre del bug abierto de s63)
 
