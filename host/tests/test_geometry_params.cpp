@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra_host/geometry_params.h>
+#include <spectra_host/corner_pin.h>
 #include "fake_obs_backend.h"
 
 using namespace spectra;
 using namespace spectra::host;
+
+TEST_CASE("geometry reads corner-pin corners from params") {
+    Cue c = Cue::make("1", "video");
+    c.params["corners"] = {{0.1, 0.0}, {0.9, 0.0}, {1.0, 1.0}, {0.0, 1.0}};
+    GeometryParams g = geometry_params_from_cue(c);
+    REQUIRE(g.corners.tl.x == Catch::Approx(0.1));
+    REQUIRE(g.corners.tr.x == Catch::Approx(0.9));
+    REQUIRE(g.corners.br.y == Catch::Approx(1.0));
+    REQUIRE(g.corners.bl.x == Catch::Approx(0.0));
+}
+
+TEST_CASE("geometry corners default to identity when absent") {
+    Cue c = Cue::make("1", "video");
+    GeometryParams g = geometry_params_from_cue(c);
+    REQUIRE(corner_pin_is_identity(g.corners));
+}
 
 TEST_CASE("geometry defaults when the cue carries no geometry section") {
     Cue c = Cue::make("1", "video");

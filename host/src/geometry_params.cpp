@@ -34,6 +34,18 @@ GeometryParams geometry_params_from_cue(const spectra::Cue& cue) {
     g.opacity = j.value("opacity", 1.0);
     g.anchor = anchor_parse(j.value("anchor", std::string()));
     g.fill = fill_parse(j.value("fill", std::string()));
+    if (auto it = j.find("corners"); it != j.end() && it->is_array() && it->size() == 4) {
+        auto pt = [&](std::size_t i, CornerPin::Pt fallback) {
+            const auto& p = (*it)[i];
+            if (p.is_array() && p.size() == 2)
+                return CornerPin::Pt{p[0].get<double>(), p[1].get<double>()};
+            return fallback;
+        };
+        g.corners.tl = pt(0, {0.0, 0.0});
+        g.corners.tr = pt(1, {1.0, 0.0});
+        g.corners.br = pt(2, {1.0, 1.0});
+        g.corners.bl = pt(3, {0.0, 1.0});
+    }
     return g;
 }
 
