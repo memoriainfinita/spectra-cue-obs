@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-25 (sesión 65)
+last_updated: 2026-07-26 (sesión 66)
 ---
 
 # plugin spectra v0 — State
@@ -115,7 +115,10 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    perfectamente"). Warp proyectivo de 4 esquinas por cue de vídeo/imagen vía filtro shader propio
    (`spectra_cornerpin`), con editor en el panel (pestaña Warp) y preview en vivo. En el smoke surgió
    y se resolvió un bug preexistente de posición (ver History s65)
-5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper)
+5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper).
+   **Parte de volumen HECHA s66 (6 tasks TDD, smoke OK), ver History s66.** Pendientes del punto:
+   pan/estéreo automatizado y el varispeed (rate) ligado a envelope (su viabilidad en vivo con
+   ffmpeg no está clara; el `rate` es estático en `speed_percent` al crear el source)
 6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
 7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance)
 
@@ -421,6 +424,51 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-26 — Sesión 66: envelope de volumen (punto 5, parte de volumen) — HECHO, smoke OK
+
+Parte de volumen del punto 5 ejecutada entera con `superpowers` (brainstorming → spec con gap-check →
+plan con gap-check → ejecución inline 6 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-25-spectra-volume-envelope*`. Commits `fd98be4`(spec)…deploy.
+
+- **Decisiones del usuario**: solo volumen en este slice; convivencia multiplicativa con los fades
+  (`gain = master · fade_in · fade_out · env`); envelope en tiempo de archivo (se repite por vuelta
+  con el loop); rango atenuación 0..unity (el master es el techo); segmentos lineales; edición en
+  modo dedicado (toggle "Volume"). Pan y varispeed-ligado quedaron fuera (siguientes del punto 5).
+- **Vía elegida**: composición en el host, dentro de `MediaPlayback::update()` (ya sondea `media_time`
+  y ya escribe el gain). Descartadas: `fade_to` por segmento (frágil con loop/seek) y envelope
+  por-muestra en el callback (sobredimensionado).
+- **Modelo**: `EnvPoint{pos,level}` (ms absolutos de archivo, 0..1) en `AudioParams::volume_envelope`,
+  persiste en `cue.params.volume_envelope` (`[[pos_ms,level],…]`), ausente = plana unity, sin
+  migración. **Core y show_io NO se tocan** (params es JSON genérico); **dev_server NO se toca**
+  (su `edit_cue` ya es genérico). Host + UI solo.
+- **Módulo puro host** `envelope.{h,cpp}`: `envelope_gain(pts,pos)` (interp lineal, hold en extremos,
+  coincidentes → gana el posterior, clamp [0,1]).
+- **Composición** (`MediaPlayback`): guarda `envelope_`; cada tick escribe `base_volume · env(media_time)`
+  por el `set_source_master`/`set_volume` de siempre. `base` = salida del fade o el master estático;
+  `last_volume_` pasa a ser el BASE (pre-envelope) del que rampa un `fade_to` posterior. **NO se toca
+  `FadeRamp` ni `fade_to`** (rampan el master a un absoluto; normalizarlos lo rompería). Con envelope
+  vacío el comportamiento actual queda intacto (solo escribe en fade). Pasado desde audio y video cue.
+- **UI**: módulo puro `volume_envelope.mjs` (add/move/remove/clamp/hit-test) + editor en `waveform.js`
+  (toggle Volume, línea verde distinta de la naranja del fade, puntos `.wf-env-pt` arrastrables en 2D,
+  doble clic añade/borra, línea plana implícita a 1.0 sin puntos). Estado `waveformEnvMode`/`envLive`
+  en `app.js` (drag redibuja local vía rAF, commit `edit_cue` al soltar). `onSeek` cede la lane en
+  modo envelope. Toma efecto en el próximo disparo (sin live-apply).
+- **Gap-checks que evitaron bugs**: (spec) la normalización de `FadeRamp` propuesta rompía `fade_to`;
+  (plan) un off-by-one en `update()` — evaluar `!vol_.active()` tras `advance()` se saltaba la
+  escritura del valor final del fade (un fade_out no llegaría a 0). Ambos corregidos antes de codificar;
+  el 2º con test de regresión.
+- **Verificación offline**: core sin cambios; host **960 aserciones / 231 casos PASS** (envelope 13 +
+  audio_params 6 + media_playback 3 nuevos, sin regresión). Módulo UI 5/5 node. Sonda CDP offline
+  `tools/debug/probe_volume_envelope.py` **PASS a la primera** (toggle, add×2, drag mueve el punto,
+  delete, sin errores).
+- **Deploy**: `spectra-obs.dll` RelWithDebInfo recompilado (símbolos `envelope_gain`/`volume_envelope`
+  en binario; backup `20260726-000626.bak`) + 5 UI (`waveform.js`, `app.js`, `styles.css`,
+  `strings.json`, `volume_envelope.mjs`). OBS (Steam) estaba cerrado; relanzado limpio.
+- **Smoke del usuario OK**: "funciona todo perfectamente". Parte de volumen del punto 5 CERRADA.
+- **Known-minor anotado** (sin arreglar): una cue cuyo envelope abre por debajo de 1.0 suena a master
+  pleno un tick del engine antes de caer (`start()` escribe el master crudo; el envelope se compone en
+  el 1er `update()`). El usuario no reportó clic. Follow-up posible: componer la escritura inicial.
 
 ### 2026-07-25 — Sesión 65: corner-pin / keystone (punto 4 del plan) — HECHO, smoke OK
 
