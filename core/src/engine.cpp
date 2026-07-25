@@ -80,7 +80,10 @@ void Engine::go() {
 }
 
 void Engine::select(const std::string& cue_id) {
-    preview_stop();   // a warp preview belongs to the previously selected cue
+    // A warp preview belongs to one cue; only tear it down when the selection
+    // moves to a different cue (re-selecting its own cue, e.g. during a corner
+    // drag, must keep it alive).
+    if (preview_.media && preview_.cue_id != cue_id) preview_stop();
     CueList* list = show_.list_of(cue_id);
     if (!list) return;
     list->playhead_cue_id = cue_id;

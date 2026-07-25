@@ -71,7 +71,8 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
   // Drag a corner: throttle live updates to one per frame, commit on release.
   const onCorner = (idx) => (e) => {
     e.preventDefault(); e.stopPropagation();
-    postCmd("select", { cue_id: cue.id });
+    // No select here: the panel's cue is already the playhead, and selecting
+    // would tear down the preview mid-drag.
     const box = e.currentTarget.parentElement.getBoundingClientRect();  // .warp-lane
     const innerW = box.width * (1 - 2 * PAD), innerH = box.height * (1 - 2 * PAD);
     let latest = corners;

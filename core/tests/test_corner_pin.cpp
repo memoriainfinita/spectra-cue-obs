@@ -38,11 +38,21 @@ TEST_CASE("preview off tears the preview down", "[corner_pin]") {
     REQUIRE(r.type->last->stops == 1);
 }
 
-TEST_CASE("selecting another cue tears the preview down", "[corner_pin]") {
+TEST_CASE("selecting a different cue tears the preview down", "[corner_pin]") {
+    Rig r; auto id = r.cue_id();
+    r.engine.show().active_list()->cues.push_back(Cue::make("2", "fake"));
+    auto other = r.engine.show().active_list()->cues[1].id;
+    r.engine.preview_corner_pin(id, true);
+    r.engine.select(other);
+    REQUIRE(r.type->last->stops == 1);
+}
+
+TEST_CASE("re-selecting the preview's own cue keeps it alive", "[corner_pin]") {
     Rig r; auto id = r.cue_id();
     r.engine.preview_corner_pin(id, true);
-    r.engine.select(id);
-    REQUIRE(r.type->last->stops == 1);
+    r.engine.select(id);                       // e.g. a corner drag re-asserts selection
+    REQUIRE(r.type->last->stops == 0);
+    REQUIRE(r.engine.preview_state().active);
 }
 
 TEST_CASE("set_corner_pin reaches the preview instance", "[corner_pin]") {
