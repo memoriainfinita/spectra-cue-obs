@@ -173,6 +173,9 @@ def main():
         canvas_fills = (abs(lane.get("w", 0) - canv.get("w", -99)) <= 2
                         and abs(lane.get("h", 0) - canv.get("h", -99)) <= 2)
         out["canvas_fills_lane"] = canvas_fills
+        lane_aspect = lane.get("w", 0) / lane.get("h", 1) if lane.get("h") else 0
+        out["lane_aspect"] = round(lane_aspect, 3)
+        out["lane_is_16_9"] = abs(lane_aspect - 16 / 9) < 0.15
 
         live = out["live"] or {}
         commit = out["commit"] or {}
@@ -195,6 +198,7 @@ def main():
             and isinstance(out["scrub_head_pct"], (int, float))
             and 40 <= out["scrub_head_pct"] <= 60
             and out["canvas_fills_lane"] is True
+            and out["lane_is_16_9"] is True
             and not out["errors"]
         )
         print(json.dumps(out, indent=2))

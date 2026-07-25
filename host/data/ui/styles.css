@@ -336,7 +336,12 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
   background: #232a35; border: 1px solid #3a4353; color: #cdd6e4; }
 .warp-actions button:disabled { opacity: 0.4; cursor: default; }
 .warp-preview.on { background: #35507a; border-color: #4a6ea0; color: #eaf1fb; }
-.warp-lane { position: relative; flex: 1; overflow: hidden; margin: 0 8px; background: #1a1f28; }
+/* Stage centers a fixed-aspect lane so the warp box keeps video proportion
+   (16:9, the OBS canvas default) as the panel resizes, rather than stretching. */
+.warp-stage { flex: 1; min-height: 0; display: flex; align-items: center;
+  justify-content: center; overflow: hidden; padding: 0 8px; }
+.warp-lane { position: relative; height: 100%; width: auto; aspect-ratio: 16 / 9;
+  max-width: 100%; overflow: hidden; background: #1a1f28; }
 /* A canvas is a replaced element: under absolute positioning with auto size it
    keeps its intrinsic 300x150 instead of stretching, so set the size explicitly. */
 .warp-lane .warp-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }

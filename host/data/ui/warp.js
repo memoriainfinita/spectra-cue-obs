@@ -147,10 +147,12 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
           onClick=${onPreview}>${previewOn ? "Preview: on" : "Preview on output"}</button>
       </span>
     </div>
-    <div class="warp-lane">
-      <canvas class="warp-canvas" ref=${onCanvas}></canvas>
-      ${corners.map((_, i) => html`<span class="warp-handle" data-corner=${i}
-        style=${dot + ";" + handleStyle(i)} onPointerDown=${onCorner(i)}></span>`)}
+    <div class="warp-stage">
+      <div class="warp-lane">
+        <canvas class="warp-canvas" ref=${onCanvas}></canvas>
+        ${corners.map((_, i) => html`<span class="warp-handle" data-corner=${i}
+          style=${dot + ";" + handleStyle(i)} onPointerDown=${onCorner(i)}></span>`)}
+      </div>
     </div>
     ${showTransport ? html`<div class="warp-transport">
       <button class="warp-playpause" onClick=${onPlayPause}>${playing ? "⏸" : "▶"}</button>
