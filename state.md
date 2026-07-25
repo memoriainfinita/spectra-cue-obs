@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-24 (sesión 64)
+last_updated: 2026-07-25 (sesión 65)
 ---
 
 # plugin spectra v0 — State
@@ -111,7 +111,9 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    en vivo (s64), CERRADO** (ver History s63/s64). Contador Active Cues, playhead que recorre el loop,
    cuenta finita y auto-devamp verificados en OBS real. **Smoke del usuario OK** ("va perfectamente...
    hace las vueltas, lo marca con el playhead y además hace el devamp").
-4. Corner-pin / keystone (territorio nuevo: shader filter; no toca el modelo de cue)
+4. ~~Corner-pin / keystone~~ — **EJECUTADO s65 (11 tasks TDD), desplegado, SMOKE PENDIENTE** (ver
+   History s65). Warp proyectivo de 4 esquinas por cue de vídeo/imagen vía filtro shader propio
+   (`spectra_cornerpin`), con editor en el panel (pestaña Warp) y preview en vivo
 5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper)
 6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
 7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance)
@@ -418,6 +420,45 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-25 — Sesión 65: corner-pin / keystone (punto 4 del plan) — desplegado, smoke pendiente
+
+Punto 4 del plan ejecutado entero con `superpowers` (brainstorming → spec con 2 gap-checks → plan
+con 2 gap-checks → ejecución inline 11 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-24-spectra-corner-pin*`. Commits `4afe4fb`…(deploy s65).
+
+- **Diseño (decisiones del usuario)**: warp proyectivo de 4 esquinas por cue de vídeo/imagen (1 cue =
+  1 warp). Flujo de ajuste en vivo arrastrando + botón "Preview on output"; shader propio dentro del
+  plugin (nada de StreamFX/shaderfilter externo).
+- **Modelo**: `CornerPin` (4 esquinas normalizadas 0..1, orden tl,tr,br,bl) dentro de `GeometryParams`;
+  persiste en `cue.params.corners` (`[[x,y]×4]`), ausente = identidad, sin migración. El warp pasa
+  SIEMPRE por el seam `set_corner_pin`, no por `set_geometry`.
+- **Homografía**: función pura host (`corner_pin.cpp`, Heckbert cuadrado→quad + inversa) → matriz de
+  muestreo 3x3 que consume el shader. Clamp de esquinas a [0,1] en v1 (keystone hacia dentro).
+- **Frontera core/host**: virtual `CueInstance::set_corner_pin(array<double,8>)` (tipos de core),
+  impl vídeo/imagen traduce a `CornerPin` y llama al backend. `Engine::set_corner_pin(cue_id, corners)`
+  aplica al preview y a `live_of(cue_id)`.
+- **Preview aislado**: slot `preview_` del engine FUERA de `live_` (no snapshot, no Active Cues, no
+  choke/auto-follow), instancia congelada en in-point (start+pause), audio silenciado por el pause.
+  Teardown en toggle off / cambio de selección / carga de show. Gated a tipos visuales en el bridge.
+- **Shader real**: filtro `spectra_cornerpin` (`obs_source_info` de vídeo) + `.effect` HLSL
+  (`data/shaders/corner_pin.effect`, muestreo perspectiva-correcto, transparente fuera de [0,1]); los
+  9 valores de la matriz viajan por settings `m0..m8`, `video_render` los pasa como `cp_row0/1/2`.
+  Corre en el hilo del engine como `set_geometry`.
+- **UI**: pestaña Warp del panel inferior (`resolveBottomTab` + `canWarp`), módulo puro
+  `corner_pin_editor.mjs` (hit-test/drag/clamp) + `warp.js` (canvas con quad y diagonales, 4 handles,
+  Reset, toggle Preview; live `set_corner_pin_live` throttled por rAF, commit `edit_cue` al soltar).
+- **Comandos bridge**: `preview_corner_pin{cue_id,on}` (gated visual) y
+  `set_corner_pin_live{cue_id,corners}` (clave `cue_id`, no `cue`; corren en el hilo del engine).
+- **Verificación**: core 221 casos / host 216 casos, todos PASS (los nuevos rojos antes del fix).
+  Sonda CDP offline `tools/debug/probe_corner_pin.py` PASS (pestaña Warp, 4 handles, arrastrar →
+  `set_corner_pin_live`, soltar → `edit_cue` con `corners`, toggle → `preview_corner_pin`, sin errores).
+  Plugin `spectra-obs.dll` recompilado limpio (verificado símbolos `spectra_cornerpin`/`shaders/corner_pin.effect`).
+- **Deploy**: dll (backup con fecha 20260725) + `data/shaders/corner_pin.effect` + UI
+  (`warp.js`, `corner_pin_editor.mjs`, `layout.mjs`, `app.js`, `strings.json`). OBS (Steam) relanzado.
+- **SMOKE PENDIENTE**: falta la verificación del usuario en OBS real (lo único no cubrible offline: que
+  el shader deforme los píxeles en la GPU). Guion: cue de vídeo → pestaña Warp → Preview on output →
+  arrastrar esquina → ver deformación en el program → soltar (persiste) → Reset → repetir con imagen.
 
 ### 2026-07-24 — Sesión 64: 3 fixes de loop en vivo (cierre del bug abierto de s63)
 
