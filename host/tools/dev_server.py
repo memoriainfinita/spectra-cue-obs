@@ -411,6 +411,12 @@ class H(http.server.SimpleHTTPRequestHandler):
                     # Stopped cue: Load to Time arms a start offset (timeline playhead).
                     SNAPSHOT["armed"] = {"cue_id": cid, "position_ms": pos}
                 GENERATION += 1
+            elif cmd.get("cmd") == "set_corner_pin_live":
+                # Live warp: ephemeral, no snapshot mutation. Recorded at /api/lastpost.
+                pass
+            elif cmd.get("cmd") == "preview_corner_pin":
+                # Preview toggle: no snapshot state in the dev server.
+                pass
             elif cmd.get("cmd") == "_sse_live":
                 # Dev-only: like _set_live but WITHOUT bumping GENERATION, so the
                 # app never refetches the snapshot and the live entry is born
