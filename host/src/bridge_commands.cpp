@@ -2,6 +2,7 @@
 #include <spectra_host/bridge_commands.h>
 
 #include <algorithm>
+#include <array>
 #include <functional>
 
 #include <spectra/commands.h>
@@ -141,6 +142,30 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             std::string id = need_cue();
             if (id.empty()) return {false, "missing cue_id"};
             engine.devamp(id);
+            return {true, {}};
+        }
+        if (cmd == "preview_corner_pin") {
+            std::string id = need_cue();
+            if (id.empty()) return {false, "missing cue_id"};
+            bool on = body.value("on", false);
+            const spectra::Cue* c = engine.show().find_cue(id);
+            bool visual = c && (c->type == "video" || c->type == "image");
+            if (visual) engine.preview_corner_pin(id, on);
+            // non-visual: nothing to preview, still a success.
+            return {true, {}};
+        }
+        if (cmd == "set_corner_pin_live") {
+            std::string id = need_cue();
+            if (id.empty()) return {false, "missing cue_id"};
+            const auto& jc = body.value("corners", nlohmann::json::array());
+            if (!jc.is_array() || jc.size() != 4) return {false, "corners must be 4 points"};
+            std::array<double, 8> corners{};
+            for (std::size_t i = 0; i < 4; ++i) {
+                if (!jc[i].is_array() || jc[i].size() != 2) return {false, "bad corner"};
+                corners[i * 2] = jc[i][0].get<double>();
+                corners[i * 2 + 1] = jc[i][1].get<double>();
+            }
+            engine.set_corner_pin(id, corners);
             return {true, {}};
         }
         if (cmd == "add_cue") {

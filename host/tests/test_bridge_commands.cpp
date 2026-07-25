@@ -162,6 +162,26 @@ TEST_CASE("devamp_cue reaches the engine and validates the cue_id") {
     REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "devamp_cue"}}).ok);   // missing cue_id
 }
 
+TEST_CASE("set_corner_pin_live dispatch: ok on a cue, errors on bad input") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    nlohmann::json ok = {{"cmd", "set_corner_pin_live"}, {"cue_id", "c1"},
+                         {"corners", {{0.1, 0.0}, {0.9, 0.0}, {1.0, 1.0}, {0.0, 1.0}}}};
+    REQUIRE(apply_command(f.ctx, ok).ok);
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "set_corner_pin_live"}}).ok);   // missing cue_id
+    nlohmann::json bad = {{"cmd", "set_corner_pin_live"}, {"cue_id", "c1"},
+                          {"corners", {{0.1, 0.0}, {0.9, 0.0}}}};                // 2 corners
+    REQUIRE_FALSE(apply_command(f.ctx, bad).ok);
+}
+
+TEST_CASE("preview_corner_pin on a non-visual cue is a no-op success") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());   // c1/c2 are type "audio", not visual
+    nlohmann::json body = {{"cmd", "preview_corner_pin"}, {"cue_id", "c1"}, {"on", true}};
+    REQUIRE(apply_command(f.ctx, body).ok);
+    REQUIRE(f.engine.live_count("c1") == 0);   // no preview started for a non-visual cue
+}
+
 TEST_CASE("go and panic are accepted") {
     EngineFixture f;
     f.engine.load_show(two_cue_show());
