@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -87,6 +88,13 @@ public:
     // reconcile children (Task 4). Stopped cue: arm a start offset (Task 5).
     // Transport, never undo.
     void seek(const std::string& cue_id, Ms position);
+
+    // Corner-pin (spec 2026-07-24). Preview = an isolated instance kept OUT of
+    // live_ (never in the snapshot, live_count, choke or auto-follow), frozen at
+    // its in-point, for warp calibration. set_corner_pin applies raw corners to
+    // the preview and to any live instances of the cue. Transport, never undo.
+    void preview_corner_pin(const std::string& cue_id, bool on);
+    void set_corner_pin(const std::string& cue_id, const std::array<double, 8>& corners);
 
     void update_cue(const Cue& edited);           // live-safe edit (spec §1)
     void remove_cue(const std::string& cue_id);   // stops instances, then erases
@@ -203,6 +211,14 @@ private:
     // Load to Time: a single transient start offset for the playhead cue,
     // applied at begin() and cleared on start or playhead move. Never serialized.
     std::optional<std::pair<std::string, Ms>> armed_;
+    // Corner-pin preview: an isolated instance for warp calibration, kept OUT of
+    // live_ so it never enters the snapshot, live_count, choke or auto-follow.
+    struct Preview {
+        std::string cue_id;
+        std::unique_ptr<CueInstance> media;
+    };
+    Preview preview_;
+    void preview_stop();   // tears down preview_ if any
     std::set<std::string> broken_;
     Logger* logger_{nullptr};
     std::function<void(std::function<void()>)> marshal_{

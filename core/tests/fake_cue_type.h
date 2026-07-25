@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -38,6 +39,7 @@ public:
     std::optional<spectra::Ms> dur;
     spectra::Ms last_update_{0};
     std::vector<spectra::Ms> seeks;
+    std::vector<std::array<double, 8>> corner_pins;
 };
 
 // Non-owning forwarder handed to the engine; the engine owns this and may
@@ -55,6 +57,7 @@ public:
     }
     void update(spectra::Ms t) override { rec_->last_update_ = t; }
     void seek(spectra::Ms position) override { rec_->seeks.push_back(position); }
+    void set_corner_pin(const std::array<double, 8>& c) override { rec_->corner_pins.push_back(c); }
     void devamp() override { ++rec_->devamps; }
     bool vamping() const override { return rec_->vamping_flag; }
     int loops_done() const override { return rec_->loops_done_v; }

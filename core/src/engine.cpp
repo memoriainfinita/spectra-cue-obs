@@ -80,6 +80,7 @@ void Engine::go() {
 }
 
 void Engine::select(const std::string& cue_id) {
+    preview_stop();   // a warp preview belongs to the previously selected cue
     CueList* list = show_.list_of(cue_id);
     if (!list) return;
     list->playhead_cue_id = cue_id;
@@ -768,6 +769,32 @@ void Engine::seek(const std::string& cue_id, Ms position) {
     }
 }
 
+void Engine::preview_stop() {
+    if (preview_.media) { preview_.media->stop(); preview_.media.reset(); }
+    preview_.cue_id.clear();
+}
+
+void Engine::preview_corner_pin(const std::string& cue_id, bool on) {
+    preview_stop();
+    if (!on) return;
+    if (live_count(cue_id) > 0) return;   // already visible; edit the live instance
+    const Cue* cue = show_.find_cue(cue_id);
+    if (!cue) return;
+    CueType* type = registry_.find(cue->type);
+    if (!type) return;
+    auto inst = type->create_instance(*cue, CueTypeCallbacks{});
+    if (!inst || !inst->start()) return;
+    inst->pause();   // freeze the frame (and silence video); no-op for images
+    preview_.cue_id = cue_id;
+    preview_.media = std::move(inst);
+}
+
+void Engine::set_corner_pin(const std::string& cue_id, const std::array<double, 8>& corners) {
+    if (preview_.media && preview_.cue_id == cue_id) preview_.media->set_corner_pin(corners);
+    for (auto& l : live_of(cue_id))
+        if (l->media) l->media->set_corner_pin(corners);
+}
+
 std::size_t Engine::live_count(const std::string& cue_id) const {
     return live_of(cue_id).size();
 }
@@ -839,6 +866,7 @@ void Engine::mark_external_dirty() {
 
 void Engine::load_show(Show show) {
     bool before = undo_stack_.is_dirty();
+    preview_stop();   // any warp preview belongs to the outgoing show
     // Hard stop, no fades: the old document ends here.
     auto snapshot = live_;
     for (auto& live : snapshot) stop_now(live);
