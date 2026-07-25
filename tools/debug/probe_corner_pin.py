@@ -131,19 +131,41 @@ def main():
         time.sleep(0.3)
         out["commit"] = lastpost()
 
-        # Preview toggle.
-        ev(ws, """(() => {
+        # Preview toggle -> the app starts polling preview_state, so the transport
+        # row appears (round-trip through the poll). Assert via the DOM, not
+        # lastpost (the poll overwrites it every ~120ms).
+        out["preview_toggled"] = ev(ws, """(() => {
           const b = document.querySelector('.warp-preview');
-          if (b) b.click();
-          return !!b;
+          if (b) { b.click(); return true; }
+          return false;
         })()""")
-        time.sleep(0.3)
-        out["preview"] = lastpost()
+        time.sleep(0.4)   # let the poll fetch + redraw
+        out["transport_present"] = ev(ws, "!!document.querySelector('.warp-transport')")
+        out["playpause_before"] = ev(ws, "(() => { const b = document.querySelector('.warp-playpause'); return b ? b.textContent.trim() : null; })()")
+
+        # Play -> the glyph flips to pause after the next poll.
+        ev(ws, "document.querySelector('.warp-playpause').click()")
+        time.sleep(0.4)
+        out["playpause_after"] = ev(ws, "(() => { const b = document.querySelector('.warp-playpause'); return b ? b.textContent.trim() : null; })()")
+
+        # Scrub to ~50% -> the head moves to ~50% after the next poll.
+        ev(ws, """(() => {
+          const s = document.querySelector('.warp-scrub');
+          const r = s.getBoundingClientRect();
+          s.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, clientX: r.left + r.width * 0.5, clientY: r.top + r.height / 2 }));
+          document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+          return true;
+        })()""")
+        time.sleep(0.4)
+        out["scrub_head_pct"] = ev(ws, """(() => {
+          const h = document.querySelector('.warp-scrub-head');
+          return h ? parseFloat(h.style.left) : null;
+        })()""")
         out["errors"] = ev(ws, "window.__errs")
 
         live = out["live"] or {}
         commit = out["commit"] or {}
-        preview = out["preview"] or {}
         corners_live = live.get("corners")
         corners_commit = ((commit.get("cue") or {}).get("params") or {}).get("corners")
 
@@ -156,9 +178,12 @@ def main():
             and isinstance(corners_live, list) and len(corners_live) == 4
             and commit.get("cmd") == "edit_cue"
             and isinstance(corners_commit, list) and len(corners_commit) == 4
-            and preview.get("cmd") == "preview_corner_pin"
-            and preview.get("cue_id") == "c2"
-            and preview.get("on") is True
+            and out["preview_toggled"] is True
+            and out["transport_present"] is True
+            and out["playpause_before"] == "▶"       # play glyph (paused)
+            and out["playpause_after"] == "⏸"        # pause glyph (playing)
+            and isinstance(out["scrub_head_pct"], (int, float))
+            and 40 <= out["scrub_head_pct"] <= 60
             and not out["errors"]
         )
         print(json.dumps(out, indent=2))

@@ -52,7 +52,7 @@ function paint(canvas, corners) {
   ctx.lineWidth = 1;
 }
 
-export function WarpPanel({ st, preview, setPreview }) {
+export function WarpPanel({ st, preview, setPreview, previewState }) {
   const cue = findCue(st.show, st.playheads[st.activeListId]);
   if (!cue) return null;
   const corners = cornersOf(cue);
@@ -105,8 +105,38 @@ export function WarpPanel({ st, preview, setPreview }) {
 
   const onCanvas = (node) => { if (node) paint(node, corners); };
 
+  // Preview transport (video only): play/pause + a scrub bar whose head shows
+  // and sets the playback position. previewState is polled by the app while the
+  // preview is on ({ active, playing, position_ms, duration_ms }).
+  const ps = previewState || {};
+  const durMs = ps.duration_ms || 0;
+  const posMs = ps.position_ms || 0;
+  const playing = !!ps.playing;
+  const scrubPct = durMs > 0 ? Math.max(0, Math.min(100, (posMs / durMs) * 100)) : 0;
+
+  const onPlayPause = () => postCmd(playing ? "preview_pause" : "preview_play", {});
+  const onScrub = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (durMs <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const seekTo = (clientX) => {
+      const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+      postCmd("preview_seek", { position_ms: Math.round((x / rect.width) * durMs) });
+    };
+    seekTo(e.clientX);
+    const move = (ev) => seekTo(ev.clientX);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   const dot = "position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;" +
     "border-radius:50%;background:#7fb0ff;border:1px solid #0b0e13;cursor:grab;touch-action:none";
+
+  const showTransport = previewOn && cue.type === "video";
 
   return html`<div class="warp">
     <div class="warp-head">
@@ -122,5 +152,17 @@ export function WarpPanel({ st, preview, setPreview }) {
       ${corners.map((_, i) => html`<span class="warp-handle" data-corner=${i}
         style=${dot + ";" + handleStyle(i)} onPointerDown=${onCorner(i)}></span>`)}
     </div>
+    ${showTransport ? html`<div class="warp-transport"
+        style="display:flex;align-items:center;gap:8px;padding:6px 2px">
+      <button class="warp-playpause" onClick=${onPlayPause}
+        style="min-width:28px">${playing ? "⏸" : "▶"}</button>
+      <div class="warp-scrub" onPointerDown=${onScrub}
+        style="position:relative;flex:1;height:14px;background:#2a323e;border-radius:3px;cursor:pointer;touch-action:none">
+        <span class="warp-scrub-fill"
+          style=${`position:absolute;left:0;top:0;bottom:0;width:${scrubPct}%;background:#3a4658;border-radius:3px`}></span>
+        <span class="warp-scrub-head"
+          style=${`position:absolute;top:-2px;bottom:-2px;width:2px;background:#ffd479;left:${scrubPct}%`}></span>
+      </div>
+    </div>` : null}
   </div>`;
 }

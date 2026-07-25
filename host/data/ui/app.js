@@ -25,7 +25,8 @@ let S = {};   // strings
 const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null,
                   layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0,
                   sidebarTab: "lists", editingListId: null, editingSetId: null,
-                  waveformView: null, wfSelId: null, warpPreview: null };
+                  waveformView: null, wfSelId: null, warpPreview: null,
+                  previewState: null, previewPoll: null };
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setEditing(v) { uiState.editing = v; draw(store.getState()); }
@@ -35,7 +36,27 @@ function setEditingListId(v) { uiState.editingListId = v; draw(store.getState())
 function setEditingSetId(v) { uiState.editingSetId = v; draw(store.getState()); }
 function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
 function setWaveformView(v) { uiState.waveformView = v; draw(store.getState()); }
-function setWarpPreview(v) { uiState.warpPreview = v; draw(store.getState()); }
+function stopPreviewPoll() {
+  if (uiState.previewPoll) { clearInterval(uiState.previewPoll); uiState.previewPoll = null; }
+  uiState.previewState = null;
+}
+function setWarpPreview(v) {
+  uiState.warpPreview = v;
+  stopPreviewPoll();
+  if (v) {
+    // Poll the isolated preview's transport state to drive the scrub head. The
+    // server tears the preview down on selection/tab change; when it reports
+    // inactive we stop and clear so the toggle reflects reality.
+    uiState.previewPoll = setInterval(async () => {
+      const r = await postCmd("preview_state");
+      const s = r && r.ok ? r.data : null;
+      uiState.previewState = s;
+      if (!s || !s.active) { stopPreviewPoll(); uiState.warpPreview = null; }
+      draw(store.getState());
+    }, 120);
+  }
+  draw(store.getState());
+}
 function setLayout(patch, persist) {
   Object.assign(uiState.layout, patch);
   if (persist) localStorage.setItem(LAYOUT_KEY, serializeLayout(uiState.layout));
@@ -596,7 +617,8 @@ function BottomPanel({ st }) {
             onToggleStereo=${toggleWaveformStereo}
             view=${uiState.waveformView} setView=${setWaveformView} />`
         : tab === "warp"
-        ? html`<${WarpPanel} st=${st} preview=${uiState.warpPreview} setPreview=${setWarpPreview} />`
+        ? html`<${WarpPanel} st=${st} preview=${uiState.warpPreview} setPreview=${setWarpPreview}
+            previewState=${uiState.previewState} />`
         : tab === "buses"
         ? html`<${BusPanel} st=${st} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}

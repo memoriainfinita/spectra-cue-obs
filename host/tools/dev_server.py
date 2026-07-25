@@ -30,6 +30,8 @@ FIXTURE_WAV = _fixture_wav()
 UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
 TOKEN = "devtoken"
 LAST_POST = {}   # last command received, exposed at /api/lastpost for drag probes
+PREVIEW = {"active": False, "cue_id": "", "playing": False,
+           "position_ms": 0, "duration_ms": 0}   # simulated warp-preview transport
 LOCK = threading.Lock()
 GENERATION = 0   # bumped on every mutating command -> SSE emits show_edited
 # Cue ids the SSE ticker drives with cue_progress. Defaults to the historical
@@ -415,8 +417,20 @@ class H(http.server.SimpleHTTPRequestHandler):
                 # Live warp: ephemeral, no snapshot mutation. Recorded at /api/lastpost.
                 pass
             elif cmd.get("cmd") == "preview_corner_pin":
-                # Preview toggle: no snapshot state in the dev server.
-                pass
+                # Toggle the simulated preview transport (dev-only, for probes).
+                if cmd.get("on"):
+                    PREVIEW.update({"active": True, "cue_id": cmd.get("cue_id", ""),
+                                    "playing": False, "position_ms": 0, "duration_ms": 5000})
+                else:
+                    PREVIEW.update({"active": False, "playing": False, "position_ms": 0})
+            elif cmd.get("cmd") == "preview_play":
+                PREVIEW["playing"] = True
+            elif cmd.get("cmd") == "preview_pause":
+                PREVIEW["playing"] = False
+            elif cmd.get("cmd") == "preview_seek":
+                PREVIEW["position_ms"] = cmd.get("position_ms", 0)
+            elif cmd.get("cmd") == "preview_state":
+                resp["data"] = dict(PREVIEW)
             elif cmd.get("cmd") == "_sse_live":
                 # Dev-only: like _set_live but WITHOUT bumping GENERATION, so the
                 # app never refetches the snapshot and the live entry is born
