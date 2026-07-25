@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0
+// Corner-pin / keystone: samples the source through a projective (homography)
+// map. cp_row0/1/2 are the rows of the DEST-uv -> SOURCE-uv matrix; results
+// outside [0,1] render transparent.
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float3 cp_row0;
+uniform float3 cp_row1;
+uniform float3 cp_row2;
+
+sampler_state def_sampler {
+    Filter   = Linear;
+    AddressU = Clamp;
+    AddressV = Clamp;
+};
+
+struct VertData {
+    float4 pos : POSITION;
+    float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+    VertData vert_out;
+    vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+    vert_out.uv  = v_in.uv;
+    return vert_out;
+}
+
+float4 PSCornerPin(VertData v_in) : TARGET
+{
+    float3 h = float3(v_in.uv, 1.0);
+    float u = dot(cp_row0, h);
+    float v = dot(cp_row1, h);
+    float w = dot(cp_row2, h);
+    float2 src = float2(u / w, v / w);
+    if (src.x < 0.0 || src.x > 1.0 || src.y < 0.0 || src.y > 1.0)
+        return float4(0.0, 0.0, 0.0, 0.0);
+    return image.Sample(def_sampler, src);
+}
+
+technique Draw
+{
+    pass
+    {
+        vertex_shader = VSDefault(v_in);
+        pixel_shader  = PSCornerPin(v_in);
+    }
+}

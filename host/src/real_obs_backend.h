@@ -22,6 +22,7 @@ namespace spectra::host {
 // Registers the "spectra_bus" source type (OBS_SOURCE_AUDIO input). Call once
 // from obs_module_load, before any bus is created.
 void register_bus_source();
+void register_cornerpin_filter();
 
 // The only libobs-touching component. Mechanisms validated in the PoC
 // (docs/poc-resultados.md): ffmpeg_source on an output channel, volume ramp,
@@ -79,7 +80,8 @@ public:
 private:
     // inner source -> its private-scene wrapper (scene owns the item; the filter
     // lives on the inner source's filter list).
-    struct Visual { obs_scene* scene{nullptr}; obs_scene_item* item{nullptr}; obs_source* filter{nullptr}; };
+    struct Visual { obs_scene* scene{nullptr}; obs_scene_item* item{nullptr};
+                    obs_source* filter{nullptr}; obs_source* warp{nullptr}; };
     std::map<obs_source*, Visual> visuals_;
     std::map<std::string, std::optional<Ms>> probe_cache_;  // file -> duration; spec: snapshot must not re-probe
 

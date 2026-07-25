@@ -4,12 +4,16 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 
 #include <obs.h>
 #include <obs-module.h>
 #include <obs-frontend-api.h>
+#include <graphics/vec3.h>
 #include <media-io/audio-io.h>
 #include <util/platform.h>
+
+#include <spectra_host/corner_pin.h>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -106,6 +110,7 @@ void RealObsBackend::release_source(SourceHandle h) {
     }
     auto it = visuals_.find(s);
     if (it != visuals_.end()) {
+        if (it->second.warp) obs_source_filter_remove(s, it->second.warp);
         if (it->second.scene) obs_scene_release(it->second.scene);  // drops the item's ref to s
         visuals_.erase(it);
     }
@@ -211,8 +216,110 @@ void RealObsBackend::set_opacity(SourceHandle h, double o) {
     obs_data_release(s);
 }
 
-void RealObsBackend::set_corner_pin(SourceHandle, const CornerPin&) {
-    // Shader filter wired in Task 7. Stub keeps the plugin build linkable.
+namespace {
+// Corner-pin shader filter: warps the source through a homography. The 9 matrix
+// entries ride the source settings as m0..m8; video_render feeds them to the
+// effect as three float3 rows. Identity by default (no visible warp).
+const float kIdentity3[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+
+struct CornerPinFilter {
+    obs_source_t* source{nullptr};
+    gs_effect_t* effect{nullptr};
+    float rows[9]{1, 0, 0, 0, 1, 0, 0, 0, 1};
+};
+
+const char* cp_get_name(void*) { return "Spectra Corner-Pin"; }
+
+void* cp_create(obs_data_t*, obs_source_t* source) {
+    auto* f = new CornerPinFilter();
+    f->source = source;
+    char* path = obs_module_file("shaders/corner_pin.effect");
+    obs_enter_graphics();
+    f->effect = path ? gs_effect_create_from_file(path, nullptr) : nullptr;
+    obs_leave_graphics();
+    bfree(path);
+    return f;
+}
+
+void cp_destroy(void* data) {
+    auto* f = static_cast<CornerPinFilter*>(data);
+    obs_enter_graphics();
+    if (f->effect) gs_effect_destroy(f->effect);
+    obs_leave_graphics();
+    delete f;
+}
+
+void cp_defaults(obs_data_t* s) {
+    for (int i = 0; i < 9; ++i) {
+        char k[8];
+        std::snprintf(k, sizeof k, "m%d", i);
+        obs_data_set_default_double(s, k, kIdentity3[i]);
+    }
+}
+
+void cp_update(void* data, obs_data_t* s) {
+    auto* f = static_cast<CornerPinFilter*>(data);
+    for (int i = 0; i < 9; ++i) {
+        char k[8];
+        std::snprintf(k, sizeof k, "m%d", i);
+        f->rows[i] = static_cast<float>(obs_data_get_double(s, k));
+    }
+}
+
+void cp_render(void* data, gs_effect_t*) {
+    auto* f = static_cast<CornerPinFilter*>(data);
+    if (!f->effect) {
+        obs_source_skip_video_filter(f->source);
+        return;
+    }
+    if (!obs_source_process_filter_begin(f->source, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING))
+        return;
+    struct vec3 r0, r1, r2;
+    vec3_set(&r0, f->rows[0], f->rows[1], f->rows[2]);
+    vec3_set(&r1, f->rows[3], f->rows[4], f->rows[5]);
+    vec3_set(&r2, f->rows[6], f->rows[7], f->rows[8]);
+    gs_effect_set_vec3(gs_effect_get_param_by_name(f->effect, "cp_row0"), &r0);
+    gs_effect_set_vec3(gs_effect_get_param_by_name(f->effect, "cp_row1"), &r1);
+    gs_effect_set_vec3(gs_effect_get_param_by_name(f->effect, "cp_row2"), &r2);
+    obs_source_process_filter_end(f->source, f->effect, 0, 0);
+}
+
+struct obs_source_info g_cornerpin_info;
+}  // namespace
+
+void register_cornerpin_filter() {
+    g_cornerpin_info.id = "spectra_cornerpin";
+    g_cornerpin_info.type = OBS_SOURCE_TYPE_FILTER;
+    g_cornerpin_info.output_flags = OBS_SOURCE_VIDEO;
+    g_cornerpin_info.get_name = cp_get_name;
+    g_cornerpin_info.create = cp_create;
+    g_cornerpin_info.destroy = cp_destroy;
+    g_cornerpin_info.get_defaults = cp_defaults;
+    g_cornerpin_info.update = cp_update;
+    g_cornerpin_info.video_render = cp_render;
+    obs_register_source(&g_cornerpin_info);
+}
+
+void RealObsBackend::set_corner_pin(SourceHandle h, const CornerPin& c) {
+    if (!h) return;
+    obs_source_t* inner = src(h);
+    Visual& v = visuals_[inner];
+    // set_geometry (ordering contract) already created the wrapper; add the warp
+    // filter to the inner source lazily.
+    if (!v.warp) {
+        v.warp = obs_source_create_private("spectra_cornerpin", "spectra_warp", nullptr);
+        obs_source_filter_add(inner, v.warp);
+        obs_source_release(v.warp);   // the filter list keeps its own ref
+    }
+    auto m = corner_pin_sample_matrix(c);   // std::array<float,9>
+    obs_data_t* s = obs_source_get_settings(v.warp);
+    for (int i = 0; i < 9; ++i) {
+        char k[8];
+        std::snprintf(k, sizeof k, "m%d", i);
+        obs_data_set_double(s, k, m[i]);
+    }
+    obs_source_update(v.warp, s);
+    obs_data_release(s);
 }
 
 namespace {

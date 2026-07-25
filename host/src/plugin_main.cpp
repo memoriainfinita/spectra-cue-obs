@@ -94,7 +94,8 @@ static void on_next_hotkey(void*, obs_hotkey_id, obs_hotkey_t*, bool pressed) {
 }
 
 bool obs_module_load(void) {
-    register_bus_source();   // before any bus source can be created
+    register_bus_source();        // before any bus source can be created
+    register_cornerpin_filter();  // corner-pin warp filter for visual cues
     obs_log(LOG_INFO, "spectra host loaded (version %s)", PLUGIN_VERSION);
     return true;
 }
