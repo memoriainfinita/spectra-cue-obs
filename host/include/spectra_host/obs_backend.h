@@ -116,6 +116,10 @@ public:
     virtual SourceHandle create_image_source(const std::string& name, const std::string& file) = 0;
     virtual void set_geometry(SourceHandle, const GeometryParams&) = 0;
     virtual void set_opacity(SourceHandle, double) = 0;
+    // Projective 4-corner warp (spec 2026-07-24). Lazily creates the shader
+    // filter; identity corners disable it. Runs on the engine thread, like
+    // set_geometry. NOT applied inside set_geometry.
+    virtual void set_corner_pin(SourceHandle, const CornerPin&) = 0;
 
     // Bus seam (spec 3b §A, PoC-validated): a bus is a public audio source in a
     // pool channel; members are private sources whose audio reaches the bus via

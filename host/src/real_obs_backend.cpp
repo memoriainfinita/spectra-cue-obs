@@ -211,6 +211,10 @@ void RealObsBackend::set_opacity(SourceHandle h, double o) {
     obs_data_release(s);
 }
 
+void RealObsBackend::set_corner_pin(SourceHandle, const CornerPin&) {
+    // Shader filter wired in Task 7. Stub keeps the plugin build linkable.
+}
+
 namespace {
 const char* bus_get_name(void*) { return "Spectra Bus"; }
 void* bus_create(obs_data_t*, obs_source_t*) { return bzalloc(1); }

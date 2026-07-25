@@ -4,6 +4,8 @@
 
 #include <cmath>
 
+#include "fake_obs_backend.h"
+
 using namespace spectra::host;
 
 namespace {
@@ -44,4 +46,13 @@ TEST_CASE("corner_pin degenerate quad does not crash and stays finite") {
     CornerPin c{{0.5, 0.5}, {0.5, 0.5}, {0.5, 0.5}, {0.5, 0.5}};
     auto m = corner_pin_sample_matrix(c);
     for (float v : m) REQUIRE(std::isfinite(v));
+}
+
+TEST_CASE("fake backend records corner-pin per source") {
+    FakeObsBackend obs;
+    SourceHandle h = obs.create_image_source("img", "f.png");
+    CornerPin c{{0.2, 0.0}, {0.8, 0.0}, {1.0, 1.0}, {0.0, 1.0}};
+    obs.set_corner_pin(h, c);
+    REQUIRE(obs.rec(h)->corner_pin_set);
+    REQUIRE(obs.rec(h)->corner_pin.tr.x == Catch::Approx(0.8));
 }

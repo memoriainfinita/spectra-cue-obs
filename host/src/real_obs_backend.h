@@ -46,6 +46,7 @@ public:
     std::optional<Ms> probe_duration(const std::string& file) override;
     void set_geometry(SourceHandle, const GeometryParams&) override;
     void set_opacity(SourceHandle, double) override;
+    void set_corner_pin(SourceHandle, const CornerPin&) override;
     SourceHandle create_bus(const std::string& name,
                             std::function<void(float, bool)> on_level) override;
     void destroy_bus(SourceHandle) override;

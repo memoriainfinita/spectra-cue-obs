@@ -31,6 +31,8 @@ public:
         GeometryParams geometry{};
         double opacity{1.0};
         bool channel_assigned{false};
+        bool corner_pin_set{false};
+        CornerPin corner_pin{};
         bool is_bus{false};
         std::function<void(float, bool)> on_level;
         bool muted{false};
@@ -113,6 +115,11 @@ public:
         rec(h)->geometry_set = true; rec(h)->geometry = g; rec(h)->opacity = g.opacity;
     }
     void set_opacity(SourceHandle h, double o) override { if (h) rec(h)->opacity = o; }
+    void set_corner_pin(SourceHandle h, const CornerPin& c) override {
+        if (!h) return;
+        rec(h)->corner_pin_set = true;
+        rec(h)->corner_pin = c;
+    }
 
     SourceHandle create_bus(const std::string& name,
                             std::function<void(float, bool)> on_level) override {
