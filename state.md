@@ -478,6 +478,13 @@ plan con gap-check → ejecución inline 6 tasks TDD). Spec/plan en
 - **Known-minor anotado** (sin arreglar): una cue cuyo envelope abre por debajo de 1.0 suena a master
   pleno un tick del engine antes de caer (`start()` escribe el master crudo; el envelope se compone en
   el 1er `update()`). El usuario no reportó clic. Follow-up posible: componer la escritura inicial.
+- **Tras el smoke, el usuario reportó** que con keyframes + fade in/out, el fade-in multiplica bien con
+  el envelope pero el fade-out no aparece al final. Debugging sistemático → **NO es el envelope**: causa
+  raíz verificada = el `fade_out` solo se aplica al parar (`stop()`/panic), nunca en el final natural
+  (`handle_finished` no lo toca); el `fade_in` sí en `start()`. Pre-existente, el envelope lo hizo
+  visible. Verificado offline que al parar el fade-out sí multiplica con el envelope (test faithful
+  1.0→0.5→0.0). Decisión del usuario: auto-aplicar el fade-out antes del final (nuevo slice, ver TODO
+  "Auto fade-out antes del final natural"). Se hará en sesión nueva.
 
 ### 2026-07-25 — Sesión 65: corner-pin / keystone (punto 4 del plan) — HECHO, smoke OK
 
