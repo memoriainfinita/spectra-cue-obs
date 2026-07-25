@@ -96,6 +96,21 @@ public:
     void preview_corner_pin(const std::string& cue_id, bool on);
     void set_corner_pin(const std::string& cue_id, const std::array<double, 8>& corners);
 
+    // Preview transport (spec 2026-07-25): drive the isolated warp-preview
+    // instance so the calibrating surface can be played/paused/scrubbed. No-ops
+    // when no preview is active. Position/duration ride preview_state for the UI.
+    void preview_play();
+    void preview_pause();
+    void preview_seek(Ms position);
+    struct PreviewState {
+        bool active{false};
+        std::string cue_id;
+        bool playing{false};
+        std::optional<Ms> position;
+        std::optional<Ms> duration;
+    };
+    PreviewState preview_state() const;
+
     void update_cue(const Cue& edited);           // live-safe edit (spec §1)
     void remove_cue(const std::string& cue_id);   // stops instances, then erases
 
@@ -216,6 +231,7 @@ private:
     struct Preview {
         std::string cue_id;
         std::unique_ptr<CueInstance> media;
+        bool playing{false};   // false = frozen at the in-point
     };
     Preview preview_;
     void preview_stop();   // tears down preview_ if any

@@ -182,6 +182,17 @@ TEST_CASE("preview_corner_pin on a non-visual cue is a no-op success") {
     REQUIRE(f.engine.live_count("c1") == 0);   // no preview started for a non-visual cue
 }
 
+TEST_CASE("preview transport commands dispatch; preview_state returns data") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    REQUIRE(apply_command(f.ctx, {{"cmd", "preview_play"}}).ok);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "preview_pause"}}).ok);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "preview_seek"}, {"position_ms", 500}}).ok);
+    CommandResult r = apply_command(f.ctx, {{"cmd", "preview_state"}});
+    REQUIRE(r.ok);
+    REQUIRE(r.data.value("active", true) == false);   // no preview running in this fixture
+}
+
 TEST_CASE("go and panic are accepted") {
     EngineFixture f;
     f.engine.load_show(two_cue_show());

@@ -67,3 +67,44 @@ TEST_CASE("preview is skipped when the cue is already live", "[corner_pin]") {
     r.engine.preview_corner_pin(id, true);
     REQUIRE(r.type->last->starts == starts_before);   // no new preview instance
 }
+
+TEST_CASE("preview starts frozen; state reports it", "[corner_pin]") {
+    Rig r; auto id = r.cue_id();
+    r.type->instance_duration = Ms{5000};
+    r.engine.preview_corner_pin(id, true);
+    r.type->last->media_pos_v = Ms{1200};
+    auto s = r.engine.preview_state();
+    REQUIRE(s.active);
+    REQUIRE(s.cue_id == id);
+    REQUIRE_FALSE(s.playing);              // frozen at the in-point
+    REQUIRE(s.position == Ms{1200});
+    REQUIRE(s.duration == Ms{5000});
+}
+
+TEST_CASE("preview play/pause drive the instance and the playing flag", "[corner_pin]") {
+    Rig r; auto id = r.cue_id();
+    r.engine.preview_corner_pin(id, true);
+    int paused_after_freeze = r.type->last->pauses;   // freeze already paused once
+    r.engine.preview_play();
+    REQUIRE(r.type->last->resumes == 1);
+    REQUIRE(r.engine.preview_state().playing);
+    r.engine.preview_pause();
+    REQUIRE(r.type->last->pauses == paused_after_freeze + 1);
+    REQUIRE_FALSE(r.engine.preview_state().playing);
+}
+
+TEST_CASE("preview seek reaches the instance", "[corner_pin]") {
+    Rig r; auto id = r.cue_id();
+    r.engine.preview_corner_pin(id, true);
+    r.engine.preview_seek(Ms{2500});
+    REQUIRE(r.type->last->seeks.size() == 1);
+    REQUIRE(r.type->last->seeks[0] == Ms{2500});
+}
+
+TEST_CASE("preview transport is inert with no preview active", "[corner_pin]") {
+    Rig r;
+    r.engine.preview_play();
+    r.engine.preview_pause();
+    r.engine.preview_seek(Ms{100});
+    REQUIRE_FALSE(r.engine.preview_state().active);
+}

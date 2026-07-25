@@ -772,6 +772,7 @@ void Engine::seek(const std::string& cue_id, Ms position) {
 void Engine::preview_stop() {
     if (preview_.media) { preview_.media->stop(); preview_.media.reset(); }
     preview_.cue_id.clear();
+    preview_.playing = false;
 }
 
 void Engine::preview_corner_pin(const std::string& cue_id, bool on) {
@@ -793,6 +794,33 @@ void Engine::set_corner_pin(const std::string& cue_id, const std::array<double, 
     if (preview_.media && preview_.cue_id == cue_id) preview_.media->set_corner_pin(corners);
     for (auto& l : live_of(cue_id))
         if (l->media) l->media->set_corner_pin(corners);
+}
+
+void Engine::preview_play() {
+    if (!preview_.media) return;
+    preview_.media->resume();
+    preview_.playing = true;
+}
+
+void Engine::preview_pause() {
+    if (!preview_.media) return;
+    preview_.media->pause();
+    preview_.playing = false;
+}
+
+void Engine::preview_seek(Ms position) {
+    if (preview_.media) preview_.media->seek(position);
+}
+
+Engine::PreviewState Engine::preview_state() const {
+    PreviewState s;
+    if (!preview_.media) return s;   // active=false
+    s.active = true;
+    s.cue_id = preview_.cue_id;
+    s.playing = preview_.playing;
+    s.position = preview_.media->media_position();
+    s.duration = preview_.media->duration();
+    return s;
 }
 
 std::size_t Engine::live_count(const std::string& cue_id) const {

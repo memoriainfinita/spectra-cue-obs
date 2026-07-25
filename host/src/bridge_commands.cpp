@@ -168,6 +168,20 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             engine.set_corner_pin(id, corners);
             return {true, {}};
         }
+        if (cmd == "preview_play") { engine.preview_play(); return {true, {}}; }
+        if (cmd == "preview_pause") { engine.preview_pause(); return {true, {}}; }
+        if (cmd == "preview_seek") {
+            engine.preview_seek(spectra::Ms{body.value("position_ms", 0)});
+            return {true, {}};
+        }
+        if (cmd == "preview_state") {
+            auto s = engine.preview_state();
+            CommandResult r{true, {}};
+            r.data = {{"active", s.active}, {"cue_id", s.cue_id}, {"playing", s.playing}};
+            if (s.position) r.data["position_ms"] = s.position->count();
+            if (s.duration) r.data["duration_ms"] = s.duration->count();
+            return r;
+        }
         if (cmd == "add_cue") {
             std::string type = body.value("type", std::string());
             if (type.empty()) return {false, "missing type"};
