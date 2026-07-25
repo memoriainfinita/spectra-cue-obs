@@ -193,3 +193,23 @@ TEST_CASE("loop with a finite count and no region folds into play_count") {
     REQUIRE(r.play_count == 0);
     REQUIRE(r.loop_count == 3);
 }
+
+TEST_CASE("audio_params parses and sorts the volume envelope") {
+    Cue c = Cue::make("4", "audio");
+    c.target = "a.wav";
+    c.params = {{"volume_envelope", {{2000, 0.5}, {0, 1.0}, {1000, -0.3}, {3000, 2.0}}}};
+    auto p = audio_params_from_cue(c);
+    REQUIRE(p.volume_envelope.size() == 4);
+    REQUIRE(p.volume_envelope[0].pos == Ms{0});
+    REQUIRE(p.volume_envelope[1].pos == Ms{1000});
+    REQUIRE(p.volume_envelope[1].level == Catch::Approx(0.0));   // -0.3 clamped
+    REQUIRE(p.volume_envelope[3].level == Catch::Approx(1.0));   // 2.0 clamped
+}
+
+TEST_CASE("audio_params: no envelope key -> empty") {
+    Cue c = Cue::make("5", "audio");
+    c.target = "a.wav";
+    c.params = {{"volume", 1.0}};
+    auto p = audio_params_from_cue(c);
+    REQUIRE(p.volume_envelope.empty());
+}

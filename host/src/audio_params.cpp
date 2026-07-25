@@ -60,6 +60,18 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
         p.play_count = p.loop_count;
         p.loop_count = 0;
     }
+    if (j.contains("volume_envelope") && j["volume_envelope"].is_array()) {
+        for (const auto& pt : j["volume_envelope"]) {
+            if (!pt.is_array() || pt.size() < 2) continue;
+            long long ms = pt[0].get<long long>();
+            double lv = pt[1].get<double>();
+            if (ms < 0) ms = 0;
+            lv = lv < 0.0 ? 0.0 : lv > 1.0 ? 1.0 : lv;
+            p.volume_envelope.push_back(EnvPoint{Ms{ms}, lv});
+        }
+        std::sort(p.volume_envelope.begin(), p.volume_envelope.end(),
+                  [](const EnvPoint& a, const EnvPoint& b) { return a.pos < b.pos; });
+    }
     return p;
 }
 

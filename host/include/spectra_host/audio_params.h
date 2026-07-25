@@ -7,6 +7,7 @@
 
 #include <spectra/cue.h>
 #include <spectra/show.h>   // kMainBusId
+#include <spectra_host/envelope.h>
 #include <spectra_host/obs_backend.h>
 
 namespace spectra::host {
@@ -37,6 +38,9 @@ struct AudioParams {
     // Finite loop-region repeats. 0 = infinite (vamp until devamp). Only honored
     // with play_count == 0 and an explicit region (loop_start && loop_end).
     int loop_count{0};
+    // Volume automation, absolute file ms, 0..1 multiplier of the master
+    // (spec 2026-07-25). Empty = flat unity. Sorted by pos ascending.
+    std::vector<EnvPoint> volume_envelope;
 };
 
 AudioParams audio_params_from_cue(const spectra::Cue& cue);
