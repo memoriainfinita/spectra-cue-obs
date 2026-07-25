@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <spectra_host/channel_pool.h>
+#include <spectra_host/envelope.h>
 #include <spectra_host/fade_ramp.h>
 #include <spectra_host/obs_backend.h>
 
@@ -178,11 +179,21 @@ public:
                 if (on_finished_) on_finished_();
             }
         }
-        if (!vol_.active()) return;
-        double v = vol_.advance(engine_now);
-        if (!buses_.empty()) obs_.set_source_master(handle_, static_cast<float>(v));
-        else obs_.set_volume(handle_, static_cast<float>(v));
-        last_volume_ = v;
+        // Base volume = the fade output while a fade runs, else the last set
+        // master. The envelope (file-time) multiplies it each tick, so with no
+        // fade the gain still tracks the moving position. last_volume_ holds the
+        // BASE (pre-envelope), which is what a later fade_to ramps from.
+        // fadeTick is sampled BEFORE advance(): advance() clears active_ on the
+        // finishing tick, and that tick must still write the fade's final value.
+        bool fadeTick = vol_.active();
+        double base = last_volume_;
+        if (fadeTick) { base = vol_.advance(engine_now); last_volume_ = base; }
+        if (!fadeTick && envelope_.empty()) return;   // no fade this tick, no envelope
+        double g = base;
+        if (!envelope_.empty())
+            g = base * envelope_gain(envelope_, obs_.media_time(handle_).value_or(Ms{0}));
+        if (!buses_.empty()) obs_.set_source_master(handle_, static_cast<float>(g));
+        else obs_.set_volume(handle_, static_cast<float>(g));
     }
 
 private:
@@ -208,6 +219,7 @@ private:
     bool region_armed_{true}; // crossing detector armed (last poll was in-region)
     Ms region_consumed_{0};   // file-time of the closed region passes (monotonic progress)
     bool finite_loop_{false}; // an explicit region with a finite loop_count
+    std::vector<EnvPoint> envelope_;   // volume automation over file ms (empty = none)
 
     // Derive the loop region from the settings (absolute file ms). Defaults:
     // start = in-point, end = out (or 0 if none). Clamp into [in, out], and an

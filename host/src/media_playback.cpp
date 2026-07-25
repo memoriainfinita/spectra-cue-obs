@@ -53,6 +53,7 @@ bool MediaPlayback::create(const std::string& name, const MediaSettings& s,
     if (!handle_) { pool_->release(channel_); channel_ = -1; return false; }
     start_ms_ = s.start_ms;
     setup_region(s);
+    envelope_ = s.volume_envelope;
     return true;
 }
 
@@ -65,6 +66,7 @@ bool MediaPlayback::create_for_bus(const std::string& name, const MediaSettings&
     handle_ = obs_.create_media_source(name, s, std::move(ended));
     start_ms_ = s.start_ms;
     setup_region(s);
+    envelope_ = s.volume_envelope;
     return static_cast<bool>(handle_);
 }
 

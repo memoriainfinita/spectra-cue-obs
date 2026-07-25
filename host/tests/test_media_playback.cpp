@@ -618,3 +618,52 @@ TEST_CASE("loop_count 0 keeps the region infinite (regression)", "[media_playbac
     }
     REQUIRE(mp.vamping());
 }
+
+TEST_CASE("envelope multiplies the master gain at the media position", "[media_playback]") {
+    FakeObsBackend obs;
+    obs.probe_table["x"] = Ms{2000};
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "x"; s.play_count = 1;
+    s.volume_envelope = {{Ms{0}, 1.0}, {Ms{1000}, 0.0}};   // ramp 1 -> 0 over 1s
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(0.8f);
+    obs.rec(mp.handle())->time = Ms{500};                  // mid ramp -> env 0.5
+    mp.update(Ms{0});
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.4f).margin(0.001));  // 0.8 * 0.5
+}
+
+TEST_CASE("no envelope: update does not rewrite gain without a fade", "[media_playback]") {
+    FakeObsBackend obs;
+    obs.probe_table["x"] = Ms{2000};
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "x"; s.play_count = 1;                        // no volume_envelope
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(0.7f);
+    obs.rec(mp.handle())->master = 0.9f;                   // sentinel
+    mp.update(Ms{0});
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.9f).margin(0.001));  // untouched
+}
+
+TEST_CASE("no envelope: a completing fade still writes its final value", "[media_playback]") {
+    // Regression guard: the finishing tick clears vol_.active() inside advance(),
+    // but the fade's endpoint must still be written (fade-out must reach 0).
+    FakeObsBackend obs;
+    obs.probe_table["x"] = Ms{2000};
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "x"; s.play_count = 1;                        // no volume_envelope
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    mp.arm_volume_fade(1.0f, 0.0f, spectra::Curve{}, Ms{100});   // fade to silence
+    mp.update(Ms{0});
+    mp.update(Ms{100});                                    // completes exactly at the end
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.0f).margin(0.001));
+}
