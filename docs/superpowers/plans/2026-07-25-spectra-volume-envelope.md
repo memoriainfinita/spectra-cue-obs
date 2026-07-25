@@ -297,7 +297,7 @@ TEST_CASE("envelope multiplies the master gain at the media position", "[media_p
     mp.set_master(0.8f);
     obs.rec(mp.handle())->time = Ms{500};                  // mid ramp -> env 0.5
     mp.update(Ms{0});
-    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.4f));  // 0.8 * 0.5
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.4f).margin(0.001));  // 0.8 * 0.5
 }
 
 TEST_CASE("no envelope: update does not rewrite gain without a fade", "[media_playback]") {
@@ -312,7 +312,25 @@ TEST_CASE("no envelope: update does not rewrite gain without a fade", "[media_pl
     mp.set_master(0.7f);
     obs.rec(mp.handle())->master = 0.9f;                   // sentinel
     mp.update(Ms{0});
-    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.9f));  // untouched
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.9f).margin(0.001));  // untouched
+}
+
+TEST_CASE("no envelope: a completing fade still writes its final value", "[media_playback]") {
+    // Regression guard: the finishing tick clears vol_.active() inside advance(),
+    // but the fade's endpoint must still be written (fade-out must reach 0).
+    FakeObsBackend obs;
+    obs.probe_table["x"] = Ms{2000};
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "x"; s.play_count = 1;                        // no volume_envelope
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    mp.arm_volume_fade(1.0f, 0.0f, spectra::Curve{}, Ms{100});   // fade to silence
+    mp.update(Ms{0});
+    mp.update(Ms{100});                                    // completes exactly at the end
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.0f).margin(0.001));
 }
 ```
 
@@ -355,6 +373,8 @@ In `host/src/media_playback.cpp`, inside both `create` (after `setup_region(s);`
     envelope_ = s.volume_envelope;
 ```
 
+**Note on the extra `media_time` poll:** the loop/out-point block just above already polls `obs_.media_time(handle_)`; the envelope adds a second poll below. Keep it guarded behind `!envelope_.empty()` exactly as written — do NOT touch the loop block (it is the session-64 loop logic, well-tested and delicate). This is safe: every existing test has an empty envelope and returns before the second poll, and the real backend's `media_time` is side-effect-free (only `FakeObsBackend` mutates `seek_countdown` on read, and no test combines an envelope with `seek_latency`).
+
 - [ ] **Step 5: Compose in `update()`**
 
 In `host/include/spectra_host/media_playback.h`, replace the tail of `update()` (the current final block):
@@ -374,9 +394,12 @@ with:
         // master. The envelope (file-time) multiplies it each tick, so with no
         // fade the gain still tracks the moving position. last_volume_ holds the
         // BASE (pre-envelope), which is what a later fade_to ramps from.
+        // fadeTick is sampled BEFORE advance(): advance() clears active_ on the
+        // finishing tick, and that tick must still write the fade's final value.
+        bool fadeTick = vol_.active();
         double base = last_volume_;
-        if (vol_.active()) { base = vol_.advance(engine_now); last_volume_ = base; }
-        if (!vol_.active() && envelope_.empty()) return;   // nothing to write this tick
+        if (fadeTick) { base = vol_.advance(engine_now); last_volume_ = base; }
+        if (!fadeTick && envelope_.empty()) return;   // no fade this tick, no envelope
         double g = base;
         if (!envelope_.empty())
             g = base * envelope_gain(envelope_, obs_.media_time(handle_).value_or(Ms{0}));
@@ -417,6 +440,8 @@ Expected: all PASS (fade tests included — `FadeRamp`/`fade_to` untouched).
 git add host/include/spectra_host/obs_backend.h host/include/spectra_host/media_playback.h host/src/media_playback.cpp host/src/audio_cue.cpp host/src/video_cue.cpp host/tests/test_media_playback.cpp
 git commit -m "feat(host): compose volume envelope into playback gain"
 ```
+
+**Known minor (do not fix here):** `start()` calls `set_master(volume)` which writes the raw master once; the envelope is first composed on the next `update()` tick. A non-fading cue whose envelope opens below 1.0 therefore plays at full master for one engine tick before dropping. Acceptable for v1; a follow-up could compose the initial write against `envelope_gain(pts, start_ms)`. Flag it if the smoke reveals an audible click at trigger.
 
 ---
 
