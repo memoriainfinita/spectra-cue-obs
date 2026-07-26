@@ -184,14 +184,26 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
 
-### 2026-07-26 — Sesión 68: mantenimiento de state.md
+### 2026-07-26 — Sesión 68: mantenimiento de state.md + preparación para publicar en GitHub
 
-Sin código. Recorte del state (1614 → 518 líneas) siguiendo el mantenimiento de animus (>400 líneas).
+Sin código. Recorte del state (1614 → 527 líneas) siguiendo el mantenimiento de animus (>400 líneas).
 - History de sesiones 39-61 movida a `.archive/state-history-2026-07.md` (orden inverso, como estaba).
   En state.md quedan las sesiones 62-67 (contexto vivo del "Plan de trabajo" de s62).
 - TODO reorganizado en "Abierto" (ítems `[ ]` vivos, con detalle) y "Cerrado" (cada `[x]` a una línea
   con puntero a sesión/commit; el detalle vive en History/archivo). Sin pérdida de trazabilidad.
 - Entrada `[ ]` obsoleta de corner-pin marcada cerrada (se hizo en s65).
+
+Preparación para publicar en GitHub (repaso completo, `superpowers`: brainstorming → spec con
+gap-check → plan con gap-check → ejecución inline 3 tasks). Decisiones del usuario: nombre público
+`spectra-obs`, docs públicas en inglés, `state.md` se queda en git (transparencia del proceso).
+- README.md nuevo (inglés): portada, features, layout, build (con deps de OBS desde `buildspec.json`),
+  install, contributing, license.
+- `docs/` y `poc/` (plantilla OBS) fuera del tracking (`git rm --cached` + `.gitignore`); siguen en
+  disco, `poc/.deps` intacto → build local sin cambios. Spec/plan del trabajo en `docs/superpowers/`
+  (ahora privado).
+- Árbol público resultante: `README.md` · `LICENSE` · `core/` · `host/` · `tools/` · `state.md` ·
+  `.gitignore`. No se ejecutó `git push` (publicación futura); historial no reescrito.
+- Commits: `4ac22d0` (trim state.md), `5305eb1` (README), `9610655` (privatizar docs/poc).
 
 ### 2026-07-26 — Sesión 67: auto fade-out antes del final natural — HECHO, smoke OK
 
