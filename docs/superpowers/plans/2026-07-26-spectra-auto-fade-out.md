@@ -116,8 +116,8 @@ inline double fadeout_gain(long long remaining, long long window,
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cmake --build host/build --config Debug && host/build/Debug/spectra-host-tests.exe "[fadeout]" "fadeout_gain*"`
-Expected: PASS (4 cases). If the tag filter matches nothing, run the four case names or the full suite.
+Run: `cmake --build host/build --config Debug && host/build/Debug/spectra-host-tests.exe "fadeout_gain*"`
+Expected: PASS (4 cases; the `*` wildcard matches the four `fadeout_gain ...` case names).
 
 - [ ] **Step 5: Commit**
 
@@ -276,12 +276,14 @@ Expected: FAIL to compile — `fadeout_factor` and the new settings members do n
 
 - [ ] **Step 4: Implement the factor and the gain fix**
 
-In `host/include/spectra_host/media_playback.h`, add the include:
+In `host/include/spectra_host/media_playback.h`, add the `fadeout.h` include next to the existing `envelope.h` include (`fade_ramp.h` and `obs_backend.h` are already included):
 
 ```cpp
+#include <spectra_host/channel_pool.h>
 #include <spectra_host/envelope.h>
 #include <spectra_host/fadeout.h>
 #include <spectra_host/fade_ramp.h>
+#include <spectra_host/obs_backend.h>
 ```
 
 In `create()` and `create_for_bus()`, next to `envelope_ = s.volume_envelope;`, add:
@@ -481,15 +483,12 @@ In `start()`, next to `s.volume_envelope = params_.volume_envelope;`:
         s.natural_end_ms = file_end_;
 ```
 
-In `AudioCueType::create_instance`, probe the base and pass it. Find the `return std::make_unique<AudioCueInstance>(...)` call and add the `file_end` argument in the same position as the ctor (after `pass_ms`, before `callbacks`). Compute it just above the return:
+In `AudioCueType::create_instance`, `base` is already probed (`auto base = obs_.probe_duration(p.file);`, line ~169). Reuse it as `file_end` — do not re-probe. Change the existing return (currently `std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur, pass, std::move(callbacks), startable)`) to insert `base` between `pass` and `std::move(callbacks)`:
 
 ```cpp
-    auto file_end = obs_.probe_duration(p.file);
     return std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur, pass,
-                                              file_end, std::move(callbacks), startable);
+                                              base, std::move(callbacks), startable);
 ```
-
-(Use the existing local names for `dur`/`pass`/`startable` in that function; if they differ, keep them and only insert `file_end` in the ctor-matching position.)
 
 - [ ] **Step 5: Run tests to verify they pass**
 
