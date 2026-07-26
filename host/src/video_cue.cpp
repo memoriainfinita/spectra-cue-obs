@@ -21,10 +21,10 @@ class VideoCueInstance : public spectra::CueInstance {
 public:
     VideoCueInstance(ObsBackend& obs, ChannelPool& pool, BusManager& buses, AudioParams aparams,
                      GeometryParams geom, std::optional<Ms> duration, std::optional<Ms> pass_ms,
-                     spectra::CueTypeCallbacks cb, bool startable)
+                     std::optional<Ms> file_end, spectra::CueTypeCallbacks cb, bool startable)
         : obs_(obs), mp_(obs, pool), buses_(buses), aparams_(std::move(aparams)), geom_(geom),
-          duration_(duration), pass_ms_(pass_ms), cb_(std::move(cb)), last_opacity_(geom.opacity),
-          startable_(startable) {}
+          duration_(duration), pass_ms_(pass_ms), file_end_(file_end), cb_(std::move(cb)),
+          last_opacity_(geom.opacity), startable_(startable) {}
 
     ~VideoCueInstance() override { mp_.stop(); }
 
@@ -40,6 +40,9 @@ public:
         s.out_ms = aparams_.media_out;
         s.loop_count = aparams_.loop_count;
         s.volume_envelope = aparams_.volume_envelope;
+        s.fade_out_ms = aparams_.fade_out ? aparams_.fade_out->duration : Ms{0};
+        s.fade_out_curve = aparams_.fade_out ? aparams_.fade_out->curve : spectra::Curve{};
+        s.natural_end_ms = file_end_;
         // Native gapless loop only when infinite, no in-point, no loop region and
         // no out: any of those needs the host to drive the loop by position.
         s.looping = aparams_.play_count == 0 && aparams_.media_in == Ms{0} &&
@@ -113,10 +116,14 @@ public:
 
     void update(Ms now) override {
         mp_.update(now);
-        if (!paused_ && opacity_fade_.active()) {
-            double o = opacity_fade_.advance(now);
-            obs_.set_opacity(mp_.handle(), o);
-            last_opacity_ = o;
+        if (!paused_) {
+            double base_op = last_opacity_;
+            if (opacity_fade_.active()) { base_op = opacity_fade_.advance(now); last_opacity_ = base_op; }
+            double shown = base_op * mp_.fadeout_factor();
+            if (shown != last_shown_opacity_) {
+                obs_.set_opacity(mp_.handle(), shown);
+                last_shown_opacity_ = shown;
+            }
         }
         if (!paused_ && cb_.on_progress) {
             if (auto pos = mp_.media_time()) {
@@ -153,6 +160,8 @@ private:
     GeometryParams geom_;
     std::optional<Ms> duration_;
     std::optional<Ms> pass_ms_;   // one-pass window (for per-pass progress on an infinite loop)
+    std::optional<Ms> file_end_;         // probed base duration (file-end anchor)
+    double last_shown_opacity_{-1.0};    // last opacity written (sentinel forces first write)
     spectra::CueTypeCallbacks cb_;
     bool paused_{false};
     double last_opacity_{1.0};
@@ -221,7 +230,7 @@ std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
         pass = *p.loop_end - *p.loop_start;
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
     return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur, pass,
-                                              std::move(callbacks), startable);
+                                              base, std::move(callbacks), startable);
 }
 
 }  // namespace spectra::host

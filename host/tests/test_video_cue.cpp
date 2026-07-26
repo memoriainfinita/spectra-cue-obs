@@ -201,3 +201,22 @@ TEST_CASE("video finite loop_count progress is monotonic") {
     for (size_t i = 1; i < ps.size(); ++i) REQUIRE(ps[i] >= ps[i - 1] - 0.001);
     REQUIRE(ps.back() == Catch::Approx(1.0).margin(0.02));
 }
+
+TEST_CASE("video opacity couples with the auto fade-out near the end") {
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    f.obs.probe_table["v.mp4"] = std::chrono::milliseconds{5000};
+    spectra::Cue c = spectra::Cue::make("1", "video");
+    c.target = "v.mp4";
+    c.params = {{"opacity", 1.0}};
+    c.fade_out = spectra::FadeSpec{spectra::Ms{1000}, {}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    auto* m = f.member();
+    m->time = std::chrono::milliseconds{4500};        // 500 before the file end, half the window
+    inst->update(std::chrono::milliseconds{0});
+    REQUIRE(m->opacity == Catch::Approx(0.5).margin(0.02));   // 1.0 * 0.5
+    m->time = std::chrono::milliseconds{1000};        // seek back out of the window
+    inst->update(std::chrono::milliseconds{10});
+    REQUIRE(m->opacity == Catch::Approx(1.0).margin(0.02));   // restored
+}
