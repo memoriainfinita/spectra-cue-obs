@@ -81,8 +81,7 @@ Close OBS first (the DLL is locked while OBS runs). Copy into
 
 ## Contributing
 
-Issues and pull requests are welcome. Build from source following the sections above. Note that the
-detailed design and process documents are kept private and are not part of this repository.
+Issues and pull requests are welcome. Build from source following the sections above.
 
 ## Development notes
 
