@@ -8,6 +8,15 @@
 using namespace spectra;
 using namespace spectra::host;
 
+TEST_CASE("audio_params carries the cue fade_out") {
+    spectra::Cue c = spectra::Cue::make("1", "audio");
+    c.target = "a.wav";
+    c.fade_out = spectra::FadeSpec{spectra::Ms{750}, {}};
+    AudioParams p = audio_params_from_cue(c);
+    REQUIRE(p.fade_out.has_value());
+    REQUIRE(p.fade_out->duration == spectra::Ms{750});
+}
+
 TEST_CASE("audio params parse from cue with defaults") {
     Cue c = Cue::make("1", "audio");
     c.target = "audio/foo.wav";

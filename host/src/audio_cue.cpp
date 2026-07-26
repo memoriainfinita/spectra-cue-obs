@@ -17,9 +17,10 @@ class AudioCueInstance : public spectra::CueInstance {
 public:
     AudioCueInstance(ObsBackend& obs, BusManager& buses, AudioParams params,
                      std::optional<Ms> duration, std::optional<Ms> pass_ms,
+                     std::optional<Ms> file_end,
                      spectra::CueTypeCallbacks cb, bool startable)
         : mp_(obs), buses_(buses), params_(std::move(params)), duration_(duration),
-          pass_ms_(pass_ms), cb_(std::move(cb)), startable_(startable) {}
+          pass_ms_(pass_ms), file_end_(file_end), cb_(std::move(cb)), startable_(startable) {}
 
     ~AudioCueInstance() override { mp_.stop(); }
 
@@ -35,6 +36,9 @@ public:
         s.out_ms = params_.media_out;
         s.loop_count = params_.loop_count;
         s.volume_envelope = params_.volume_envelope;
+        s.fade_out_ms = params_.fade_out ? params_.fade_out->duration : Ms{0};
+        s.fade_out_curve = params_.fade_out ? params_.fade_out->curve : spectra::Curve{};
+        s.natural_end_ms = file_end_;
         // Native gapless loop only when infinite, no in-point, no loop region and
         // no out: any of those needs the host to drive the loop by position.
         s.looping = params_.play_count == 0 && params_.media_in == Ms{0} &&
@@ -123,6 +127,7 @@ private:
     AudioParams params_;
     std::optional<Ms> duration_;
     std::optional<Ms> pass_ms_;   // one-pass window (for per-pass progress on an infinite loop)
+    std::optional<Ms> file_end_;  // probed base duration (file-end anchor)
     spectra::CueTypeCallbacks cb_;
     bool paused_{false};
     bool startable_{true};
@@ -178,7 +183,7 @@ std::unique_ptr<spectra::CueInstance> AudioCueType::create_instance(
         pass = *p.loop_end - *p.loop_start;
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
     return std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur, pass,
-                                              std::move(callbacks), startable);
+                                              base, std::move(callbacks), startable);
 }
 
 }  // namespace spectra::host

@@ -28,6 +28,7 @@ struct AudioParams {
     std::vector<Send> sends;  // multi-bus sends; each with its own linear trim
     float volume{1.0f};       // master: multiplies every send
     std::optional<spectra::FadeSpec> fade_in;
+    std::optional<spectra::FadeSpec> fade_out;
     spectra::Ms media_in{0};   // in-point into the file (spec 3c-3b)
     // Out-point into the file, absolute. Empty = play to the end of the file.
     std::optional<spectra::Ms> media_out{};

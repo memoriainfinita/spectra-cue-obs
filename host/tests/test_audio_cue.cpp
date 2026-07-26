@@ -463,6 +463,19 @@ TEST_CASE("audio descriptor exposes play_count gated on loop off") {
     REQUIRE(type.default_params()["play_count"] == 1);
 }
 
+TEST_CASE("audio cue passes fade_out and the file-end anchor to the media settings") {
+    BusFixture f;
+    AudioCueType type(f.obs, f.buses);
+    f.obs.probe_table["a.wav"] = std::chrono::milliseconds{5000};
+    Cue c = make_audio("a.wav");
+    c.fade_out = spectra::FadeSpec{spectra::Ms{800}, {}};
+    auto inst = type.create_instance(c, {});
+    REQUIRE(inst->start());
+    auto& s = f.member()->settings;
+    REQUIRE(s.fade_out_ms == std::chrono::milliseconds{800});
+    REQUIRE(s.natural_end_ms == std::chrono::milliseconds{5000});
+}
+
 TEST_CASE("finite play_count progress is cumulative, not sawtooth") {
     BusFixture f;
     AudioCueType type(f.obs, f.buses);
