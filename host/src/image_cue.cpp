@@ -3,6 +3,7 @@
 
 #include <spectra_host/corner_pin.h>
 #include <spectra_host/fade_ramp.h>
+#include <spectra_host/fadeout.h>
 #include <spectra_host/geometry_params.h>
 
 #include <array>
@@ -18,9 +19,12 @@ public:
     // No callbacks: the engine drives the image's end via duration_override and
     // an image emits no progress, so the instance has no use for them.
     ImageCueInstance(ObsBackend& obs, ChannelPool& pool, std::string file, GeometryParams geom,
-                     std::optional<spectra::FadeSpec> fade_in)
+                     std::optional<spectra::FadeSpec> fade_in,
+                     std::optional<spectra::FadeSpec> fade_out,
+                     std::optional<spectra::Ms> duration_override)
         : obs_(obs), pool_(pool), file_(std::move(file)), geom_(geom),
-          fade_in_(fade_in), last_opacity_(geom.opacity) {}
+          fade_in_(fade_in), fade_out_(fade_out), duration_override_(duration_override),
+          last_opacity_(geom.opacity) {}
 
     ~ImageCueInstance() override { stop(); }
 
@@ -53,7 +57,7 @@ public:
     }
 
     void pause() override { paused_ = true; }
-    void resume() override { paused_ = false; opacity_fade_.reseat(); }
+    void resume() override { paused_ = false; opacity_fade_.reseat(); have_last_now_ = false; }
     void set_corner_pin(const std::array<double, 8>& c) override {
         geom_.corners = {{c[0], c[1]}, {c[2], c[3]}, {c[4], c[5]}, {c[6], c[7]}};
         if (handle_) obs_.set_corner_pin(handle_, geom_.corners);
@@ -67,10 +71,22 @@ public:
 
     void update(Ms now) override {
         if (paused_ || !handle_) return;
-        if (opacity_fade_.active()) {
-            double o = opacity_fade_.advance(now);
-            obs_.set_opacity(handle_, o);
-            last_opacity_ = o;
+        if (!have_last_now_) { last_now_ = now; have_last_now_ = true; }
+        Ms delta = now - last_now_;
+        last_now_ = now;
+        if (delta < Ms{0}) delta = Ms{0};
+        elapsed_ += delta;
+        double base_op = last_opacity_;
+        if (opacity_fade_.active()) { base_op = opacity_fade_.advance(now); last_opacity_ = base_op; }
+        double fo = 1.0;
+        if (fade_out_ && fade_out_->duration > Ms{0} && duration_override_ && *duration_override_ > Ms{0}) {
+            long long remaining = (*duration_override_ - elapsed_).count();
+            fo = fadeout_gain(remaining, fade_out_->duration.count(), fade_out_->curve);
+        }
+        double shown = base_op * fo;
+        if (shown != last_shown_opacity_) {
+            obs_.set_opacity(handle_, shown);
+            last_shown_opacity_ = shown;
         }
     }
 
@@ -84,6 +100,12 @@ private:
     std::string file_;
     GeometryParams geom_;
     std::optional<spectra::FadeSpec> fade_in_;
+    std::optional<spectra::FadeSpec> fade_out_;
+    std::optional<spectra::Ms> duration_override_;
+    Ms elapsed_{0};
+    Ms last_now_{0};
+    bool have_last_now_{false};
+    double last_shown_opacity_{-1.0};
     int channel_{-1};
     SourceHandle handle_{};
     bool paused_{false};
@@ -124,7 +146,8 @@ bool ImageCueType::validate(const spectra::Cue& cue) const {
 std::unique_ptr<spectra::CueInstance> ImageCueType::create_instance(
     const spectra::Cue& cue, spectra::CueTypeCallbacks) {
     GeometryParams g = geometry_params_from_cue(cue);
-    return std::make_unique<ImageCueInstance>(obs_, pool_, cue.target, g, cue.fade_in);
+    return std::make_unique<ImageCueInstance>(obs_, pool_, cue.target, g, cue.fade_in,
+                                              cue.fade_out, cue.duration_override);
 }
 
 }  // namespace spectra::host
