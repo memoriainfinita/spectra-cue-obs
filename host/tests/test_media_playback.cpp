@@ -650,6 +650,109 @@ TEST_CASE("no envelope: update does not rewrite gain without a fade", "[media_pl
     REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.9f).margin(0.001));  // untouched
 }
 
+TEST_CASE("auto fade-out decays the gain approaching the natural end", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 1; s.out_ms = 4000ms;
+    s.fade_out_ms = 1000ms;                                   // last second fades
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    obs.rec(mp.handle())->master = 0.9f;                      // sentinel: prove a write
+    obs.rec(mp.handle())->time = 3500ms;                      // 500 before out, half the window
+    mp.update(0ms);
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.5f).margin(0.01));  // even with no envelope
+    REQUIRE(mp.fadeout_factor() == Catch::Approx(0.5).margin(0.01));
+}
+
+TEST_CASE("auto fade-out multiplies with the envelope", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 1; s.out_ms = 4000ms; s.fade_out_ms = 1000ms;
+    s.volume_envelope = {{0ms, 0.8}, {10000ms, 0.8}};         // flat 0.8
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    obs.rec(mp.handle())->time = 3500ms;                      // factor 0.5
+    mp.update(0ms);
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.4f).margin(0.01));  // 0.8 * 0.5
+}
+
+TEST_CASE("auto fade-out does not fire on an infinite loop", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;                       // infinite, no region
+    s.natural_end_ms = 4000ms; s.fade_out_ms = 1000ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    obs.rec(mp.handle())->master = 0.9f;                      // sentinel
+    obs.rec(mp.handle())->time = 3500ms;
+    mp.update(0ms);
+    REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.9f).margin(0.01));  // untouched
+    REQUIRE(mp.fadeout_factor() == Catch::Approx(1.0));
+}
+
+TEST_CASE("auto fade-out fires only on the last pass of a finite count", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 2; s.natural_end_ms = 1000ms; s.fade_out_ms = 200ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    auto h = mp.handle();
+    obs.rec(h)->time = 900ms;                                 // inside the last-100ms window
+    mp.update(0ms);
+    REQUIRE(mp.fadeout_factor() == Catch::Approx(1.0));       // pass 1: not the last pass
+    obs.end_media(h); mp.update(0ms);                         // pass 1 ends -> restart, plays_done 1
+    obs.rec(h)->time = 900ms;
+    mp.update(0ms);
+    REQUIRE(mp.fadeout_factor() == Catch::Approx(0.5).margin(0.01));  // last pass: fading
+}
+
+TEST_CASE("auto fade-out fires on the devamped tail", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.out_ms = 9000ms;
+    s.fade_out_ms = 1000ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    auto h = mp.handle();
+    REQUIRE(mp.fadeout_factor() == Catch::Approx(1.0));       // vamping: no fade yet (factor stale=1)
+    mp.devamp();
+    obs.rec(h)->time = 8500ms;                                // 500 before out, half the window
+    mp.update(0ms);
+    REQUIRE(mp.fadeout_factor() == Catch::Approx(0.5).margin(0.01));
+}
+
+TEST_CASE("auto fade-out restores full gain after seeking back out of the window", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 1; s.out_ms = 4000ms; s.fade_out_ms = 1000ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    auto h = mp.handle();
+    obs.rec(h)->time = 3500ms; mp.update(0ms);                // in window -> 0.5
+    REQUIRE(obs.rec(h)->master == Catch::Approx(0.5f).margin(0.01));
+    obs.rec(h)->time = 1000ms; mp.update(0ms);                // back out of window
+    REQUIRE(obs.rec(h)->master == Catch::Approx(1.0f).margin(0.01));  // restored
+}
+
 TEST_CASE("no envelope: a completing fade still writes its final value", "[media_playback]") {
     // Regression guard: the finishing tick clears vol_.active() inside advance(),
     // but the fade's endpoint must still be written (fade-out must reach 0).

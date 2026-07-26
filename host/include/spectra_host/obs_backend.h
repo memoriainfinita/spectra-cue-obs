@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <spectra/clock.h>  // spectra::Ms
+#include <spectra/curve.h>
 #include <spectra_host/envelope.h>
 
 namespace spectra::host {
@@ -36,6 +37,11 @@ struct MediaSettings {
     std::optional<spectra::Ms> out_ms{};
     int loop_count{0};   // finite loop-region repeats; 0 = infinite (spec 2026-07-23)
     std::vector<EnvPoint> volume_envelope;   // 0..1 gain multiplier over file ms
+    // Auto fade-out before the natural end (spec 2026-07-26). duration 0 = none.
+    // Anchor in file-time = out_ms if set, else natural_end_ms (probed file end).
+    spectra::Ms fade_out_ms{0};
+    spectra::Curve fade_out_curve{};
+    std::optional<spectra::Ms> natural_end_ms{};
 };
 
 enum class Anchor {

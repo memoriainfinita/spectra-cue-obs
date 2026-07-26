@@ -54,6 +54,10 @@ bool MediaPlayback::create(const std::string& name, const MediaSettings& s,
     start_ms_ = s.start_ms;
     setup_region(s);
     envelope_ = s.volume_envelope;
+    rate_ = s.rate;
+    fade_out_ms_ = s.fade_out_ms;
+    fade_out_curve_ = s.fade_out_curve;
+    natural_end_ = s.natural_end_ms;
     return true;
 }
 
@@ -67,6 +71,10 @@ bool MediaPlayback::create_for_bus(const std::string& name, const MediaSettings&
     start_ms_ = s.start_ms;
     setup_region(s);
     envelope_ = s.volume_envelope;
+    rate_ = s.rate;
+    fade_out_ms_ = s.fade_out_ms;
+    fade_out_curve_ = s.fade_out_curve;
+    natural_end_ = s.natural_end_ms;
     return static_cast<bool>(handle_);
 }
 

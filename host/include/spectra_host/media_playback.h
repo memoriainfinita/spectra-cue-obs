@@ -8,6 +8,7 @@
 
 #include <spectra_host/channel_pool.h>
 #include <spectra_host/envelope.h>
+#include <spectra_host/fadeout.h>
 #include <spectra_host/fade_ramp.h>
 #include <spectra_host/obs_backend.h>
 
@@ -69,6 +70,9 @@ public:
     SourceHandle handle() const { return handle_; }
     int plays_done() const { return plays_done_; }
     bool vamping() const { return vamping_; }
+    // Last auto fade-out multiplier computed in update() (1.0 = not fading).
+    // Video reads it to couple opacity with the fade-out.
+    double fadeout_factor() const { return last_fadeout_factor_; }
     Ms region_consumed() const { return region_consumed_; }
     // Loop/play counting for a surface. total 0 = infinite; 1 = single play.
     int loops_total() const { return play_count_ != 0 ? play_count_ : (finite_loop_ ? loop_count_ : 0); }
@@ -185,13 +189,20 @@ public:
         // BASE (pre-envelope), which is what a later fade_to ramps from.
         // fadeTick is sampled BEFORE advance(): advance() clears active_ on the
         // finishing tick, and that tick must still write the fade's final value.
+        double fo = compute_fadeout_factor();
+        last_fadeout_factor_ = fo;
+        bool below = fo < 1.0;
         bool fadeTick = vol_.active();
         double base = last_volume_;
         if (fadeTick) { base = vol_.advance(engine_now); last_volume_ = base; }
-        if (!fadeTick && envelope_.empty()) return;   // no fade this tick, no envelope
+        // Skip the write only when nothing shapes the gain: no fade, no envelope,
+        // not fading out, and not the tick that returns to full after a seek back.
+        if (!fadeTick && envelope_.empty() && !below && !was_fading_out_) return;
+        was_fading_out_ = below;
         double g = base;
         if (!envelope_.empty())
             g = base * envelope_gain(envelope_, obs_.media_time(handle_).value_or(Ms{0}));
+        g *= fo;
         if (!buses_.empty()) obs_.set_source_master(handle_, static_cast<float>(g));
         else obs_.set_volume(handle_, static_cast<float>(g));
     }
@@ -220,6 +231,12 @@ private:
     Ms region_consumed_{0};   // file-time of the closed region passes (monotonic progress)
     bool finite_loop_{false}; // an explicit region with a finite loop_count
     std::vector<EnvPoint> envelope_;   // volume automation over file ms (empty = none)
+    double rate_{1.0};                 // varispeed; sizes the fade-out window in file-time
+    Ms fade_out_ms_{0};                // auto fade-out duration (wall-clock); 0 = none
+    spectra::Curve fade_out_curve_{};
+    std::optional<Ms> natural_end_{};  // probed file-end anchor (out_ takes priority)
+    double last_fadeout_factor_{1.0};
+    bool was_fading_out_{false};
 
     // Derive the loop region from the settings (absolute file ms). Defaults:
     // start = in-point, end = out (or 0 if none). Clamp into [in, out], and an
@@ -235,6 +252,24 @@ private:
         vamping_ = has_region_;
         loop_count_ = s.loop_count;
         finite_loop_ = has_region_ && s.loop_count >= 1;
+    }
+
+    // Auto fade-out factor at the current position (1.0 when not applicable).
+    // Active only while heading to the true end: single/last finite pass, or a
+    // devamped region tail. Anchor = out_ if set, else the probed file end.
+    double compute_fadeout_factor() {
+        if (fade_out_ms_ <= Ms{0}) return 1.0;
+        std::optional<Ms> anchor = out_ ? out_ : natural_end_;
+        if (!anchor) return 1.0;
+        bool last_finite = play_count_ != 0 && plays_done_ == play_count_ - 1;
+        bool devamped_region = play_count_ == 0 && has_region_ && !vamping_;
+        if (!last_finite && !devamped_region) return 1.0;
+        auto pos = obs_.media_time(handle_);
+        if (!pos) return 1.0;
+        long long window = static_cast<long long>(
+            static_cast<double>(fade_out_ms_.count()) * rate_);
+        long long remaining = (*anchor - *pos).count();
+        return fadeout_gain(remaining, window, fade_out_curve_);
     }
 
     // After a loop jump, re-arm only if the backend already reports a position
