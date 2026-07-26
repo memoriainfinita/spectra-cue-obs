@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-26 (sesión 66)
+last_updated: 2026-07-26 (sesión 67)
 ---
 
 # plugin spectra v0 — State
@@ -407,15 +407,16 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   descartados (se montan en OBS y la OBS cue los muestra/oculta); **Mic aparcado** (su valor era enrutar
   entrada viva a los buses de spectra; retomar solo ante necesidad real). Spec/plan en
   `docs/superpowers/{specs,plans}/2026-07-23-spectra-obs-cue*`. Smoke del usuario OK
-- [ ] **Auto fade-out antes del final natural (decisión del usuario s66, tras el smoke del envelope)** —
-  causa raíz verificada: `fade_out` solo se aplica en `stop()`/panic (`engine.cpp:638`), nunca en el
-  final natural (`handle_finished`, `engine.cpp:577`, no lo toca); el `fade_in` sí se aplica siempre en
-  `start()`. Con keyframes + fade in/out, el inicio multiplica fade-in×env pero el final solo lleva los
-  keyframes. Pre-existente, el envelope lo hizo visible. **Decisión del usuario: auto-aplicar el fade-out
-  antes del final, simétrico al fade-in** (se multiplica con el envelope). Verificado que al PARAR sí
-  funciona (test faithful: steady con envelope → `fade_to(volume,0)` rampa a 0). Bordes a diseñar:
-  loops/duración indefinida (sin final no hay ancla → solo stop/devamp), rate, seek, coordinación con el
-  stop manual, acoplo opacity+volume en vídeo. Pendiente brainstorm→spec→plan. Sin código aún
+- [x] **Auto fade-out antes del final natural (decisión del usuario s66)** — **HECHO s67, smoke OK**
+  ("todo funciona perfectamente"). Multiplicador dirigido por posición (elegido A sobre rampa armada:
+  spectra es seek-heavy y la rampa se rompe bajo scrub). Función pura `fadeout_gain(remaining,window,curve)`
+  = `1 − curve_value(t)`, idéntica al fade del stop. `MediaPlayback::fadeout_factor()` (ancla = out_ o
+  duración base sondeada; solo última pasada finita o cola devampada; ventana `dur×rate`), aplicado en
+  `update()` como `base·env·factor` con arreglo del early-return (`media_playback.h:191` no escribía el
+  gain sin envelope ni rampa) + escritura de restauración tras seek. Audio/vídeo pasan `fade_out`+ancla vía
+  `MediaSettings`; vídeo acopla opacity·factor; imagen usa tiempo-de-engine (`elapsed_` vs `duration_override`,
+  congela en pausa). Core/show_io/dev_server/UI sin tocar. 5 tasks TDD, host 1001 aserciones/247 casos.
+  Spec/plan en `docs/superpowers/{specs,plans}/2026-07-26-spectra-auto-fade-out*`. Ver History s67
 - [ ] **Corner-pin / keystone de una superficie de vídeo (recomendado, `investigacion-hallazgos-3.md` §C/D)** —
   warp de las 4 esquinas para proyección en superficies no perpendiculares. Vía filtro shader
   (`obs-shaderfilter` de exeldro o StreamFX 3D Transform), NO toca el modelo de cue (1 cue = 1 source con
@@ -433,6 +434,40 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-38 (2026-07-01 a 2026-07-12) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-26 — Sesión 67: auto fade-out antes del final natural — HECHO, smoke OK
+
+Slice del hallazgo abierto en s66, ejecutado entero con `superpowers` (brainstorming → spec con gap-check
+→ plan con gap-check → ejecución inline 5 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-26-spectra-auto-fade-out*`. Commits `44c8086`(spec)…`fa00f2d`+deploy.
+
+- **Verificación del hallazgo de s66 (a petición del usuario)**: leído el código real. Confirmado exacto —
+  `fade_out` solo en `stop()`/panic (`engine.cpp:638`), nunca en `handle_finished` (`engine.cpp:577`);
+  `fade_in` siempre al arrancar (`audio_cue.cpp:46`, `video_cue.cpp:74`, `image_cue.cpp:38`). Los handles
+  de la waveform (`waveform.js:351`) sí commitean `fade_out` bien; lo que faltaba era que el motor lo
+  aplicara en el final natural. El envelope solo lo hizo visible.
+- **Decisión de mecanismo (A vs B)**: el usuario pidió "lo mejor para la app". Reexaminado B (rampa armada,
+  más simétrica en código) — se rompe bajo scrub (Active Cues/timeline/preview son de primera clase): al
+  soltar en el 90% arma una rampa de duración completa que se pasa del fin, y arrastrar atrás sigue
+  bajando. **A (multiplicador por posición) elegido**: seek/rate-proof por construcción, compone con el
+  envelope por la misma multiplicación, sin coordinación con el stop.
+- **Gap-checks que evitaron bugs**: (spec) imagen quedaba fuera en silencio — su fin lo programa el engine
+  por `duration_override` con corte duro, mecanismo distinto → incluida con factor en tiempo-de-engine
+  host-only; el early-return de `update()` (`media_playback.h:191`) mataría el fade sin envelope → guarda
+  extendida + escritura de restauración; curva imprecisa → fijada a `1 − curve_value` (idéntica al stop y
+  a lo dibujado). (plan) re-probe redundante del ancla — reusar el `base` ya sondeado en `create_instance`.
+- **Implementación**: función pura `fadeout_gain` (header-only `fadeout.h`); `MediaPlayback::fadeout_factor()`
+  + campos `MediaSettings` (`fade_out_ms`/`fade_out_curve`/`natural_end_ms`) + fix del gain; `AudioParams.fade_out`
+  y wiring de audio/vídeo (pasan fade + ancla file-end); vídeo acopla opacity·factor con escritura on-change;
+  imagen con `elapsed_`/`have_last_now_` (congela en pausa) que funde antes de `duration_override`.
+  **Core, show_io, dev_server y UI sin tocar** (los handles ya existían).
+- **Verificación offline**: host **1001 aserciones / 247 casos PASS** (baseline 960/231; +4 fadeout, +6
+  media_playback, +1 audio_params, +1 audio_cue, +1 video_cue, +3 image_cue), sin regresión. Sin sonda CDP
+  (comportamiento de motor, sin UI nueva).
+- **Deploy**: `spectra-obs.dll` RelWithDebInfo recompilado (5 .cpp modificados confirmados en el build;
+  backup `20260726-135636.bak`), OBS (Steam) cerrado y relanzado limpio.
+- **Smoke del usuario OK**: "todo funciona perfectamente". Los 4 caminos (audio a fin natural funde, stop
+  sigue fundiendo, vídeo funde imagen+sonido, imagen temporizada funde) validados. Slice CERRADO.
 
 ### 2026-07-26 — Sesión 66: envelope de volumen (punto 5, parte de volumen) — HECHO, smoke OK
 
