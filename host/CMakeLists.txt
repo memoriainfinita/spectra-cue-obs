@@ -43,6 +43,7 @@ add_executable(spectra-host-tests
     tests/test_fade_ramp.cpp
     tests/test_media_playback.cpp
     tests/test_envelope.cpp
+    tests/test_fadeout.cpp
     tests/test_geometry_params.cpp
     tests/test_corner_pin.cpp
     tests/test_video_cue.cpp
