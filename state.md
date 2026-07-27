@@ -232,8 +232,9 @@ plan con 2 gap-checks → ejecución inline 7 tasks TDD). Spec/plan en
   `write_app_settings` a `settings.json` vía un `port_writer` que el plugin inyecta en el bridge
   (`set_port_writer`); toma efecto al reiniciar OBS. Verificado end-to-end: loopback→ok+escribe
   settings, IP LAN→403 "local only". Host 1026 aserciones PASS.
-- **Known-minor** (sin arreglar): la IP link-local `169.254.x` (APIPA, adaptador sin DHCP) aparece
-  en la lista aunque nunca es una URL usable. Filtrado en `usable_ipv4` posible follow-up de 1 línea.
+- **Filtro link-local (commit posterior)**: `usable_ipv4` excluye el rango `169.254.0.0/16` (APIPA,
+  adaptador up sin lease DHCP; nunca es URL usable). Verificado en OBS real: el log ya solo lista las
+  IPs reales/virtuales, sin la `169.254`. Host 1026 aserciones PASS.
 
 ### 2026-07-26 — Sesión 68: mantenimiento de state.md + preparación para publicar en GitHub
 
