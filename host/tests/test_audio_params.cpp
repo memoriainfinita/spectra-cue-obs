@@ -211,8 +211,8 @@ TEST_CASE("audio_params parses and sorts the volume envelope") {
     REQUIRE(p.volume_envelope.size() == 4);
     REQUIRE(p.volume_envelope[0].pos == Ms{0});
     REQUIRE(p.volume_envelope[1].pos == Ms{1000});
-    REQUIRE(p.volume_envelope[1].level == Catch::Approx(0.0));   // -0.3 clamped
-    REQUIRE(p.volume_envelope[3].level == Catch::Approx(1.0));   // 2.0 clamped
+    REQUIRE(p.volume_envelope[1].value == Catch::Approx(0.0));   // -0.3 clamped
+    REQUIRE(p.volume_envelope[3].value == Catch::Approx(1.0));   // 2.0 clamped
 }
 
 TEST_CASE("audio_params: no envelope key -> empty") {

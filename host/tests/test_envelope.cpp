@@ -41,3 +41,15 @@ TEST_CASE("envelope_gain: clamps values outside [0,1]", "[envelope]") {
     REQUIRE(envelope_gain(p, Ms{0}) == Catch::Approx(1.0));
     REQUIRE(envelope_gain(p, Ms{1000}) == Catch::Approx(0.0));
 }
+
+TEST_CASE("envelope_interp: no clamp, holds ends, linear middle", "[envelope]") {
+    std::vector<EnvPoint> p{{Ms{0}, -1.0}, {Ms{1000}, 1.0}};
+    REQUIRE(spectra::host::envelope_interp(p, Ms{-10}) == Catch::Approx(-1.0));  // before first
+    REQUIRE(spectra::host::envelope_interp(p, Ms{2000}) == Catch::Approx(1.0));  // after last
+    REQUIRE(spectra::host::envelope_interp(p, Ms{500}) == Catch::Approx(0.0));   // midpoint, no clamp
+}
+
+TEST_CASE("envelope_interp: coincident points, later wins for the following segment", "[envelope]") {
+    std::vector<EnvPoint> p{{Ms{1000}, 0.9}, {Ms{1000}, 0.1}, {Ms{2000}, 0.5}};
+    REQUIRE(spectra::host::envelope_interp(p, Ms{1500}) == Catch::Approx(0.3));  // 0.1 -> 0.5
+}
