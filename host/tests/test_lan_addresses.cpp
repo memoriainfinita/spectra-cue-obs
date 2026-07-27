@@ -4,12 +4,13 @@
 
 using namespace spectra::host;
 
-TEST_CASE("usable_ipv4 keeps up, non-loopback IPv4 in order") {
+TEST_CASE("usable_ipv4 keeps up, non-loopback, non-link-local IPv4 in order") {
     std::vector<NicAddr> nics{
         {"127.0.0.1", true, true, true},     // loopback -> out
         {"192.168.1.50", true, false, true}, // in
         {"10.0.0.9", true, false, false},    // down -> out
         {"fe80::1", false, false, true},     // ipv6 -> out
+        {"169.254.83.107", true, false, true}, // link-local APIPA -> out
         {"192.168.1.51", true, false, true}, // in
     };
     auto out = usable_ipv4(nics);

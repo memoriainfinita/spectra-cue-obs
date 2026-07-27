@@ -5,8 +5,12 @@ namespace spectra::host {
 
 std::vector<std::string> usable_ipv4(const std::vector<NicAddr>& nics) {
     std::vector<std::string> out;
-    for (const auto& n : nics)
+    for (const auto& n : nics) {
+        // 169.254.0.0/16 is link-local (APIPA): the adapter is up but never got a
+        // DHCP lease, so it is never reachable from another device.
+        if (n.ip.rfind("169.254.", 0) == 0) continue;
         if (n.is_ipv4 && !n.is_loopback && n.is_up) out.push_back(n.ip);
+    }
     return out;
 }
 
