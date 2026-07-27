@@ -203,22 +203,51 @@ TEST_CASE("loop with a finite count and no region folds into play_count") {
     REQUIRE(r.loop_count == 3);
 }
 
-TEST_CASE("audio_params parses and sorts the volume envelope") {
+TEST_CASE("automation: parses lanes, clamps by target, sorts") {
     Cue c = Cue::make("4", "audio");
     c.target = "a.wav";
-    c.params = {{"volume_envelope", {{2000, 0.5}, {0, 1.0}, {1000, -0.3}, {3000, 2.0}}}};
+    c.params = {{"automation", {
+        {{"target", "volume"}, {"points", {{2000, 0.5}, {0, 1.0}, {1000, 2.0}}}},
+        {{"target", "pan"},    {"points", {{0, -2.0}, {1000, 0.5}}}}}}};
     auto p = audio_params_from_cue(c);
-    REQUIRE(p.volume_envelope.size() == 4);
-    REQUIRE(p.volume_envelope[0].pos == Ms{0});
-    REQUIRE(p.volume_envelope[1].pos == Ms{1000});
-    REQUIRE(p.volume_envelope[1].value == Catch::Approx(0.0));   // -0.3 clamped
-    REQUIRE(p.volume_envelope[3].value == Catch::Approx(1.0));   // 2.0 clamped
+    auto vol = lane_points(p.automation, "volume");
+    REQUIRE(vol.size() == 3);
+    REQUIRE(vol[0].pos == Ms{0});                  // sorted ascending
+    REQUIRE(vol[1].value == Catch::Approx(1.0));   // 2.0 at pos 1000, clamped to [0,1]
+    REQUIRE(vol[2].pos == Ms{2000});
+    REQUIRE(vol[2].value == Catch::Approx(0.5));
+    auto pan = lane_points(p.automation, "pan");
+    REQUIRE(pan.size() == 2);
+    REQUIRE(pan[0].value == Catch::Approx(-1.0));   // -2.0 clamped to [-1,1]
 }
 
-TEST_CASE("audio_params: no envelope key -> empty") {
+TEST_CASE("automation: duplicate target first wins, unknown ignored") {
+    Cue c = Cue::make("4b", "audio");
+    c.target = "a.wav";
+    c.params = {{"automation", {
+        {{"target", "volume"}, {"points", {{0, 0.3}}}},
+        {{"target", "volume"}, {"points", {{0, 0.9}}}},
+        {{"target", "opacity"}, {"points", {{0, 0.5}}}}}}};
+    auto p = audio_params_from_cue(c);
+    REQUIRE(lane_points(p.automation, "volume").at(0).value == Catch::Approx(0.3));
+    REQUIRE(lane_points(p.automation, "opacity").empty());   // unknown dropped
+}
+
+TEST_CASE("automation: legacy volume_envelope maps to a volume lane") {
+    Cue c = Cue::make("4c", "audio");
+    c.target = "a.wav";
+    c.params = {{"volume_envelope", {{2000, 0.5}, {0, 1.0}, {1000, -0.3}}}};
+    auto p = audio_params_from_cue(c);
+    auto vol = lane_points(p.automation, "volume");
+    REQUIRE(vol.size() == 3);
+    REQUIRE(vol[0].pos == Ms{0});
+    REQUIRE(vol[1].value == Catch::Approx(0.0));   // -0.3 clamped
+}
+
+TEST_CASE("automation: absent -> no lanes") {
     Cue c = Cue::make("5", "audio");
     c.target = "a.wav";
     c.params = {{"volume", 1.0}};
     auto p = audio_params_from_cue(c);
-    REQUIRE(p.volume_envelope.empty());
+    REQUIRE(p.automation.empty());
 }

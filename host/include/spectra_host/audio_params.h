@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <spectra/cue.h>
@@ -17,6 +18,12 @@ constexpr double kMinusInfDb = -96.0;
 struct Send {
     std::string bus{spectra::kMainBusId};
     float level{1.0f};   // linear trim into the bus, 1.0 = unity
+};
+
+// One automation lane: a targeted parameter and its points over file ms.
+struct AutomationLane {
+    std::string target;
+    std::vector<EnvPoint> points;
 };
 
 // Routing left the cue (spec 3b §A): monitoring and the level matrix are bus
@@ -39,12 +46,21 @@ struct AudioParams {
     // Finite loop-region repeats. 0 = infinite (vamp until devamp). Only honored
     // with play_count == 0 and an explicit region (loop_start && loop_end).
     int loop_count{0};
-    // Volume automation, absolute file ms, 0..1 multiplier of the master
-    // (spec 2026-07-25). Empty = flat unity. Sorted by pos ascending.
-    std::vector<EnvPoint> volume_envelope;
+    // Automation lanes (spec 2026-07-27). Each lane targets a parameter; points
+    // are absolute file ms. Empty = no automation. A legacy volume_envelope in
+    // params is read as a volume lane (retrocompat).
+    std::vector<AutomationLane> automation;
 };
 
 AudioParams audio_params_from_cue(const spectra::Cue& cue);
+
+// Registry of automatable targets: {min, max} value range, or nullopt if the
+// target is not known/wired. Future visual targets (opacity, position, scale)
+// join here when implemented.
+std::optional<std::pair<double, double>> automation_target_range(const std::string& target);
+
+// Points of the lane with this target, or empty if absent.
+std::vector<EnvPoint> lane_points(const std::vector<AutomationLane>& lanes, const std::string& target);
 
 // Legacy v1 helpers: params written before buses carried a level matrix.
 // The parser derives the master volume from it; the mask helper stays for

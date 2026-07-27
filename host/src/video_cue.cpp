@@ -39,7 +39,7 @@ public:
         s.loop_end_ms = aparams_.loop_end;
         s.out_ms = aparams_.media_out;
         s.loop_count = aparams_.loop_count;
-        s.volume_envelope = aparams_.volume_envelope;
+        s.volume_envelope = lane_points(aparams_.automation, "volume");
         s.fade_out_ms = aparams_.fade_out ? aparams_.fade_out->duration : Ms{0};
         s.fade_out_curve = aparams_.fade_out ? aparams_.fade_out->curve : spectra::Curve{};
         s.natural_end_ms = file_end_;

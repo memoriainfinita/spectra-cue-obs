@@ -61,19 +61,56 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
         p.play_count = p.loop_count;
         p.loop_count = 0;
     }
-    if (j.contains("volume_envelope") && j["volume_envelope"].is_array()) {
-        for (const auto& pt : j["volume_envelope"]) {
+    // Automation lanes (spec 2026-07-27). One lane per known target (first wins),
+    // unknown targets dropped, points clamped to the target range and sorted.
+    // Legacy volume_envelope (no automation key) is read as a volume lane.
+    auto parse_points = [](const nlohmann::json& arr, double lo, double hi) {
+        std::vector<EnvPoint> pts;
+        for (const auto& pt : arr) {
             if (!pt.is_array() || pt.size() < 2) continue;
             long long ms = pt[0].get<long long>();
-            double lv = pt[1].get<double>();
+            double v = pt[1].get<double>();
             if (ms < 0) ms = 0;
-            lv = lv < 0.0 ? 0.0 : lv > 1.0 ? 1.0 : lv;
-            p.volume_envelope.push_back(EnvPoint{Ms{ms}, lv});
+            v = v < lo ? lo : v > hi ? hi : v;
+            pts.push_back(EnvPoint{Ms{ms}, v});
         }
-        std::sort(p.volume_envelope.begin(), p.volume_envelope.end(),
+        std::sort(pts.begin(), pts.end(),
                   [](const EnvPoint& a, const EnvPoint& b) { return a.pos < b.pos; });
+        return pts;
+    };
+    auto has_lane = [&p](const std::string& t) {
+        for (const auto& l : p.automation) if (l.target == t) return true;
+        return false;
+    };
+    if (j.contains("automation") && j["automation"].is_array()) {
+        for (const auto& lane : j["automation"]) {
+            if (!lane.is_object() || !lane.contains("target") || !lane.contains("points")) continue;
+            std::string target = lane["target"].get<std::string>();
+            auto range = automation_target_range(target);
+            if (!range || has_lane(target)) continue;   // unknown or duplicate
+            p.automation.push_back(
+                AutomationLane{target, parse_points(lane["points"], range->first, range->second)});
+        }
+    } else if (j.contains("volume_envelope") && j["volume_envelope"].is_array()) {
+        auto range = *automation_target_range("volume");
+        p.automation.push_back(
+            AutomationLane{"volume", parse_points(j["volume_envelope"], range.first, range.second)});
     }
     return p;
+}
+
+std::optional<std::pair<double, double>> automation_target_range(const std::string& target) {
+    // Registry of automatable targets. Future visual targets (opacity, position,
+    // scale) join here when wired; for now only audio lanes are live.
+    if (target == "volume") return std::make_pair(0.0, 1.0);
+    if (target == "pan") return std::make_pair(-1.0, 1.0);
+    return std::nullopt;
+}
+
+std::vector<EnvPoint> lane_points(const std::vector<AutomationLane>& lanes,
+                                  const std::string& target) {
+    for (const auto& l : lanes) if (l.target == target) return l.points;
+    return {};
 }
 
 std::uint32_t track_mask_from_levels(const std::vector<std::vector<double>>& levels) {
