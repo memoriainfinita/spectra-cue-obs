@@ -86,6 +86,22 @@ std::string inject_token(std::string html, const std::string& token) {
     return html;
 }
 
+bool command_needs_loopback(const std::string& cmd) {
+    return cmd == "open_show" || cmd == "save_show" ||
+           cmd == "pick_file" || cmd == "import_media";
+}
+
+std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls) {
+    std::string list;
+    for (std::size_t i = 0; i < urls.size(); ++i) {
+        if (i) list += ',';
+        list += '"' + urls[i] + '"';
+    }
+    const std::string ph = "__SPECTRA_LAN_URLS__";
+    if (auto pos = html.find(ph); pos != std::string::npos) html.replace(pos, ph.size(), list);
+    return html;
+}
+
 std::string http_response(int status, const std::string& content_type, const std::string& body) {
     const char* text = status == 200 ? "OK"
                        : status == 403 ? "Forbidden"

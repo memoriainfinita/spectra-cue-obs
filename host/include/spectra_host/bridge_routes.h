@@ -26,6 +26,11 @@ std::optional<std::filesystem::path> resolve_static(const std::filesystem::path&
                                                     const std::string& url_path);
 std::string mime_for(const std::filesystem::path& p);
 std::string inject_token(std::string html, const std::string& token);  // __SPECTRA_TOKEN__
+
+// True for the commands that open a host file dialog or touch the filesystem by
+// client-given path; those are gated to loopback in the transport layer.
+bool command_needs_loopback(const std::string& cmd);
+std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls);  // __SPECTRA_LAN_URLS__
 std::string http_response(int status, const std::string& content_type, const std::string& body);
 
 }  // namespace spectra::host

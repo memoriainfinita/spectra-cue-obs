@@ -89,6 +89,25 @@ TEST_CASE("inject_token replaces the placeholder") {
     REQUIRE(inject_token("t=\"__SPECTRA_TOKEN__\";", "abc") == "t=\"abc\";");
 }
 
+TEST_CASE("command_needs_loopback flags host-dialog commands") {
+    REQUIRE(command_needs_loopback("pick_file"));
+    REQUIRE(command_needs_loopback("import_media"));
+    REQUIRE(command_needs_loopback("open_show"));
+    REQUIRE(command_needs_loopback("save_show"));
+    REQUIRE_FALSE(command_needs_loopback("go"));
+    REQUIRE_FALSE(command_needs_loopback("edit_cue"));
+    REQUIRE_FALSE(command_needs_loopback("play_cue"));
+}
+
+TEST_CASE("inject_lan_urls substitutes the placeholder") {
+    const std::string tpl = "window.U=[__SPECTRA_LAN_URLS__];";
+    REQUIRE(inject_lan_urls(tpl, {"http://192.168.1.50:4470/"}) ==
+            "window.U=[\"http://192.168.1.50:4470/\"];");
+    REQUIRE(inject_lan_urls(tpl, {"http://a/", "http://b/"}) ==
+            "window.U=[\"http://a/\",\"http://b/\"];");
+    REQUIRE(inject_lan_urls(tpl, {}) == "window.U=[];");
+}
+
 TEST_CASE("http_response builds a complete response") {
     std::string r = http_response(403, "application/json", "{}");
     REQUIRE(r.find("HTTP/1.1 403") == 0);
