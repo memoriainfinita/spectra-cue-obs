@@ -642,6 +642,35 @@ TEST_CASE("fake set_source_balance records per-source balance", "[media_playback
     REQUIRE(obs.rec(h)->source_balance == Catch::Approx(-0.5f));
 }
 
+TEST_CASE("pan envelope writes source balance at the media position", "[media_playback]") {
+    FakeObsBackend obs;
+    obs.probe_table["x"] = Ms{2000};
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "x"; s.play_count = 1;
+    s.pan_envelope = {{Ms{0}, -1.0}, {Ms{1000}, 1.0}};   // L -> R over 1s
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    obs.rec(mp.handle())->time = Ms{500};                // midpoint -> 0.0 center
+    mp.update(Ms{0});
+    REQUIRE(obs.rec(mp.handle())->source_balance == Catch::Approx(0.0f).margin(0.001));
+}
+
+TEST_CASE("no pan lane: source balance is left untouched", "[media_playback]") {
+    FakeObsBackend obs;
+    obs.probe_table["x"] = Ms{2000};
+    MediaPlayback mp(obs);
+    MediaSettings s; s.file = "x"; s.play_count = 1;     // no pan_envelope
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    obs.rec(mp.handle())->source_balance = 0.7f;         // sentinel
+    obs.rec(mp.handle())->time = Ms{500};
+    mp.update(Ms{0});
+    REQUIRE(obs.rec(mp.handle())->source_balance == Catch::Approx(0.7f).margin(0.001));  // untouched
+}
+
 TEST_CASE("no envelope: update does not rewrite gain without a fade", "[media_playback]") {
     FakeObsBackend obs;
     obs.probe_table["x"] = Ms{2000};

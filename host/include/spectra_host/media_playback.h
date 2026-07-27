@@ -195,6 +195,17 @@ public:
         bool fadeTick = vol_.active();
         double base = last_volume_;
         if (fadeTick) { base = vol_.advance(engine_now); last_volume_ = base; }
+        // Pan automation is absolute (no base) and independent of the volume
+        // write-skip below: apply it here so a pan-only cue still pans even when
+        // the volume path early-returns. Only polls media_time when a lane exists.
+        if (!pan_envelope_.empty()) {
+            double bal = envelope_interp(pan_envelope_, obs_.media_time(handle_).value_or(Ms{0}));
+            bal = bal < -1.0 ? -1.0 : bal > 1.0 ? 1.0 : bal;
+            if (bal != last_balance_) {
+                obs_.set_source_balance(handle_, static_cast<float>(bal));
+                last_balance_ = bal;
+            }
+        }
         // Skip the write only when nothing shapes the gain: no fade, no envelope,
         // not fading out, and not the tick that returns to full after a seek back.
         if (!fadeTick && envelope_.empty() && !below && !was_fading_out_) return;
@@ -231,6 +242,8 @@ private:
     Ms region_consumed_{0};   // file-time of the closed region passes (monotonic progress)
     bool finite_loop_{false}; // an explicit region with a finite loop_count
     std::vector<EnvPoint> envelope_;   // volume automation over file ms (empty = none)
+    std::vector<EnvPoint> pan_envelope_;   // pan automation over file ms (empty = none)
+    double last_balance_{2.0};             // out-of-range sentinel: first write always differs
     double rate_{1.0};                 // varispeed; sizes the fade-out window in file-time
     Ms fade_out_ms_{0};                // auto fade-out duration (wall-clock); 0 = none
     spectra::Curve fade_out_curve_{};
