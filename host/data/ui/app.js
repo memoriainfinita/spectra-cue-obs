@@ -27,9 +27,18 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   sidebarTab: "lists", editingListId: null, editingSetId: null,
                   waveformView: null, wfSelId: null, warpPreview: null,
                   previewState: null, previewPoll: null,
+                  networkOpen: false, netCopied: null,
                   waveformEnvMode: false, envLive: null };
+// Injected by the bridge into index.html; the LAN URLs the panel is reachable at.
+const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URLS : [];
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
+function setNetworkOpen(v) { uiState.networkOpen = v; draw(store.getState()); }
+function copyUrl(u) {
+  try { if (navigator.clipboard) navigator.clipboard.writeText(u); } catch (_) { /* CEF may block */ }
+  uiState.netCopied = u; draw(store.getState());
+  setTimeout(() => { if (uiState.netCopied === u) { uiState.netCopied = null; draw(store.getState()); } }, 1200);
+}
 function setEditing(v) { uiState.editing = v; draw(store.getState()); }
 function setBottomTab(v) { uiState.bottomTab = v; draw(store.getState()); }
 function setSidebarTab(v) { uiState.sidebarTab = v; draw(store.getState()); }
@@ -368,10 +377,31 @@ function Transport({ st }) {
       <button onClick=${() => saveShow()}>${S.save_show}</button>
       <button onClick=${() => saveShow({ save_as: true })}>${S.save_as}</button>
     </span>
+    ${LAN_URLS.length ? html`<button class="net-btn" title=${S.network}
+      onClick=${() => setNetworkOpen(true)}>${S.network}</button>` : null}
     <span class="show-name">${showDisplayName(st)}
       ${st.modified ? html`<span class="modified-dot" title=${S.unsaved}>●</span>` : null}
     </span>
     ${st.connected ? null : html`<span class="conn">${S.reconnecting}</span>`}
+  </div>`;
+}
+
+function NetworkModal() {
+  if (!uiState.networkOpen) return null;
+  const close = () => setNetworkOpen(false);
+  return html`<div class="modal-backdrop"
+      onClick=${(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div class="modal">
+      <p>${S.network_title}</p>
+      <div class="net-hint">${S.network_hint}</div>
+      <div class="net-urls">
+        ${LAN_URLS.map((u) => html`<div class="net-url-row">
+          <span class="net-url">${u}</span>
+          <button onClick=${() => copyUrl(u)}>${uiState.netCopied === u ? S.copied : S.copy}</button>
+        </div>`)}
+      </div>
+      <div class="modal-buttons"><button onClick=${close}>${S.close}</button></div>
+    </div>
   </div>`;
 }
 
@@ -685,6 +715,7 @@ function App({ st }) {
     ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}
     <${ConfirmModal} st=${st} />
     <${RenumberModal} />
+    <${NetworkModal} />
     <${Notice} st=${st} />
   </div>`;
 }
