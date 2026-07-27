@@ -98,6 +98,7 @@
   "wf_mono": "Mono",
   "wf_channels": "Channels",
   "wf_vol": "Volume",
+  "wf_pan": "Pan",
   "wf_zoom_in": "+",
   "wf_zoom_out": "−",
   "toggle_bottom": "Bottom panel",

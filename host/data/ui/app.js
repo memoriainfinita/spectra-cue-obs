@@ -28,7 +28,7 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   waveformView: null, wfSelId: null, warpPreview: null,
                   previewState: null, previewPoll: null,
                   networkOpen: false, netCopied: null,
-                  waveformEnvMode: false, envLive: null };
+                  waveformEnvMode: false, waveformEnvLane: "volume", envLive: null };
 // Injected by the bridge into index.html; the LAN URLs the panel is reachable at.
 const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URLS : [];
 // The port is only editable from the local dock (the host gates the change to
@@ -54,7 +54,16 @@ function setEditingListId(v) { uiState.editingListId = v; draw(store.getState())
 function setEditingSetId(v) { uiState.editingSetId = v; draw(store.getState()); }
 function setZoom(z) { uiState.zoom = Math.max(20, Math.min(600, z)); draw(store.getState()); }
 function setWaveformView(v) { uiState.waveformView = v; draw(store.getState()); }
-function toggleWaveformEnvMode() { uiState.waveformEnvMode = !uiState.waveformEnvMode; draw(store.getState()); }
+function setWaveformEnvLane(lane) {
+  // Selecting a lane turns editing on for it; clicking the active lane toggles off.
+  if (uiState.waveformEnvMode && uiState.waveformEnvLane === lane) {
+    uiState.waveformEnvMode = false;
+  } else {
+    uiState.waveformEnvLane = lane; uiState.waveformEnvMode = true;
+  }
+  uiState.envLive = null;
+  draw(store.getState());
+}
 let envRaf = 0;
 function setEnvLive(v) {
   uiState.envLive = v;
@@ -669,7 +678,8 @@ function BottomPanel({ st }) {
         ? html`<${WaveformPanel} st=${st} stereo=${uiState.layout.waveformStereo}
             onToggleStereo=${toggleWaveformStereo}
             view=${uiState.waveformView} setView=${setWaveformView}
-            envMode=${uiState.waveformEnvMode} onToggleEnvMode=${toggleWaveformEnvMode}
+            envMode=${uiState.waveformEnvMode} envLane=${uiState.waveformEnvLane}
+            setEnvLane=${setWaveformEnvLane}
             envLive=${uiState.envLive} setEnvLive=${setEnvLive} />`
         : tab === "warp"
         ? html`<${WarpPanel} st=${st} preview=${uiState.warpPreview} setPreview=${setWarpPreview}

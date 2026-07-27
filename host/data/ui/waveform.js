@@ -5,12 +5,13 @@ import { findCue } from "/dnd_drop.mjs";
 import { channelBands, computePeaksRange, zoomWindow, clampWindow } from "/waveform_peaks.mjs";
 import { requestPeaks } from "/waveform_data.js";
 import { envelopePoints } from "/curves.mjs";
-import { parseEnvelope, addPoint, movePoint, removePoint, pointIndexNear } from "/volume_envelope.mjs";
+import { RANGE, parseLane, writeLane, addPoint, movePoint, removePoint, pointIndexNear } from "/automation.mjs";
 import { postCmd } from "/api.js";
 
 const html = htm.bind(h);
 const ENV_COLOR = "#ff9f7f";   // fade envelope: distinct from wave blue / playhead yellow
 const ENV_VOL_COLOR = "#7fe0a0";   // volume envelope: green, distinct from fade orange
+const ENV_PAN_COLOR = "#7fd0e0";   // pan envelope: cyan, distinct from volume green
 const MIN_WIN_MS = 10;         // deepest zoom: smallest visible window
 const ZOOM_FACTOR = 1.5;       // per wheel notch / button press
 let S = {};
@@ -46,7 +47,7 @@ export function waveformAvailable(st) {
 // envelope and playhead are stroked full-height over the stack. Called from a
 // callback ref on every render.
 function paint(canvas, pk, target, startMs, endMs, inMs, outMs, playheadMs,
-               fadeInMs, fadeOutMs, curveIn, curveOut, split, envPoints, envMode) {
+               fadeInMs, fadeOutMs, curveIn, curveOut, split, envPoints, envMode, envLane) {
   const w = canvas.clientWidth, hgt = canvas.clientHeight;
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== hgt) canvas.height = hgt;
@@ -89,25 +90,34 @@ function paint(canvas, pk, target, startMs, endMs, inMs, outMs, playheadMs,
   } else {
     canvas.dataset.hasEnvelope = "0";
   }
-  // Volume envelope: a 0..1 multiplier over the file axis. Bright while editing,
-  // faint otherwise. Held flat before the first / after the last point.
-  const yOfLevel = (lv) => (1 - lv) * hgt;
+  // Automation lane: value over the file axis. Bright while editing, faint
+  // otherwise. Held flat before the first / after the last point.
+  const isPan = envLane === "pan";
+  const laneLo = isPan ? -1 : 0, laneHi = 1;
+  const laneColor = isPan ? ENV_PAN_COLOR : ENV_VOL_COLOR;
+  const yOfVal = (val) => ((laneHi - val) / (laneHi - laneLo)) * hgt;
+  if (isPan && envMode) {   // center (value 0) reference
+    ctx.strokeStyle = "#4a5361"; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(0, yOfVal(0)); ctx.lineTo(w, yOfVal(0)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
   if (envPoints && envPoints.length) {
-    ctx.strokeStyle = ENV_VOL_COLOR;
+    ctx.strokeStyle = laneColor;
     ctx.globalAlpha = envMode ? 1 : 0.35;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, yOfLevel(envPoints[0][1]));
+    ctx.moveTo(0, yOfVal(envPoints[0][1]));
     for (let i = 0; i < envPoints.length; i++)
-      ctx.lineTo(msToPx(envPoints[i][0]), yOfLevel(envPoints[i][1]));
-    ctx.lineTo(w, yOfLevel(envPoints[envPoints.length - 1][1]));
+      ctx.lineTo(msToPx(envPoints[i][0]), yOfVal(envPoints[i][1]));
+    ctx.lineTo(w, yOfVal(envPoints[envPoints.length - 1][1]));
     ctx.stroke();
     ctx.globalAlpha = 1; ctx.lineWidth = 1;
     canvas.dataset.envPoints = String(envPoints.length);
   } else {
-    if (envMode) {   // implicit flat unity line to click on
-      ctx.strokeStyle = ENV_VOL_COLOR; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, yOfLevel(1)); ctx.lineTo(w, yOfLevel(1)); ctx.stroke();
+    if (envMode) {   // implicit flat line at the lane default (unity for vol, center for pan)
+      ctx.strokeStyle = laneColor; ctx.lineWidth = 2;
+      const defV = isPan ? 0 : 1;
+      ctx.beginPath(); ctx.moveTo(0, yOfVal(defV)); ctx.lineTo(w, yOfVal(defV)); ctx.stroke();
       ctx.lineWidth = 1;
     }
     canvas.dataset.envPoints = "0";
@@ -123,7 +133,7 @@ function paint(canvas, pk, target, startMs, endMs, inMs, outMs, playheadMs,
   canvas.dataset.viewEnd = String(Math.round(endMs));
 }
 
-export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMode, onToggleEnvMode, envLive, setEnvLive }) {
+export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMode, envLane, setEnvLane, envLive, setEnvLive }) {
   const cue = findCue(st.show, st.playheads[st.activeListId]);
   if (!cue) return null;
   const pk = requestPeaks(cue.id, cue.target);
@@ -155,13 +165,17 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
   const playheadMs = (live && live.position != null)
     ? inMs + (live.mediaPos != null ? live.mediaPos : live.position) : null;
 
+  const [rLo, rHi] = RANGE[envLane] || RANGE.volume;
   const envPoints = (envLive && envLive.cueId === cue.id)
-    ? envLive.points : parseEnvelope(cue);
-  const withEnv = (pts) => ({ ...cue, params: { ...(cue.params || {}), volume_envelope: pts } });
-  const levelFromY = (clientY, rect) => {
+    ? envLive.points : parseLane(cue, envLane, [rLo, rHi]);
+  const withEnv = (pts) => writeLane(cue, envLane, pts);
+  // Map y (top..bottom) to value (rHi..rLo).
+  const valueFromY = (clientY, rect) => {
     const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
-    return 1 - y / rect.height;
+    return rHi - (y / rect.height) * (rHi - rLo);
   };
+  // Map value to top fraction (0 at rHi, 1 at rLo).
+  const topFrac = (val) => (rHi - val) / (rHi - rLo);
 
   const full = { cueId: cue.id, startMs: 0, endMs: fileMs };
   const v = (view && view.cueId === cue.id) ? view : full;
@@ -235,8 +249,8 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
     const rect = e.currentTarget.getBoundingClientRect();
     const ms = v.startMs + ((e.clientX - rect.left) / rect.width) * spanMs;
     if (pointIndexNear(envPoints, ms, spanMs * 0.015) >= 0) return;
-    const level = levelFromY(e.clientY, rect);
-    postCmd("edit_cue", { cue: withEnv(addPoint(envPoints, ms, level, fileMs)) });
+    const value = valueFromY(e.clientY, rect);
+    postCmd("edit_cue", { cue: withEnv(addPoint(envPoints, ms, value, fileMs, rLo, rHi)) });
   };
   const onEnvPointDown = (idx) => (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -246,7 +260,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
     const move = (ev) => {
       moved = true;
       const ms = v.startMs + ((ev.clientX - rect.left) / rect.width) * spanMs;
-      pts = movePoint(envPoints, idx, ms, levelFromY(ev.clientY, rect), fileMs);
+      pts = movePoint(envPoints, idx, ms, valueFromY(ev.clientY, rect), fileMs, rLo, rHi);
       setEnvLive({ cueId: cue.id, points: pts });
     };
     const up = () => {
@@ -287,7 +301,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
   const onCanvas = (node) => {
     if (node) paint(node, pk, cue.target, v.startMs, v.endMs, inMs, outMs, playheadMs,
                     fadeInMs, fadeOutMs, cue.fade_in?.curve, cue.fade_out?.curve, stereo,
-                    envPoints, envMode);
+                    envPoints, envMode, envLane);
   };
 
   // Zoom/scroll: mutate the ephemeral window. All map the file axis.
@@ -337,8 +351,10 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
         <button class=${"wf-toggle " + (stereo ? "on" : "off")}
           disabled=${pk.channels < 2}
           onClick=${onToggleStereo}>${stereo ? S.wf_channels : S.wf_mono}</button>
-        <button class=${"wf-toggle " + (envMode ? "on" : "off")}
-          onClick=${onToggleEnvMode}>${S.wf_vol}</button>
+        <button class=${"wf-toggle " + (envMode && envLane === "volume" ? "on" : "off")}
+          onClick=${() => setEnvLane("volume")}>${S.wf_vol}</button>
+        <button class=${"wf-toggle " + (envMode && envLane === "pan" ? "on" : "off")}
+          onClick=${() => setEnvLane("pan")}>${S.wf_pan}</button>
       </span>
     </div>
     <div class="wf-lane" onPointerDown=${onSeek} onWheel=${onWheel} onDblClick=${onEnvAdd}>
@@ -353,8 +369,8 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
         style=${`left:${pct(loopStartMs)}`} onPointerDown=${onLoopStart}></span>`}
       ${looping && html`<span class="wf-handle wf-loopend"
         style=${`left:${pct(loopEndMs)}`} onPointerDown=${onLoopEnd}></span>`}
-      ${envMode && envPoints.map((p, i) => html`<span class="wf-env-pt" data-i=${i}
-        style=${`left:${pct(p[0])};top:${(1 - p[1]) * 100}%`}
+      ${envMode && envPoints.map((p, i) => html`<span class=${"wf-env-pt wf-env-" + envLane} data-i=${i}
+        style=${`left:${pct(p[0])};top:${topFrac(p[1]) * 100}%`}
         onPointerDown=${onEnvPointDown(i)} onDblClick=${onEnvPointDelete(i)}></span>`)}
     </div>
     <div class="wf-scroll">

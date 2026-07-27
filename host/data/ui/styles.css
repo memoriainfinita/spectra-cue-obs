@@ -345,6 +345,7 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
 .wf-env-pt { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px;
   border-radius: 50%; background: #7fe0a0; border: 1px solid #0c1017; z-index: 4;
   cursor: grab; }
+.wf-env-pt.wf-env-pan { background: #7fd0e0; }
 
 /* Corner-pin warp panel: flex column filling the bottom panel, lane grows,
    transport row pinned below (spec 2026-07-24/25). */
