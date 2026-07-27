@@ -4,11 +4,15 @@
 namespace spectra::host {
 
 namespace {
-bool host_ok(const HttpRequest& r) {
+bool host_ok(const HttpRequest& r, const std::vector<std::string>& lan_hosts) {
     auto it = r.headers.find("host");
     if (it == r.headers.end()) return false;
-    const std::string& h = it->second;
-    return h == "127.0.0.1" || h.rfind("127.0.0.1:", 0) == 0;
+    const std::string& raw = it->second;
+    std::string name = raw.substr(0, raw.find(':'));   // strip :port
+    if (name == "127.0.0.1" || name == "localhost") return true;
+    for (const auto& ip : lan_hosts)
+        if (name == ip) return true;
+    return false;
 }
 bool header_token_ok(const HttpRequest& r, const std::string& token) {
     auto it = r.headers.find("x-spectra-token");
@@ -16,8 +20,9 @@ bool header_token_ok(const HttpRequest& r, const std::string& token) {
 }
 }  // namespace
 
-Route route_request(const HttpRequest& r, const std::string& token) {
-    if (!host_ok(r)) return Route::forbidden;
+Route route_request(const HttpRequest& r, const std::string& token,
+                    const std::vector<std::string>& lan_hosts) {
+    if (!host_ok(r, lan_hosts)) return Route::forbidden;
     if (r.path == "/api/cmd" && r.method == "POST")
         return header_token_ok(r, token) ? Route::api_cmd : Route::forbidden;
     if (r.path == "/api/snapshot" && r.method == "GET")

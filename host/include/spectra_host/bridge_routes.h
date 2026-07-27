@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <spectra_host/bridge_http.h>
 
@@ -12,10 +13,12 @@ enum class Route { ui_static, api_cmd, api_snapshot, api_events, api_descriptors
                    api_media, api_obs_env, forbidden, not_found };
 
 // Token: POST /api/cmd and GET /api/snapshot use the X-Spectra-Token header;
-// GET /api/events uses ?token= (EventSource cannot set headers). Host header
-// must be 127.0.0.1[:port] (anti DNS-rebinding). Static files need no token
-// (the page carries the token; it is same-origin anyway).
-Route route_request(const HttpRequest& r, const std::string& token);
+// GET /api/events uses ?token= (EventSource cannot set headers). The Host header
+// hostname must be 127.0.0.1, localhost, or one of lan_hosts (anti DNS-rebinding;
+// lan_hosts are the machine's own enumerated IPv4 addresses). Static files need no
+// token (the page carries the token; it is same-origin anyway).
+Route route_request(const HttpRequest& r, const std::string& token,
+                    const std::vector<std::string>& lan_hosts = {});
 
 // Normalized, confined to ui_root; nullopt if it escapes or does not exist.
 // "/" resolves to index.html.

@@ -36,6 +36,24 @@ TEST_CASE("rejects a non-local Host header (DNS rebinding)") {
     REQUIRE(route_request(r, "T") == Route::forbidden);
 }
 
+TEST_CASE("host_ok accepts loopback and enumerated LAN ips") {
+    const std::vector<std::string> lan{"192.168.1.50"};
+    HttpRequest r = req("GET", "/");           // helper sets host 127.0.0.1:1
+    REQUIRE(route_request(r, "T", lan) == Route::ui_static);
+
+    r.headers["host"] = "localhost:4470";
+    REQUIRE(route_request(r, "T", lan) == Route::ui_static);
+
+    r.headers["host"] = "192.168.1.50:4470";
+    REQUIRE(route_request(r, "T", lan) == Route::ui_static);
+
+    r.headers["host"] = "192.168.1.99:4470";   // not enumerated
+    REQUIRE(route_request(r, "T", lan) == Route::forbidden);
+
+    r.headers["host"] = "evil.example:4470";   // arbitrary hostname
+    REQUIRE(route_request(r, "T", lan) == Route::forbidden);
+}
+
 TEST_CASE("static resolution confines to the ui root") {
     auto root = std::filesystem::temp_directory_path() / "spectra_ui_root";
     std::filesystem::create_directories(root / "vendor");
