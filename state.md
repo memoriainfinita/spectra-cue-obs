@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-27 (sesión 70)
+last_updated: 2026-07-27 (sesión 71)
 ---
 
 # plugin spectra v0 — State
@@ -120,7 +120,10 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    El **varispeed-en-envelope se DESCARTÓ** (s70, decisión del usuario): inviable dentro de OBS
    (`speed_percent` horneado al crear el source; cambiarlo en vivo reinicia la media; sería DAW
    territory ya descartado). El `rate` fijo por cue ya cubre la necesidad.
-6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
+6. ~~Ejes de extensibilidad (análisis de arquitectura)~~ — **ANÁLISIS HECHO s71** (ver History).
+   Mapa de ejes de plugin en `docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`:
+   modelo Obsidian de 2 niveles, catálogo de extension-points, veredicto por eje y conjunto v1
+   fundacional. Construir el sistema de plugins v1 queda como trabajo futuro (ver TODO)
 7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance)
 
 Fuera: multi-surface (idea parada), multi-device (descartado), familia action/integration §E/F
@@ -138,7 +141,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   final (cómo usar spectra: crear/cargar shows, cues, buses, botones, warp, envelopes...);
   (2) documentar la API de control del bridge HTTP (`/api/cmd` + rutas) como superficie de control
   del plugin, tanto para el asistente como para integraciones externas. Base ya verificada en
-  `docs/backend.md` (s37) y en la memoria `spectra-obs-cdp-backend-recipe`. Sin spec/plan/código
+  `docs/backend.md` (s37) y en la memoria `spectra-obs-cdp-backend-recipe`. Incorpora también la
+  superficie de plugins mapeada en s71
+  (`docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`): el nivel 1 se documenta
+  como la API del bridge + el host de extensión del panel. Sin spec/plan/código
 - [ ] Diferidos del editor de audio pendientes (grupo C, tras el A+B cerrado en s56/57/58/59):
   (4) thumbnails de vídeo; (6) precomputar peaks al importar. Resueltos: (1) zoom+scroll s58,
   (2) loop points+devamp s59, (3) keypoints de automatización volumen s66 + estéreo/pan s70 (el
@@ -146,9 +152,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [ ] **Slices de audio (feature QLab)** — marcadores de slice (tecla M) que trocean el clip en
   secciones con play count propio. Generalización de la región de loop (s59) a N secciones. En
   `docs/investigacion-hallazgos-2.md:30` y `diseno.md` §1b. Sin spec/plan/código. Decidir prioridad
-- [ ] **Ejes de extensibilidad de spectra** (brainstorming + spec propia): plugins de terceros que
-  añadan no solo cue-types (único eje hoy, `diseno.md` §2) sino superficies de UI y core. Hacerla con
-  el motor más asentado; mientras, lo que huela a plugin se construye incorporado. Petición s34
+- [ ] **Sistema de plugins v1** (construcción; el análisis se cerró s71 en
+  `docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`): loader + ciclo de vida
+  (2 niveles estilo Obsidian, toggleable) + ejes v1 (`command`, `ui-surface`, `plugin-settings`,
+  `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
+  runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
+  plan/código. Petición s34
 - [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7): (1) triggers de entrada (disparar cues
   por MIDI note / OSC message; hoy solo hotkey de OBS); (2) cue-types de salida (OSC/MIDI/HTTP/
   vendor-request de obs-websocket). El modelo botones/triggers/cue-type ya lo soporta al registrar el
@@ -184,10 +193,45 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Corner-pin / keystone (punto 4 del plan, s65) — warp proyectivo 4 esquinas vía shader propio
 - [x] Envelope de volumen (punto 5, parte volumen, s66) + auto fade-out antes del final natural (s67)
 - [x] Automation lanes + envelope de pan (punto 5 CERRADO, s70; varispeed-en-envelope descartado)
+- [x] Ejes de extensibilidad — análisis y mapa (punto 6 del plan, s71): 2 niveles Obsidian, catálogo + veredicto por eje + conjunto v1
 
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-27 — Sesión 71: análisis de ejes de extensibilidad (punto 6 del plan) — DOC HECHO
+
+Punto 6 del plan (análisis de arquitectura de extensibilidad) ejecutado con `superpowers:brainstorming`
+(exploración → preguntas → 3 enfoques → diseño por secciones → doc → 2 gap-checks). Entregable de
+análisis, sin código. Doc privado (gitignored) en
+`docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`. Sin commits (docs/ fuera
+del tracking desde s68).
+
+- **Decisiones del usuario**: (1) entregable = análisis + mapa de ejes, sin código; (2) modelo de
+  plugin = formato propio de spectra (directorio + manifiesto), estilo Obsidian (instalar, enable/
+  disable, contenido, útil), no el sistema de plugins de OBS; (3) reservar también un nivel nativo
+  además del JS; (4) recomendar lo mejor, app robusta no MVP — añadidos ejes extra (control-surface,
+  automation-target, property-field-kind, importer/exporter, status-widget, theme, language-pack).
+- **Modelo**: 2 niveles (nivel 1 JS-en-panel vía bridge + host de extensión del panel / nivel 2 nativo
+  .dll con ABI propia). Frontera dura de tiempo de vida: lo que afecta a la salida del show se ejecuta
+  host-side (invariante §5); el nivel 1 solo declara datos o hace UI. Ciclo de vida toggleable,
+  aislamiento de errores por nivel, settings en app settings.
+- **Catálogo de extension-points** en 4 familias (cue/motor, entrada/control, UI/experiencia,
+  core/datos) con veredicto por eje (mecanismo/horizonte/contrato). **Conjunto v1 fundacional**: loader
+  + ciclo de vida + `command`, `ui-surface`, `plugin-settings`, `event-consumer`, `trigger-source`,
+  `cue-type de integración`; única pieza nativa del v1 = runtime bidireccional MIDI/OSC/HTTP (compartido
+  con el punto 7). Rechazos: next-action/group-mode (no-eje, el secuenciador es núcleo), persistence-hook
+  acotado a datos namespaced.
+- **2 gap-checks** (patrón del proyecto). 1ª: cue-type de integración/trigger/automation-target son
+  host-executed, no JS (si no, romperían §5 al cerrar el panel); aislamiento best-effort en nativo;
+  confianza sin scoping del nivel 1; versionado de API; ABI del nivel nativo. 2ª: superficie del nivel 1
+  = bridge + host de extensión del panel (componente nuevo); un cue-type JS es binding sobre un cue-type
+  genérico nativo, no un `CueType` registrado; activate/deactivate para hot-disable; portabilidad del
+  show con plugins ausentes (degrada a broken, §3); exposición LAN de la UI de plugins; escape hatch de
+  secuenciación.
+- **Refina** `diseno.md` §2 (extensibilidad para terceros) y §7 (control externo). Enlaza con el TODO de
+  documentación: el nivel 1 se documenta como la API del bridge + el host de panel. El sistema de plugins
+  v1 queda como trabajo futuro (ver TODO "Sistema de plugins v1").
 
 ### 2026-07-27 — Sesión 70: automation lanes + envelope de pan (punto 5 CERRADO) — HECHO, smoke OK
 
