@@ -12,6 +12,7 @@ struct AppSettings {
     Ms panic_fade{500};
     Ms autosave_interval{60000};
     MonitoringType default_monitoring{MonitoringType::none};
+    int network_port{4470};
 };
 
 AppSettings app_settings_from_json(const nlohmann::json&);

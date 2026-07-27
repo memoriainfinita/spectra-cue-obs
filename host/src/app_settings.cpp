@@ -24,6 +24,7 @@ AppSettings app_settings_from_json(const nlohmann::json& j) {
     s.autosave_interval = Ms{j.value("autosave_interval_ms",
                                      static_cast<long long>(s.autosave_interval.count()))};
     s.default_monitoring = mon_parse(j.value("default_monitoring", std::string("none")));
+    s.network_port = j.value("network_port", s.network_port);
     return s;
 }
 
@@ -34,6 +35,7 @@ nlohmann::json app_settings_to_json(const AppSettings& s) {
         {"panic_fade_ms", static_cast<long long>(s.panic_fade.count())},
         {"autosave_interval_ms", static_cast<long long>(s.autosave_interval.count())},
         {"default_monitoring", mon_name(s.default_monitoring)},
+        {"network_port", s.network_port},
     };
 }
 
