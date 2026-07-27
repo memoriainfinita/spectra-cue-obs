@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-27 (sesión 69)
+last_updated: 2026-07-27 (sesión 70)
 ---
 
 # plugin spectra v0 — State
@@ -115,10 +115,11 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    perfectamente"). Warp proyectivo de 4 esquinas por cue de vídeo/imagen vía filtro shader propio
    (`spectra_cornerpin`), con editor en el panel (pestaña Warp) y preview en vivo. En el smoke surgió
    y se resolvió un bug preexistente de posición (ver History s65)
-5. Keypoints de automatización (envelopes) + varispeed ligado (el más grande, estilo Reaper).
-   **Parte de volumen HECHA s66 (6 tasks TDD, smoke OK), ver History s66.** Pendientes del punto:
-   pan/estéreo automatizado y el varispeed (rate) ligado a envelope (su viabilidad en vivo con
-   ffmpeg no está clara; el `rate` es estático en `speed_percent` al crear el source)
+5. ~~Keypoints de automatización (envelopes) + varispeed ligado~~ — **CERRADO s70**. Volumen s66,
+   auto fade-out s67, **pan/estéreo automatizado + abstracción de automation lanes s70** (smoke OK).
+   El **varispeed-en-envelope se DESCARTÓ** (s70, decisión del usuario): inviable dentro de OBS
+   (`speed_percent` horneado al crear el source; cambiarlo en vivo reinicia la media; sería DAW
+   territory ya descartado). El `rate` fijo por cue ya cubre la necesidad.
 6. Ejes de extensibilidad (análisis de arquitectura; los cue-types nuevos son insumo)
 7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance)
 
@@ -131,19 +132,17 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 ### Abierto
 
-- [ ] **Punto 5 del plan (s62), pendiente**: pan/estéreo automatizado y varispeed (rate) ligado a
-  envelope (su viabilidad en vivo con ffmpeg no está clara; `rate` es estático en `speed_percent` al
-  crear el source). La parte de volumen se cerró s66. Ver "keypoints de automatización" abajo
+- [x] **Punto 5 del plan (s62) CERRADO s70**: pan/estéreo automatizado + abstracción de automation
+  lanes (smoke OK). Varispeed-en-envelope descartado (ver Plan de trabajo punto 5 e History s70)
 - [ ] **Documentación para usuarios + capacidades de control del plugin**: (1) docs de usuario
   final (cómo usar spectra: crear/cargar shows, cues, buses, botones, warp, envelopes...);
   (2) documentar la API de control del bridge HTTP (`/api/cmd` + rutas) como superficie de control
   del plugin, tanto para el asistente como para integraciones externas. Base ya verificada en
   `docs/backend.md` (s37) y en la memoria `spectra-obs-cdp-backend-recipe`. Sin spec/plan/código
 - [ ] Diferidos del editor de audio pendientes (grupo C, tras el A+B cerrado en s56/57/58/59):
-  (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) — **en esa
-  sesión retomar también el varispeed** ligado a envelopes (decisión s60); (4) thumbnails de vídeo;
-  (6) precomputar peaks al importar. Resueltos: (1) zoom+scroll s58, (2) loop points+devamp s59,
-  (5) onda estéreo/N-canales s57, (7) fade curves s56
+  (4) thumbnails de vídeo; (6) precomputar peaks al importar. Resueltos: (1) zoom+scroll s58,
+  (2) loop points+devamp s59, (3) keypoints de automatización volumen s66 + estéreo/pan s70 (el
+  varispeed ligado se descartó s70), (5) onda estéreo/N-canales s57, (7) fade curves s56
 - [ ] **Slices de audio (feature QLab)** — marcadores de slice (tecla M) que trocean el clip en
   secciones con play count propio. Generalización de la región de loop (s59) a N secciones. En
   `docs/investigacion-hallazgos-2.md:30` y `diseno.md` §1b. Sin spec/plan/código. Decidir prioridad
@@ -184,10 +183,62 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Choke groups (s62); OBS cue (Camera/Text descartados, Mic aparcado, s62)
 - [x] Corner-pin / keystone (punto 4 del plan, s65) — warp proyectivo 4 esquinas vía shader propio
 - [x] Envelope de volumen (punto 5, parte volumen, s66) + auto fade-out antes del final natural (s67)
+- [x] Automation lanes + envelope de pan (punto 5 CERRADO, s70; varispeed-en-envelope descartado)
 
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-27 — Sesión 70: automation lanes + envelope de pan (punto 5 CERRADO) — HECHO, smoke OK
+
+Cierre del punto 5 del plan. Ejecutado entero con `superpowers` (análisis → brainstorming → spec con
+2 gap-checks → plan con 1 gap-check → ejecución inline 8 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-27-spectra-automation-pan*` (privados). Commits `08780c4`…`47bdeb7`.
+
+- **Decisiones del usuario**: (1) **descartar el varispeed-en-envelope**, no aparcarlo — verificado en
+  código que es inviable en OBS (`speed_percent` del ffmpeg_source se hornea al crear el source,
+  `real_obs_backend.cpp:59-62`; cambiarlo en vivo exige `obs_source_update` que reinicia la media;
+  automatizarlo saldría a DAW territory ya descartado s60/s62). El `rate` fijo por cue ya existe y basta.
+  (2) Hacer el pan y **de paso diseñar la abstracción genérica** de automation lanes. (3) Modelo unificado
+  `automation` con retrocompat. (4) Pan al **source de la cue** (una posición), balance nativo de OBS
+  (sin constant-power). (5) Editor con **una lane activa seleccionable**. (6) Pan igual que el volumen:
+  efecto en el próximo disparo, aplica a vídeo con audio.
+- **Modelo**: `EnvPoint.level→value` (genérico); `AutomationLane{target,points}` + `automation` en
+  `AudioParams` (sustituye a `volume_envelope`); registro `automation_target_range` (`volume` 0..1,
+  `pan` -1..+1; visuales declarados sin cablear); `lane_points()`. Persiste en `cue.params.automation`.
+- **Retrocompat SOLO de lectura, sin reescritura host-side** (verificado: snapshot/show_io pasan `params`
+  opaco): host (`audio_params.cpp`) y UI (`automation.mjs`) leen el `volume_envelope` legado como lane
+  `volume`; la UI emite siempre `automation` al commitear; un show viejo no editado lo conserva y ambos
+  lo entienden. Targets duplicados → gana el primero; desconocidos → ignorados.
+- **Composición** (host): `envelope_interp` (interp lineal pura, sin clamp) extraído de `envelope_gain`
+  (reimplementado sobre él). `MediaSettings` gana `pan_envelope` (vectores resueltos por target, no la
+  estructura genérica: el registro no se filtra a `obs_backend.h`); `audio_cue`/`video_cue` resuelven.
+  El pan se compone en el `update()` inline de `media_playback.h` **antes** del write-skip del volumen,
+  como bloque independiente (absoluto, sin base), escritura **on-change** (`last_balance_`). Imagen fuera.
+- **Seam** `set_source_balance`: fake guarda `source_balance`; **real** = `obs_source_set_balance_value`
+  + **atenuación L/R por member dentro de `on_member_audio`** (el bus es un mix por-muestra custom que
+  consume el audio crudo del member; el balance nativo solo no bastaría). Se compone con el balance de bus.
+- **UI**: `volume_envelope.mjs`→`automation.mjs` (`parseLane`/`writeLane`/add/move con rango por target
+  + retrocompat de lectura). `waveform.js`: toggle único → **selector Volume/Pan**, proyección/color/
+  línea de referencia por lane (pan centrado en 0, cian; arriba=derecha +1, abajo=izquierda -1). `app.js`
+  `waveformEnvLane`. Core y dev_server intactos.
+- **Gap-checks que evitaron bugs**: (spec) el balance nativo solo no bastaba — el bus es mix por-muestra,
+  el pan debe atenuar en `on_member_audio`; la "migración al guardar" no existía (params opaco) →
+  retrocompat solo lectura; `MediaSettings` con vectores resueltos, no la estructura genérica. (plan)
+  añadir `pan_envelope_` al write-skip del volumen (línea 200) forzaría escritura espuria de volumen →
+  bloque de pan independiente antes del return; `real_obs_backend.h` está en `host/src/` (no include);
+  aserción de test con sort (`vol[2]`≠punto clamped); coincidentes "later wins" solo en el segmento, no
+  en hit exacto; `movePoint` del último punto limita a `fileMs`, no al vecino. Las sondas viven en
+  `tools/debug/` (raíz), no `host/tools/debug/`.
+- **Verificación offline**: host **1042 aserciones / 261 casos PASS** (baseline 1030/256; +envelope_interp,
+  +automation parse/retrocompat, +seam fake, +pan composición, sin regresión). Node `automation.test.mjs`
+  **5/5**. Sonda CDP `tools/debug/probe_automation_pan.py` **PASS a la primera** (toggle Pan, add×2, drag,
+  delete, `edit_cue` con lane pan, sin excepciones). Plugin recompilado limpio (real_obs_backend.cpp con
+  seam+atenuación compila).
+- **Deploy**: `spectra-obs.dll` RelWithDebInfo (backup `20260727-173349`) + 5 UI (`automation.mjs`,
+  `waveform.js`, `app.js`, `strings.json`, `styles.css`); `volume_envelope.mjs` archivado en el install.
+  OBS (Steam) estaba cerrado; relanzado limpio.
+- **Smoke del usuario OK**: "va todo perfectamente". Punto 5 del plan CERRADO.
 
 ### 2026-07-27 — Sesión 69: acceso por red al panel (LAN) — HECHO, smoke OK
 
