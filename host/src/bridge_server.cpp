@@ -15,10 +15,13 @@
 
 #include <algorithm>
 
+#include <QAbstractSocket>   // QAbstractSocket::IPv4Protocol
 #include <QFileDialog>
 #include <QFile>
+#include <QHostAddress>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QNetworkInterface>
 #include <QRandomGenerator>
 #include <QWidget>
 
@@ -52,11 +55,36 @@ void BridgeServer::shutdown() {
     if (server_) server_->close();
 }
 
-bool BridgeServer::start() {
+bool BridgeServer::start(std::uint16_t desired_port) {
     server_ = new QTcpServer(this);
     QObject::connect(server_, &QTcpServer::newConnection, this,
                      &BridgeServer::on_new_connection);
-    if (!server_->listen(QHostAddress::LocalHost, 0)) return false;
+    if (!server_->listen(QHostAddress::AnyIPv4, desired_port)) {
+        obs_log(LOG_WARNING,
+                "spectra: network port %u in use, using an ephemeral port; "
+                "change network_port in settings.json", desired_port);
+        if (!server_->listen(QHostAddress::AnyIPv4, 0)) return false;
+    }
+
+    // Enumerate the machine's usable IPv4 addresses (any-thread Qt call) for the
+    // Host allowlist and the shown URLs. Computed once at start (spec: limitación).
+    std::vector<NicAddr> nics;
+    for (const QNetworkInterface& iface : QNetworkInterface::allInterfaces()) {
+        const bool up = iface.flags().testFlag(QNetworkInterface::IsUp) &&
+                        iface.flags().testFlag(QNetworkInterface::IsRunning);
+        for (const QNetworkAddressEntry& e : iface.addressEntries()) {
+            const QHostAddress a = e.ip();
+            nics.push_back(NicAddr{
+                a.toString().toStdString(),
+                a.protocol() == QAbstractSocket::IPv4Protocol,
+                a.isLoopback(),
+                up});
+        }
+    }
+    lan_hosts_ = usable_ipv4(nics);
+    lan_urls_ = make_lan_urls(lan_hosts_, port());
+    for (const auto& u : lan_urls_)
+        obs_log(LOG_INFO, "spectra: panel on %s", u.c_str());
 
     // EventBus fires on the engine thread (events.h:61-64): hop to the Qt
     // thread before touching any socket. Queued invoke on `this` does that.
@@ -97,7 +125,7 @@ void BridgeServer::on_ready_read(QTcpSocket* sock) {
 }
 
 void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
-    switch (route_request(req, token_)) {
+    switch (route_request(req, token_, lan_hosts_)) {
     case Route::ui_static:
         serve_static(sock, req);
         return;
@@ -155,6 +183,12 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
             return;
         }
         const std::string cmd = body.value("cmd", std::string());
+        if (command_needs_loopback(cmd) && !sock->peerAddress().isLoopback()) {
+            sock->write(QByteArray::fromStdString(http_response(
+                403, "application/json", "{\"ok\":false,\"error\":\"local only\"}")));
+            sock->disconnectFromHost();
+            return;
+        }
         if (cmd == "open_show") { begin_open_show(QPointer<QTcpSocket>(sock), body); return; }
         if (cmd == "save_show") { begin_save_show(QPointer<QTcpSocket>(sock), body); return; }
         if (cmd == "pick_file") { begin_pick_file(QPointer<QTcpSocket>(sock), body); return; }
@@ -188,7 +222,10 @@ void BridgeServer::serve_static(QTcpSocket* sock, const HttpRequest& req) {
         return;
     }
     std::string body = f.readAll().toStdString();
-    if (file->filename() == "index.html") body = inject_token(std::move(body), token_);
+    if (file->filename() == "index.html") {
+        body = inject_token(std::move(body), token_);
+        body = inject_lan_urls(std::move(body), lan_urls_);
+    }
     sock->write(QByteArray::fromStdString(http_response(200, mime_for(*file), body)));
     sock->disconnectFromHost();
 }

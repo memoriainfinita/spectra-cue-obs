@@ -179,7 +179,7 @@ void obs_module_post_load(void) {
 
     g_bridge = new spectra::host::BridgeServer(*g_engine, g_bus, g_registry,
                                                &g_session, g_buses.get(), g_backend);
-    if (g_bridge->start())
+    if (g_bridge->start(static_cast<std::uint16_t>(g_settings.network_port)))
         obs_log(LOG_INFO, "spectra: bridge on %s", g_bridge->url().toUtf8().constData());
     else
         obs_log(LOG_ERROR, "spectra: bridge failed to start");

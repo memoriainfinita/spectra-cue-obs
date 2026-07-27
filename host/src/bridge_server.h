@@ -6,6 +6,7 @@
 #include <spectra_host/bridge_events.h>
 #include <spectra_host/bridge_http.h>
 #include <spectra_host/bus_manager.h>
+#include <spectra_host/lan_addresses.h>
 #include <spectra_host/obs_backend.h>
 
 #include <cstdint>
@@ -38,7 +39,7 @@ public:
                  BusManager* buses, ObsBackend& obs, QObject* parent = nullptr);
     ~BridgeServer() override;   // calls shutdown()
 
-    bool start();               // listen on 127.0.0.1, ephemeral port
+    bool start(std::uint16_t desired_port);   // listen on 0.0.0.0:port (fallback ephemeral)
     void shutdown();            // unsubscribe from the bus, close server + sockets; idempotent
     quint16 port() const { return server_ ? server_->serverPort() : 0; }
     QString url() const { return QStringLiteral("http://127.0.0.1:%1/").arg(port()); }
@@ -65,6 +66,8 @@ private:
     ObsBackend& obs_;
     QTcpServer* server_{nullptr};
     std::string token_;
+    std::vector<std::string> lan_hosts_;
+    std::vector<std::string> lan_urls_;
     std::map<QTcpSocket*, HttpRequestBuffer> buffers_;
     std::vector<QPointer<QTcpSocket>> sse_clients_;
     ProgressThrottle throttle_;

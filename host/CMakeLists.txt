@@ -100,6 +100,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/obs_cue.cpp
         src/bus_manager.cpp
         src/app_settings.cpp
+        src/lan_addresses.cpp
         src/bridge_http.cpp
         src/bridge_routes.cpp
         src/bridge_commands.cpp
