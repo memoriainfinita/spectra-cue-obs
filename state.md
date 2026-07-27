@@ -222,6 +222,16 @@ plan con 2 gap-checks → ejecución inline 7 tasks TDD). Spec/plan en
   (Steam) relanzado. Log real: bind en 4470 (sin fallback), `panel on` en 4 IPs (192.168.1.34 la
   real de la WiFi + virtuales VirtualBox/WSL + link-local 169.254).
 - **Smoke del usuario OK**: "funciona perfectamente, responde en las 4 direcciones". Feature CERRADA.
+- **Refinamiento UI (commit `fb24521`, smoke OK)**: la etiqueta de texto suelta se sustituyó por un
+  botón "Network" en el header (`Transport`, visible solo si hay IPs) que abre un modal (patrón
+  `RenumberModal`) con la lista de URLs, cada una con botón Copy (`navigator.clipboard`, degrada en
+  CEF). Solo UI (`app.js`/`strings.json`/`styles.css`/`index.html`).
+- **Puerto editable desde el dock (commit `5e324bb`, smoke OK)**: campo Port en el modal, visible
+  solo en el dock local (`IS_LOCAL` por `location.hostname`). Comando `set_network_port` (gateado a
+  loopback vía `command_needs_loopback` + `peerAddress`) valida 1..65535 y persiste con
+  `write_app_settings` a `settings.json` vía un `port_writer` que el plugin inyecta en el bridge
+  (`set_port_writer`); toma efecto al reiniciar OBS. Verificado end-to-end: loopback→ok+escribe
+  settings, IP LAN→403 "local only". Host 1026 aserciones PASS.
 - **Known-minor** (sin arreglar): la IP link-local `169.254.x` (APIPA, adaptador sin DHCP) aparece
   en la lista aunque nunca es una URL usable. Filtrado en `usable_ipv4` posible follow-up de 1 línea.
 
