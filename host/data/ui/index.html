@@ -6,8 +6,17 @@
   <title>Spectra</title>
   <link rel="stylesheet" href="/styles.css">
   <script>window.SPECTRA_TOKEN = "__SPECTRA_TOKEN__";</script>
+  <script>window.SPECTRA_LAN_URLS = [__SPECTRA_LAN_URLS__];</script>
 </head>
 <body>
+  <div id="lan-url" style="font: 11px monospace; opacity: .6; padding: 2px 6px;"></div>
+  <script>
+    (function () {
+      var urls = window.SPECTRA_LAN_URLS || [];
+      var el = document.getElementById('lan-url');
+      if (el) el.textContent = urls.length ? ('Network: ' + urls.join('  ·  ')) : '';
+    })();
+  </script>
   <div id="root"></div>
   <script type="module" src="/app.js"></script>
 </body>
