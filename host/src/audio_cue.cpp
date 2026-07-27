@@ -36,6 +36,7 @@ public:
         s.out_ms = params_.media_out;
         s.loop_count = params_.loop_count;
         s.volume_envelope = lane_points(params_.automation, "volume");
+        s.pan_envelope = lane_points(params_.automation, "pan");
         s.fade_out_ms = params_.fade_out ? params_.fade_out->duration : Ms{0};
         s.fade_out_curve = params_.fade_out ? params_.fade_out->curve : spectra::Curve{};
         s.natural_end_ms = file_end_;

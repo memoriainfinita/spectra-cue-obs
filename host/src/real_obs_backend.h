@@ -55,6 +55,7 @@ public:
     void detach_from_bus(SourceHandle bus, SourceHandle member) override;
     void set_send_gain(SourceHandle bus, SourceHandle member, float gain) override;
     void set_source_master(SourceHandle member, float gain) override;
+    void set_source_balance(SourceHandle member, float pan) override;
     float bus_volume(SourceHandle) override;
     void set_bus_volume(SourceHandle, float) override;
     bool bus_mute(SourceHandle) override;

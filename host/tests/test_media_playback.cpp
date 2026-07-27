@@ -635,6 +635,13 @@ TEST_CASE("envelope multiplies the master gain at the media position", "[media_p
     REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.4f).margin(0.001));  // 0.8 * 0.5
 }
 
+TEST_CASE("fake set_source_balance records per-source balance", "[media_playback]") {
+    FakeObsBackend obs;
+    auto h = obs.create_media_source("m", {}, [] {});
+    obs.set_source_balance(h, -0.5f);
+    REQUIRE(obs.rec(h)->source_balance == Catch::Approx(-0.5f));
+}
+
 TEST_CASE("no envelope: update does not rewrite gain without a fade", "[media_playback]") {
     FakeObsBackend obs;
     obs.probe_table["x"] = Ms{2000};

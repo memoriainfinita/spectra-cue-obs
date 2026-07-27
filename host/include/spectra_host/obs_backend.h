@@ -37,6 +37,7 @@ struct MediaSettings {
     std::optional<spectra::Ms> out_ms{};
     int loop_count{0};   // finite loop-region repeats; 0 = infinite (spec 2026-07-23)
     std::vector<EnvPoint> volume_envelope;   // 0..1 gain multiplier over file ms
+    std::vector<EnvPoint> pan_envelope;      // -1..+1 stereo balance over file ms
     // Auto fade-out before the natural end (spec 2026-07-26). duration 0 = none.
     // Anchor in file-time = out_ms if set, else natural_end_ms (probed file end).
     spectra::Ms fade_out_ms{0};
@@ -145,6 +146,9 @@ public:
     virtual void set_send_gain(SourceHandle bus, SourceHandle member, float gain) = 0;
     // The member's master volume (shared across all its sends). Fades ramp this.
     virtual void set_source_master(SourceHandle member, float gain) = 0;
+    // Per-source stereo balance -1..+1 (0 centered), applied to the cue's member
+    // in the bus mix (spec 2026-07-27). Positive pans right (attenuates left).
+    virtual void set_source_balance(SourceHandle member, float pan) = 0;
     // Native bus state, for the mirror and for save/restore.
     virtual float bus_volume(SourceHandle) = 0;
     virtual void set_bus_volume(SourceHandle, float linear) = 0;

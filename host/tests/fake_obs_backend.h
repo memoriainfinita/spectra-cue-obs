@@ -37,6 +37,7 @@ public:
         std::function<void(float, bool)> on_level;
         bool muted{false};
         float balance{0.0f};
+        float source_balance{0.0f};   // per-source pan (set_source_balance)
         std::map<void*, float> sends;   // bus ptr -> send trim (multi-bus)
         float master{1.0f};             // source master volume
         bool destroyed{false};       // bus: destroy_bus called
@@ -145,6 +146,9 @@ public:
     }
     void set_source_master(SourceHandle member, float g) override {
         if (member) rec(member)->master = g;
+    }
+    void set_source_balance(SourceHandle member, float pan) override {
+        if (member) rec(member)->source_balance = pan;
     }
     float bus_volume(SourceHandle h) override { return h ? rec(h)->volume : 0.f; }
     void set_bus_volume(SourceHandle h, float v) override {

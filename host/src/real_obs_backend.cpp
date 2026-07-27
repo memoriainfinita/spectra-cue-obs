@@ -497,6 +497,11 @@ void RealObsBackend::set_send_gain(SourceHandle bus, SourceHandle member, float 
 void RealObsBackend::set_source_master(SourceHandle member, float gain) {
     if (member) obs_source_set_volume(static_cast<obs_source*>(member.ptr), gain);
 }
+void RealObsBackend::set_source_balance(SourceHandle member, float pan) {
+    // Native 0..1 (0.5 = center). Read back in on_member_audio to attenuate L/R,
+    // since the bus mix consumes the member's raw audio (pre-processing).
+    if (member) obs_source_set_balance_value(static_cast<obs_source*>(member.ptr), (pan + 1.0f) * 0.5f);
+}
 
 float RealObsBackend::bus_volume(SourceHandle h) {
     return h ? obs_source_get_volume(static_cast<obs_source*>(h.ptr)) : 0.f;
@@ -555,6 +560,14 @@ void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
     if (!audio->frames) return;
     float master = muted ? 0.0f : obs_source_get_volume(source);
     float gain = master * ctx->gain.load();   // master × this send's trim
+    // Per-source pan (spec 2026-07-27): attenuate the opposite channel (ch 0 = L,
+    // ch 1 = R), same shape as the bus balance below but applied per member.
+    const float sbal = obs_source_get_balance_value(source) * 2.0f - 1.0f;
+    const float sgl = sbal > 0.0f ? 1.0f - sbal : 1.0f;   // left channel gain
+    const float sgr = sbal < 0.0f ? 1.0f + sbal : 1.0f;   // right channel gain
+    const auto chan_gain = [&](std::size_t ch) {
+        return gain * (ch == 0 ? sgl : ch == 1 ? sgr : 1.0f);
+    };
     const std::uint32_t frames = audio->frames;
     const std::size_t chans = ctx->self->mix_channels_;
     bool is_clock = false;
@@ -567,8 +580,9 @@ void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
                 const float* in = reinterpret_cast<const float*>(audio->data[ch]);
                 if (!in) continue;
                 auto& ring = ctx->member->ring[ch];
+                const float cg = chan_gain(ch);
                 for (std::uint32_t i = 0; i < frames; ++i)
-                    ring.push_back(in[i] * gain);
+                    ring.push_back(in[i] * cg);
                 while (ring.size() > ctx->self->mix_rate_)   // cap ~1 s
                     ring.pop_front();
             }
@@ -576,8 +590,9 @@ void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
             for (std::size_t ch = 0; ch < chans; ++ch) {
                 mix[ch].resize(frames);
                 const float* in = reinterpret_cast<const float*>(audio->data[ch]);
+                const float cg = chan_gain(ch);
                 for (std::uint32_t i = 0; i < frames; ++i)
-                    mix[ch][i] = in ? in[i] * gain : 0.0f;
+                    mix[ch][i] = in ? in[i] * cg : 0.0f;
             }
             for (auto& m : ctx->bus->members) {
                 if (m.get() == ctx->member) continue;   // clock feeds from ad->data, not a ring
