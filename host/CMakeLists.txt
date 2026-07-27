@@ -17,6 +17,7 @@ add_executable(spectra-host-tests
     ${CORE_DIR}/third_party/catch2/catch_amalgamated.cpp
     src/channel_pool.cpp
     src/app_settings.cpp
+    src/lan_addresses.cpp
     src/audio_params.cpp
     src/audio_cue.cpp
     src/media_playback.cpp
@@ -38,6 +39,7 @@ add_executable(spectra-host-tests
     tests/test_scaffold.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
+    tests/test_lan_addresses.cpp
     tests/test_audio_params.cpp
     tests/test_audio_cue.cpp
     tests/test_fade_ramp.cpp
