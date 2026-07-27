@@ -98,6 +98,13 @@ td.cue-icon svg { display: block; }
 .net-url-row button { background: var(--row); color: var(--text);
   border: 1px solid var(--border); border-radius: 4px; padding: 5px 12px; cursor: pointer; }
 .net-url-row button:hover { border-color: var(--accent); }
+.net-port { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.net-port label { display: flex; align-items: center; gap: 6px; color: var(--dim); }
+.net-port input { width: 90px; background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; }
+.net-port button { background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 4px; padding: 5px 12px; cursor: pointer; }
+.net-port button:hover { border-color: var(--accent); }
 
 .main-row { flex: 1; display: flex; min-height: 0; }
 .main-row .cuelist { flex: 1; }

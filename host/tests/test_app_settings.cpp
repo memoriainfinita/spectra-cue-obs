@@ -2,6 +2,10 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra_host/app_settings.h>
 
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
 using namespace spectra::host;
 
 TEST_CASE("app settings default when keys are missing and round-trip") {
@@ -21,4 +25,24 @@ TEST_CASE("app settings default when keys are missing and round-trip") {
     REQUIRE(r.panic_fade == std::chrono::milliseconds{250});
     REQUIRE(r.default_monitoring == MonitoringType::monitor_and_output);
     REQUIRE(r.network_port == 4488);
+}
+
+TEST_CASE("write_app_settings persists a readable settings file") {
+    auto path = std::filesystem::temp_directory_path() / "spectra_settings_test.json";
+    std::filesystem::remove(path);
+
+    AppSettings s;
+    s.network_port = 4501;
+    REQUIRE(write_app_settings(path, s));
+    REQUIRE(std::filesystem::exists(path));
+
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    in.close();
+    AppSettings back = app_settings_from_json(nlohmann::json::parse(ss.str()));
+    REQUIRE(back.network_port == 4501);
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
 }

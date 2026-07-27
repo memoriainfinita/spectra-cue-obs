@@ -47,6 +47,7 @@ std::unique_ptr<ChannelPool> g_pool;
 std::unique_ptr<BusManager> g_buses;
 std::unique_ptr<EngineThread> g_engine;
 AppSettings g_settings;
+std::filesystem::path g_settings_path;
 SessionState g_session;
 QTimer* g_autosave_timer = nullptr;
 QCef* g_cef = nullptr;
@@ -105,6 +106,7 @@ void obs_module_post_load(void) {
     char* cfg = obs_module_config_path("settings.json");
     std::filesystem::path cfg_path = cfg ? cfg : "";
     if (cfg) bfree(cfg);
+    g_settings_path = cfg_path;   // for runtime writes (set_network_port)
     if (!cfg_path.empty()) {
         std::error_code ec;
         std::filesystem::create_directories(cfg_path.parent_path(), ec);
@@ -179,6 +181,11 @@ void obs_module_post_load(void) {
 
     g_bridge = new spectra::host::BridgeServer(*g_engine, g_bus, g_registry,
                                                &g_session, g_buses.get(), g_backend);
+    g_bridge->set_port_writer([](int port) -> bool {
+        if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
+        g_settings.network_port = port;
+        return spectra::host::write_app_settings(g_settings_path, g_settings);
+    });
     if (g_bridge->start(static_cast<std::uint16_t>(g_settings.network_port)))
         obs_log(LOG_INFO, "spectra: bridge on %s", g_bridge->url().toUtf8().constData());
     else

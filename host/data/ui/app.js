@@ -31,9 +31,17 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   waveformEnvMode: false, envLive: null };
 // Injected by the bridge into index.html; the LAN URLs the panel is reachable at.
 const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URLS : [];
+// The port is only editable from the local dock (the host gates the change to
+// loopback); LAN clients get a read-only list.
+const IS_LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
-function setNetworkOpen(v) { uiState.networkOpen = v; draw(store.getState()); }
+function setNetworkOpen(v) { if (v) uiState.netPortMsg = null; uiState.networkOpen = v; draw(store.getState()); }
+async function saveNetworkPort(port) {
+  const r = await postCmd("set_network_port", { port });
+  uiState.netPortMsg = r.ok ? S.network_port_saved : S.network_port_bad;
+  draw(store.getState());
+}
 function copyUrl(u) {
   try { if (navigator.clipboard) navigator.clipboard.writeText(u); } catch (_) { /* CEF may block */ }
   uiState.netCopied = u; draw(store.getState());
@@ -389,6 +397,7 @@ function Transport({ st }) {
 function NetworkModal() {
   if (!uiState.networkOpen) return null;
   const close = () => setNetworkOpen(false);
+  let portVal = parseInt(location.port, 10) || 4470;
   return html`<div class="modal-backdrop"
       onClick=${(e) => { if (e.target === e.currentTarget) close(); }}>
     <div class="modal">
@@ -400,6 +409,13 @@ function NetworkModal() {
           <button onClick=${() => copyUrl(u)}>${uiState.netCopied === u ? S.copied : S.copy}</button>
         </div>`)}
       </div>
+      ${IS_LOCAL ? html`<div class="net-port">
+        <label>${S.network_port}
+          <input type="number" min="1" max="65535" defaultValue=${portVal}
+            onChange=${(e) => (portVal = parseInt(e.target.value, 10) || 0)} /></label>
+        <button onClick=${() => saveNetworkPort(portVal)}>${S.save_show}</button>
+        ${uiState.netPortMsg ? html`<span class="net-hint">${uiState.netPortMsg}</span>` : null}
+      </div>` : null}
       <div class="modal-buttons"><button onClick=${close}>${S.close}</button></div>
     </div>
   </div>`;

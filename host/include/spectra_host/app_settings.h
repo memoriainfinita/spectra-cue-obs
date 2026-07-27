@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <filesystem>
+
 #include <nlohmann/json.hpp>
 #include <spectra/clock.h>
 #include <spectra_host/obs_backend.h>
@@ -17,5 +19,9 @@ struct AppSettings {
 
 AppSettings app_settings_from_json(const nlohmann::json&);
 nlohmann::json app_settings_to_json(const AppSettings&);
+
+// Serialize settings to `path` (pretty JSON). Returns false if the file cannot
+// be opened for writing.
+bool write_app_settings(const std::filesystem::path& path, const AppSettings&);
 
 }  // namespace spectra::host

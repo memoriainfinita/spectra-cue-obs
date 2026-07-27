@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra_host/app_settings.h>
 
+#include <fstream>
+
 namespace spectra::host {
 
 static const char* mon_name(MonitoringType t) {
@@ -37,6 +39,15 @@ nlohmann::json app_settings_to_json(const AppSettings& s) {
         {"default_monitoring", mon_name(s.default_monitoring)},
         {"network_port", s.network_port},
     };
+}
+
+bool write_app_settings(const std::filesystem::path& path, const AppSettings& s) {
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    std::ofstream out(path, std::ios::trunc);
+    if (!out) return false;
+    out << app_settings_to_json(s).dump(2);
+    return static_cast<bool>(out);
 }
 
 }  // namespace spectra::host
