@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-26 (sesión 68)
+last_updated: 2026-07-27 (sesión 69)
 ---
 
 # plugin spectra v0 — State
@@ -134,6 +134,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [ ] **Punto 5 del plan (s62), pendiente**: pan/estéreo automatizado y varispeed (rate) ligado a
   envelope (su viabilidad en vivo con ffmpeg no está clara; `rate` es estático en `speed_percent` al
   crear el source). La parte de volumen se cerró s66. Ver "keypoints de automatización" abajo
+- [ ] **Documentación para usuarios + capacidades de control del plugin**: (1) docs de usuario
+  final (cómo usar spectra: crear/cargar shows, cues, buses, botones, warp, envelopes...);
+  (2) documentar la API de control del bridge HTTP (`/api/cmd` + rutas) como superficie de control
+  del plugin, tanto para el asistente como para integraciones externas. Base ya verificada en
+  `docs/backend.md` (s37) y en la memoria `spectra-obs-cdp-backend-recipe`. Sin spec/plan/código
 - [ ] Diferidos del editor de audio pendientes (grupo C, tras el A+B cerrado en s56/57/58/59):
   (3) keypoints de automatización de volumen y estéreo (editor completo estilo Reaper) — **en esa
   sesión retomar también el varispeed** ligado a envelopes (decisión s60); (4) thumbnails de vídeo;
@@ -183,6 +188,42 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-27 — Sesión 69: acceso por red al panel (LAN) — HECHO, smoke OK
+
+Feature surgida de petición del usuario (controlar la app por red; ver el panel en el navegador
+desde toda la red). Ejecutada entera con `superpowers` (brainstorming → spec con 2 gap-checks →
+plan con 2 gap-checks → ejecución inline 7 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-26-spectra-network-access*` (privados). Commits
+`2213e13`…`15d506d`.
+
+- **Decisiones del usuario**: siempre abierto a la LAN (sin toggle ni PIN; red de confianza),
+  puerto fijo configurable (`network_port`, default 4470, evita el 4455 de obs-websocket), URL a
+  la vista. Descartó opt-in/PIN/roles/mDNS/QR/acceso fuera de la LAN.
+- **Implementación (solo host, core intacto)**: bind del bridge a `QHostAddress::AnyIPv4` (antes
+  `LocalHost`); `host_ok` amplía la allowlist a las IPs LAN enumeradas (sigue rechazando
+  hostnames arbitrarios, anti-rebinding); enumeración IPv4 con `QNetworkInterface` (función pura
+  `usable_ipv4` + `make_lan_urls`); URLs inyectadas en `index.html` (`__SPECTRA_LAN_URLS__`,
+  mecanismo del token) + logueadas; etiqueta "Network:" en el panel; campo `network_port` en
+  `AppSettings`. `url()` del dock se mantiene en loopback.
+- **Gate de seguridad**: los 4 comandos que abren diálogo del host o tocan rutas del cliente
+  (`open_show`/`save_show`/`pick_file`/`import_media`) se restringen a loopback vía
+  `sock->peerAddress().isLoopback()` (predicado puro `command_needs_loopback`). Desde la LAN
+  quedan GO, disparo y edición en memoria; abrir/guardar/importar son de cabina.
+- **Gap-checks que evitaron bugs**: (spec) `host_ok` rechazaba TODO `Host` no-127.0.0.1 → la LAN
+  habría dado 403; diálogos nativos disparables desde el móvil; (plan) include `<QAbstractSocket>`
+  que faltaba; etiqueta mostraba solo la primera IP (varias NICs) → muestra todas; verificado que
+  el JS del panel ya usa rutas relativas (no tocar `api.js`).
+- **Verificación offline**: host **1022 aserciones / 253 casos PASS** (baseline 1001/247; +3
+  lan_addresses, +1 host_ok, +2 loopback/inject, +app_settings), sin regresión. Plugin
+  recompilado limpio (símbolos `spectra: panel on`/`local only`/`network port`/`__SPECTRA_LAN_URLS__`
+  en el binario). Sin sonda CDP (comportamiento de red, no de UI/DOM).
+- **Deploy**: `spectra-obs.dll` RelWithDebInfo + `index.html` (backup `20260727-111056`), OBS
+  (Steam) relanzado. Log real: bind en 4470 (sin fallback), `panel on` en 4 IPs (192.168.1.34 la
+  real de la WiFi + virtuales VirtualBox/WSL + link-local 169.254).
+- **Smoke del usuario OK**: "funciona perfectamente, responde en las 4 direcciones". Feature CERRADA.
+- **Known-minor** (sin arreglar): la IP link-local `169.254.x` (APIPA, adaptador sin DHCP) aparece
+  en la lista aunque nunca es una URL usable. Filtrado en `usable_ipv4` posible follow-up de 1 línea.
 
 ### 2026-07-26 — Sesión 68: mantenimiento de state.md + preparación para publicar en GitHub
 
