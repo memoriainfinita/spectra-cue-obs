@@ -273,6 +273,53 @@ private:
     std::size_t index_{0};
 };
 
+class AddTriggerCommand : public Command {
+public:
+    explicit AddTriggerCommand(TriggerBinding t) : trigger_(std::move(t)) {}
+    void apply(Show& show) override { show.triggers.push_back(trigger_); }
+    void revert(Show& show) override {
+        show.triggers.erase(
+            std::remove_if(show.triggers.begin(), show.triggers.end(),
+                           [this](const TriggerBinding& t) { return t.id == trigger_.id; }),
+            show.triggers.end());
+    }
+    std::string label() const override { return "Add trigger"; }
+
+private:
+    TriggerBinding trigger_;
+};
+
+class EditTriggerCommand : public Command {
+public:
+    EditTriggerCommand(TriggerBinding before, TriggerBinding after)
+        : before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override {
+        if (TriggerBinding* t = show.find_trigger(after_.id)) *t = after_;
+    }
+    void revert(Show& show) override {
+        if (TriggerBinding* t = show.find_trigger(before_.id)) *t = before_;
+    }
+    std::string label() const override { return "Edit trigger"; }
+
+private:
+    TriggerBinding before_, after_;
+};
+
+// No default to reassign to (like OSC destinations): remove drops the binding,
+// revert re-inserts it (same id, same index).
+class RemoveTriggerCommand : public Command {
+public:
+    explicit RemoveTriggerCommand(std::string id) : id_(std::move(id)) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Remove trigger"; }
+
+private:
+    std::string id_;
+    std::optional<TriggerBinding> removed_;
+    std::size_t index_{0};
+};
+
 class AddListCommand : public Command {
 public:
     AddListCommand(std::string id, std::string name)

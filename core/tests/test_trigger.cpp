@@ -2,6 +2,7 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/show.h>
 #include <spectra/show_io.h>
+#include <spectra/commands.h>
 
 using namespace spectra;
 
@@ -43,4 +44,31 @@ TEST_CASE("a show with no triggers key loads as empty", "[trigger]") {
     ShowParseResult r = show_from_json(nlohmann::json{{"format_version", 1}});
     REQUIRE(r.ok);
     REQUIRE(r.show.triggers.empty());
+}
+
+TEST_CASE("add/edit/remove trigger commands with undo", "[trigger]") {
+    Show s;
+    TriggerBinding b;
+    b.id = "t1";
+    b.source = TriggerSource{"midi_note", 1, 60, ""};
+    b.action = TriggerAction{"transport", {{"op", "go"}}};
+
+    AddTriggerCommand add(b);
+    add.apply(s);
+    REQUIRE(s.triggers.size() == 1);
+
+    TriggerBinding after = b;
+    after.action.params = {{"op", "panic"}};
+    EditTriggerCommand edit(b, after);
+    edit.apply(s);
+    REQUIRE(s.find_trigger("t1")->action.params["op"] == "panic");
+    edit.revert(s);
+    REQUIRE(s.find_trigger("t1")->action.params["op"] == "go");
+
+    RemoveTriggerCommand rm("t1");
+    rm.apply(s);
+    REQUIRE(s.find_trigger("t1") == nullptr);
+    rm.revert(s);
+    REQUIRE(s.find_trigger("t1") != nullptr);
+    REQUIRE(s.find_trigger("t1")->source.number == 60);
 }

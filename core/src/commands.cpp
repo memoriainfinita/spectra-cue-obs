@@ -66,6 +66,24 @@ void RemoveOscDestinationCommand::revert(Show& show) {
     }
 }
 
+void RemoveTriggerCommand::apply(Show& show) {
+    for (std::size_t i = 0; i < show.triggers.size(); ++i) {
+        if (show.triggers[i].id == id_) {
+            index_ = i;
+            removed_ = show.triggers[i];
+            show.triggers.erase(show.triggers.begin() + static_cast<std::ptrdiff_t>(i));
+            break;
+        }
+    }
+}
+
+void RemoveTriggerCommand::revert(Show& show) {
+    if (removed_) {
+        std::size_t at = std::min(index_, show.triggers.size());
+        show.triggers.insert(show.triggers.begin() + static_cast<std::ptrdiff_t>(at), *removed_);
+    }
+}
+
 void RemoveListCommand::apply(Show& show) {
     prev_active_ = show.active_list_id;
     for (std::size_t i = 0; i < show.lists.size(); ++i) {
