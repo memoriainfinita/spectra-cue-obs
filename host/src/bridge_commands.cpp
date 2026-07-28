@@ -84,6 +84,12 @@ spectra::GroupMode group_mode_from_arg(const std::string& s) {
     return spectra::GroupMode::timeline;
 }
 
+// OSC destinations are pure data (no native object), so syncing the sender is a
+// plain reassign from the show. Runs on the engine thread, same as sends.
+void sync_osc(BridgeContext& ctx) {
+    if (ctx.osc) ctx.osc->set_destinations(ctx.engine.show().osc_destinations);
+}
+
 }  // namespace
 
 CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
@@ -319,6 +325,50 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 std::make_unique<spectra::RemoveBusCommand>(id, std::move(affected)));
             return {true, {}};
         }
+        if (cmd == "add_osc_destination") {
+            std::string host = body.value("host", std::string());
+            int port = body.value("port", 0);
+            if (host.empty()) return {false, "missing host"};
+            if (port < 1 || port > 65535) return {false, "port out of range (1..65535)"};
+            spectra::OscDestination d;
+            d.id = spectra::new_id();
+            d.name = body.value("name", std::string("Destination"));
+            d.host = host;
+            d.port = port;
+            std::string id = d.id;
+            engine.execute_command(std::make_unique<spectra::AddOscDestinationCommand>(std::move(d)));
+            sync_osc(ctx);
+            CommandResult r{true, {}};
+            r.data = {{"destination_id", id}};
+            return r;
+        }
+        if (cmd == "edit_osc_destination") {
+            if (!body.contains("destination") || !body["destination"].is_object())
+                return {false, "missing destination"};
+            const auto& jd = body["destination"];
+            spectra::OscDestination* cur = engine.show().find_osc_destination(jd.value("id", std::string()));
+            if (!cur) return {false, "no such destination"};
+            std::string host = jd.value("host", cur->host);
+            int port = jd.value("port", cur->port);
+            if (host.empty()) return {false, "missing host"};
+            if (port < 1 || port > 65535) return {false, "port out of range (1..65535)"};
+            spectra::OscDestination after = *cur;
+            after.name = jd.value("name", after.name);
+            after.host = host;
+            after.port = port;
+            engine.execute_command(
+                std::make_unique<spectra::EditOscDestinationCommand>(*cur, std::move(after)));
+            sync_osc(ctx);
+            return {true, {}};
+        }
+        if (cmd == "remove_osc_destination") {
+            std::string id = body.value("destination_id", std::string());
+            if (id.empty()) return {false, "missing destination_id"};
+            if (!engine.show().find_osc_destination(id)) return {false, "no such destination"};
+            engine.execute_command(std::make_unique<spectra::RemoveOscDestinationCommand>(id));
+            sync_osc(ctx);
+            return {true, {}};
+        }
         if (cmd == "add_list") {
             std::string id = spectra::new_id();
             std::string name = unique_list_name(engine.show());
@@ -508,6 +558,7 @@ CommandResult open_show_on_engine(BridgeContext& ctx, const std::filesystem::pat
     auto res = spectra::load_show(from_autosave ? spectra::autosave_path(path) : path);
     if (!res.ok) return {false, res.error.empty() ? "load failed" : res.error};
     ctx.engine.load_show(std::move(res.show));
+    sync_osc(ctx);   // the loaded show's OSC destinations reach the sender's map
     if (ctx.session) ctx.session->show_path = path;   // the real path, not the autosave
     if (from_autosave || !res.relinked.empty())
         ctx.engine.mark_external_dirty();   // differs from the saved file

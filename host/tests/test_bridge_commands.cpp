@@ -5,6 +5,7 @@
 #include <spectra_host/bridge_commands.h>
 #include <spectra_host/bus_manager.h>
 #include "fake_obs_backend.h"
+#include "fake_osc_sender.h"
 
 #include <filesystem>
 #include <fstream>
@@ -102,6 +103,33 @@ static Show two_cue_show() {
     s.lists = {l};
     s.active_list_id = "L";
     return s;
+}
+
+TEST_CASE("add/edit/remove osc destination via bridge and sender stays synced", "[osc]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    FakeOscSender osc;
+    f.ctx.osc = &osc;
+
+    CommandResult add = apply_command(f.ctx, {{"cmd", "add_osc_destination"},
+        {"name", "Lights"}, {"host", "10.0.0.5"}, {"port", 9000}});
+    REQUIRE(add.ok);
+    std::string id = add.data["destination_id"];
+    REQUIRE(f.engine.show().osc_destinations.size() == 1);
+    REQUIRE(osc.map.count(id) == 1);                       // synced
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "edit_osc_destination"},
+        {"destination", {{"id", id}, {"name", "Console"}, {"host", "10.0.0.6"}, {"port", 8001}}}}).ok);
+    REQUIRE(f.engine.show().find_osc_destination(id)->port == 8001);
+    REQUIRE(osc.map[id].host == "10.0.0.6");               // re-synced
+
+    CommandResult bad = apply_command(f.ctx, {{"cmd", "add_osc_destination"},
+        {"name", "X"}, {"host", "10.0.0.5"}, {"port", 99999}});
+    REQUIRE_FALSE(bad.ok);                                 // port out of range
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "remove_osc_destination"}, {"destination_id", id}}).ok);
+    REQUIRE(f.engine.show().osc_destinations.empty());
+    REQUIRE(osc.map.empty());                              // synced
 }
 
 TEST_CASE("select, pause and resume commands reach the engine") {

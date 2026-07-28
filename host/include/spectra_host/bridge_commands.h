@@ -7,6 +7,7 @@
 
 #include <nlohmann/json.hpp>
 #include <spectra/show_io.h>   // RelinkEntry
+#include <spectra_host/osc_sender.h>
 
 namespace spectra { class Engine; }
 
@@ -31,6 +32,7 @@ struct BridgeContext {
     spectra::Engine& engine;
     BusManager* buses{nullptr};
     SessionState* session{nullptr};
+    OscSender* osc{nullptr};   // OSC output sender; kept synced with show.osc_destinations
 };
 
 // Runs ON THE ENGINE THREAD (the transport posts it). ok=true means accepted
