@@ -87,6 +87,19 @@ Bus bus_from_json(const nlohmann::json& j) {
     return b;
 }
 
+nlohmann::json osc_dest_to_json(const OscDestination& d) {
+    return {{"id", d.id}, {"name", d.name}, {"host", d.host}, {"port", d.port}};
+}
+
+OscDestination osc_dest_from_json(const nlohmann::json& j) {
+    OscDestination d;
+    d.id = j.value("id", new_id());
+    d.name = j.value("name", "");
+    d.host = j.value("host", "");
+    d.port = j.value("port", 0);
+    return d;
+}
+
 nlohmann::json migrate(nlohmann::json j) {
     int v = j.value("format_version", 1);
     if (v > kShowFormatVersion)
@@ -293,6 +306,8 @@ nlohmann::json show_to_json(const Show& show) {
     j["active_list_id"] = show.active_list_id;
     j["buses"] = nlohmann::json::array();
     for (const Bus& b : show.buses) j["buses"].push_back(bus_to_json(b));
+    j["osc_destinations"] = nlohmann::json::array();
+    for (const OscDestination& d : show.osc_destinations) j["osc_destinations"].push_back(osc_dest_to_json(d));
     j["lists"] = nlohmann::json::array();
     for (const CueList& l : show.lists) {
         nlohmann::json jl;
@@ -361,6 +376,8 @@ ShowParseResult show_from_json(nlohmann::json j) {
         for (const auto& jb : j.value("buses", nlohmann::json::array()))
             s.buses.push_back(bus_from_json(jb));
         if (s.buses.empty()) s.buses.push_back(Bus::main());  // every show has a default bus
+        for (const auto& jd : j.value("osc_destinations", nlohmann::json::array()))
+            s.osc_destinations.push_back(osc_dest_from_json(jd));
         result.show = std::move(s);
         result.ok = true;
     } catch (const std::exception& ex) {

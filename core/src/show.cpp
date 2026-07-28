@@ -74,6 +74,12 @@ Bus* Show::find_bus(const std::string& id) {
     return nullptr;
 }
 
+OscDestination* Show::find_osc_destination(const std::string& id) {
+    for (OscDestination& d : osc_destinations)
+        if (d.id == id) return &d;
+    return nullptr;
+}
+
 bool Show::erase_cue(const std::string& cue_id) {
     for (auto& l : lists)
         if (erase_in(l.cues, cue_id)) return true;

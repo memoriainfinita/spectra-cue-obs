@@ -33,6 +33,15 @@ struct Bus {
     }
 };
 
+// A named OSC output target (spec 2026-07-27). Pure data; the host resolves it
+// to a socket endpoint. Referenced by an osc cue's params.destination.
+struct OscDestination {
+    std::string id;
+    std::string name;
+    std::string host;   // IP literal in v1
+    int port{0};
+};
+
 struct CueLocation {
     std::string list_id;
     std::string parent_id;  // empty = top level of the list
@@ -73,12 +82,14 @@ struct Show {
     std::vector<CueList> lists;
     std::string active_list_id;
     std::vector<Bus> buses;
+    std::vector<OscDestination> osc_destinations;
 
     std::vector<ButtonSet> button_sets;
     std::string active_set_id;
 
     Cue* find_cue(const std::string& id);
     Bus* find_bus(const std::string& id);
+    OscDestination* find_osc_destination(const std::string& id);
     const Cue* find_cue(const std::string& id) const;
     bool erase_cue(const std::string& cue_id);
     CueList* find_list(const std::string& id);

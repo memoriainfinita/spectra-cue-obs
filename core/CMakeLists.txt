@@ -55,6 +55,7 @@ add_executable(spectra-core-tests
   tests/test_set_commands.cpp
   tests/test_choke.cpp
   tests/test_corner_pin.cpp
+  tests/test_osc_destination.cpp
 )
 target_link_libraries(spectra-core-tests PRIVATE spectra-core)
 target_include_directories(spectra-core-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
