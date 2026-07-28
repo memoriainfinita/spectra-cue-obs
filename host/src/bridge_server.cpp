@@ -41,9 +41,9 @@ std::string random_token() {
 
 BridgeServer::BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
                            spectra::CueTypeRegistry& registry, SessionState* session,
-                           BusManager* buses, ObsBackend& obs, QObject* parent)
+                           BusManager* buses, ObsBackend& obs, OscSender* osc, QObject* parent)
     : QObject(parent), engine_(engine), bus_(bus), registry_(registry),
-      session_(session), buses_(buses), obs_(obs), token_(random_token()) {}
+      session_(session), buses_(buses), obs_(obs), osc_(osc), token_(random_token()) {}
 
 BridgeServer::~BridgeServer() { shutdown(); }
 
@@ -201,7 +201,7 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         if (cmd == "import_media") { begin_import_media(QPointer<QTcpSocket>(sock), body); return; }
         QPointer<QTcpSocket> guard(sock);
         engine_.post([this, guard, body](spectra::Engine& e) {
-            BridgeContext ctx{e, buses_, session_};
+            BridgeContext ctx{e, buses_, session_, osc_};
             CommandResult r = apply_command(ctx, body);   // engine thread
             QMetaObject::invokeMethod(this, [this, guard, r] { respond(guard, r); },
                                       Qt::QueuedConnection);
@@ -301,7 +301,7 @@ void BridgeServer::begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::js
         from_autosave = btn == QMessageBox::Yes;
     }
     engine_.post([this, sock, path, force, from_autosave](spectra::Engine& e) {
-        BridgeContext ctx{e, buses_, session_};
+        BridgeContext ctx{e, buses_, session_, osc_};
         std::vector<spectra::RelinkEntry> relinked;
         CommandResult r = open_show_on_engine(ctx, path, force, from_autosave, &relinked);
         for (const auto& rl : relinked)
@@ -329,7 +329,7 @@ void BridgeServer::begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::js
         path = bundled;
     }
     engine_.post([this, sock, path](spectra::Engine& e) {
-        BridgeContext ctx{e, buses_, session_};
+        BridgeContext ctx{e, buses_, session_, osc_};
         CommandResult r = save_show_on_engine(ctx, path);
         QMetaObject::invokeMethod(this, [this, sock, r] {
             if (!r.ok && r.error == "need_path") {

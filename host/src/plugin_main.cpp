@@ -14,11 +14,13 @@
 #include <spectra_host/event_logger.h>
 #include <spectra_host/image_cue.h>
 #include <spectra_host/obs_cue.h>
+#include <spectra_host/osc_cue.h>
 #include <spectra_host/video_cue.h>
 #include <spectra_host/bridge_commands.h>
 #include <spectra_host/bus_manager.h>
 #include <spectra_host/channel_pool.h>
 #include "real_obs_backend.h"
+#include "real_osc_sender.h"
 #include "bridge_server.h"   // self-includes core first, then Qt
 
 // OBS + Qt afterwards (Qt now activates its emit/signals keyword macros).
@@ -45,6 +47,7 @@ EventBus g_bus;
 RealObsBackend g_backend;
 std::unique_ptr<ChannelPool> g_pool;
 std::unique_ptr<BusManager> g_buses;
+std::unique_ptr<RealOscSender> g_osc;
 std::unique_ptr<EngineThread> g_engine;
 AppSettings g_settings;
 std::filesystem::path g_settings_path;
@@ -134,6 +137,8 @@ void obs_module_post_load(void) {
     g_registry.register_type(std::make_shared<ImageCueType>(g_backend, *g_pool));
     g_registry.register_type(std::make_shared<ControlCueType>());
     g_registry.register_type(std::make_shared<ObsCueType>(g_backend));
+    g_osc = std::make_unique<RealOscSender>();
+    g_registry.register_type(std::make_shared<OscCueType>(*g_osc));
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
     g_buses->set_poster([](std::function<void(Engine&)> fn) {
@@ -180,7 +185,7 @@ void obs_module_post_load(void) {
     });
 
     g_bridge = new spectra::host::BridgeServer(*g_engine, g_bus, g_registry,
-                                               &g_session, g_buses.get(), g_backend);
+                                               &g_session, g_buses.get(), g_backend, g_osc.get());
     g_bridge->set_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
         g_settings.network_port = port;
@@ -243,6 +248,7 @@ void obs_module_unload(void) {
     if (g_bridge) { delete g_bridge; g_bridge = nullptr; }
     g_logger.reset();                            // join writer + close file, AFTER the engine join
     g_buses.reset();                             // destroys remaining source-buses
+    g_osc.reset();                               // after the engine join (in-flight sends done)
     g_pool.reset();
     obs_log(LOG_INFO, "spectra host unloaded");
 }

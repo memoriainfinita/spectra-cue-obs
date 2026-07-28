@@ -91,6 +91,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/browser-panel.hpp                       # Q_OBJECT: needs AUTOMOC
         ${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c
         src/real_obs_backend.cpp
+        src/real_osc_sender.cpp
         src/channel_pool.cpp
         src/audio_params.cpp
         src/audio_cue.cpp

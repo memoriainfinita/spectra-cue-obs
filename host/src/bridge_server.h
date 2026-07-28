@@ -37,7 +37,8 @@ class BridgeServer : public QObject {
 public:
     BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
                  spectra::CueTypeRegistry& registry, SessionState* session,
-                 BusManager* buses, ObsBackend& obs, QObject* parent = nullptr);
+                 BusManager* buses, ObsBackend& obs, OscSender* osc,
+                 QObject* parent = nullptr);
     ~BridgeServer() override;   // calls shutdown()
 
     bool start(std::uint16_t desired_port);   // listen on 0.0.0.0:port (fallback ephemeral)
@@ -70,6 +71,7 @@ private:
     SessionState* session_;
     BusManager* buses_;
     ObsBackend& obs_;
+    OscSender* osc_{nullptr};
     QTcpServer* server_{nullptr};
     std::string token_;
     std::vector<std::string> lan_hosts_;
