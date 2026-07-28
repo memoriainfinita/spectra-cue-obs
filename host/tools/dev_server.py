@@ -34,6 +34,7 @@ PREVIEW = {"active": False, "cue_id": "", "playing": False,
            "position_ms": 0, "duration_ms": 0}   # simulated warp-preview transport
 LOCK = threading.Lock()
 GENERATION = 0   # bumped on every mutating command -> SSE emits show_edited
+LEARN = {"armed": False, "captured": None}   # simulated MIDI/OSC learn for probes
 # Cue ids the SSE ticker drives with cue_progress. Defaults to the historical
 # ["c1"] so every existing probe behaves identically; _set_live/transport
 # handlers below rewrite it so stopped/paused cues are not resurrected by a tick.
@@ -54,6 +55,7 @@ SNAPSHOT = {
                  {"id": "bus-fx", "name": "FX", "volume": 0.5, "mute": False,
                   "routing": {"tracks": 3, "monitoring": "none"}}],
              "osc_destinations": [],
+             "triggers": [],
              "lists": [{"id": "L", "name": "Main", "cues": [
                  # color set: the row must show the tint + stripe (UI fixes probe)
                  {"id": "c1", "number": "1", "name": "Intro music", "type": "audio",
@@ -427,6 +429,39 @@ class H(http.server.SimpleHTTPRequestHandler):
                 SNAPSHOT["show"]["osc_destinations"] = [
                     d for d in dests if d["id"] != cmd.get("destination_id")]
                 GENERATION += 1
+            elif cmd.get("cmd") == "add_trigger":
+                trigs = SNAPSHOT["show"].setdefault("triggers", [])
+                tid = "trig-%d" % (len(trigs) + 1)
+                trigs.append({"id": tid, "enabled": True,
+                              "source": cmd.get("source", {}),
+                              "action": cmd.get("action", {})})
+                resp["data"] = {"trigger_id": tid}
+                GENERATION += 1
+            elif cmd.get("cmd") == "edit_trigger":
+                jt = cmd.get("trigger", {})
+                for t in SNAPSHOT["show"].get("triggers", []):
+                    if t["id"] == jt.get("id"):
+                        t.update({k: jt[k] for k in ("enabled", "source", "action") if k in jt})
+                        break
+                GENERATION += 1
+            elif cmd.get("cmd") == "remove_trigger":
+                trigs = SNAPSHOT["show"].get("triggers", [])
+                SNAPSHOT["show"]["triggers"] = [
+                    t for t in trigs if t["id"] != cmd.get("trigger_id")]
+                GENERATION += 1
+            elif cmd.get("cmd") == "learn_start":
+                LEARN["armed"] = True
+                LEARN["captured"] = None
+            elif cmd.get("cmd") == "learn_stop":
+                LEARN["armed"] = False
+            elif cmd.get("cmd") == "learn_poll":
+                if LEARN.get("captured"):
+                    resp["data"] = {"captured": True, "source": LEARN["captured"]}
+                    LEARN["captured"] = None
+                else:
+                    resp["data"] = {"captured": False}
+            elif cmd.get("cmd") == "__inject_capture":   # probe-only test hook
+                LEARN["captured"] = cmd.get("source", {})
             elif cmd.get("cmd") == "seek_cue":
                 cid = cmd.get("cue_id", "")
                 pos = cmd.get("position_ms", 0)
