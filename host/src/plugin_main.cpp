@@ -19,8 +19,10 @@
 #include <spectra_host/bridge_commands.h>
 #include <spectra_host/bus_manager.h>
 #include <spectra_host/channel_pool.h>
+#include <spectra_host/trigger_dispatch.h>
 #include "real_obs_backend.h"
 #include "real_osc_sender.h"
+#include "real_trigger_input.h"
 #include "bridge_server.h"   // self-includes core first, then Qt
 
 // OBS + Qt afterwards (Qt now activates its emit/signals keyword macros).
@@ -55,6 +57,7 @@ SessionState g_session;
 QTimer* g_autosave_timer = nullptr;
 QCef* g_cef = nullptr;
 spectra::host::BridgeServer* g_bridge = nullptr;
+std::unique_ptr<spectra::host::RealTriggerInput> g_triggers;
 std::unique_ptr<spectra::host::EventLogger> g_logger;
 obs_hotkey_id g_go_hotkey = OBS_INVALID_HOTKEY_ID;
 obs_hotkey_id g_panic_hotkey = OBS_INVALID_HOTKEY_ID;
@@ -206,6 +209,23 @@ void obs_module_post_load(void) {
     g_next_hotkey = obs_hotkey_register_frontend("spectra_select_next", "Spectra: Select next cue",
                                                  on_next_hotkey, nullptr);
 
+    // Control input: MIDI/OSC listener. Messages post to the engine, where they
+    // match against show().triggers and dispatch (dispatch_trigger).
+    g_triggers = std::make_unique<spectra::host::RealTriggerInput>(g_settings.osc_input_port);
+    g_triggers->set_handler([](const spectra::host::InboundMessage& m) {
+        if (!g_engine) return;
+        g_engine->post([m](spectra::Engine& e) {
+            spectra::host::BridgeContext ctx{e, g_buses.get(), &g_session, g_osc.get()};
+            spectra::host::dispatch_trigger(ctx, m);
+        });
+    });
+    g_triggers->start();
+    g_bridge->set_osc_port_writer([](int port) -> bool {
+        if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
+        g_settings.osc_input_port = port;
+        return spectra::host::write_app_settings(g_settings_path, g_settings);
+    });
+
     // CEF dock, per PoC (docs/poc-resultados.md), pointed at the bridge URL.
     g_cef = obs_browser_init_panel();
     if (g_cef && g_bridge && g_bridge->port() != 0) {
@@ -242,9 +262,11 @@ void obs_module_unload(void) {
     // sockets and bus subscription down first, then the engine joins (a lambda
     // mid-run that captured the bridge/buses still finds them alive), then delete —
     // Qt drops queued invocations pending on a destroyed QObject.
+    if (g_triggers) g_triggers->stop();          // stop posting triggers before the engine joins
     if (g_bridge) g_bridge->shutdown();          // sockets + bus subscription down
     if (g_logger) g_logger->shutdown();          // logger bus subscription down too
     if (g_engine) g_engine.reset();              // join; in-flight posts see live bridge/buses/logger
+    g_triggers.reset();                          // destroy listener after the engine join
     if (g_bridge) { delete g_bridge; g_bridge = nullptr; }
     g_logger.reset();                            // join writer + close file, AFTER the engine join
     g_buses.reset();                             // destroys remaining source-buses

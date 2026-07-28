@@ -48,6 +48,7 @@ public:
     // Set by the plugin; the bridge itself owns no settings. Returns false if
     // unset or the write failed.
     void set_port_writer(std::function<bool(int)> w) { port_writer_ = std::move(w); }
+    void set_osc_port_writer(std::function<bool(int)> w) { osc_port_writer_ = std::move(w); }
     quint16 port() const { return server_ ? server_->serverPort() : 0; }
     QString url() const { return QStringLiteral("http://127.0.0.1:%1/").arg(port()); }
 
@@ -77,6 +78,7 @@ private:
     std::vector<std::string> lan_hosts_;
     std::vector<std::string> lan_urls_;
     std::function<bool(int)> port_writer_;
+    std::function<bool(int)> osc_port_writer_;
     std::map<QTcpSocket*, HttpRequestBuffer> buffers_;
     std::vector<QPointer<QTcpSocket>> sse_clients_;
     ProgressThrottle throttle_;

@@ -195,6 +195,12 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
             respond(QPointer<QTcpSocket>(sock), {ok, ok ? std::string() : "invalid_port"});
             return;
         }
+        if (cmd == "set_osc_input_port") {
+            int p = body.value("port", 0);
+            bool ok = p >= 1 && p <= 65535 && osc_port_writer_ && osc_port_writer_(p);
+            respond(QPointer<QTcpSocket>(sock), {ok, ok ? std::string() : "invalid_port"});
+            return;
+        }
         if (cmd == "open_show") { begin_open_show(QPointer<QTcpSocket>(sock), body); return; }
         if (cmd == "save_show") { begin_save_show(QPointer<QTcpSocket>(sock), body); return; }
         if (cmd == "pick_file") { begin_pick_file(QPointer<QTcpSocket>(sock), body); return; }

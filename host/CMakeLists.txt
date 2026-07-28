@@ -96,6 +96,8 @@ if(BUILD_SPECTRA_PLUGIN)
         ${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c
         src/real_obs_backend.cpp
         src/real_osc_sender.cpp
+        src/real_trigger_input.cpp
+        third_party/rtmidi/RtMidi.cpp
         src/channel_pool.cpp
         src/audio_params.cpp
         src/audio_cue.cpp
@@ -131,5 +133,10 @@ if(BUILD_SPECTRA_PLUGIN)
     # spectra-core comes from the add_subdirectory at the top of this file.
     target_include_directories(spectra-obs PRIVATE include src ${FFMPEG_INCLUDE_DIR})
     target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${AVFORMAT_LIBRARY})
+    target_include_directories(spectra-obs PRIVATE third_party/rtmidi)
+    if(WIN32)
+        target_compile_definitions(spectra-obs PRIVATE __WINDOWS_MM__)
+        target_link_libraries(spectra-obs PRIVATE winmm)
+    endif()
     set_target_properties(spectra-obs PROPERTIES AUTOMOC ON)
 endif()
