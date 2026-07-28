@@ -262,8 +262,12 @@ gap-checks → plan con 2 gap-checks → ejecución inline 11 tasks TDD). Spec/p
   crashes. Datagramas OSC enviados a `:9000` (nuevo `tools/debug/osc_send.py`) recibidos sin romper con
   0 bindings.
 - **Smoke OSC en vivo — OK** (automatizado por el asistente, el usuario no tenía controlador MIDI). Vía
-  el bridge (token extraído del `index.html` servido en loopback; el CDP `:9222` no levantó, se descartó):
-  dos bindings OSC (`/spectra/pause`→pausa, `/spectra/resume`→resume) creados por `add_trigger`; un
+  el bridge (token extraído del `index.html` servido en loopback). NOTA: el CDP `:9222` no levantó porque
+  se cerró OBS con `Stop-Process -Force` (kill) y el siguiente arranque entró en el diálogo de Safe Mode
+  → sin plugins de terceros; violación de la regla ya documentada (cerrar OBS limpio, nunca `-Force`). Al
+  seleccionar "Normal launch" el plugin cargó y el smoke corrió contra él (log: `bridge on` + `OSC input
+  on port 9000`). Contenido del smoke: dos bindings OSC (`/spectra/pause`→pausa, `/spectra/resume`→resume)
+  creados por `add_trigger`; un
   datagrama UDP a `:9000` con `/spectra/pause` puso `transport_paused=true` en el motor real, `/spectra/
   resume` lo devolvió a false, y un address sin bindear no tuvo efecto. Valida end-to-end el camino
   datagrama→`RealTriggerInput`→`decode_address`→post→`dispatch_trigger`→`apply_command`→acción.
