@@ -100,6 +100,31 @@ OscDestination osc_dest_from_json(const nlohmann::json& j) {
     return d;
 }
 
+nlohmann::json trigger_to_json(const TriggerBinding& t) {
+    return {
+        {"id", t.id},
+        {"enabled", t.enabled},
+        {"source", {{"kind", t.source.kind}, {"channel", t.source.channel},
+                    {"number", t.source.number}, {"address", t.source.address}}},
+        {"action", {{"kind", t.action.kind}, {"params", t.action.params}}},
+    };
+}
+
+TriggerBinding trigger_from_json(const nlohmann::json& j) {
+    TriggerBinding t;
+    t.id = j.value("id", new_id());
+    t.enabled = j.value("enabled", true);
+    const auto& js = j.value("source", nlohmann::json::object());
+    t.source.kind = js.value("kind", "");
+    t.source.channel = js.value("channel", 0);
+    t.source.number = js.value("number", 0);
+    t.source.address = js.value("address", "");
+    const auto& ja = j.value("action", nlohmann::json::object());
+    t.action.kind = ja.value("kind", "");
+    t.action.params = ja.value("params", nlohmann::json::object());
+    return t;
+}
+
 nlohmann::json migrate(nlohmann::json j) {
     int v = j.value("format_version", 1);
     if (v > kShowFormatVersion)
@@ -308,6 +333,8 @@ nlohmann::json show_to_json(const Show& show) {
     for (const Bus& b : show.buses) j["buses"].push_back(bus_to_json(b));
     j["osc_destinations"] = nlohmann::json::array();
     for (const OscDestination& d : show.osc_destinations) j["osc_destinations"].push_back(osc_dest_to_json(d));
+    j["triggers"] = nlohmann::json::array();
+    for (const TriggerBinding& t : show.triggers) j["triggers"].push_back(trigger_to_json(t));
     j["lists"] = nlohmann::json::array();
     for (const CueList& l : show.lists) {
         nlohmann::json jl;
@@ -378,6 +405,8 @@ ShowParseResult show_from_json(nlohmann::json j) {
         if (s.buses.empty()) s.buses.push_back(Bus::main());  // every show has a default bus
         for (const auto& jd : j.value("osc_destinations", nlohmann::json::array()))
             s.osc_destinations.push_back(osc_dest_from_json(jd));
+        for (const auto& jt : j.value("triggers", nlohmann::json::array()))
+            s.triggers.push_back(trigger_from_json(jt));
         result.show = std::move(s);
         result.ok = true;
     } catch (const std::exception& ex) {

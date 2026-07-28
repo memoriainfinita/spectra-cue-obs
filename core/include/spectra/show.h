@@ -42,6 +42,33 @@ struct OscDestination {
     int port{0};
 };
 
+// A control-surface message that activates a binding. Pure protocol data; the
+// host opens the sockets / MIDI ports. `kind` is "midi_note" / "midi_cc" /
+// "midi_pc" / "osc". MIDI uses channel (1..16) + number (note or cc/program #);
+// OSC uses address.
+struct TriggerSource {
+    std::string kind;
+    int channel{0};
+    int number{0};
+    std::string address;
+};
+
+// What a binding runs. Open catalog: "action_button" / "transport" / "cue" /
+// "command". `params` is opaque per kind (the host executes it) — the core never
+// learns the catalog, so adding a kind is host-only.
+struct TriggerAction {
+    std::string kind;
+    nlohmann::json params = nlohmann::json::object();
+};
+
+// One input binding: a source maps to an action. Several may share a source.
+struct TriggerBinding {
+    std::string id;
+    TriggerSource source;
+    TriggerAction action;
+    bool enabled{true};
+};
+
 struct CueLocation {
     std::string list_id;
     std::string parent_id;  // empty = top level of the list
@@ -83,6 +110,7 @@ struct Show {
     std::string active_list_id;
     std::vector<Bus> buses;
     std::vector<OscDestination> osc_destinations;
+    std::vector<TriggerBinding> triggers;
 
     std::vector<ButtonSet> button_sets;
     std::string active_set_id;
@@ -90,6 +118,7 @@ struct Show {
     Cue* find_cue(const std::string& id);
     Bus* find_bus(const std::string& id);
     OscDestination* find_osc_destination(const std::string& id);
+    TriggerBinding* find_trigger(const std::string& id);
     const Cue* find_cue(const std::string& id) const;
     bool erase_cue(const std::string& cue_id);
     CueList* find_list(const std::string& id);

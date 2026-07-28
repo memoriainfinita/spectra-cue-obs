@@ -80,6 +80,12 @@ OscDestination* Show::find_osc_destination(const std::string& id) {
     return nullptr;
 }
 
+TriggerBinding* Show::find_trigger(const std::string& id) {
+    for (TriggerBinding& t : triggers)
+        if (t.id == id) return &t;
+    return nullptr;
+}
+
 bool Show::erase_cue(const std::string& cue_id) {
     for (auto& l : lists)
         if (erase_in(l.cues, cue_id)) return true;
