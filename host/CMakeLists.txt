@@ -28,6 +28,7 @@ add_executable(spectra-host-tests
     src/image_cue.cpp
     src/control_cue.cpp
     src/obs_cue.cpp
+    src/osc_message.cpp
     src/bus_manager.cpp
     src/bridge_http.cpp
     src/bridge_routes.cpp
@@ -61,6 +62,7 @@ add_executable(spectra-host-tests
     tests/test_media_import.cpp
     tests/test_event_logger.cpp
     tests/test_obs_cue.cpp
+    tests/test_osc_message.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
@@ -98,6 +100,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/image_cue.cpp
         src/control_cue.cpp
         src/obs_cue.cpp
+        src/osc_message.cpp
         src/bus_manager.cpp
         src/app_settings.cpp
         src/lan_addresses.cpp
