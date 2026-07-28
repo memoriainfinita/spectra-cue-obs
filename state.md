@@ -125,8 +125,8 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    modelo Obsidian de 2 niveles, catálogo de extension-points, veredicto por eje y conjunto v1
    fundacional. Construir el sistema de plugins v1 queda como trabajo futuro (ver TODO)
 7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance). **Slice 1 (salida OSC) HECHO s72**;
-   **Slice 2 (ENTRADA MIDI+OSC) IMPLEMENTADO s73, smoke funcional del usuario PENDIENTE** (ver History
-   s73): triggers MIDI (note/CC/PC) y OSC sobre un modelo unificado `TriggerBinding{source,action}` con
+   **Slice 2 (ENTRADA MIDI+OSC) HECHO s73, smoke OSC en vivo OK; MIDI real sin probar (sin hardware)**
+   (ver History s73): triggers MIDI (note/CC/PC) y OSC sobre un modelo unificado `TriggerBinding{source,action}` con
    catálogo de acciones abierto (action_button/transport/cue/command), Learn, RtMidi + QUdpSocket.
    Pendientes: MIDI-out / HTTP-out (mismo patrón de cue de integración) y feedback a superficies (LEDs)
 
@@ -163,8 +163,8 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
 - [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7). **Salida OSC HECHA s72**; **ENTRADA
-  MIDI+OSC IMPLEMENTADA s73** (modelo unificado `TriggerBinding{source,action}`, catálogo de acciones
-  abierto, Learn, RtMidi+QUdpSocket; **smoke funcional del usuario PENDIENTE** — ver History s73). El
+  MIDI+OSC HECHA s73** (modelo unificado `TriggerBinding{source,action}`, catálogo de acciones
+  abierto, Learn, RtMidi+QUdpSocket; **smoke OSC en vivo OK, MIDI real sin probar por falta de hardware** — ver History s73). El
   enfoque A de s72 (binding colgado del `ButtonSlot`) se **generalizó** a una colección propia. Pendientes:
   (1) **MIDI-out / HTTP-out** — hermanos de la cue OSC, mismo patrón de cue-type de integración (seam +
   encoder + registro); (2) **feedback a superficies** (LEDs) — depende del runtime de salida MIDI
@@ -261,9 +261,15 @@ gap-checks → plan con 2 gap-checks → ejecución inline 11 tasks TDD). Spec/p
   el log confirma **`spectra: OSC input on port 9000`** (listener arrancado) + bridge en 4470, sin
   crashes. Datagramas OSC enviados a `:9000` (nuevo `tools/debug/osc_send.py`) recibidos sin romper con
   0 bindings.
-- **PENDIENTE — smoke funcional del usuario**: configurar un binding en la pestaña Control, Learn con la
-  superficie MIDI / con `osc_send.py` para OSC, y confirmar que dispara (GO, cue, action button). El
-  MIDI necesita el hardware del usuario. No declarado OK: no ejecutado.
+- **Smoke OSC en vivo — OK** (automatizado por el asistente, el usuario no tenía controlador MIDI). Vía
+  el bridge (token extraído del `index.html` servido en loopback; el CDP `:9222` no levantó, se descartó):
+  dos bindings OSC (`/spectra/pause`→pausa, `/spectra/resume`→resume) creados por `add_trigger`; un
+  datagrama UDP a `:9000` con `/spectra/pause` puso `transport_paused=true` en el motor real, `/spectra/
+  resume` lo devolvió a false, y un address sin bindear no tuvo efecto. Valida end-to-end el camino
+  datagrama→`RealTriggerInput`→`decode_address`→post→`dispatch_trigger`→`apply_command`→acción.
+- **MIDI real — no ejercitado en vivo** (sin controlador ni puerto virtual): comparte todo el dispatch
+  con OSC (mismo `InboundMessage`); el único tramo propio, RtMidi→`parse_midi`, está cubierto por los
+  tests unitarios y el listener arranca en vivo. Para probarlo end-to-end haría falta loopMIDI + un sender.
 
 ### 2026-07-28 — Sesión 72: cue OSC de salida (punto 7, slice 1) — HECHO, smoke real OK
 
