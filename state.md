@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-27 (sesión 71)
+last_updated: 2026-07-28 (sesión 72)
 ---
 
 # plugin spectra v0 — State
@@ -124,7 +124,10 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    Mapa de ejes de plugin en `docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`:
    modelo Obsidian de 2 niveles, catálogo de extension-points, veredicto por eje y conjunto v1
    fundacional. Construir el sistema de plugins v1 queda como trabajo futuro (ver TODO)
-7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance)
+7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance). **Slice 1 (salida OSC) HECHO s72**
+   (ver History): cue-type `osc` que emite un mensaje OSC por UDP a un destino con nombre; encoder OSC
+   propio (i/f/s/T/F); smoke real OK. Pendientes: MIDI-out / HTTP-out (mismo patrón de cue de
+   integración) y toda la entrada (triggers MIDI/OSC sobre los Action Buttons)
 
 Fuera: multi-surface (idea parada), multi-device (descartado), familia action/integration §E/F
 restante (Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo — el excluido), y Reset +
@@ -158,10 +161,13 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
-- [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7): (1) triggers de entrada (disparar cues
-  por MIDI note / OSC message; hoy solo hotkey de OBS); (2) cue-types de salida (OSC/MIDI/HTTP/
-  vendor-request de obs-websocket). El modelo botones/triggers/cue-type ya lo soporta al registrar el
-  cue-type. Relacionado con ejes de extensibilidad. Sin spec/plan/código
+- [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7). **Salida OSC HECHA s72** (cue-type `osc`,
+  ver History). Pendientes: (1) **triggers de entrada** — decisión de diseño ya tomada s72: bindear
+  MIDI note / OSC message sobre la superficie de **Action Buttons** (enfoque A; un `ButtonSlot` gana
+  `midi`/`osc` junto a `key`), + bindings de transporte global (GO/stop/panic/next/prev); necesita el
+  runtime de recepción nativo (RtMidi para MIDI, QUdpSocket para OSC). (2) **MIDI-out / HTTP-out** —
+  hermanos de la cue OSC, mismo patrón de cue-type de integración (seam + encoder + registro). Sin
+  spec/plan salvo lo hecho de salida OSC
 - [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (el `<select>` nativo
   corrompe el commit de Preact en el CEF, regla s33; hoy funcionan, el usuario decidió dejarlos)
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
@@ -194,10 +200,57 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Envelope de volumen (punto 5, parte volumen, s66) + auto fade-out antes del final natural (s67)
 - [x] Automation lanes + envelope de pan (punto 5 CERRADO, s70; varispeed-en-envelope descartado)
 - [x] Ejes de extensibilidad — análisis y mapa (punto 6 del plan, s71): 2 niveles Obsidian, catálogo + veredicto por eje + conjunto v1
+- [x] Cue OSC de salida (punto 7, slice 1, s72): cue-type `osc` que emite por UDP a destinos con nombre; encoder OSC propio i/f/s/T/F; smoke real OK con receptor local
 
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-28 — Sesión 72: cue OSC de salida (punto 7, slice 1) — HECHO, smoke real OK
+
+Arranque del punto 7 del plan (control externo), mitad de **salida**. Ejecutado entero con `superpowers`
+(brainstorming → spec con 2 gap-checks → plan con 2 gap-checks → ejecución inline 10 tasks TDD).
+Spec/plan en `docs/superpowers/{specs,plans}/2026-07-2{7,8}-spectra-osc-output-cue*` (privados).
+Commits `03ccd7a`…`b0580de`.
+
+- **Decisiones del usuario**: (1) el orden del punto 7 lo elige el asistente → slice 1 = **salida OSC**
+  (menor riesgo: encoder + UDP por Qt, cero deps nuevas; asienta el patrón de cue-type de integración
+  que heredan MIDI/HTTP-out y la entrada). (2) Destinos de red = **destinos con nombre a nivel de show**
+  (opción A, molde `Bus`), no host:puerto embebido por cue. (3) **Encoder OSC propio, NO oscpp**: al
+  verificar la API de oscpp para el plan se vio que su cliente excluye los booleanos `T`/`F` (solo
+  i/f/s/b) y construye el type-tag atómicamente; usarla obligaría a **cortar los booleanos**, un recorte
+  por límite de herramienta que la filosofía sin-MVP rechaza. Encoder propio = idiomático del proyecto
+  (módulos puros con tests de bytes) + juego de tipos completo + cero deps.
+- **Modelo**: `OscDestination{id,name,host,port}` en `Show` (como `Bus`) + `find_osc_destination` +
+  comandos add/edit/remove con undo (remove NO calca a `RemoveBusCommand`: OSC no tiene destino por
+  defecto → quitar+restaurar, refs colgadas degradan a broken). La cue `osc` es **params-opaca**:
+  `{destination, address, args:[{type,value}]}`, tipos `i`/`f`/`s`/`T`/`F` (`T`/`F` sin value). El core
+  solo gana la lista de destinos; sin cue-type en el core. Sin bump de `format_version` (aditivo).
+- **Host**: encoder puro `osc_message` (OSC 1.0, padding a 4, big-endian, type-tag; verificado a bytes
+  contra vectores conocidos); seam `OscSender` (fake que registra + real `QUdpSocket`). **El sender real
+  crea un `QUdpSocket` local en la pila por envío**: `EngineThread` es `std::thread` sin event loop, un
+  socket miembro creado en el hilo main y usado desde el hilo del engine rompería la afinidad Qt.
+  `OscCueType` instantáneo fire-and-forget (molde `ObsCueType`); resuelve el destino vía el mapa vivo del
+  sender. Comandos `add/edit/remove_osc_destination` en el bridge (validación puerto 1..65535, IP literal)
+  + `BridgeContext.osc` sincronizado (`sync_osc` tras `open_show` y cada comando; molde de los buses).
+  El snapshot lleva los destinos solo en `show_to_json`. `Qt6::Network` ya estaba enlazado.
+- **UI**: campos de inspector `osc_destination` (calca el caso `bus`, `Dropdown`) y `osc_args` (calca
+  `sends`: filas con `Dropdown` de tipo + input de value, `T`/`F` sin value); pestaña **OSC** en el panel
+  inferior con gestor de destinos (molde `buses.js`, campos name/host/port); icono `osc`; módulo puro
+  `osc_args.mjs`. La paleta de creación es registry-driven, así que la cue aparece sola. **Fix**
+  `resolveBottomTab` no pasaba la pestaña `osc` (caía a inspector) — cazado por la sonda.
+- **Gap-checks que evitaron bugs**: (plan) `show_from_json` devuelve `ShowParseResult` no `Show`; el
+  `QUdpSocket` local; `bridge_server.cpp` es solo del plugin (no en el target de tests) → el cambio de
+  firma no toca los tests; borrado sin fallback; kinds solo-UI.
+- **Verificación offline**: core **831 aserciones / 229 casos PASS** (+osc_dest data+comandos); host
+  **1083 / 272 PASS** (+encoder bytes, +cue-type validate/start/send con fake, +comandos de destino con
+  sync), sin regresión. Node `osc_args.test.mjs` OK. Sonda CDP `tools/debug/probe_osc_cue.py` PASS (a la
+  2ª: la 1ª cazó el bug de `resolveBottomTab`). Plugin recompilado limpio (osc_message/osc_cue/
+  real_osc_sender en el build).
+- **Deploy**: `spectra-obs.dll` RelWithDebInfo (backup `20260728-152813`) + 8 UI. OBS (Steam) relanzado.
+- **Smoke real SIN mesa de luces**: receptor OSC local nuevo `tools/debug/osc_listen.py` (decodifica OSC
+  1.0) en `127.0.0.1:9000`. Verificado end-to-end en OBS real: `/scene/3/go` con `i:3`, `f:0.5`, `T:True`
+  recibido y decodificado correcto — **incluidos los booleanos**, la razón de descartar oscpp. **Smoke OK.**
 
 ### 2026-07-27 — Sesión 71: análisis de ejes de extensibilidad (punto 6 del plan) — DOC HECHO
 
