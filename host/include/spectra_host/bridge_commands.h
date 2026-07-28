@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 #include <spectra/show_io.h>   // RelinkEntry
+#include <spectra_host/inbound_message.h>
 #include <spectra_host/osc_sender.h>
 
 namespace spectra { class Engine; }
@@ -18,6 +20,10 @@ class BusManager;
 // Per-session host state owned by the engine thread (spec 3b §D).
 struct SessionState {
     std::filesystem::path show_path;   // empty = never saved
+    // Input-trigger runtime state (engine-thread-owned, never persisted):
+    bool learning{false};                          // Learn mode armed
+    std::optional<InboundMessage> last_captured;   // last message while learning
+    std::map<std::string, int> cc_last;            // CC rising-edge state, key "ch:number"
 };
 
 struct CommandResult {
