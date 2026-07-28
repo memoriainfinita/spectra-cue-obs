@@ -62,5 +62,6 @@ export function resolveBottomTab(chosen, canTimeline, canWaveform, canWarp) {
   if (chosen === "warp") return canWarp ? "warp" : "inspector";
   if (chosen === "buses") return "buses";
   if (chosen === "osc") return "osc";
+  if (chosen === "control") return "control";
   return "inspector";
 }

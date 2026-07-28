@@ -6,6 +6,7 @@ import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { OscDestinationsPanel, setStrings as setOscStrings } from "/osc_destinations.js";
+import { TriggersPanel, setStrings as setTriggerStrings } from "/triggers.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { Sidebar, setStrings as setSidebarStrings } from "/sidebar.js";
@@ -89,6 +90,28 @@ function setWarpPreview(v) {
       draw(store.getState());
     }, 120);
   }
+  draw(store.getState());
+}
+function stopLearnPoll() {
+  if (uiState.learnPoll) { clearInterval(uiState.learnPoll); uiState.learnPoll = null; }
+}
+function startLearn(binding) {
+  stopLearnPoll();
+  uiState.learningId = binding.id;
+  postCmd("learn_start");
+  // Poll the captured message; when one arrives, write it as this binding's
+  // source and disarm. Mold: the warp-preview poll.
+  uiState.learnPoll = setInterval(async () => {
+    const r = await postCmd("learn_poll");
+    const d = r && r.ok ? r.data : null;
+    if (d && d.captured) {
+      stopLearnPoll();
+      uiState.learningId = null;
+      await postCmd("edit_trigger", { trigger: { ...binding, source: d.source } });
+      postCmd("learn_stop");
+    }
+    draw(store.getState());
+  }, 120);
   draw(store.getState());
 }
 function setLayout(patch, persist) {
@@ -674,6 +697,8 @@ function BottomPanel({ st }) {
           onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
         <button class=${tab === "osc" ? "active" : ""}
           onClick=${() => setBottomTab("osc")}>${S.tab_osc || "OSC"}</button>
+        <button class=${tab === "control" ? "active" : ""}
+          onClick=${() => setBottomTab("control")}>${S.tab_control || "Control"}</button>
       </div>
       ${tab === "timeline"
         ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
@@ -691,6 +716,8 @@ function BottomPanel({ st }) {
         ? html`<${BusPanel} st=${st} />`
         : tab === "osc"
         ? html`<${OscDestinationsPanel} st=${st} />`
+        : tab === "control"
+        ? html`<${TriggersPanel} st=${st} learningId=${uiState.learningId} onLearn=${startLearn} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}
     </div>`;
 }
@@ -855,6 +882,7 @@ async function boot() {
   setInspectorStrings(S);
   setBusStrings(S);
   setOscStrings(S);
+  setTriggerStrings(S);
   setTimelineStrings(S);
   setABStrings(S);
   setSidebarStrings(S);
