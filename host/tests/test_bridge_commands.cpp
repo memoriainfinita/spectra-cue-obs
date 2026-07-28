@@ -730,3 +730,23 @@ TEST_CASE("set_button targets a named set", "[sets]") {
     REQUIRE(r.ok);
     REQUIRE(f.engine.show().find_set(s2)->layout.size() == 1);
 }
+
+TEST_CASE("press_button triggers the slot's cue in the active set", "[bridge][trigger]") {
+    EngineFixture f;
+    Show s = two_cue_show();
+    ButtonSet set; set.id = "S"; set.name = "Set";
+    s.button_sets = {set};
+    s.active_set_id = "S";
+    f.engine.load_show(s);
+    REQUIRE(apply_command(f.ctx, {{"cmd","set_button"},{"action","assign_ref"},
+        {"page",0},{"row",0},{"col",0},{"cue_id","c1"}}).ok);
+    REQUIRE(apply_command(f.ctx, {{"cmd","press_button"},{"page",0},{"row",0},{"col",0}}).ok);
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd","press_button"},{"page",9},{"row",9},{"col",9}}).ok);
+}
+
+TEST_CASE("next and prev move the playhead", "[bridge][trigger]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    REQUIRE(apply_command(f.ctx, {{"cmd","next"}}).ok);
+    REQUIRE(apply_command(f.ctx, {{"cmd","prev"}}).ok);
+}

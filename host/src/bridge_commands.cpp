@@ -102,6 +102,22 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             return body.value("cue_id", std::string());
         };
         if (cmd == "go") { engine.go(); return {true, {}}; }
+        if (cmd == "next") { engine.select_next(); return {true, {}}; }
+        if (cmd == "prev") { engine.select_prev(); return {true, {}}; }
+        if (cmd == "press_button") {
+            int page = body.value("page", 0), row = body.value("row", 0), col = body.value("col", 0);
+            spectra::ButtonSet* set = engine.show().active_set();
+            if (!set) return {false, "no active set"};
+            const spectra::ButtonSlot* slot = nullptr;
+            for (const auto& s : set->layout)
+                if (s.page == page && s.row == row && s.col == col) { slot = &s; break; }
+            if (!slot) return {false, "no button at cell"};
+            std::string cue_id = !slot->cue_ref.empty() ? slot->cue_ref
+                               : (slot->cue ? slot->cue->id : std::string());
+            if (cue_id.empty()) return {false, "button has no cue"};
+            engine.trigger(cue_id, spectra::TriggerMode::direct);
+            return {true, {}};
+        }
         if (cmd == "panic") { engine.panic(); return {true, {}}; }
         if (cmd == "pause") { engine.pause_all(); return {true, {}}; }
         if (cmd == "resume") { engine.resume_all(); return {true, {}}; }
