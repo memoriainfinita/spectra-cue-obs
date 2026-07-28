@@ -73,4 +73,15 @@ std::vector<std::byte> encode(const std::string& address, const OscArgs& args) {
     return out;
 }
 
+std::optional<std::string> decode_address(const std::vector<std::byte>& datagram) {
+    std::string s;
+    for (std::byte b : datagram) {
+        char c = static_cast<char>(std::to_integer<unsigned char>(b));
+        if (c == '\0') break;
+        s.push_back(c);
+    }
+    if (s.empty() || s[0] != '/') return std::nullopt;
+    return s;
+}
+
 }  // namespace spectra::host::osc_message
