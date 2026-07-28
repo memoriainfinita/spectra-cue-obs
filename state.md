@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-28 (sesión 72)
+last_updated: 2026-07-28 (sesión 73)
 ---
 
 # plugin spectra v0 — State
@@ -124,10 +124,11 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    Mapa de ejes de plugin en `docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`:
    modelo Obsidian de 2 niveles, catálogo de extension-points, veredicto por eje y conjunto v1
    fundacional. Construir el sistema de plugins v1 queda como trabajo futuro (ver TODO)
-7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance). **Slice 1 (salida OSC) HECHO s72**
-   (ver History): cue-type `osc` que emite un mensaje OSC por UDP a un destino con nombre; encoder OSC
-   propio (i/f/s/T/F); smoke real OK. Pendientes: MIDI-out / HTTP-out (mismo patrón de cue de
-   integración) y toda la entrada (triggers MIDI/OSC sobre los Action Buttons)
+7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance). **Slice 1 (salida OSC) HECHO s72**;
+   **Slice 2 (ENTRADA MIDI+OSC) IMPLEMENTADO s73, smoke funcional del usuario PENDIENTE** (ver History
+   s73): triggers MIDI (note/CC/PC) y OSC sobre un modelo unificado `TriggerBinding{source,action}` con
+   catálogo de acciones abierto (action_button/transport/cue/command), Learn, RtMidi + QUdpSocket.
+   Pendientes: MIDI-out / HTTP-out (mismo patrón de cue de integración) y feedback a superficies (LEDs)
 
 Fuera: multi-surface (idea parada), multi-device (descartado), familia action/integration §E/F
 restante (Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo — el excluido), y Reset +
@@ -161,13 +162,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
-- [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7). **Salida OSC HECHA s72** (cue-type `osc`,
-  ver History). Pendientes: (1) **triggers de entrada** — decisión de diseño ya tomada s72: bindear
-  MIDI note / OSC message sobre la superficie de **Action Buttons** (enfoque A; un `ButtonSlot` gana
-  `midi`/`osc` junto a `key`), + bindings de transporte global (GO/stop/panic/next/prev); necesita el
-  runtime de recepción nativo (RtMidi para MIDI, QUdpSocket para OSC). (2) **MIDI-out / HTTP-out** —
-  hermanos de la cue OSC, mismo patrón de cue-type de integración (seam + encoder + registro). Sin
-  spec/plan salvo lo hecho de salida OSC
+- [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7). **Salida OSC HECHA s72**; **ENTRADA
+  MIDI+OSC IMPLEMENTADA s73** (modelo unificado `TriggerBinding{source,action}`, catálogo de acciones
+  abierto, Learn, RtMidi+QUdpSocket; **smoke funcional del usuario PENDIENTE** — ver History s73). El
+  enfoque A de s72 (binding colgado del `ButtonSlot`) se **generalizó** a una colección propia. Pendientes:
+  (1) **MIDI-out / HTTP-out** — hermanos de la cue OSC, mismo patrón de cue-type de integración (seam +
+  encoder + registro); (2) **feedback a superficies** (LEDs) — depende del runtime de salida MIDI
 - [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (el `<select>` nativo
   corrompe el commit de Preact en el CEF, regla s33; hoy funcionan, el usuario decidió dejarlos)
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
@@ -205,6 +205,65 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-28 — Sesión 73: entrada MIDI+OSC (punto 7, slice 2) — IMPLEMENTADO, smoke funcional PENDIENTE
+
+Mitad de **entrada** del punto 7. Ejecutado entero con `superpowers` (brainstorming → spec con 2
+gap-checks → plan con 2 gap-checks → ejecución inline 11 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-28-spectra-midi-osc-input*` (privados). Commits `feat(core)`…
+`test(host): OSC sender tool` (11 commits atómicos).
+
+- **Decisiones del usuario**: (1) hacer **ambos protocolos** (OSC+MIDI) en un slice, aceptando **RtMidi**
+  como dep nueva. (2) **Reforzada la filosofía sin-MVP**: prohibido "v1/v2/para luego" al recomendar;
+  diseñar el extension-point completo desde el principio (memoria `spectra-no-mvp-philosophy` actualizada).
+  (3) Modelo unificado en vez del "enfoque A" de s72: no colgar el binding del `ButtonSlot`, sino una
+  colección propia `TriggerBinding{source,action}` con catálogo de acciones **abierto**. (4) Bindings en
+  el `Show`; puerto OSC en app settings. (5) Learn como vía principal + edición manual. (6) Varias
+  acciones por mismo source. (7) Runtime bidireccional-ready; feedback a superficies con la salida.
+- **Aclaración Mac (duda del usuario)**: RtMidi es cross-platform (WinMM/CoreMIDI/ALSA) — no cierra la
+  puerta a Mac; la barrera Mac del plugin es preexistente (build/deploy Windows).
+- **Modelo (core)**: `TriggerSource{kind,channel,number,address}` + `TriggerAction{kind,params opaco}` +
+  `TriggerBinding{id,source,action,enabled}` en `Show.triggers` + `find_trigger`; comandos
+  `Add/Edit/RemoveTriggerCommand` (molde OscDestination). Sin bump de `format_version`.
+- **Host**: `parse_midi` puro (note-on/CC/PC; note-off y velocity 0 → nada) + `decode_address` OSC, en
+  ambos targets (testeables sin RtMidi/Qt). Seam `TriggerInput` (fake `inject`). `dispatch_trigger`
+  **corre en el engine thread**: el listener postea a `EngineThread::post` (thread-safe, mutex+deque,
+  verificado `engine_thread.cpp:17`), casa contra `show().triggers` vivo (sin copia/sync) y traduce cada
+  acción a un body de `apply_command` (`action_to_command`). CC dispara en **cruce al alza de 64** con
+  estado en `SessionState.cc_last`; Learn y captura en `SessionState`. Gate `command_needs_loopback`
+  replicado en el dispatch para `command` de red. Comandos nuevos `next`/`prev`/`press_button` (el
+  disparo de botón por celda no existía host-side, se resolvía en el cliente). `osc_input_port{9000}` en
+  AppSettings; `set_osc_input_port` gateado a loopback.
+- **Plugin**: RtMidi 6 vendorizado en `host/third_party/rtmidi` (MIT; **clases en `rt::midi`**, el
+  forward-declare global daba C2872 ambiguo — fix con namespace correcto). `RealTriggerInput`
+  (QUdpSocket bind AnyIPv4 + N `RtMidiIn` con polling de `getPortCount` para hotplug). `winmm` +
+  `__WINDOWS_MM__` solo en el target del plugin. Wiring en `plugin_main` (molde autosave timer); listener
+  parado antes del engine join.
+- **UI**: módulo puro `trigger_source.mjs` (formateo/noteName); pestaña **Control** (`triggers.js`, molde
+  osc_destinations.js) con lista de bindings, Learn (poll molde `preview_state`), editor de acción por
+  kind (Dropdown, regla s33). `app.js`/`layout.mjs`/`strings.json`.
+- **Gap-checks que evitaron bugs**: (spec 1) el router-con-copia era incorrecto (recepción Qt/RtMidi vs
+  show en engine) → postear al engine y releer el show; el gate vive en la capa HTTP no en apply_command;
+  la acción `command` no alcanza los diálogos de cabina (no están en apply_command) — correcto por
+  construcción. (spec 2) no hay `third_party/` raíz; RtMidi sin hotplug por eventos (polling); parseo
+  puro separable. (plan) `Engine{clock,registry,bus}` (3 args, no `Engine(reg)`) → fixture real;
+  `command_needs_loopback` es expresión `||`. (ejecución) el `| tail` en el build del plugin **enmascaró
+  un fallo de compilación** (exit del pipe = tail), cazado al verificar el `.dll` por mtime y literales
+  ausentes; corregido a `> log 2>&1; echo EXIT=$?`.
+- **Verificación offline**: core **845 aser. / 231 casos PASS** (+trigger data+comandos); host **1152 /
+  290 PASS** (+parse_midi, +dispatch/gate/learn/cc, +next/prev/press_button, +trigger commands,
+  +osc_input_port), sin regresión. Node `trigger_source.test.mjs` OK. Sonda CDP
+  `tools/debug/probe_trigger.py` **PROBE OK a la primera** (Control tab, add, Learn→"Note E3·ch1",
+  remove, sin excepciones). Plugin recompilado **limpio** (literales `press_button`/`add_trigger`/
+  `OSC input on port`/`learn_poll` presentes en el dll).
+- **Deploy + runtime en vivo**: `spectra-obs.dll` RelWithDebInfo (backup `20260728-213502`) + 5 UI
+  (`triggers.js`, `trigger_source.mjs`, `app.js`, `layout.mjs`, `strings.json`). OBS (Steam) relanzado;
+  el log confirma **`spectra: OSC input on port 9000`** (listener arrancado) + bridge en 4470, sin
+  crashes. Datagramas OSC enviados a `:9000` (nuevo `tools/debug/osc_send.py`) recibidos sin romper con
+  0 bindings.
+- **PENDIENTE — smoke funcional del usuario**: configurar un binding en la pestaña Control, Learn con la
+  superficie MIDI / con `osc_send.py` para OSC, y confirmar que dispara (GO, cue, action button). El
+  MIDI necesita el hardware del usuario. No declarado OK: no ejecutado.
 
 ### 2026-07-28 — Sesión 72: cue OSC de salida (punto 7, slice 1) — HECHO, smoke real OK
 
