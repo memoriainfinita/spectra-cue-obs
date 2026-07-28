@@ -27,6 +27,7 @@ AppSettings app_settings_from_json(const nlohmann::json& j) {
                                      static_cast<long long>(s.autosave_interval.count()))};
     s.default_monitoring = mon_parse(j.value("default_monitoring", std::string("none")));
     s.network_port = j.value("network_port", s.network_port);
+    s.osc_input_port = j.value("osc_input_port", s.osc_input_port);
     return s;
 }
 
@@ -38,6 +39,7 @@ nlohmann::json app_settings_to_json(const AppSettings& s) {
         {"autosave_interval_ms", static_cast<long long>(s.autosave_interval.count())},
         {"default_monitoring", mon_name(s.default_monitoring)},
         {"network_port", s.network_port},
+        {"osc_input_port", s.osc_input_port},
     };
 }
 

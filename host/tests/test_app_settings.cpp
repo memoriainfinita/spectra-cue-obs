@@ -16,6 +16,7 @@ TEST_CASE("app settings default when keys are missing and round-trip") {
     REQUIRE(d.autosave_interval == std::chrono::milliseconds{60000});
     REQUIRE(d.default_monitoring == MonitoringType::none);
     REQUIRE(d.network_port == 4470);
+    REQUIRE(d.osc_input_port == 9000);
 
     AppSettings s{40, 60, std::chrono::milliseconds{250},
                   std::chrono::milliseconds{30000}, MonitoringType::monitor_and_output, 4488};

@@ -89,7 +89,7 @@ std::string inject_token(std::string html, const std::string& token) {
 bool command_needs_loopback(const std::string& cmd) {
     return cmd == "open_show" || cmd == "save_show" ||
            cmd == "pick_file" || cmd == "import_media" ||
-           cmd == "set_network_port";   // host config: booth-only
+           cmd == "set_network_port" || cmd == "set_osc_input_port";   // host config: booth-only
 }
 
 std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls) {

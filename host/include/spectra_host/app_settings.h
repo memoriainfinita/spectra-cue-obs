@@ -15,6 +15,7 @@ struct AppSettings {
     Ms autosave_interval{60000};
     MonitoringType default_monitoring{MonitoringType::none};
     int network_port{4470};
+    int osc_input_port{9000};
 };
 
 AppSettings app_settings_from_json(const nlohmann::json&);

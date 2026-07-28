@@ -90,6 +90,19 @@ void sync_osc(BridgeContext& ctx) {
     if (ctx.osc) ctx.osc->set_destinations(ctx.engine.show().osc_destinations);
 }
 
+spectra::TriggerBinding trigger_from_body(const nlohmann::json& j) {
+    spectra::TriggerBinding t;
+    t.id = j.value("id", spectra::new_id());
+    t.enabled = j.value("enabled", true);
+    const auto& js = j.value("source", nlohmann::json::object());
+    t.source = spectra::TriggerSource{js.value("kind", std::string()), js.value("channel", 0),
+                                      js.value("number", 0), js.value("address", std::string())};
+    const auto& ja = j.value("action", nlohmann::json::object());
+    t.action = spectra::TriggerAction{ja.value("kind", std::string()),
+                                      ja.value("params", nlohmann::json::object())};
+    return t;
+}
+
 }  // namespace
 
 CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
@@ -384,6 +397,52 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             engine.execute_command(std::make_unique<spectra::RemoveOscDestinationCommand>(id));
             sync_osc(ctx);
             return {true, {}};
+        }
+        if (cmd == "add_trigger") {
+            spectra::TriggerBinding t = trigger_from_body(body);
+            t.id = spectra::new_id();
+            std::string id = t.id;
+            engine.execute_command(std::make_unique<spectra::AddTriggerCommand>(std::move(t)));
+            CommandResult r{true, {}};
+            r.data = {{"trigger_id", id}};
+            return r;
+        }
+        if (cmd == "edit_trigger") {
+            if (!body.contains("trigger") || !body["trigger"].is_object())
+                return {false, "missing trigger"};
+            spectra::TriggerBinding after = trigger_from_body(body["trigger"]);
+            spectra::TriggerBinding* cur = engine.show().find_trigger(after.id);
+            if (!cur) return {false, "no such trigger"};
+            engine.execute_command(
+                std::make_unique<spectra::EditTriggerCommand>(*cur, std::move(after)));
+            return {true, {}};
+        }
+        if (cmd == "remove_trigger") {
+            std::string id = body.value("trigger_id", std::string());
+            if (id.empty()) return {false, "missing trigger_id"};
+            if (!engine.show().find_trigger(id)) return {false, "no such trigger"};
+            engine.execute_command(std::make_unique<spectra::RemoveTriggerCommand>(id));
+            return {true, {}};
+        }
+        if (cmd == "learn_start") {
+            if (ctx.session) { ctx.session->learning = true; ctx.session->last_captured.reset(); }
+            return {true, {}};
+        }
+        if (cmd == "learn_stop") {
+            if (ctx.session) ctx.session->learning = false;
+            return {true, {}};
+        }
+        if (cmd == "learn_poll") {
+            CommandResult r{true, {}};
+            if (ctx.session && ctx.session->last_captured) {
+                const auto& s = ctx.session->last_captured->source;
+                r.data = {{"captured", true},
+                          {"source", {{"kind", s.kind}, {"channel", s.channel},
+                                      {"number", s.number}, {"address", s.address}}}};
+            } else {
+                r.data = {{"captured", false}};
+            }
+            return r;
         }
         if (cmd == "add_list") {
             std::string id = spectra::new_id();

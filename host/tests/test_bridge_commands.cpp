@@ -6,6 +6,7 @@
 #include <spectra_host/bus_manager.h>
 #include "fake_obs_backend.h"
 #include "fake_osc_sender.h"
+#include <spectra_host/inbound_message.h>
 
 #include <filesystem>
 #include <fstream>
@@ -749,4 +750,42 @@ TEST_CASE("next and prev move the playhead", "[bridge][trigger]") {
     f.engine.load_show(two_cue_show());
     REQUIRE(apply_command(f.ctx, {{"cmd","next"}}).ok);
     REQUIRE(apply_command(f.ctx, {{"cmd","prev"}}).ok);
+}
+
+TEST_CASE("add/edit/remove trigger via bridge with undo", "[bridge][trigger]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult add = apply_command(f.ctx, {{"cmd","add_trigger"},
+        {"source", {{"kind","midi_note"},{"channel",1},{"number",60}}},
+        {"action", {{"kind","transport"},{"params",{{"op","go"}}}}}});
+    REQUIRE(add.ok);
+    std::string id = add.data["trigger_id"];
+    REQUIRE(f.engine.show().triggers.size() == 1);
+
+    REQUIRE(apply_command(f.ctx, {{"cmd","edit_trigger"},
+        {"trigger", {{"id",id},{"enabled",false},
+                     {"source", {{"kind","midi_note"},{"channel",1},{"number",62}}},
+                     {"action", {{"kind","transport"},{"params",{{"op","panic"}}}}}}}}).ok);
+    REQUIRE(f.engine.show().find_trigger(id)->source.number == 62);
+    REQUIRE_FALSE(f.engine.show().find_trigger(id)->enabled);
+
+    REQUIRE(apply_command(f.ctx, {{"cmd","remove_trigger"},{"trigger_id",id}}).ok);
+    REQUIRE(f.engine.show().triggers.empty());
+    REQUIRE(apply_command(f.ctx, {{"cmd","undo"}}).ok);
+    REQUIRE(f.engine.show().triggers.size() == 1);   // remove undone
+}
+
+TEST_CASE("learn start/poll/stop cycle", "[bridge][trigger]") {
+    EngineFixture f;
+    REQUIRE(apply_command(f.ctx, {{"cmd","learn_start"}}).ok);
+    REQUIRE(f.session.learning);
+    CommandResult empty = apply_command(f.ctx, {{"cmd","learn_poll"}});
+    REQUIRE(empty.ok);
+    REQUIRE(empty.data.value("captured", true) == false);   // nothing yet
+    f.session.last_captured = InboundMessage{spectra::TriggerSource{"midi_note",1,64,""}, 90, true};
+    CommandResult got = apply_command(f.ctx, {{"cmd","learn_poll"}});
+    REQUIRE(got.data["captured"] == true);
+    REQUIRE(got.data["source"]["number"] == 64);
+    REQUIRE(apply_command(f.ctx, {{"cmd","learn_stop"}}).ok);
+    REQUIRE_FALSE(f.session.learning);
 }

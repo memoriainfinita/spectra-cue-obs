@@ -95,6 +95,7 @@ TEST_CASE("command_needs_loopback flags host-dialog commands") {
     REQUIRE(command_needs_loopback("open_show"));
     REQUIRE(command_needs_loopback("save_show"));
     REQUIRE(command_needs_loopback("set_network_port"));
+    REQUIRE(command_needs_loopback("set_osc_input_port"));
     REQUIRE_FALSE(command_needs_loopback("go"));
     REQUIRE_FALSE(command_needs_loopback("edit_cue"));
     REQUIRE_FALSE(command_needs_loopback("play_cue"));
