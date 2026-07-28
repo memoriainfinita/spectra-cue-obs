@@ -48,6 +48,24 @@ void RemoveBusCommand::revert(Show& show) {
     }
 }
 
+void RemoveOscDestinationCommand::apply(Show& show) {
+    for (std::size_t i = 0; i < show.osc_destinations.size(); ++i) {
+        if (show.osc_destinations[i].id == id_) {
+            index_ = i;
+            removed_ = show.osc_destinations[i];
+            show.osc_destinations.erase(show.osc_destinations.begin() + static_cast<std::ptrdiff_t>(i));
+            break;
+        }
+    }
+}
+
+void RemoveOscDestinationCommand::revert(Show& show) {
+    if (removed_) {
+        std::size_t at = std::min(index_, show.osc_destinations.size());
+        show.osc_destinations.insert(show.osc_destinations.begin() + static_cast<std::ptrdiff_t>(at), *removed_);
+    }
+}
+
 void RemoveListCommand::apply(Show& show) {
     prev_active_ = show.active_list_id;
     for (std::size_t i = 0; i < show.lists.size(); ++i) {

@@ -225,6 +225,54 @@ private:
     std::vector<RemovedSend> removed_sends_;   // sends dropped on apply, for revert
 };
 
+class AddOscDestinationCommand : public Command {
+public:
+    explicit AddOscDestinationCommand(OscDestination dest) : dest_(std::move(dest)) {}
+    void apply(Show& show) override { show.osc_destinations.push_back(dest_); }
+    void revert(Show& show) override {
+        show.osc_destinations.erase(
+            std::remove_if(show.osc_destinations.begin(), show.osc_destinations.end(),
+                           [this](const OscDestination& d) { return d.id == dest_.id; }),
+            show.osc_destinations.end());
+    }
+    std::string label() const override { return "Add OSC destination " + dest_.name; }
+
+private:
+    OscDestination dest_;
+};
+
+class EditOscDestinationCommand : public Command {
+public:
+    EditOscDestinationCommand(OscDestination before, OscDestination after)
+        : before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override {
+        if (OscDestination* d = show.find_osc_destination(after_.id)) *d = after_;
+    }
+    void revert(Show& show) override {
+        if (OscDestination* d = show.find_osc_destination(before_.id)) *d = before_;
+    }
+    std::string label() const override { return "Edit OSC destination " + after_.name; }
+
+private:
+    OscDestination before_, after_;
+};
+
+// No default destination to reassign to (unlike buses): removing just drops the
+// destination and revert re-inserts it (same id, same index); cues that
+// referenced it keep a dangling id and degrade to broken until re-pointed.
+class RemoveOscDestinationCommand : public Command {
+public:
+    explicit RemoveOscDestinationCommand(std::string id) : id_(std::move(id)) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Remove OSC destination"; }
+
+private:
+    std::string id_;
+    std::optional<OscDestination> removed_;
+    std::size_t index_{0};
+};
+
 class AddListCommand : public Command {
 public:
     AddListCommand(std::string id, std::string name)
