@@ -7,6 +7,7 @@ import { formatMs, parseTime } from "/timefmt.mjs";
 import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { Dropdown } from "/dropdown.js";
 import { obsOptions, stalePresent } from "/obs_fields.mjs";
+import { parseArgs, addArg, removeArg, setType, setValue, TYPES } from "/osc_args.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -304,6 +305,39 @@ function TypeField({ cue, prop, buses, st, store }) {
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
         value=${value || ""} placeholder=${S.obs_pick || "—"}
         options=${shown} onChange=${set} /></label>`;
+    }
+    case "osc_destination": {
+      const dests = (st.show && st.show.osc_destinations) || [];
+      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":dest"}
+        value=${value || ""} placeholder=${S.osc_pick_dest || "Destination"}
+        options=${dests.map((d) => ({ value: d.id, label: d.name || d.host }))}
+        onChange=${set} /></label>`;
+    }
+    case "osc_args": {
+      const args = parseArgs(value);
+      return html`<label>${prop.label}
+        <div class="osc-args">
+          ${args.map((a, i) => html`
+            <div class="osc-arg-row">
+              <${Dropdown} id=${cue.id + ":arg:" + i}
+                value=${a.type}
+                options=${TYPES.map((t) => ({ value: t, label: t }))}
+                onChange=${(t) => set(setType(args, i, t))} />
+              ${a.type === "s"
+                ? html`<input type="text" value=${a.value == null ? "" : a.value}
+                    onChange=${(e) => set(setValue(args, i, e.target.value))} />`
+                : a.type === "i" || a.type === "f"
+                ? html`<input type="number" step=${a.type === "f" ? "any" : "1"}
+                    value=${a.value == null ? 0 : a.value}
+                    onChange=${(e) => set(setValue(args, i,
+                      a.type === "i" ? parseInt(e.target.value, 10) : parseFloat(e.target.value)))} />`
+                : null}
+              <button class="osc-arg-rm" title=${S.remove || "Remove"}
+                onClick=${() => set(removeArg(args, i))}>x</button>
+            </div>`)}
+          <button class="osc-arg-add" onClick=${() => set(addArg(args))}>${S.osc_add_arg || "+ arg"}</button>
+        </div>
+      </label>`;
     }
     default:
       // Unknown kind (third-party cue-type): show, never break (spec 3b §C).

@@ -4,7 +4,7 @@
 // one day declare its own icon via its descriptor (descriptors[type].icon) —
 // that override is honored here so the UI needs no change when it arrives.
 
-const KNOWN = new Set(["audio", "video", "image", "control", "obs"]);
+const KNOWN = new Set(["audio", "video", "image", "control", "obs", "osc"]);
 
 // obs cues carry their verb in params.action; show it where an icon exists.
 const OBS_ACTION_ICON = {
@@ -59,4 +59,9 @@ export const ICONS = {
                 '<line x1="2" x2="22" y1="2" y2="22"/>'),
   obs_mute: svg('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>' +
                 '<line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>'),
+  osc: svg('<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/>' +
+           '<path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/>' +
+           '<circle cx="12" cy="12" r="2"/>' +
+           '<path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/>' +
+           '<path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>'),
 };

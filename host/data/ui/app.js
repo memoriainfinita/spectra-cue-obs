@@ -5,6 +5,7 @@ import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors } fr
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
+import { OscDestinationsPanel, setStrings as setOscStrings } from "/osc_destinations.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { Sidebar, setStrings as setSidebarStrings } from "/sidebar.js";
@@ -671,6 +672,8 @@ function BottomPanel({ st }) {
           onClick=${() => setBottomTab("warp")}>${S.tab_warp}</button>` : null}
         <button class=${tab === "buses" ? "active" : ""}
           onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
+        <button class=${tab === "osc" ? "active" : ""}
+          onClick=${() => setBottomTab("osc")}>${S.tab_osc || "OSC"}</button>
       </div>
       ${tab === "timeline"
         ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
@@ -686,6 +689,8 @@ function BottomPanel({ st }) {
             previewState=${uiState.previewState} />`
         : tab === "buses"
         ? html`<${BusPanel} st=${st} />`
+        : tab === "osc"
+        ? html`<${OscDestinationsPanel} st=${st} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}
     </div>`;
 }
@@ -849,6 +854,7 @@ async function boot() {
   S = await loadStrings();
   setInspectorStrings(S);
   setBusStrings(S);
+  setOscStrings(S);
   setTimelineStrings(S);
   setABStrings(S);
   setSidebarStrings(S);
