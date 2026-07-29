@@ -55,7 +55,9 @@ SNAPSHOT = {
                  {"id": "bus-fx", "name": "FX", "volume": 0.5, "mute": False,
                   "routing": {"tracks": 3, "monitoring": "none"}}],
              "osc_destinations": [],
+             "midi_destinations": [],
              "triggers": [],
+             "feedback": [],
              "lists": [{"id": "L", "name": "Main", "cues": [
                  # color set: the row must show the tint + stripe (UI fixes probe)
                  {"id": "c1", "number": "1", "name": "Intro music", "type": "audio",
@@ -98,7 +100,11 @@ SNAPSHOT = {
                  ,{"id": "osc1", "number": "7", "name": "To lights", "type": "osc",
                   "target": "", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
-                  "children": [], "params": {"address": "/", "args": []}}]}]},
+                  "children": [], "params": {"address": "/", "args": []}}
+                 ,{"id": "midi1", "number": "8", "name": "To synth", "type": "midi",
+                  "target": "", "pre_wait_ms": 0, "post_wait_ms": 0,
+                  "next_action": "do_nothing", "armed": True, "group_mode": "none",
+                  "children": [], "params": {"messages": []}}]}]},
     # g1b preselected: the inspector shows a media cue (Media in/out fields) and
     # the Timeline tab still resolves via the ancestor group (option B).
     # g1b seeded live so its row renders a draggable progress bar (seek probe).
@@ -201,6 +207,9 @@ DESCRIPTORS = {
         {"key": "destination", "label": "Destination", "kind": "osc_destination", "extra": {}},
         {"key": "address", "label": "Address", "kind": "string", "extra": {}},
         {"key": "args", "label": "Arguments", "kind": "osc_args", "extra": {}}]},
+    "midi": {"schema_version": 1, "default_fade_param": None, "properties": [
+        {"key": "destination", "label": "Destination", "kind": "midi_destination", "extra": {}},
+        {"key": "messages", "label": "Messages", "kind": "midi_messages", "extra": {}}]},
 }
 
 OBS_ENV = {
@@ -448,6 +457,45 @@ class H(http.server.SimpleHTTPRequestHandler):
                 trigs = SNAPSHOT["show"].get("triggers", [])
                 SNAPSHOT["show"]["triggers"] = [
                     t for t in trigs if t["id"] != cmd.get("trigger_id")]
+                GENERATION += 1
+            elif cmd.get("cmd") == "add_midi_destination":
+                dests = SNAPSHOT["show"].setdefault("midi_destinations", [])
+                did = "midi-dest-%d" % (len(dests) + 1)
+                dests.append({"id": did, "name": cmd.get("name", "Destination"),
+                              "port_name": cmd.get("port_name", "")})
+                resp["data"] = {"destination_id": did}
+                GENERATION += 1
+            elif cmd.get("cmd") == "edit_midi_destination":
+                jd = cmd.get("destination", {})
+                for d in SNAPSHOT["show"].get("midi_destinations", []):
+                    if d["id"] == jd.get("id"):
+                        d.update({k: jd[k] for k in ("name", "port_name") if k in jd})
+                        break
+                GENERATION += 1
+            elif cmd.get("cmd") == "remove_midi_destination":
+                dests = SNAPSHOT["show"].get("midi_destinations", [])
+                SNAPSHOT["show"]["midi_destinations"] = [
+                    d for d in dests if d["id"] != cmd.get("destination_id")]
+                GENERATION += 1
+            elif cmd.get("cmd") == "add_feedback":
+                fbs = SNAPSHOT["show"].setdefault("feedback", [])
+                fid = "fb-%d" % (len(fbs) + 1)
+                fbs.append({"id": fid, "enabled": True,
+                            "state": cmd.get("state", {}),
+                            "output": cmd.get("output", {})})
+                resp["data"] = {"feedback_id": fid}
+                GENERATION += 1
+            elif cmd.get("cmd") == "edit_feedback":
+                jf = cmd.get("feedback", {})
+                for f in SNAPSHOT["show"].get("feedback", []):
+                    if f["id"] == jf.get("id"):
+                        f.update({k: jf[k] for k in ("enabled", "state", "output") if k in jf})
+                        break
+                GENERATION += 1
+            elif cmd.get("cmd") == "remove_feedback":
+                fbs = SNAPSHOT["show"].get("feedback", [])
+                SNAPSHOT["show"]["feedback"] = [
+                    f for f in fbs if f["id"] != cmd.get("feedback_id")]
                 GENERATION += 1
             elif cmd.get("cmd") == "learn_start":
                 LEARN["armed"] = True
