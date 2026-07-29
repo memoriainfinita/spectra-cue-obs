@@ -103,6 +103,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/real_obs_backend.cpp
         src/real_osc_sender.cpp
         src/real_trigger_input.cpp
+        src/real_midi_sender.cpp
         third_party/rtmidi/RtMidi.cpp
         src/channel_pool.cpp
         src/audio_params.cpp
