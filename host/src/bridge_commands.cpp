@@ -109,6 +109,23 @@ spectra::TriggerBinding trigger_from_body(const nlohmann::json& j) {
     return t;
 }
 
+spectra::FeedbackBinding feedback_from_body(const nlohmann::json& j, std::string id) {
+    spectra::FeedbackBinding f;
+    f.id = std::move(id);
+    f.enabled = j.value("enabled", true);
+    const auto& st = j.value("state", nlohmann::json::object());
+    f.state.kind = st.value("kind", std::string());
+    f.state.params = st.value("params", nlohmann::json::object());
+    const auto& o = j.value("output", nlohmann::json::object());
+    f.output.destination = o.value("destination", std::string());
+    f.output.type = o.value("type", std::string("note_on"));
+    f.output.channel = o.value("channel", 1);
+    f.output.number = o.value("number", 0);
+    f.output.on_value = o.value("on_value", 127);
+    f.output.off_value = o.value("off_value", 0);
+    return f;
+}
+
 }  // namespace
 
 CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
@@ -436,6 +453,32 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             if (!engine.show().find_midi_destination(id)) return {false, "no such destination"};
             engine.execute_command(std::make_unique<spectra::RemoveMidiDestinationCommand>(id));
             sync_midi(ctx);
+            return {true, {}};
+        }
+        if (cmd == "add_feedback") {
+            spectra::FeedbackBinding f = feedback_from_body(body, spectra::new_id());
+            if (f.state.kind.empty()) return {false, "missing state.kind"};
+            std::string id = f.id;
+            engine.execute_command(std::make_unique<spectra::AddFeedbackCommand>(std::move(f)));
+            CommandResult r{true, {}};
+            r.data = {{"feedback_id", id}};
+            return r;
+        }
+        if (cmd == "edit_feedback") {
+            if (!body.contains("feedback") || !body["feedback"].is_object())
+                return {false, "missing feedback"};
+            const auto& jf = body["feedback"];
+            spectra::FeedbackBinding* cur = engine.show().find_feedback(jf.value("id", std::string()));
+            if (!cur) return {false, "no such feedback"};
+            spectra::FeedbackBinding after = feedback_from_body(jf, cur->id);
+            engine.execute_command(std::make_unique<spectra::EditFeedbackCommand>(*cur, std::move(after)));
+            return {true, {}};
+        }
+        if (cmd == "remove_feedback") {
+            std::string id = body.value("feedback_id", std::string());
+            if (id.empty()) return {false, "missing feedback_id"};
+            if (!engine.show().find_feedback(id)) return {false, "no such feedback"};
+            engine.execute_command(std::make_unique<spectra::RemoveFeedbackCommand>(id));
             return {true, {}};
         }
         if (cmd == "add_trigger") {

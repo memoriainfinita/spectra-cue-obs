@@ -813,3 +813,27 @@ TEST_CASE("add/edit/remove_midi_destination mutate the show and sync the sender"
     REQUIRE(f.engine.show().find_midi_destination(id) == nullptr);
     REQUIRE(midi.map.count(id) == 0);
 }
+
+TEST_CASE("add/edit/remove_feedback mutate the show", "[cmd][feedback]") {
+    EngineFixture f;
+    auto add = apply_command(f.ctx, {{"cmd","add_feedback"},
+        {"state", {{"kind","cue"},{"params",{{"cue_id","c9"}}}}},
+        {"output", {{"destination","m1"},{"type","note_on"},{"channel",1},
+                    {"number",40},{"on_value",127},{"off_value",0}}}});
+    REQUIRE(add.ok);
+    std::string id = add.data.value("feedback_id", std::string());
+    REQUIRE(f.engine.show().find_feedback(id) != nullptr);
+
+    auto edit = apply_command(f.ctx, {{"cmd","edit_feedback"},
+        {"feedback", {{"id",id},{"enabled",false},
+            {"state",{{"kind","cue"},{"params",{{"cue_id","c9"}}}}},
+            {"output",{{"destination","m1"},{"type","note_on"},{"channel",1},
+                       {"number",41},{"on_value",127},{"off_value",0}}}}}});
+    REQUIRE(edit.ok);
+    REQUIRE(f.engine.show().find_feedback(id)->output.number == 41);
+    REQUIRE_FALSE(f.engine.show().find_feedback(id)->enabled);
+
+    auto rem = apply_command(f.ctx, {{"cmd","remove_feedback"},{"feedback_id",id}});
+    REQUIRE(rem.ok);
+    REQUIRE(f.engine.show().find_feedback(id) == nullptr);
+}
