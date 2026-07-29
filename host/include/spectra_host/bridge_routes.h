@@ -10,7 +10,7 @@
 namespace spectra::host {
 
 enum class Route { ui_static, api_cmd, api_snapshot, api_events, api_descriptors,
-                   api_media, api_obs_env, forbidden, not_found };
+                   api_media, api_obs_env, api_midi_ports, forbidden, not_found };
 
 // Token: POST /api/cmd and GET /api/snapshot use the X-Spectra-Token header;
 // GET /api/events uses ?token= (EventSource cannot set headers). The Host header

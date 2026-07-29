@@ -38,6 +38,8 @@ Route route_request(const HttpRequest& r, const std::string& token,
         return header_token_ok(r, token) ? Route::api_media : Route::forbidden;
     if (r.path == "/api/obs_environment" && r.method == "GET")
         return header_token_ok(r, token) ? Route::api_obs_env : Route::forbidden;
+    if (r.path == "/api/midi_ports" && r.method == "GET")
+        return header_token_ok(r, token) ? Route::api_midi_ports : Route::forbidden;
     if (r.path.rfind("/api/", 0) == 0) return Route::not_found;
     if (r.method == "GET") return Route::ui_static;
     return Route::not_found;

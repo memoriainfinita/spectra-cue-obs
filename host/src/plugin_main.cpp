@@ -23,6 +23,9 @@
 #include "real_obs_backend.h"
 #include "real_osc_sender.h"
 #include "real_trigger_input.h"
+#include "real_midi_sender.h"
+#include <spectra_host/midi_cue.h>
+#include <spectra_host/feedback.h>
 #include "bridge_server.h"   // self-includes core first, then Qt
 
 // OBS + Qt afterwards (Qt now activates its emit/signals keyword macros).
@@ -50,6 +53,9 @@ RealObsBackend g_backend;
 std::unique_ptr<ChannelPool> g_pool;
 std::unique_ptr<BusManager> g_buses;
 std::unique_ptr<RealOscSender> g_osc;
+std::unique_ptr<RealMidiSender> g_midi;
+std::unique_ptr<spectra::host::FeedbackDriver> g_feedback;
+QTimer* g_midi_rescan = nullptr;
 std::unique_ptr<EngineThread> g_engine;
 AppSettings g_settings;
 std::filesystem::path g_settings_path;
@@ -142,8 +148,13 @@ void obs_module_post_load(void) {
     g_registry.register_type(std::make_shared<ObsCueType>(g_backend));
     g_osc = std::make_unique<RealOscSender>();
     g_registry.register_type(std::make_shared<OscCueType>(*g_osc));
+    g_midi = std::make_unique<RealMidiSender>();
+    g_registry.register_type(std::make_shared<MidiCueType>(*g_midi));
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
+    // Feedback: subscribe to the bus; relevant events post a reevaluate to the
+    // engine thread and light control-surface LEDs via the MIDI sender.
+    g_feedback = std::make_unique<spectra::host::FeedbackDriver>(*g_engine, g_bus, *g_midi);
     g_buses->set_poster([](std::function<void(Engine&)> fn) {
         if (g_engine) g_engine->post(std::move(fn));
     });
@@ -188,7 +199,17 @@ void obs_module_post_load(void) {
     });
 
     g_bridge = new spectra::host::BridgeServer(*g_engine, g_bus, g_registry,
-                                               &g_session, g_buses.get(), g_backend, g_osc.get());
+                                               &g_session, g_buses.get(), g_backend,
+                                               g_osc.get(), g_midi.get());
+    g_bridge->set_midi_ports_provider([]() -> std::vector<std::string> {
+        std::vector<std::string> names;
+        try {
+            RtMidiOut probe;
+            unsigned int n = probe.getPortCount();
+            for (unsigned int i = 0; i < n; ++i) names.push_back(probe.getPortName(i));
+        } catch (const RtMidiError&) {}
+        return names;
+    });
     g_bridge->set_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
         g_settings.network_port = port;
@@ -226,6 +247,15 @@ void obs_module_post_load(void) {
         return spectra::host::write_app_settings(g_settings_path, g_settings);
     });
 
+    // Output-port hotplug: rescan on a timer; on change, resync feedback LEDs so
+    // a controller connected mid-show lights up.
+    g_midi_rescan = new QTimer();
+    g_midi_rescan->setInterval(1500);
+    QObject::connect(g_midi_rescan, &QTimer::timeout, [] {
+        if (g_midi && g_midi->rescan() && g_feedback) g_feedback->resync();
+    });
+    g_midi_rescan->start();
+
     // CEF dock, per PoC (docs/poc-resultados.md), pointed at the bridge URL.
     g_cef = obs_browser_init_panel();
     if (g_cef && g_bridge && g_bridge->port() != 0) {
@@ -253,6 +283,7 @@ void obs_module_post_load(void) {
 
 void obs_module_unload(void) {
     if (g_autosave_timer) { g_autosave_timer->stop(); delete g_autosave_timer; g_autosave_timer = nullptr; }
+    if (g_midi_rescan) { g_midi_rescan->stop(); delete g_midi_rescan; g_midi_rescan = nullptr; }
     if (g_go_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_go_hotkey);
     if (g_panic_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_panic_hotkey);
     if (g_pause_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_pause_hotkey);
@@ -265,12 +296,14 @@ void obs_module_unload(void) {
     if (g_triggers) g_triggers->stop();          // stop posting triggers before the engine joins
     if (g_bridge) g_bridge->shutdown();          // sockets + bus subscription down
     if (g_logger) g_logger->shutdown();          // logger bus subscription down too
+    g_feedback.reset();                          // unsubscribe from the bus before the engine joins
     if (g_engine) g_engine.reset();              // join; in-flight posts see live bridge/buses/logger
     g_triggers.reset();                          // destroy listener after the engine join
     if (g_bridge) { delete g_bridge; g_bridge = nullptr; }
     g_logger.reset();                            // join writer + close file, AFTER the engine join
     g_buses.reset();                             // destroys remaining source-buses
     g_osc.reset();                               // after the engine join (in-flight sends done)
+    g_midi.reset();                              // after the engine join (in-flight sends done)
     g_pool.reset();
     obs_log(LOG_INFO, "spectra host unloaded");
 }

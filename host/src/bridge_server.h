@@ -37,7 +37,7 @@ class BridgeServer : public QObject {
 public:
     BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
                  spectra::CueTypeRegistry& registry, SessionState* session,
-                 BusManager* buses, ObsBackend& obs, OscSender* osc,
+                 BusManager* buses, ObsBackend& obs, OscSender* osc, MidiSender* midi,
                  QObject* parent = nullptr);
     ~BridgeServer() override;   // calls shutdown()
 
@@ -49,6 +49,7 @@ public:
     // unset or the write failed.
     void set_port_writer(std::function<bool(int)> w) { port_writer_ = std::move(w); }
     void set_osc_port_writer(std::function<bool(int)> w) { osc_port_writer_ = std::move(w); }
+    void set_midi_ports_provider(std::function<std::vector<std::string>()> p) { midi_ports_ = std::move(p); }
     quint16 port() const { return server_ ? server_->serverPort() : 0; }
     QString url() const { return QStringLiteral("http://127.0.0.1:%1/").arg(port()); }
 
@@ -73,6 +74,8 @@ private:
     BusManager* buses_;
     ObsBackend& obs_;
     OscSender* osc_{nullptr};
+    MidiSender* midi_{nullptr};
+    std::function<std::vector<std::string>()> midi_ports_;
     QTcpServer* server_{nullptr};
     std::string token_;
     std::vector<std::string> lan_hosts_;
