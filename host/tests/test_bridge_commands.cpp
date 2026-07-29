@@ -6,6 +6,7 @@
 #include <spectra_host/bus_manager.h>
 #include "fake_obs_backend.h"
 #include "fake_osc_sender.h"
+#include "fake_midi_sender.h"
 #include <spectra_host/inbound_message.h>
 
 #include <filesystem>
@@ -788,4 +789,27 @@ TEST_CASE("learn start/poll/stop cycle", "[bridge][trigger]") {
     REQUIRE(got.data["source"]["number"] == 64);
     REQUIRE(apply_command(f.ctx, {{"cmd","learn_stop"}}).ok);
     REQUIRE_FALSE(f.session.learning);
+}
+
+TEST_CASE("add/edit/remove_midi_destination mutate the show and sync the sender", "[cmd][midi]") {
+    EngineFixture f;
+    FakeMidiSender midi;
+    f.ctx.midi = &midi;
+
+    auto add = apply_command(f.ctx, {{"cmd","add_midi_destination"},{"name","Pad"},{"port_name","Port A"}});
+    REQUIRE(add.ok);
+    std::string id = add.data.value("destination_id", std::string());
+    REQUIRE(f.engine.show().find_midi_destination(id) != nullptr);
+    REQUIRE(midi.map.count(id) == 1);              // sync ran
+
+    auto edit = apply_command(f.ctx, {{"cmd","edit_midi_destination"},
+        {"destination", {{"id",id},{"name","Pad2"},{"port_name","Port B"}}}});
+    REQUIRE(edit.ok);
+    REQUIRE(f.engine.show().find_midi_destination(id)->port_name == "Port B");
+    REQUIRE(midi.map[id].port_name == "Port B");
+
+    auto rem = apply_command(f.ctx, {{"cmd","remove_midi_destination"},{"destination_id",id}});
+    REQUIRE(rem.ok);
+    REQUIRE(f.engine.show().find_midi_destination(id) == nullptr);
+    REQUIRE(midi.map.count(id) == 0);
 }

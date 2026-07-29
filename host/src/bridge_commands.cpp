@@ -90,6 +90,12 @@ void sync_osc(BridgeContext& ctx) {
     if (ctx.osc) ctx.osc->set_destinations(ctx.engine.show().osc_destinations);
 }
 
+// MIDI destinations are pure data; syncing the sender is a plain reassign from
+// the show. Runs on the engine thread, same as sends.
+void sync_midi(BridgeContext& ctx) {
+    if (ctx.midi) ctx.midi->set_destinations(ctx.engine.show().midi_destinations);
+}
+
 spectra::TriggerBinding trigger_from_body(const nlohmann::json& j) {
     spectra::TriggerBinding t;
     t.id = j.value("id", spectra::new_id());
@@ -398,6 +404,40 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             sync_osc(ctx);
             return {true, {}};
         }
+        if (cmd == "add_midi_destination") {
+            spectra::MidiDestination d;
+            d.id = spectra::new_id();
+            d.name = body.value("name", std::string("Destination"));
+            d.port_name = body.value("port_name", std::string());
+            std::string id = d.id;
+            engine.execute_command(std::make_unique<spectra::AddMidiDestinationCommand>(std::move(d)));
+            sync_midi(ctx);
+            CommandResult r{true, {}};
+            r.data = {{"destination_id", id}};
+            return r;
+        }
+        if (cmd == "edit_midi_destination") {
+            if (!body.contains("destination") || !body["destination"].is_object())
+                return {false, "missing destination"};
+            const auto& jd = body["destination"];
+            spectra::MidiDestination* cur = engine.show().find_midi_destination(jd.value("id", std::string()));
+            if (!cur) return {false, "no such destination"};
+            spectra::MidiDestination after = *cur;
+            after.name = jd.value("name", after.name);
+            after.port_name = jd.value("port_name", after.port_name);
+            engine.execute_command(
+                std::make_unique<spectra::EditMidiDestinationCommand>(*cur, std::move(after)));
+            sync_midi(ctx);
+            return {true, {}};
+        }
+        if (cmd == "remove_midi_destination") {
+            std::string id = body.value("destination_id", std::string());
+            if (id.empty()) return {false, "missing destination_id"};
+            if (!engine.show().find_midi_destination(id)) return {false, "no such destination"};
+            engine.execute_command(std::make_unique<spectra::RemoveMidiDestinationCommand>(id));
+            sync_midi(ctx);
+            return {true, {}};
+        }
         if (cmd == "add_trigger") {
             spectra::TriggerBinding t = trigger_from_body(body);
             t.id = spectra::new_id();
@@ -634,6 +674,7 @@ CommandResult open_show_on_engine(BridgeContext& ctx, const std::filesystem::pat
     if (!res.ok) return {false, res.error.empty() ? "load failed" : res.error};
     ctx.engine.load_show(std::move(res.show));
     sync_osc(ctx);   // the loaded show's OSC destinations reach the sender's map
+    sync_midi(ctx);  // and the MIDI destinations reach the MIDI sender's map
     if (ctx.session) ctx.session->show_path = path;   // the real path, not the autosave
     if (from_autosave || !res.relinked.empty())
         ctx.engine.mark_external_dirty();   // differs from the saved file
