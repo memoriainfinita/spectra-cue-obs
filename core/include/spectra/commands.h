@@ -273,6 +273,54 @@ private:
     std::size_t index_{0};
 };
 
+class AddMidiDestinationCommand : public Command {
+public:
+    explicit AddMidiDestinationCommand(MidiDestination dest) : dest_(std::move(dest)) {}
+    void apply(Show& show) override { show.midi_destinations.push_back(dest_); }
+    void revert(Show& show) override {
+        show.midi_destinations.erase(
+            std::remove_if(show.midi_destinations.begin(), show.midi_destinations.end(),
+                           [this](const MidiDestination& d) { return d.id == dest_.id; }),
+            show.midi_destinations.end());
+    }
+    std::string label() const override { return "Add MIDI destination " + dest_.name; }
+
+private:
+    MidiDestination dest_;
+};
+
+class EditMidiDestinationCommand : public Command {
+public:
+    EditMidiDestinationCommand(MidiDestination before, MidiDestination after)
+        : before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override {
+        if (MidiDestination* d = show.find_midi_destination(after_.id)) *d = after_;
+    }
+    void revert(Show& show) override {
+        if (MidiDestination* d = show.find_midi_destination(before_.id)) *d = before_;
+    }
+    std::string label() const override { return "Edit MIDI destination " + after_.name; }
+
+private:
+    MidiDestination before_, after_;
+};
+
+// No default to reassign to (like OSC destinations): remove drops the destination,
+// revert re-inserts it (same id, same index); cues/feedback that referenced it keep
+// a dangling id until re-pointed.
+class RemoveMidiDestinationCommand : public Command {
+public:
+    explicit RemoveMidiDestinationCommand(std::string id) : id_(std::move(id)) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Remove MIDI destination"; }
+
+private:
+    std::string id_;
+    std::optional<MidiDestination> removed_;
+    std::size_t index_{0};
+};
+
 class AddTriggerCommand : public Command {
 public:
     explicit AddTriggerCommand(TriggerBinding t) : trigger_(std::move(t)) {}
