@@ -42,6 +42,12 @@ export async function getObsEnvironment() {
   return res.json();
 }
 
+export async function getMidiPorts() {
+  const res = await fetch("/api/midi_ports", { headers: { "X-Spectra-Token": TOKEN } });
+  if (!res.ok) throw new Error("midi_ports " + res.status);
+  return res.json();   // { ports: [...] }
+}
+
 export async function loadStrings() {
   const res = await fetch("/strings.json");
   return res.json();

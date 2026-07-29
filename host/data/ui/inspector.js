@@ -8,6 +8,7 @@ import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { Dropdown } from "/dropdown.js";
 import { obsOptions, stalePresent } from "/obs_fields.mjs";
 import { parseArgs, addArg, removeArg, setType, setValue, TYPES } from "/osc_args.mjs";
+import { parseMessages, addMessage, removeMessage, setField, TYPES as MIDI_TYPES } from "/midi_messages.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -336,6 +337,37 @@ function TypeField({ cue, prop, buses, st, store }) {
                 onClick=${() => set(removeArg(args, i))}>x</button>
             </div>`)}
           <button class="osc-arg-add" onClick=${() => set(addArg(args))}>${S.osc_add_arg || "+ arg"}</button>
+        </div>
+      </label>`;
+    }
+    case "midi_destination": {
+      const dests = (st.show && st.show.midi_destinations) || [];
+      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":mdest"}
+        value=${value || ""} placeholder=${S.midi_pick_dest || "Destination"}
+        options=${dests.map((d) => ({ value: d.id, label: d.name || d.port_name }))}
+        onChange=${set} /></label>`;
+    }
+    case "midi_messages": {
+      const msgs = parseMessages(value);
+      return html`<label>${prop.label}
+        <div class="midi-messages">
+          ${msgs.map((m, i) => html`
+            <div class="midi-msg-row">
+              <${Dropdown} id=${cue.id + ":midimsg:" + i}
+                value=${m.type}
+                options=${MIDI_TYPES.map((t) => ({ value: t, label: t }))}
+                onChange=${(t) => set(setField(msgs, i, "type", t))} />
+              <input type="number" min="1" max="16" title="ch" value=${m.channel == null ? 1 : m.channel}
+                onChange=${(e) => set(setField(msgs, i, "channel", parseInt(e.target.value, 10)))} />
+              <input type="number" min="0" max="127" title="note/cc/prog" value=${m.number == null ? 0 : m.number}
+                onChange=${(e) => set(setField(msgs, i, "number", parseInt(e.target.value, 10)))} />
+              ${m.type === "program_change" ? null : html`
+                <input type="number" min="0" max="127" title="velocity/value" value=${m.value == null ? 0 : m.value}
+                  onChange=${(e) => set(setField(msgs, i, "value", parseInt(e.target.value, 10)))} />`}
+              <button class="midi-msg-rm" title=${S.remove || "Remove"}
+                onClick=${() => set(removeMessage(msgs, i))}>x</button>
+            </div>`)}
+          <button class="midi-msg-add" onClick=${() => set(addMessage(msgs))}>${S.midi_add_msg || "+ message"}</button>
         </div>
       </label>`;
     }

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0
 import { h, render } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
-import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors } from "/api.js";
+import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts } from "/api.js";
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { OscDestinationsPanel, setStrings as setOscStrings } from "/osc_destinations.js";
+import { MidiDestinationsPanel, setStrings as setMidiStrings } from "/midi_destinations.js";
+import { FeedbackPanel, setStrings as setFeedbackStrings } from "/feedback.js";
 import { TriggersPanel, setStrings as setTriggerStrings } from "/triggers.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
@@ -24,7 +26,7 @@ import { obsTargetLabel } from "/obs_fields.mjs";
 const html = htm.bind(h);
 const store = createStore();
 let S = {};   // strings
-const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null,
+const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null, midiPorts: [],
                   layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0,
                   sidebarTab: "lists", editingListId: null, editingSetId: null,
                   waveformView: null, wfSelId: null, warpPreview: null,
@@ -697,6 +699,10 @@ function BottomPanel({ st }) {
           onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
         <button class=${tab === "osc" ? "active" : ""}
           onClick=${() => setBottomTab("osc")}>${S.tab_osc || "OSC"}</button>
+        <button class=${tab === "midi" ? "active" : ""}
+          onClick=${() => setBottomTab("midi")}>${S.tab_midi || "MIDI"}</button>
+        <button class=${tab === "feedback" ? "active" : ""}
+          onClick=${() => setBottomTab("feedback")}>${S.tab_feedback || "Feedback"}</button>
         <button class=${tab === "control" ? "active" : ""}
           onClick=${() => setBottomTab("control")}>${S.tab_control || "Control"}</button>
       </div>
@@ -716,6 +722,10 @@ function BottomPanel({ st }) {
         ? html`<${BusPanel} st=${st} />`
         : tab === "osc"
         ? html`<${OscDestinationsPanel} st=${st} />`
+        : tab === "midi"
+        ? html`<${MidiDestinationsPanel} st=${st} ports=${uiState.midiPorts || []} />`
+        : tab === "feedback"
+        ? html`<${FeedbackPanel} st=${st} />`
         : tab === "control"
         ? html`<${TriggersPanel} st=${st} learningId=${uiState.learningId} onLearn=${startLearn} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}
@@ -882,6 +892,8 @@ async function boot() {
   setInspectorStrings(S);
   setBusStrings(S);
   setOscStrings(S);
+  setMidiStrings(S);
+  setFeedbackStrings(S);
   setTriggerStrings(S);
   setTimelineStrings(S);
   setABStrings(S);
@@ -889,6 +901,7 @@ async function boot() {
   setWaveformStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   store.refreshObsEnv();   // obs cue inspector dropdowns; refreshed on selecting an obs cue
+  getMidiPorts().then((j) => { uiState.midiPorts = j.ports || []; draw(store.getState()); }).catch(() => {});
 
   uiState.layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
   setDropdownRedraw(() => draw(store.getState()));

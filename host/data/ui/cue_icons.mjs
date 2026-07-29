@@ -4,7 +4,7 @@
 // one day declare its own icon via its descriptor (descriptors[type].icon) —
 // that override is honored here so the UI needs no change when it arrives.
 
-const KNOWN = new Set(["audio", "video", "image", "control", "obs", "osc"]);
+const KNOWN = new Set(["audio", "video", "image", "control", "obs", "osc", "midi"]);
 
 // obs cues carry their verb in params.action; show it where an icon exists.
 const OBS_ACTION_ICON = {
@@ -64,4 +64,7 @@ export const ICONS = {
            '<circle cx="12" cy="12" r="2"/>' +
            '<path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/>' +
            '<path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>'),
+  midi: svg('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="17" r="1"/>' +
+            '<circle cx="7" cy="12" r="1"/><circle cx="17" cy="12" r="1"/>' +
+            '<circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/>'),
 };
