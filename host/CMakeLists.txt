@@ -34,6 +34,7 @@ add_executable(spectra-host-tests
     src/midi_cue.cpp
     src/midi_parse.cpp
     src/trigger_dispatch.cpp
+    src/feedback.cpp
     src/bus_manager.cpp
     src/bridge_http.cpp
     src/bridge_routes.cpp
@@ -73,6 +74,7 @@ add_executable(spectra-host-tests
     tests/test_midi_cue.cpp
     tests/test_midi_parse.cpp
     tests/test_trigger_dispatch.cpp
+    tests/test_feedback_runtime.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
@@ -119,6 +121,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/midi_cue.cpp
         src/midi_parse.cpp
         src/trigger_dispatch.cpp
+        src/feedback.cpp
         src/bus_manager.cpp
         src/app_settings.cpp
         src/lan_addresses.cpp

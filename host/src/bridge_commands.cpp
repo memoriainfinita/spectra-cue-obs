@@ -9,6 +9,7 @@
 #include <spectra/engine.h>
 #include <spectra/show_io.h>
 #include <spectra_host/bus_manager.h>
+#include <spectra_host/feedback.h>   // resolve_button_cue
 
 namespace spectra::host {
 
@@ -142,15 +143,8 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
         if (cmd == "prev") { engine.select_prev(); return {true, {}}; }
         if (cmd == "press_button") {
             int page = body.value("page", 0), row = body.value("row", 0), col = body.value("col", 0);
-            spectra::ButtonSet* set = engine.show().active_set();
-            if (!set) return {false, "no active set"};
-            const spectra::ButtonSlot* slot = nullptr;
-            for (const auto& s : set->layout)
-                if (s.page == page && s.row == row && s.col == col) { slot = &s; break; }
-            if (!slot) return {false, "no button at cell"};
-            std::string cue_id = !slot->cue_ref.empty() ? slot->cue_ref
-                               : (slot->cue ? slot->cue->id : std::string());
-            if (cue_id.empty()) return {false, "button has no cue"};
+            std::string cue_id = resolve_button_cue(engine.show(), page, row, col);
+            if (cue_id.empty()) return {false, "no button/cue at cell"};
             engine.trigger(cue_id, spectra::TriggerMode::direct);
             return {true, {}};
         }
