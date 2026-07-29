@@ -30,6 +30,7 @@ add_executable(spectra-host-tests
     src/obs_cue.cpp
     src/osc_message.cpp
     src/osc_cue.cpp
+    src/midi_message.cpp
     src/midi_parse.cpp
     src/trigger_dispatch.cpp
     src/bus_manager.cpp
@@ -67,6 +68,7 @@ add_executable(spectra-host-tests
     tests/test_obs_cue.cpp
     tests/test_osc_message.cpp
     tests/test_osc_cue.cpp
+    tests/test_midi_message.cpp
     tests/test_midi_parse.cpp
     tests/test_trigger_dispatch.cpp
 )
@@ -111,6 +113,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/obs_cue.cpp
         src/osc_message.cpp
         src/osc_cue.cpp
+        src/midi_message.cpp
         src/midi_parse.cpp
         src/trigger_dispatch.cpp
         src/bus_manager.cpp
