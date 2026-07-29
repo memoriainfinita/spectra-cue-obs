@@ -42,6 +42,15 @@ struct OscDestination {
     int port{0};
 };
 
+// A named MIDI output target (spec 2026-07-29). Pure data; the host resolves
+// port_name to a physical output port. Referenced by a midi cue's
+// params.destination and by FeedbackOutput.destination.
+struct MidiDestination {
+    std::string id;
+    std::string name;
+    std::string port_name;   // matched against the enumerated output port names
+};
+
 // A control-surface message that activates a binding. Pure protocol data; the
 // host opens the sockets / MIDI ports. `kind` is "midi_note" / "midi_cc" /
 // "midi_pc" / "osc". MIDI uses channel (1..16) + number (note or cc/program #);
@@ -110,6 +119,7 @@ struct Show {
     std::string active_list_id;
     std::vector<Bus> buses;
     std::vector<OscDestination> osc_destinations;
+    std::vector<MidiDestination> midi_destinations;
     std::vector<TriggerBinding> triggers;
 
     std::vector<ButtonSet> button_sets;
@@ -118,6 +128,7 @@ struct Show {
     Cue* find_cue(const std::string& id);
     Bus* find_bus(const std::string& id);
     OscDestination* find_osc_destination(const std::string& id);
+    MidiDestination* find_midi_destination(const std::string& id);
     TriggerBinding* find_trigger(const std::string& id);
     const Cue* find_cue(const std::string& id) const;
     bool erase_cue(const std::string& cue_id);

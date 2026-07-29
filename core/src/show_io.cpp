@@ -91,6 +91,18 @@ nlohmann::json osc_dest_to_json(const OscDestination& d) {
     return {{"id", d.id}, {"name", d.name}, {"host", d.host}, {"port", d.port}};
 }
 
+nlohmann::json midi_dest_to_json(const MidiDestination& d) {
+    return {{"id", d.id}, {"name", d.name}, {"port_name", d.port_name}};
+}
+
+MidiDestination midi_dest_from_json(const nlohmann::json& j) {
+    MidiDestination d;
+    d.id = j.value("id", new_id());
+    d.name = j.value("name", "");
+    d.port_name = j.value("port_name", "");
+    return d;
+}
+
 OscDestination osc_dest_from_json(const nlohmann::json& j) {
     OscDestination d;
     d.id = j.value("id", new_id());
@@ -333,6 +345,8 @@ nlohmann::json show_to_json(const Show& show) {
     for (const Bus& b : show.buses) j["buses"].push_back(bus_to_json(b));
     j["osc_destinations"] = nlohmann::json::array();
     for (const OscDestination& d : show.osc_destinations) j["osc_destinations"].push_back(osc_dest_to_json(d));
+    j["midi_destinations"] = nlohmann::json::array();
+    for (const MidiDestination& d : show.midi_destinations) j["midi_destinations"].push_back(midi_dest_to_json(d));
     j["triggers"] = nlohmann::json::array();
     for (const TriggerBinding& t : show.triggers) j["triggers"].push_back(trigger_to_json(t));
     j["lists"] = nlohmann::json::array();
@@ -405,6 +419,8 @@ ShowParseResult show_from_json(nlohmann::json j) {
         if (s.buses.empty()) s.buses.push_back(Bus::main());  // every show has a default bus
         for (const auto& jd : j.value("osc_destinations", nlohmann::json::array()))
             s.osc_destinations.push_back(osc_dest_from_json(jd));
+        for (const auto& jd : j.value("midi_destinations", nlohmann::json::array()))
+            s.midi_destinations.push_back(midi_dest_from_json(jd));
         for (const auto& jt : j.value("triggers", nlohmann::json::array()))
             s.triggers.push_back(trigger_from_json(jt));
         result.show = std::move(s);
