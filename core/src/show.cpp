@@ -92,6 +92,12 @@ TriggerBinding* Show::find_trigger(const std::string& id) {
     return nullptr;
 }
 
+FeedbackBinding* Show::find_feedback(const std::string& id) {
+    for (FeedbackBinding& f : feedback)
+        if (f.id == id) return &f;
+    return nullptr;
+}
+
 bool Show::erase_cue(const std::string& cue_id) {
     for (auto& l : lists)
         if (erase_in(l.cues, cue_id)) return true;

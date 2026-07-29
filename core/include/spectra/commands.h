@@ -368,6 +368,51 @@ private:
     std::size_t index_{0};
 };
 
+class AddFeedbackCommand : public Command {
+public:
+    explicit AddFeedbackCommand(FeedbackBinding f) : fb_(std::move(f)) {}
+    void apply(Show& show) override { show.feedback.push_back(fb_); }
+    void revert(Show& show) override {
+        show.feedback.erase(
+            std::remove_if(show.feedback.begin(), show.feedback.end(),
+                           [this](const FeedbackBinding& f) { return f.id == fb_.id; }),
+            show.feedback.end());
+    }
+    std::string label() const override { return "Add feedback"; }
+
+private:
+    FeedbackBinding fb_;
+};
+
+class EditFeedbackCommand : public Command {
+public:
+    EditFeedbackCommand(FeedbackBinding before, FeedbackBinding after)
+        : before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override {
+        if (FeedbackBinding* f = show.find_feedback(after_.id)) *f = after_;
+    }
+    void revert(Show& show) override {
+        if (FeedbackBinding* f = show.find_feedback(before_.id)) *f = before_;
+    }
+    std::string label() const override { return "Edit feedback"; }
+
+private:
+    FeedbackBinding before_, after_;
+};
+
+class RemoveFeedbackCommand : public Command {
+public:
+    explicit RemoveFeedbackCommand(std::string id) : id_(std::move(id)) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Remove feedback"; }
+
+private:
+    std::string id_;
+    std::optional<FeedbackBinding> removed_;
+    std::size_t index_{0};
+};
+
 class AddListCommand : public Command {
 public:
     AddListCommand(std::string id, std::string name)

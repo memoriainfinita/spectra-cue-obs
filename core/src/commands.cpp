@@ -102,6 +102,24 @@ void RemoveTriggerCommand::revert(Show& show) {
     }
 }
 
+void RemoveFeedbackCommand::apply(Show& show) {
+    for (std::size_t i = 0; i < show.feedback.size(); ++i) {
+        if (show.feedback[i].id == id_) {
+            index_ = i;
+            removed_ = show.feedback[i];
+            show.feedback.erase(show.feedback.begin() + static_cast<std::ptrdiff_t>(i));
+            break;
+        }
+    }
+}
+
+void RemoveFeedbackCommand::revert(Show& show) {
+    if (removed_) {
+        std::size_t at = std::min(index_, show.feedback.size());
+        show.feedback.insert(show.feedback.begin() + static_cast<std::ptrdiff_t>(at), *removed_);
+    }
+}
+
 void RemoveListCommand::apply(Show& show) {
     prev_active_ = show.active_list_id;
     for (std::size_t i = 0; i < show.lists.size(); ++i) {

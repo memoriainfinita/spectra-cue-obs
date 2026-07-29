@@ -137,6 +137,34 @@ TriggerBinding trigger_from_json(const nlohmann::json& j) {
     return t;
 }
 
+nlohmann::json feedback_to_json(const FeedbackBinding& f) {
+    return {
+        {"id", f.id},
+        {"enabled", f.enabled},
+        {"state", {{"kind", f.state.kind}, {"params", f.state.params}}},
+        {"output", {{"destination", f.output.destination}, {"type", f.output.type},
+                    {"channel", f.output.channel}, {"number", f.output.number},
+                    {"on_value", f.output.on_value}, {"off_value", f.output.off_value}}},
+    };
+}
+
+FeedbackBinding feedback_from_json(const nlohmann::json& j) {
+    FeedbackBinding f;
+    f.id = j.value("id", new_id());
+    f.enabled = j.value("enabled", true);
+    const auto& st = j.value("state", nlohmann::json::object());
+    f.state.kind = st.value("kind", "");
+    f.state.params = st.value("params", nlohmann::json::object());
+    const auto& o = j.value("output", nlohmann::json::object());
+    f.output.destination = o.value("destination", "");
+    f.output.type = o.value("type", "note_on");
+    f.output.channel = o.value("channel", 1);
+    f.output.number = o.value("number", 0);
+    f.output.on_value = o.value("on_value", 127);
+    f.output.off_value = o.value("off_value", 0);
+    return f;
+}
+
 nlohmann::json migrate(nlohmann::json j) {
     int v = j.value("format_version", 1);
     if (v > kShowFormatVersion)
@@ -349,6 +377,8 @@ nlohmann::json show_to_json(const Show& show) {
     for (const MidiDestination& d : show.midi_destinations) j["midi_destinations"].push_back(midi_dest_to_json(d));
     j["triggers"] = nlohmann::json::array();
     for (const TriggerBinding& t : show.triggers) j["triggers"].push_back(trigger_to_json(t));
+    j["feedback"] = nlohmann::json::array();
+    for (const FeedbackBinding& f : show.feedback) j["feedback"].push_back(feedback_to_json(f));
     j["lists"] = nlohmann::json::array();
     for (const CueList& l : show.lists) {
         nlohmann::json jl;
@@ -423,6 +453,8 @@ ShowParseResult show_from_json(nlohmann::json j) {
             s.midi_destinations.push_back(midi_dest_from_json(jd));
         for (const auto& jt : j.value("triggers", nlohmann::json::array()))
             s.triggers.push_back(trigger_from_json(jt));
+        for (const auto& jf : j.value("feedback", nlohmann::json::array()))
+            s.feedback.push_back(feedback_from_json(jf));
         result.show = std::move(s);
         result.ok = true;
     } catch (const std::exception& ex) {

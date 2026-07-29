@@ -78,6 +78,27 @@ struct TriggerBinding {
     bool enabled{true};
 };
 
+// Feedback to control surfaces (spec 2026-07-29): a spectra state drives a MIDI
+// output message so a surface LED reflects it. Reverse of TriggerBinding.
+struct FeedbackState {
+    std::string kind;   // "cue" / "action_button" / "transport"
+    nlohmann::json params = nlohmann::json::object();   // opaque per kind
+};
+struct FeedbackOutput {
+    std::string destination;   // MidiDestination id
+    std::string type;          // "note_on" / "cc"
+    int channel{1};            // 1..16
+    int number{0};             // note or cc number
+    int on_value{127};         // velocity / cc value when active
+    int off_value{0};          // when inactive
+};
+struct FeedbackBinding {
+    std::string id;
+    FeedbackState state;
+    FeedbackOutput output;
+    bool enabled{true};
+};
+
 struct CueLocation {
     std::string list_id;
     std::string parent_id;  // empty = top level of the list
@@ -121,6 +142,7 @@ struct Show {
     std::vector<OscDestination> osc_destinations;
     std::vector<MidiDestination> midi_destinations;
     std::vector<TriggerBinding> triggers;
+    std::vector<FeedbackBinding> feedback;
 
     std::vector<ButtonSet> button_sets;
     std::string active_set_id;
@@ -130,6 +152,7 @@ struct Show {
     OscDestination* find_osc_destination(const std::string& id);
     MidiDestination* find_midi_destination(const std::string& id);
     TriggerBinding* find_trigger(const std::string& id);
+    FeedbackBinding* find_feedback(const std::string& id);
     const Cue* find_cue(const std::string& id) const;
     bool erase_cue(const std::string& cue_id);
     CueList* find_list(const std::string& id);
