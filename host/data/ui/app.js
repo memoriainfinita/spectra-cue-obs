@@ -6,6 +6,7 @@ import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { BusPanel, setStrings as setBusStrings } from "/buses.js";
 import { OscDestinationsPanel, setStrings as setOscStrings } from "/osc_destinations.js";
+import { HttpDestinationsPanel, setStrings as setHttpStrings } from "/http_destinations.js";
 import { MidiDestinationsPanel, setStrings as setMidiStrings } from "/midi_destinations.js";
 import { FeedbackPanel, setStrings as setFeedbackStrings } from "/feedback.js";
 import { TriggersPanel, setStrings as setTriggerStrings } from "/triggers.js";
@@ -699,6 +700,8 @@ function BottomPanel({ st }) {
           onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
         <button class=${tab === "osc" ? "active" : ""}
           onClick=${() => setBottomTab("osc")}>${S.tab_osc || "OSC"}</button>
+        <button class=${tab === "http" ? "active" : ""}
+          onClick=${() => setBottomTab("http")}>${S.tab_http || "HTTP"}</button>
         <button class=${tab === "midi" ? "active" : ""}
           onClick=${() => setBottomTab("midi")}>${S.tab_midi || "MIDI"}</button>
         <button class=${tab === "feedback" ? "active" : ""}
@@ -722,6 +725,8 @@ function BottomPanel({ st }) {
         ? html`<${BusPanel} st=${st} />`
         : tab === "osc"
         ? html`<${OscDestinationsPanel} st=${st} />`
+        : tab === "http"
+        ? html`<${HttpDestinationsPanel} st=${st} />`
         : tab === "midi"
         ? html`<${MidiDestinationsPanel} st=${st} ports=${uiState.midiPorts || []} />`
         : tab === "feedback"
@@ -892,6 +897,7 @@ async function boot() {
   setInspectorStrings(S);
   setBusStrings(S);
   setOscStrings(S);
+  setHttpStrings(S);
   setMidiStrings(S);
   setFeedbackStrings(S);
   setTriggerStrings(S);

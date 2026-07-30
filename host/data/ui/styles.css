@@ -145,6 +145,22 @@ td.cue-icon svg { display: block; }
   border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
 .osc-dest-row input[type="number"] { flex: 0 0 80px; background: var(--row); color: var(--text);
   border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
+.http-dests { display: flex; flex-direction: column; gap: 8px; padding: 6px; }
+.http-dest-row { display: flex; flex-direction: column; gap: 6px; }
+.http-dest-row > input[type="text"] { background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
+.http-dest-headers { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; }
+.http-headers { display: flex; flex-direction: column; gap: 4px; }
+.http-header-row { display: flex; align-items: center; gap: 6px; }
+.http-header-row input { flex: 1; min-width: 0; background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
+.http-header-rm, .http-header-add, .http-dest-headers button {
+  flex: 0 0 auto; background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 2px 8px; }
+.http-header-add { align-self: flex-start; }
+.http-body { width: 100%; box-sizing: border-box; background: var(--row); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px; padding: 4px 6px;
+  font-family: monospace; resize: vertical; }
 .send-rm { flex: 0 0 auto; background: var(--row); color: var(--dim);
   border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 1px 7px; }
 .send-add { align-self: flex-start; background: var(--row); color: var(--text);

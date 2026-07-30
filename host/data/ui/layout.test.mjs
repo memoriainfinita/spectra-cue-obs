@@ -77,3 +77,6 @@ test("resolveBottomTab: warp honored when available, else inspector", () => {
   assert.equal(resolveBottomTab("warp", false, false, true), "warp");
   assert.equal(resolveBottomTab("warp", false, false, false), "inspector");
 });
+test("resolveBottomTab: http honored", () => {
+  assert.equal(resolveBottomTab("http", false, false, false), "http");
+});
