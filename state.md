@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-30 (sesión 74)
+last_updated: 2026-07-30 (sesión 75)
 ---
 
 # plugin spectra v0 — State
@@ -130,8 +130,11 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    puerto real; MIDI-in end-to-end pendiente de loopMIDI** (ver History s74): cue-type `midi` (params-opaca,
    fire-and-forget), destinos MIDI con nombre, encoder puro, seam `MidiSender`; feedback como colección propia
    `FeedbackBinding{state,output}` + `FeedbackDriver` (suscrito al EventBus, postea al engine para evaluar/enviar);
-   RtMidiOut + hotplug. Pendientes: **HTTP-out** (mismo patrón de cue de integración); **MIDI-in live smoke**
-   (necesita loopMIDI/controlador — el usuario lo instalará)
+   RtMidiOut + hotplug. **Slice 4 (SALIDA HTTP) HECHO s75, smoke en vivo OK contra receptor local** (ver History
+   s75): cue-type `http` (params-opaca, fire-and-forget), destinos HTTP con nombre (base_url + headers por defecto),
+   resolver puro `http_request`, seam `HttpSender`, `RealHttpSender` (QNAM en hilo GUI, marshal engine→GUI), error
+   async → `Engine::report_error`→`cue_error`→toast `.notice`. **Punto 7 completo salvo el MIDI-in en vivo**.
+   Pendiente: **MIDI-in live smoke** (necesita loopMIDI/controlador — el usuario lo instalará)
 
 Fuera: multi-surface (idea parada), multi-device (descartado), familia action/integration §E/F
 restante (Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo — el excluido), y Reset +
@@ -169,12 +172,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   MIDI+OSC HECHA s73** (modelo unificado `TriggerBinding{source,action}`; smoke OSC OK, MIDI-in real sin probar);
   **SALIDA MIDI + feedback HECHOS s74** (cue-type `midi` + `MidiDestination` + encoder + seam `MidiSender`;
   feedback `FeedbackBinding` + `FeedbackDriver` sobre el EventBus; RtMidiOut + hotplug; **smoke MIDI-out+feedback
-  en vivo OK contra "Microsoft GS Wavetable Synth"** — ver History s74). Pendientes:
-  (1) **HTTP-out** — hermano de la cue OSC/MIDI, mismo patrón de cue-type de integración (seam `HttpSender` +
-  QNetworkAccessManager marshalado al hilo GUI); (2) **MIDI-in live smoke end-to-end** — necesita loopMIDI (puerto
-  virtual) o controlador; el instalador de loopMIDI requiere UAC (el asistente no lo pudo instalar), el usuario lo
-  hará. Comparte todo el dispatch con OSC (ya probado) + `parse_midi` (unit-tested); solo falta el tramo
-  RtMidiIn→parse_midi en vivo
+  en vivo OK contra "Microsoft GS Wavetable Synth"** — ver History s74). **SALIDA HTTP HECHA s75** (cue-type `http`
+  + `HttpDestination{base_url,headers}` + resolver puro `http_request` + seam `HttpSender`/`RealHttpSender` con QNAM
+  en hilo GUI + error async por `Engine::report_error`→`cue_error`; smoke en vivo OK contra receptor local — ver
+  History s75). Pendiente único: **MIDI-in live smoke end-to-end** — necesita loopMIDI (puerto virtual) o controlador;
+  el instalador de loopMIDI requiere UAC (el asistente no lo pudo instalar), el usuario lo hará. Comparte todo el
+  dispatch con OSC (ya probado) + `parse_midi` (unit-tested); solo falta el tramo RtMidiIn→parse_midi en vivo
 - [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (el `<select>` nativo
   corrompe el commit de Preact en el CEF, regla s33; hoy funcionan, el usuario decidió dejarlos)
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
@@ -209,10 +212,68 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Ejes de extensibilidad — análisis y mapa (punto 6 del plan, s71): 2 niveles Obsidian, catálogo + veredicto por eje + conjunto v1
 - [x] Cue OSC de salida (punto 7, slice 1, s72): cue-type `osc` que emite por UDP a destinos con nombre; encoder OSC propio i/f/s/T/F; smoke real OK con receptor local
 - [x] Salida MIDI + feedback a superficies (punto 7, slice 3, s74): cue-type `midi`, destinos MIDI con nombre, encoder puro, seam `MidiSender`/`RealMidiSender` (RtMidiOut + hotplug); feedback `FeedbackBinding` + `FeedbackDriver` (EventBus → post → send); ruta `/api/midi_ports`; smoke MIDI-out+feedback en vivo OK contra puerto real. MIDI-in end-to-end pendiente (loopMIDI)
+- [x] Salida HTTP (punto 7, slice 4, s75): cue-type `http` (params-opaca, fire-and-forget), `HttpDestination{base_url,headers}` con nombre, resolver puro `http_request` (URL join + merge de headers), seam `HttpSender`/`RealHttpSender` (QNAM en hilo GUI, `send()` marshala engine→GUI, `sendCustomRequest` para todos los verbos), error async → `Engine::report_error`→`cue_error`→toast; smoke en vivo OK contra receptor local (POST con headers fusionados + body; 500 y connection-refused → cue_error). Punto 7 completo salvo MIDI-in en vivo
 
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-30 — Sesión 75: salida HTTP (punto 7, slice 4) — HECHO, smoke en vivo OK contra receptor local
+
+Cierra la salida del punto 7 (queda solo el MIDI-in en vivo). Ejecutado entero con `superpowers` (brainstorming →
+spec con 2 gap-checks → plan con 2 gap-checks → ejecución inline 12 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-30-spectra-http-output-cue*` (privados). 12 commits atómicos.
+
+- **Decisiones del usuario**: (1) destino = **con nombre = base URL + headers por defecto** (opción C): configura
+  servidor y auth en un sitio, la cue hereda y sobreescribe. (2) Respuesta = **fire-and-forget + error si falla**
+  (no captura el cuerpo). (3) "Recomienda lo mejor y coherente con lo ya implementado" → calca el molde OSC/MIDI
+  salvo donde HTTP obliga a divergir (respuesta async).
+- **Core**: `HttpHeader{name,value}` + `HttpDestination{id,name,base_url,headers}` en `Show`+`find_http_destination`;
+  comandos add/edit/remove (undo por `removed_`+índice, sin destino por defecto como OSC); serialización en `show_io`;
+  `Engine::report_error(cue_id,msg)` nuevo (emite solo `cue_error`, NO marca broken como `mark_broken`). Sin bump de
+  `format_version`.
+- **Host**: resolver puro `http_request::resolve` (une base_url+path con una sola barra; fusiona headers por defecto +
+  de la cue, la cue gana, case-insensitive; testeado a strings); seam `HttpSender` (`send(dest_id,call,cue_id)` — la
+  firma lleva el `cue_id` porque el fallo async llega cuando la instancia ya terminó); `HttpCueType` id `"http"`
+  (params-opaca, instantánea fire-and-forget, valida método en GET/POST/PUT/PATCH/DELETE).
+- **Plugin**: `RealHttpSender` (NO `Q_OBJECT`; QNAM creado en el hilo GUI; `send()` en el hilo del engine marshala con
+  `QMetaObject::invokeMethod(qnam_,...,QueuedConnection)`; un solo camino `sendCustomRequest(req,verb,body)` para todos
+  los verbos; reply async → error sink si `error()!=NoError` o status no-2xx, con `qnam_` como contexto de `connect`
+  para cancelar limpio en teardown); wiring en `plugin_main` (registro `HttpCueType`, sink que postea a
+  `g_engine->post`→`report_error`, `g_http.get()` al ctor de `BridgeServer`, `g_http.reset()` tras el join). El sink
+  hace visible el error en la UI vía el nuevo `case "cue_error"` de `store.applyEvent`→`setNotice` (toast `.notice`).
+- **Bridge**: comandos `add/edit/remove_http_destination` + `sync_http` (molde `sync_osc`); `BridgeContext.http`
+  (aditivo, default nullptr); `BridgeServer` recibe `HttpSender*` y lo pasa en los **3** sitios de `BridgeContext`
+  (dispatch/open_show/save). Sin ruta `/api/*` (HTTP no enumera nada).
+- **UI**: módulo puro `http_headers.mjs`; pestaña **HTTP** (`http_destinations.js`, name+base_url+headers por defecto)
+  con wiring en `resolveBottomTab`/`app.js`/`layout.test.mjs` (los 3 puntos que cazó el gap-check 2, el bug de OSC s72);
+  campos de inspector `http_destination` (Dropdown), `method` (kind `enum` reutilizado, probado en CEF por image/video/
+  obs/control), `path` (string), `headers` (`http_headers`), `body` (kind `text` **nuevo** — textarea); icono `http`;
+  `case "cue_error"`→notice en `store.js`; CSS. **Aditivo**: casos nuevos en los `switch`, pestaña, icono, strings.
+- **Gap-checks que evitaron bugs**: (spec 1) `cue_error` no lo pintaba la UI (`store.applyEvent` sin caso) → ni OSC/MIDI
+  se veían; añadido el toast. El error async exige `cue_id` + emitir en el hilo del engine (emisor único) → `send`
+  lleva cue_id, sink postea a `report_error`. `body` sin kind (solo `string` monolínea) → kind `text` nuevo. `method`
+  reutiliza `enum` (no widget nuevo). (spec 2) `enum` probado en CEF; wiring de la pestaña en 3 sitios. (plan) `show_to_json`
+  devuelve `json` no `string`; `SimulatedClock`/`CueTypeRegistry` para el fixture de `report_error`; `this.setNotice` (no
+  pelado); `BridgeContext` en **3** sitios de `bridge_server.cpp`; no hay "host lib" (el target `spectra-host-tests`
+  compila src+tests juntos). (ejecución) el include de Catch2 es `catch_amalgamated.hpp` no `catch_test_macros.hpp`.
+- **Fix pre-existente**: `cue_icons.test.mjs:26` usaba `midi` como tipo "unknown", pero `midi` es KNOWN desde s74 →
+  test rojo desde entonces; cambiado a un tipo inexistente.
+- **Verificación offline**: core **903 aser./243 casos PASS** (baseline 880/238); host **1232/312 PASS** (baseline
+  1195/304), sin regresión. Node UI 23/23. Sonda CDP `tools/debug/probe_http_cue.py` **PROBE OK a la primera** (campos
+  del inspector, +header, pestaña HTTP, add destino, round-trip completo, sin excepciones). `dev_server` extendido
+  (descriptor `http` + destinos + comandos + cue `http1`).
+- **Build + deploy**: plugin RelWithDebInfo **limpio** (dll con literales `add_http_destination`/`edit_http_destination`/
+  `http: unknown destination`/`http_destinations`). Deploy `spectra-obs.dll` (backup `20260730-155951`) + 9 UI. OBS
+  (Steam) relanzado con CDP; log: `spectra host loaded`, `bridge on 4470`, `OSC input on port 9000`, sin crash.
+- **Smoke en vivo (asistente, receptor local nuevo `tools/debug/http_listen.py`)**: vía el bridge `:4470` (token del
+  index.html en loopback). **Positivo**: cue `http` POST a `http://127.0.0.1:8137/hook` con body `{"live":true}` y header
+  de cue `X-Smoke` → el receptor registró la **URL compuesta**, los **headers fusionados** (`Authorization: Bearer smoke`
+  del destino + `X-Smoke: yes` de la cue) y el body. **Negativos async**: puerto muerto `:9999` → `cue_error ... ->
+  Connection refused`; ruta `/fail` (500) → `cue_error ... -> Internal Server Error`; ambos atribuidos al `cue_id`,
+  loguedos por OBS. Valida end-to-end `RealHttpSender.send`→marshal→QNAM→reply→sink→`report_error`→`cue_error`.
+- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`); los destinos/cue del smoke son en
+  memoria (no guardados), un reinicio abre limpio. Receptor local detenido.
 
 ### 2026-07-30 — Sesión 74: salida MIDI + feedback a superficies (punto 7, slice 3) — IMPLEMENTADO, smoke MIDI-out+feedback en vivo OK; MIDI-in end-to-end PENDIENTE (loopMIDI)
 
