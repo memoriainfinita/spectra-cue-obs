@@ -3,6 +3,10 @@
 #include <spectra/show.h>
 #include <spectra/show_io.h>
 #include <spectra/commands.h>
+#include <spectra/engine.h>
+#include <spectra/events.h>
+
+#include "simulated_clock.h"
 
 using namespace spectra;
 
@@ -64,4 +68,22 @@ TEST_CASE("edit http destination applies and reverts") {
     CHECK(s.find_http_destination("h1")->base_url == "https://b");
     cmd.revert(s);
     CHECK(s.find_http_destination("h1")->base_url == "http://a");
+}
+
+TEST_CASE("Engine::report_error emits cue_error without marking broken") {
+    SimulatedClock clock;
+    CueTypeRegistry registry;
+    EventBus bus;
+    Engine engine{clock, registry, bus};
+
+    std::vector<Event> seen;
+    bus.subscribe([&](const Event& e) { seen.push_back(e); });
+
+    engine.report_error("cue-9", "http POST http://x -> 500");
+
+    REQUIRE(seen.size() == 1);
+    CHECK(seen[0].type == EventType::cue_error);
+    CHECK(seen[0].cue_id == "cue-9");
+    CHECK(seen[0].message == "http POST http://x -> 500");
+    for (const Event& e : seen) CHECK(e.type != EventType::cue_broken);
 }

@@ -84,6 +84,11 @@ public:
     void fade_to(const std::string& cue_id, const std::string& param, double value,
                  const Curve& curve, Ms duration);
 
+    // Emit a transient error against a cue (e.g. an async network failure whose
+    // cue instance already finished). Unlike mark_broken it does NOT flag the
+    // cue broken — it is a notice, not a validity change.
+    void report_error(const std::string& cue_id, const std::string& message);
+
     // Reposition playback. Live leaf: seek its source(s). Live timeline group:
     // reconcile children (Task 4). Stopped cue: arm a start offset (Task 5).
     // Transport, never undo.

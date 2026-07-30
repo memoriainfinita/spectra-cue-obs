@@ -996,6 +996,10 @@ void Engine::mark_broken(const std::string& cue_id, const std::string& reason) {
     emit(EventType::cue_error, cue_id, reason);
 }
 
+void Engine::report_error(const std::string& cue_id, const std::string& message) {
+    emit(EventType::cue_error, cue_id, message);
+}
+
 void Engine::validate_all() {
     broken_.clear();
     show_.for_each_cue([&](Cue& c) {
