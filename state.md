@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-28 (sesión 73)
+last_updated: 2026-07-30 (sesión 74)
 ---
 
 # plugin spectra v0 — State
@@ -125,10 +125,13 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    modelo Obsidian de 2 niveles, catálogo de extension-points, veredicto por eje y conjunto v1
    fundacional. Construir el sistema de plugins v1 queda como trabajo futuro (ver TODO)
 7. MIDI/OSC (Plan 4, §7 — control externo, gran alcance). **Slice 1 (salida OSC) HECHO s72**;
-   **Slice 2 (ENTRADA MIDI+OSC) HECHO s73, smoke OSC en vivo OK; MIDI real sin probar (sin hardware)**
-   (ver History s73): triggers MIDI (note/CC/PC) y OSC sobre un modelo unificado `TriggerBinding{source,action}` con
-   catálogo de acciones abierto (action_button/transport/cue/command), Learn, RtMidi + QUdpSocket.
-   Pendientes: MIDI-out / HTTP-out (mismo patrón de cue de integración) y feedback a superficies (LEDs)
+   **Slice 2 (ENTRADA MIDI+OSC) HECHO s73, smoke OSC en vivo OK; MIDI real sin probar (sin hardware)**;
+   **Slice 3 (SALIDA MIDI + feedback a superficies) HECHO s74, smoke MIDI-out+feedback en vivo OK contra
+   puerto real; MIDI-in end-to-end pendiente de loopMIDI** (ver History s74): cue-type `midi` (params-opaca,
+   fire-and-forget), destinos MIDI con nombre, encoder puro, seam `MidiSender`; feedback como colección propia
+   `FeedbackBinding{state,output}` + `FeedbackDriver` (suscrito al EventBus, postea al engine para evaluar/enviar);
+   RtMidiOut + hotplug. Pendientes: **HTTP-out** (mismo patrón de cue de integración); **MIDI-in live smoke**
+   (necesita loopMIDI/controlador — el usuario lo instalará)
 
 Fuera: multi-surface (idea parada), multi-device (descartado), familia action/integration §E/F
 restante (Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo — el excluido), y Reset +
@@ -163,11 +166,15 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
 - [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7). **Salida OSC HECHA s72**; **ENTRADA
-  MIDI+OSC HECHA s73** (modelo unificado `TriggerBinding{source,action}`, catálogo de acciones
-  abierto, Learn, RtMidi+QUdpSocket; **smoke OSC en vivo OK, MIDI real sin probar por falta de hardware** — ver History s73). El
-  enfoque A de s72 (binding colgado del `ButtonSlot`) se **generalizó** a una colección propia. Pendientes:
-  (1) **MIDI-out / HTTP-out** — hermanos de la cue OSC, mismo patrón de cue-type de integración (seam +
-  encoder + registro); (2) **feedback a superficies** (LEDs) — depende del runtime de salida MIDI
+  MIDI+OSC HECHA s73** (modelo unificado `TriggerBinding{source,action}`; smoke OSC OK, MIDI-in real sin probar);
+  **SALIDA MIDI + feedback HECHOS s74** (cue-type `midi` + `MidiDestination` + encoder + seam `MidiSender`;
+  feedback `FeedbackBinding` + `FeedbackDriver` sobre el EventBus; RtMidiOut + hotplug; **smoke MIDI-out+feedback
+  en vivo OK contra "Microsoft GS Wavetable Synth"** — ver History s74). Pendientes:
+  (1) **HTTP-out** — hermano de la cue OSC/MIDI, mismo patrón de cue-type de integración (seam `HttpSender` +
+  QNetworkAccessManager marshalado al hilo GUI); (2) **MIDI-in live smoke end-to-end** — necesita loopMIDI (puerto
+  virtual) o controlador; el instalador de loopMIDI requiere UAC (el asistente no lo pudo instalar), el usuario lo
+  hará. Comparte todo el dispatch con OSC (ya probado) + `parse_midi` (unit-tested); solo falta el tramo
+  RtMidiIn→parse_midi en vivo
 - [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (el `<select>` nativo
   corrompe el commit de Preact en el CEF, regla s33; hoy funcionan, el usuario decidió dejarlos)
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
@@ -201,10 +208,69 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Automation lanes + envelope de pan (punto 5 CERRADO, s70; varispeed-en-envelope descartado)
 - [x] Ejes de extensibilidad — análisis y mapa (punto 6 del plan, s71): 2 niveles Obsidian, catálogo + veredicto por eje + conjunto v1
 - [x] Cue OSC de salida (punto 7, slice 1, s72): cue-type `osc` que emite por UDP a destinos con nombre; encoder OSC propio i/f/s/T/F; smoke real OK con receptor local
+- [x] Salida MIDI + feedback a superficies (punto 7, slice 3, s74): cue-type `midi`, destinos MIDI con nombre, encoder puro, seam `MidiSender`/`RealMidiSender` (RtMidiOut + hotplug); feedback `FeedbackBinding` + `FeedbackDriver` (EventBus → post → send); ruta `/api/midi_ports`; smoke MIDI-out+feedback en vivo OK contra puerto real. MIDI-in end-to-end pendiente (loopMIDI)
 
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-30 — Sesión 74: salida MIDI + feedback a superficies (punto 7, slice 3) — IMPLEMENTADO, smoke MIDI-out+feedback en vivo OK; MIDI-in end-to-end PENDIENTE (loopMIDI)
+
+Mitad de **salida** del punto 7. Ejecutado entero con `superpowers` (brainstorming → spec con 2 gap-checks →
+plan con 2 gap-checks → ejecución inline 17 tasks TDD). Spec/plan en
+`docs/superpowers/{specs,plans}/2026-07-29-spectra-midi-output-feedback*` (privados). 14 commits atómicos.
+
+- **Decisiones del usuario**: (1) alcance = **MIDI-out + feedback juntos** (comparten el runtime de salida MIDI
+  del que depende el feedback); HTTP-out a otro slice. (2) Modelo de feedback = **colección propia
+  `FeedbackBinding`** (delegado con "recomienda lo mejor"): reverso simétrico del trigger, desacoplado, permite
+  iluminar cualquier estado. Descartadas bidireccional-en-TriggerBinding y "ambos". (3) Hotplug de salida =
+  **rescan periódico** (opción a), simétrico con la entrada.
+- **Core**: `MidiDestination{id,name,port_name}` en `Show`+`find`; `FeedbackState{kind,params}` /
+  `FeedbackOutput{destination,type,channel,number,on_value,off_value}` / `FeedbackBinding{id,state,output,enabled}`
+  en `Show.feedback`+`find`; comandos add/edit/remove (undo por `removed_`+índice) para ambos; serialización en
+  `show_io` (llega a la UI vía el snapshot que embebe `show_to_json`, `bridge_snapshot.cpp:47`). Sin bump de
+  `format_version`.
+- **Host**: encoder puro `midi_message` (note_on/note_off/cc/program_change; bytes testeados, canal 1..16→0..15,
+  clamp 0..127); seam `MidiSender` (fake registra / real RtMidiOut); `MidiCueType` id `"midi"` (params-opaca,
+  instantánea fire-and-forget, lista de mensajes); comandos de destino MIDI + `sync_midi`; comandos de feedback;
+  `resolve_button_cue` (factorizado de `press_button`) + `feedback_active` (cue→`live_count`, transport→snapshot,
+  action_button→resolver+live_count); `FeedbackDriver` (se suscribe al `EventBus`, filtra al conjunto discreto de
+  eventos, **postea al engine thread** para evaluar con `Engine&` y enviar por el `MidiSender`, cache anti-redundancia,
+  reset en `show_loaded`/hotplug).
+- **Plugin**: `RealMidiSender` (RtMidiOut, resuelve `port_name`→índice por enumeración, `rescan()` de hotplug);
+  ruta `GET /api/midi_ports` (valor `Route::api_midi_ports` + provider inyectado que enumera RtMidiOut); wiring en
+  `plugin_main` (registro de `MidiCueType`, `FeedbackDriver(*g_engine,g_bus,*g_midi)`, `ctx.midi` en el bridge, timer
+  de rescan 1.5s → `g_feedback->resync()`, teardown ordenado: feedback desuscribe antes del join, `g_midi` tras él).
+- **UI**: `midi_messages.mjs` puro; pestaña **MIDI** (`midi_destinations.js`, campo de puerto free-text + `<datalist>`
+  desde `/api/midi_ports` vía `api.js` `getMidiPorts`, sin hooks); campos de inspector `midi_destination`+`midi_messages`;
+  pestaña **Feedback** (`feedback.js`); icono `midi`; `app.js`/`layout.mjs`/`strings.json`/`cue_icons.mjs`.
+- **Gap-checks que evitaron bugs**: (spec) el `FeedbackDriver` no puede sondear per-tick (no hay hook host-side;
+  playhead/devamp son del core) → suscripción al bus + post al engine (molde del handler de triggers); faltaba `type`
+  en `FeedbackOutput`; persistencia/snapshot vía `show_io`; hotplug decidido (a). (plan) entry-points reales
+  `show_to_json`/`show_from_json` (no `write/read_show_string` inexistentes); rutas por enum `Route` (no `path==`);
+  `Cue::make(number,type)` (no agregado); CMake por target (host-tests **y** spectra-obs, `real_*` solo plugin);
+  fixture de cue con `active_list()->cues.push_back` + `trigger(id,direct)`+`tick`; el codebase no usa hooks de preact
+  → puertos por prop.
+- **Verificación offline**: core **880 aser. / 238 casos PASS** (baseline 845/231); host **1195 / 304 PASS**
+  (baseline 1152/290), sin regresión. Node `midi_messages.test.mjs` OK. Sonda CDP `tools/debug/probe_midi_feedback.py`
+  **PROBE OK a la primera** (MIDI tab add destino, cue inspector destination+messages, Feedback tab add/remove, sin
+  excepciones). Extendido `dev_server.py` (comandos midi/feedback + cue `midi` + descriptor).
+- **Build + deploy**: plugin RelWithDebInfo **limpio** (literales `add_midi_destination`/`add_feedback`/`midi_ports`/
+  `press_button` + `OSC input on port` de regresión en el dll). Deploy `spectra-obs.dll` (backup `20260730-021833`)
+  + 9 UI. OBS (Steam) lanzado con CDP; log: `spectra host loaded`, `bridge on 4470`, `OSC input on port 9000`, sin crash.
+- **Smoke en vivo (asistente, sin loopMIDI)**: `/api/midi_ports` enumera **"Microsoft GS Wavetable Synth 0"** (puerto
+  de salida real de Windows). **MIDI-out** contra puerto real vía el bridge: positivo (GS synth) **sin error** =
+  `RealMidiSender.send` resolvió+abrió+`sendMessage` OK; negativo (puerto bogus) → `cue_error "midi: unknown
+  destination"` (send false). **Feedback**: binding transport→GS synth, 4 toggles de pausa, el path
+  bus→post→`RealMidiSender` se ejercitó en vivo, bridge vivo tras ello, sin crash. Valida end-to-end MIDI-out y el
+  runtime de feedback **contra un puerto MIDI real** (bytes no capturados, pero es el mismo `send` probado en el
+  positivo de MIDI-out).
+- **MIDI-in end-to-end SIN probar**: necesita puerto de entrada. **loopMIDI no instalable por el asistente**: su
+  instalador requiere elevación (UAC) no respondible en shell no interactiva; se colgó en el asistente y se canceló.
+  El usuario lo instalará (queda para mañana). Comparte todo el dispatch con OSC (probado s73) + `parse_midi`
+  (unit-tested); solo el tramo `RtMidiIn`→`parse_midi` en vivo queda pendiente.
+- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222` para el smoke); los destinos/cues/
+  feedback del smoke son en memoria (no guardados), un reinicio abre limpio.
 
 ### 2026-07-28 — Sesión 73: entrada MIDI+OSC (punto 7, slice 2) — IMPLEMENTADO, smoke funcional PENDIENTE
 
