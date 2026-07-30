@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <spectra/show.h>
+#include <spectra/show_io.h>
+
+using namespace spectra;
+
+TEST_CASE("http_destination round-trips through show_io") {
+    Show s;
+    HttpDestination d;
+    d.id = "http-1";
+    d.name = "Lights";
+    d.base_url = "https://api.example.com:8443";
+    d.headers = {{"Authorization", "Bearer xyz"}, {"Content-Type", "application/json"}};
+    s.http_destinations.push_back(d);
+
+    nlohmann::json j = show_to_json(s);            // returns json, not a string
+    ShowParseResult parsed = show_from_json(j);    // takes json, not a string
+    REQUIRE(parsed.ok);
+    REQUIRE(parsed.show.http_destinations.size() == 1);
+    const HttpDestination& r = parsed.show.http_destinations[0];
+    CHECK(r.id == "http-1");
+    CHECK(r.name == "Lights");
+    CHECK(r.base_url == "https://api.example.com:8443");
+    REQUIRE(r.headers.size() == 2);
+    CHECK(r.headers[0].name == "Authorization");
+    CHECK(r.headers[0].value == "Bearer xyz");
+}
+
+TEST_CASE("find_http_destination returns matching entry or null") {
+    Show s;
+    s.http_destinations.push_back({"a", "A", "http://x", {}});
+    CHECK(s.find_http_destination("a") != nullptr);
+    CHECK(s.find_http_destination("missing") == nullptr);
+}

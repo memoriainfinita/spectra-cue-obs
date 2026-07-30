@@ -42,6 +42,25 @@ struct OscDestination {
     int port{0};
 };
 
+// One HTTP header (name/value). Part of an HttpDestination's defaults or an http
+// cue's per-request headers.
+struct HttpHeader {
+    std::string name;
+    std::string value;
+};
+
+// A named HTTP output target (spec 2026-07-30). Pure data; the host fires the
+// request. base_url is scheme://host[:port]; DNS hostnames are fine (the host
+// resolves async, unlike OSC's IP literal). headers are defaults every http cue
+// against this destination inherits (e.g. Authorization). Referenced by an http
+// cue's params.destination.
+struct HttpDestination {
+    std::string id;
+    std::string name;
+    std::string base_url;
+    std::vector<HttpHeader> headers;
+};
+
 // A named MIDI output target (spec 2026-07-29). Pure data; the host resolves
 // port_name to a physical output port. Referenced by a midi cue's
 // params.destination and by FeedbackOutput.destination.
@@ -141,6 +160,7 @@ struct Show {
     std::vector<Bus> buses;
     std::vector<OscDestination> osc_destinations;
     std::vector<MidiDestination> midi_destinations;
+    std::vector<HttpDestination> http_destinations;
     std::vector<TriggerBinding> triggers;
     std::vector<FeedbackBinding> feedback;
 
@@ -151,6 +171,7 @@ struct Show {
     Bus* find_bus(const std::string& id);
     OscDestination* find_osc_destination(const std::string& id);
     MidiDestination* find_midi_destination(const std::string& id);
+    HttpDestination* find_http_destination(const std::string& id);
     TriggerBinding* find_trigger(const std::string& id);
     FeedbackBinding* find_feedback(const std::string& id);
     const Cue* find_cue(const std::string& id) const;

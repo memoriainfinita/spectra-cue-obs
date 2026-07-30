@@ -112,6 +112,23 @@ OscDestination osc_dest_from_json(const nlohmann::json& j) {
     return d;
 }
 
+nlohmann::json http_dest_to_json(const HttpDestination& d) {
+    nlohmann::json headers = nlohmann::json::array();
+    for (const HttpHeader& h : d.headers)
+        headers.push_back({{"name", h.name}, {"value", h.value}});
+    return {{"id", d.id}, {"name", d.name}, {"base_url", d.base_url}, {"headers", headers}};
+}
+
+HttpDestination http_dest_from_json(const nlohmann::json& j) {
+    HttpDestination d;
+    d.id = j.value("id", new_id());
+    d.name = j.value("name", "");
+    d.base_url = j.value("base_url", "");
+    for (const auto& jh : j.value("headers", nlohmann::json::array()))
+        d.headers.push_back({jh.value("name", ""), jh.value("value", "")});
+    return d;
+}
+
 nlohmann::json trigger_to_json(const TriggerBinding& t) {
     return {
         {"id", t.id},
@@ -375,6 +392,8 @@ nlohmann::json show_to_json(const Show& show) {
     for (const OscDestination& d : show.osc_destinations) j["osc_destinations"].push_back(osc_dest_to_json(d));
     j["midi_destinations"] = nlohmann::json::array();
     for (const MidiDestination& d : show.midi_destinations) j["midi_destinations"].push_back(midi_dest_to_json(d));
+    j["http_destinations"] = nlohmann::json::array();
+    for (const HttpDestination& d : show.http_destinations) j["http_destinations"].push_back(http_dest_to_json(d));
     j["triggers"] = nlohmann::json::array();
     for (const TriggerBinding& t : show.triggers) j["triggers"].push_back(trigger_to_json(t));
     j["feedback"] = nlohmann::json::array();
@@ -451,6 +470,8 @@ ShowParseResult show_from_json(nlohmann::json j) {
             s.osc_destinations.push_back(osc_dest_from_json(jd));
         for (const auto& jd : j.value("midi_destinations", nlohmann::json::array()))
             s.midi_destinations.push_back(midi_dest_from_json(jd));
+        for (const auto& jd : j.value("http_destinations", nlohmann::json::array()))
+            s.http_destinations.push_back(http_dest_from_json(jd));
         for (const auto& jt : j.value("triggers", nlohmann::json::array()))
             s.triggers.push_back(trigger_from_json(jt));
         for (const auto& jf : j.value("feedback", nlohmann::json::array()))

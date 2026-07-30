@@ -86,6 +86,12 @@ MidiDestination* Show::find_midi_destination(const std::string& id) {
     return nullptr;
 }
 
+HttpDestination* Show::find_http_destination(const std::string& id) {
+    for (HttpDestination& d : http_destinations)
+        if (d.id == id) return &d;
+    return nullptr;
+}
+
 TriggerBinding* Show::find_trigger(const std::string& id) {
     for (TriggerBinding& t : triggers)
         if (t.id == id) return &t;
