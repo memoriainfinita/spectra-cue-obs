@@ -8,6 +8,8 @@ import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { Dropdown } from "/dropdown.js";
 import { obsOptions, stalePresent } from "/obs_fields.mjs";
 import { parseArgs, addArg, removeArg, setType, setValue, TYPES } from "/osc_args.mjs";
+import { parseHeaders, addHeader, removeHeader,
+         setName as setHeaderName, setValue as setHeaderValue } from "/http_headers.mjs";
 import { parseMessages, addMessage, removeMessage, setField, TYPES as MIDI_TYPES } from "/midi_messages.mjs";
 
 const html = htm.bind(h);
@@ -340,6 +342,35 @@ function TypeField({ cue, prop, buses, st, store }) {
         </div>
       </label>`;
     }
+    case "http_destination": {
+      const dests = (st.show && st.show.http_destinations) || [];
+      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":httpdest"}
+        value=${value || ""} placeholder=${S.http_pick_dest || "Destination"}
+        options=${dests.map((d) => ({ value: d.id, label: d.name || d.base_url }))}
+        onChange=${set} /></label>`;
+    }
+    case "http_headers": {
+      const headers = parseHeaders(value);
+      return html`<label>${prop.label}
+        <div class="http-headers">
+          ${headers.map((hd, i) => html`
+            <div class="http-header-row">
+              <input type="text" value=${hd.name} placeholder=${S.http_header_name || "Name"}
+                onChange=${(e) => set(setHeaderName(headers, i, e.target.value))} />
+              <input type="text" value=${hd.value} placeholder=${S.http_header_value || "Value"}
+                onChange=${(e) => set(setHeaderValue(headers, i, e.target.value))} />
+              <button class="http-header-rm" title=${S.remove || "Remove"}
+                onClick=${() => set(removeHeader(headers, i))}>x</button>
+            </div>`)}
+          <button class="http-header-add"
+            onClick=${() => set(addHeader(headers))}>${S.http_add_header || "+ header"}</button>
+        </div>
+      </label>`;
+    }
+    case "text":
+      return html`<label>${prop.label}<textarea class="http-body" rows="4"
+        value=${value || ""}
+        onChange=${(e) => set(e.target.value)}></textarea></label>`;
     case "midi_destination": {
       const dests = (st.show && st.show.midi_destinations) || [];
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":mdest"}

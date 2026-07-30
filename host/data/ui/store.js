@@ -114,6 +114,11 @@ export function createStore() {
           const b = new Set(broken); b.add(ev.cue_id);
           state = { ...state, broken: b }; notify(); return;
         }
+        case "cue_error":
+          // Transient error (e.g. an async HTTP failure whose cue already
+          // finished). Surface it as the 3s notice toast; do not mark broken.
+          this.setNotice(ev.message);
+          return;
         case "playhead_moved": {
           const playheads = { ...state.playheads, [ev.list_id]: ev.cue_id };
           state = { ...state, playheads }; notify(); return;

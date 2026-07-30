@@ -23,7 +23,7 @@ test("descriptor icon override wins over type and group", () => {
 });
 
 test("unknown type falls back to 'unknown'", () => {
-  assert.equal(iconForCue({ type: "midi", group_mode: "none" }, D), "unknown");
+  assert.equal(iconForCue({ type: "frobnicate", group_mode: "none" }, D), "unknown");
   assert.equal(iconForCue({ type: "audio", group_mode: "none" }, {}), "audio"); // no descriptors ok
 });
 
