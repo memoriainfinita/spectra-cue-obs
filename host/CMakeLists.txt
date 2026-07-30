@@ -30,6 +30,7 @@ add_executable(spectra-host-tests
     src/obs_cue.cpp
     src/osc_message.cpp
     src/osc_cue.cpp
+    src/http_request.cpp
     src/midi_message.cpp
     src/midi_cue.cpp
     src/midi_parse.cpp
@@ -70,6 +71,7 @@ add_executable(spectra-host-tests
     tests/test_obs_cue.cpp
     tests/test_osc_message.cpp
     tests/test_osc_cue.cpp
+    tests/test_http_request.cpp
     tests/test_midi_message.cpp
     tests/test_midi_cue.cpp
     tests/test_midi_parse.cpp
@@ -118,6 +120,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/obs_cue.cpp
         src/osc_message.cpp
         src/osc_cue.cpp
+        src/http_request.cpp
         src/midi_message.cpp
         src/midi_cue.cpp
         src/midi_parse.cpp
