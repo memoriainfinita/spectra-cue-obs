@@ -133,8 +133,8 @@ restante (§E/F)**. Orden acordado por valor/coste creciente:
    RtMidiOut + hotplug. **Slice 4 (SALIDA HTTP) HECHO s75, smoke en vivo OK contra receptor local** (ver History
    s75): cue-type `http` (params-opaca, fire-and-forget), destinos HTTP con nombre (base_url + headers por defecto),
    resolver puro `http_request`, seam `HttpSender`, `RealHttpSender` (QNAM en hilo GUI, marshal engine→GUI), error
-   async → `Engine::report_error`→`cue_error`→toast `.notice`. **Punto 7 completo salvo el MIDI-in en vivo**.
-   Pendiente: **MIDI-in live smoke** (necesita loopMIDI/controlador — el usuario lo instalará)
+   async → `Engine::report_error`→`cue_error`→toast `.notice`. **MIDI-in live smoke CERRADO s75** (loopMIDI instalado;
+   notas MIDI reales por winmm → toggle pause/resume del transporte verificado, ver History s75). **PUNTO 7 COMPLETO.**
 
 Fuera: multi-surface (idea parada), multi-device (descartado), familia action/integration §E/F
 restante (Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo — el excluido), y Reset +
@@ -175,9 +175,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   en vivo OK contra "Microsoft GS Wavetable Synth"** — ver History s74). **SALIDA HTTP HECHA s75** (cue-type `http`
   + `HttpDestination{base_url,headers}` + resolver puro `http_request` + seam `HttpSender`/`RealHttpSender` con QNAM
   en hilo GUI + error async por `Engine::report_error`→`cue_error`; smoke en vivo OK contra receptor local — ver
-  History s75). Pendiente único: **MIDI-in live smoke end-to-end** — necesita loopMIDI (puerto virtual) o controlador;
-  el instalador de loopMIDI requiere UAC (el asistente no lo pudo instalar), el usuario lo hará. Comparte todo el
-  dispatch con OSC (ya probado) + `parse_midi` (unit-tested); solo falta el tramo RtMidiIn→parse_midi en vivo
+  History s75). **MIDI-in live smoke CERRADO s75**: loopMIDI 1.0.16 instalado (el usuario aprobó el UAC), puerto
+  virtual "loopMIDI Port" creado por el usuario (en Windows solo la GUI de loopMIDI crea puertos virtuales); notas
+  MIDI reales enviadas por winmm (`midiOutShortMsg`) → `RtMidiIn`→`parse_midi`→dispatch→pause/resume del transporte
+  verificado en vivo (ver History s75). **Integraciones (Plan 4/§7) = punto 7 del plan: COMPLETO.**
 - [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (el `<select>` nativo
   corrompe el commit de Preact en el CEF, regla s33; hoy funcionan, el usuario decidió dejarlos)
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
@@ -272,8 +273,19 @@ spec con 2 gap-checks → plan con 2 gap-checks → ejecución inline 12 tasks T
   del destino + `X-Smoke: yes` de la cue) y el body. **Negativos async**: puerto muerto `:9999` → `cue_error ... ->
   Connection refused`; ruta `/fail` (500) → `cue_error ... -> Internal Server Error`; ambos atribuidos al `cue_id`,
   loguedos por OBS. Valida end-to-end `RealHttpSender.send`→marshal→QNAM→reply→sink→`report_error`→`cue_error`.
-- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`); los destinos/cue del smoke son en
-  memoria (no guardados), un reinicio abre limpio. Receptor local detenido.
+- **MIDI-in live smoke (cierre del punto 7, mismo día)**: loopMIDI 1.0.16 instalado vía el instalador de winget ya
+  descargado (el asistente lo lanzó con `-Verb RunAs`, el usuario aprobó el UAC y completó el wizard). El usuario creó
+  el puerto virtual "loopMIDI Port" en la GUI de loopMIDI (en Windows no se puede crear un puerto virtual por código;
+  solo la GUI de loopMIDI). El `RealTriggerInput` lo abrió por su rescan de 1.5 s (hotplug). Dos triggers por el bridge
+  (`add_trigger`): note-on C(60) ch1→`transport pause`, note-on D(62) ch1→`transport resume`. Notas MIDI reales
+  enviadas por **winmm** (`midiOutOpen`+`midiOutShortMsg`, status `0x90`, sin instalar nada) al "loopMIDI Port":
+  `transport_paused` alternó **True/False/True/False** en el snapshot con cada nota. Valida en vivo el único tramo que
+  quedaba sin ejercitar: `RtMidiIn`→`parse_midi`→post→`dispatch_trigger`→`apply_command`. (Trampa cazada: en PowerShell
+  `$h` y `$H` son la misma variable — el handle MIDI pisó los headers; renombrado.) **Punto 7 (control externo)
+  COMPLETO**: OSC-out (s72), MIDI/OSC-in (s73), MIDI-out+feedback (s74), HTTP-out (s75), MIDI-in en vivo (s75).
+- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`); los destinos/cue/triggers del
+  smoke son en memoria (no guardados), un reinicio abre limpio. Receptor local detenido. loopMIDI y su puerto quedan
+  instalados/creados para futuros tests.
 
 ### 2026-07-30 — Sesión 74: salida MIDI + feedback a superficies (punto 7, slice 3) — IMPLEMENTADO, smoke MIDI-out+feedback en vivo OK; MIDI-in end-to-end PENDIENTE (loopMIDI)
 
