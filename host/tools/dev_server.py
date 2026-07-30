@@ -56,6 +56,7 @@ SNAPSHOT = {
                   "routing": {"tracks": 3, "monitoring": "none"}}],
              "osc_destinations": [],
              "midi_destinations": [],
+             "http_destinations": [],
              "triggers": [],
              "feedback": [],
              "lists": [{"id": "L", "name": "Main", "cues": [
@@ -104,7 +105,11 @@ SNAPSHOT = {
                  ,{"id": "midi1", "number": "8", "name": "To synth", "type": "midi",
                   "target": "", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
-                  "children": [], "params": {"messages": []}}]}]},
+                  "children": [], "params": {"messages": []}}
+                 ,{"id": "http1", "number": "9", "name": "To webhook", "type": "http",
+                  "target": "", "pre_wait_ms": 0, "post_wait_ms": 0,
+                  "next_action": "do_nothing", "armed": True, "group_mode": "none",
+                  "children": [], "params": {"method": "GET", "path": "/", "headers": [], "body": ""}}]}]},
     # g1b preselected: the inspector shows a media cue (Media in/out fields) and
     # the Timeline tab still resolves via the ancestor group (option B).
     # g1b seeded live so its row renders a draggable progress bar (seek probe).
@@ -207,6 +212,13 @@ DESCRIPTORS = {
         {"key": "destination", "label": "Destination", "kind": "osc_destination", "extra": {}},
         {"key": "address", "label": "Address", "kind": "string", "extra": {}},
         {"key": "args", "label": "Arguments", "kind": "osc_args", "extra": {}}]},
+    "http": {"schema_version": 1, "default_fade_param": None, "properties": [
+        {"key": "destination", "label": "Destination", "kind": "http_destination", "extra": {}},
+        {"key": "method", "label": "Method", "kind": "enum",
+         "extra": {"values": ["GET", "POST", "PUT", "PATCH", "DELETE"]}},
+        {"key": "path", "label": "Path", "kind": "string", "extra": {}},
+        {"key": "headers", "label": "Headers", "kind": "http_headers", "extra": {}},
+        {"key": "body", "label": "Body", "kind": "text", "extra": {}}]},
     "midi": {"schema_version": 1, "default_fade_param": None, "properties": [
         {"key": "destination", "label": "Destination", "kind": "midi_destination", "extra": {}},
         {"key": "messages", "label": "Messages", "kind": "midi_messages", "extra": {}}]},
@@ -436,6 +448,26 @@ class H(http.server.SimpleHTTPRequestHandler):
             elif cmd.get("cmd") == "remove_osc_destination":
                 dests = SNAPSHOT["show"].get("osc_destinations", [])
                 SNAPSHOT["show"]["osc_destinations"] = [
+                    d for d in dests if d["id"] != cmd.get("destination_id")]
+                GENERATION += 1
+            elif cmd.get("cmd") == "add_http_destination":
+                dests = SNAPSHOT["show"].setdefault("http_destinations", [])
+                did = "http-dest-%d" % (len(dests) + 1)
+                dests.append({"id": did, "name": cmd.get("name", "Destination"),
+                              "base_url": cmd.get("base_url", "https://"),
+                              "headers": cmd.get("headers", [])})
+                resp["data"] = {"destination_id": did}
+                GENERATION += 1
+            elif cmd.get("cmd") == "edit_http_destination":
+                jd = cmd.get("destination", {})
+                for d in SNAPSHOT["show"].get("http_destinations", []):
+                    if d["id"] == jd.get("id"):
+                        d.update({k: jd[k] for k in ("name", "base_url", "headers") if k in jd})
+                        break
+                GENERATION += 1
+            elif cmd.get("cmd") == "remove_http_destination":
+                dests = SNAPSHOT["show"].get("http_destinations", [])
+                SNAPSHOT["show"]["http_destinations"] = [
                     d for d in dests if d["id"] != cmd.get("destination_id")]
                 GENERATION += 1
             elif cmd.get("cmd") == "add_trigger":
