@@ -25,6 +25,8 @@
 #include "real_trigger_input.h"
 #include "real_midi_sender.h"
 #include <spectra_host/midi_cue.h>
+#include "real_http_sender.h"
+#include <spectra_host/http_cue.h>
 #include <spectra_host/feedback.h>
 #include "bridge_server.h"   // self-includes core first, then Qt
 
@@ -54,6 +56,7 @@ std::unique_ptr<ChannelPool> g_pool;
 std::unique_ptr<BusManager> g_buses;
 std::unique_ptr<RealOscSender> g_osc;
 std::unique_ptr<RealMidiSender> g_midi;
+std::unique_ptr<RealHttpSender> g_http;
 std::unique_ptr<spectra::host::FeedbackDriver> g_feedback;
 QTimer* g_midi_rescan = nullptr;
 std::unique_ptr<EngineThread> g_engine;
@@ -150,6 +153,14 @@ void obs_module_post_load(void) {
     g_registry.register_type(std::make_shared<OscCueType>(*g_osc));
     g_midi = std::make_unique<RealMidiSender>();
     g_registry.register_type(std::make_shared<MidiCueType>(*g_midi));
+    // HTTP output: an async failure posts a transient cue_error to the engine
+    // thread (single-emitter invariant) so the panel shows a notice.
+    g_http = std::make_unique<RealHttpSender>(
+        [](const std::string& cue_id, const std::string& msg) {
+            if (g_engine)
+                g_engine->post([cue_id, msg](Engine& e) { e.report_error(cue_id, msg); });
+        });
+    g_registry.register_type(std::make_shared<HttpCueType>(*g_http));
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
     // Feedback: subscribe to the bus; relevant events post a reevaluate to the
@@ -200,7 +211,7 @@ void obs_module_post_load(void) {
 
     g_bridge = new spectra::host::BridgeServer(*g_engine, g_bus, g_registry,
                                                &g_session, g_buses.get(), g_backend,
-                                               g_osc.get(), g_midi.get());
+                                               g_osc.get(), g_midi.get(), g_http.get());
     g_bridge->set_midi_ports_provider([]() -> std::vector<std::string> {
         std::vector<std::string> names;
         try {
@@ -304,6 +315,7 @@ void obs_module_unload(void) {
     g_buses.reset();                             // destroys remaining source-buses
     g_osc.reset();                               // after the engine join (in-flight sends done)
     g_midi.reset();                              // after the engine join (in-flight sends done)
+    g_http.reset();                              // after the engine join; deletes QNAM (cancels replies)
     g_pool.reset();
     obs_log(LOG_INFO, "spectra host unloaded");
 }
