@@ -2,6 +2,7 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/show.h>
 #include <spectra/show_io.h>
+#include <spectra/commands.h>
 
 using namespace spectra;
 
@@ -32,4 +33,35 @@ TEST_CASE("find_http_destination returns matching entry or null") {
     s.http_destinations.push_back({"a", "A", "http://x", {}});
     CHECK(s.find_http_destination("a") != nullptr);
     CHECK(s.find_http_destination("missing") == nullptr);
+}
+
+TEST_CASE("remove http destination undo restores it with same id") {
+    Show s;
+    s.http_destinations.push_back({"h1", "One", "http://a", {}});
+    s.http_destinations.push_back({"h2", "Two", "http://b", {}});
+
+    RemoveHttpDestinationCommand cmd("h1");
+    cmd.apply(s);
+    CHECK(s.http_destinations.size() == 1);
+    CHECK(s.find_http_destination("h1") == nullptr);
+
+    cmd.revert(s);
+    REQUIRE(s.http_destinations.size() == 2);
+    HttpDestination* back = s.find_http_destination("h1");
+    REQUIRE(back != nullptr);
+    CHECK(back->name == "One");
+    CHECK(s.http_destinations[0].id == "h1");  // restored at original index
+}
+
+TEST_CASE("edit http destination applies and reverts") {
+    Show s;
+    s.http_destinations.push_back({"h1", "One", "http://a", {}});
+    HttpDestination before = s.http_destinations[0];
+    HttpDestination after = before;
+    after.base_url = "https://b";
+    EditHttpDestinationCommand cmd(before, after);
+    cmd.apply(s);
+    CHECK(s.find_http_destination("h1")->base_url == "https://b");
+    cmd.revert(s);
+    CHECK(s.find_http_destination("h1")->base_url == "http://a");
 }

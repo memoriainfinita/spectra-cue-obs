@@ -66,6 +66,24 @@ void RemoveOscDestinationCommand::revert(Show& show) {
     }
 }
 
+void RemoveHttpDestinationCommand::apply(Show& show) {
+    for (std::size_t i = 0; i < show.http_destinations.size(); ++i) {
+        if (show.http_destinations[i].id == id_) {
+            index_ = i;
+            removed_ = show.http_destinations[i];
+            show.http_destinations.erase(show.http_destinations.begin() + static_cast<std::ptrdiff_t>(i));
+            break;
+        }
+    }
+}
+
+void RemoveHttpDestinationCommand::revert(Show& show) {
+    if (removed_) {
+        std::size_t at = std::min(index_, show.http_destinations.size());
+        show.http_destinations.insert(show.http_destinations.begin() + static_cast<std::ptrdiff_t>(at), *removed_);
+    }
+}
+
 void RemoveMidiDestinationCommand::apply(Show& show) {
     for (std::size_t i = 0; i < show.midi_destinations.size(); ++i) {
         if (show.midi_destinations[i].id == id_) {

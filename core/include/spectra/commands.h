@@ -273,6 +273,53 @@ private:
     std::size_t index_{0};
 };
 
+class AddHttpDestinationCommand : public Command {
+public:
+    explicit AddHttpDestinationCommand(HttpDestination dest) : dest_(std::move(dest)) {}
+    void apply(Show& show) override { show.http_destinations.push_back(dest_); }
+    void revert(Show& show) override {
+        show.http_destinations.erase(
+            std::remove_if(show.http_destinations.begin(), show.http_destinations.end(),
+                           [this](const HttpDestination& d) { return d.id == dest_.id; }),
+            show.http_destinations.end());
+    }
+    std::string label() const override { return "Add HTTP destination " + dest_.name; }
+
+private:
+    HttpDestination dest_;
+};
+
+class EditHttpDestinationCommand : public Command {
+public:
+    EditHttpDestinationCommand(HttpDestination before, HttpDestination after)
+        : before_(std::move(before)), after_(std::move(after)) {}
+    void apply(Show& show) override {
+        if (HttpDestination* d = show.find_http_destination(after_.id)) *d = after_;
+    }
+    void revert(Show& show) override {
+        if (HttpDestination* d = show.find_http_destination(before_.id)) *d = before_;
+    }
+    std::string label() const override { return "Edit HTTP destination " + after_.name; }
+
+private:
+    HttpDestination before_, after_;
+};
+
+// No default destination to reassign to (like OSC): removing drops it and revert
+// re-inserts at the same index; cues keep a dangling id and degrade to broken.
+class RemoveHttpDestinationCommand : public Command {
+public:
+    explicit RemoveHttpDestinationCommand(std::string id) : id_(std::move(id)) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Remove HTTP destination"; }
+
+private:
+    std::string id_;
+    std::optional<HttpDestination> removed_;
+    std::size_t index_{0};
+};
+
 class AddMidiDestinationCommand : public Command {
 public:
     explicit AddMidiDestinationCommand(MidiDestination dest) : dest_(std::move(dest)) {}
