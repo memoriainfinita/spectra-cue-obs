@@ -11,6 +11,7 @@
 #include <spectra_host/inbound_message.h>
 #include <spectra_host/osc_sender.h>
 #include <spectra_host/midi_sender.h>
+#include <spectra_host/http_sender.h>
 
 namespace spectra { class Engine; }
 
@@ -41,6 +42,7 @@ struct BridgeContext {
     SessionState* session{nullptr};
     OscSender* osc{nullptr};   // OSC output sender; kept synced with show.osc_destinations
     MidiSender* midi{nullptr}; // MIDI output sender; kept synced with show.midi_destinations
+    HttpSender* http{nullptr}; // HTTP output sender; kept synced with show.http_destinations
 };
 
 // Runs ON THE ENGINE THREAD (the transport posts it). ok=true means accepted

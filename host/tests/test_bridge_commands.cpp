@@ -7,6 +7,7 @@
 #include "fake_obs_backend.h"
 #include "fake_osc_sender.h"
 #include "fake_midi_sender.h"
+#include "fake_http_sender.h"
 #include <spectra_host/inbound_message.h>
 
 #include <filesystem>
@@ -132,6 +133,35 @@ TEST_CASE("add/edit/remove osc destination via bridge and sender stays synced", 
     REQUIRE(apply_command(f.ctx, {{"cmd", "remove_osc_destination"}, {"destination_id", id}}).ok);
     REQUIRE(f.engine.show().osc_destinations.empty());
     REQUIRE(osc.map.empty());                              // synced
+}
+
+TEST_CASE("add/edit/remove http destination via bridge and sender stays synced", "[http]") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    FakeHttpSender http;
+    f.ctx.http = &http;
+
+    CommandResult add = apply_command(f.ctx, {{"cmd", "add_http_destination"},
+        {"name", "Lights"}, {"base_url", "https://api.example.com"},
+        {"headers", nlohmann::json::array({{{"name", "Authorization"}, {"value", "Bearer x"}}})}});
+    REQUIRE(add.ok);
+    std::string id = add.data["destination_id"];
+    REQUIRE(f.engine.show().http_destinations.size() == 1);
+    REQUIRE(http.map.count(id) == 1);                      // synced
+    REQUIRE(http.map[id].headers.size() == 1);
+
+    CommandResult bad = apply_command(f.ctx, {{"cmd", "add_http_destination"},
+        {"name", "Bad"}, {"base_url", "ftp://x"}});
+    REQUIRE_FALSE(bad.ok);                                 // scheme must be http/https
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "edit_http_destination"},
+        {"destination", {{"id", id}, {"base_url", "https://b"}}}}).ok);
+    REQUIRE(f.engine.show().find_http_destination(id)->base_url == "https://b");
+    REQUIRE(http.map[id].base_url == "https://b");         // re-synced
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "remove_http_destination"}, {"destination_id", id}}).ok);
+    REQUIRE(f.engine.show().http_destinations.empty());
+    REQUIRE(http.map.empty());                             // synced
 }
 
 TEST_CASE("select, pause and resume commands reach the engine") {

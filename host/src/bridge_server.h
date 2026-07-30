@@ -38,7 +38,7 @@ public:
     BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
                  spectra::CueTypeRegistry& registry, SessionState* session,
                  BusManager* buses, ObsBackend& obs, OscSender* osc, MidiSender* midi,
-                 QObject* parent = nullptr);
+                 HttpSender* http, QObject* parent = nullptr);
     ~BridgeServer() override;   // calls shutdown()
 
     bool start(std::uint16_t desired_port);   // listen on 0.0.0.0:port (fallback ephemeral)
@@ -75,6 +75,7 @@ private:
     ObsBackend& obs_;
     OscSender* osc_{nullptr};
     MidiSender* midi_{nullptr};
+    HttpSender* http_{nullptr};
     std::function<std::vector<std::string>()> midi_ports_;
     QTcpServer* server_{nullptr};
     std::string token_;

@@ -91,6 +91,10 @@ void sync_osc(BridgeContext& ctx) {
     if (ctx.osc) ctx.osc->set_destinations(ctx.engine.show().osc_destinations);
 }
 
+void sync_http(BridgeContext& ctx) {
+    if (ctx.http) ctx.http->set_destinations(ctx.engine.show().http_destinations);
+}
+
 // MIDI destinations are pure data; syncing the sender is a plain reassign from
 // the show. Runs on the engine thread, same as sends.
 void sync_midi(BridgeContext& ctx) {
@@ -415,6 +419,54 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             sync_osc(ctx);
             return {true, {}};
         }
+        if (cmd == "add_http_destination") {
+            std::string base = body.value("base_url", std::string());
+            if (base.rfind("http://", 0) != 0 && base.rfind("https://", 0) != 0)
+                return {false, "base_url must start with http:// or https://"};
+            spectra::HttpDestination d;
+            d.id = spectra::new_id();
+            d.name = body.value("name", std::string("Destination"));
+            d.base_url = base;
+            for (const auto& jh : body.value("headers", nlohmann::json::array()))
+                d.headers.push_back({jh.value("name", ""), jh.value("value", "")});
+            std::string id = d.id;
+            engine.execute_command(std::make_unique<spectra::AddHttpDestinationCommand>(std::move(d)));
+            sync_http(ctx);
+            CommandResult r{true, {}};
+            r.data = {{"destination_id", id}};
+            return r;
+        }
+        if (cmd == "edit_http_destination") {
+            if (!body.contains("destination") || !body["destination"].is_object())
+                return {false, "missing destination"};
+            const auto& jd = body["destination"];
+            spectra::HttpDestination* cur =
+                engine.show().find_http_destination(jd.value("id", std::string()));
+            if (!cur) return {false, "no such destination"};
+            std::string base = jd.value("base_url", cur->base_url);
+            if (base.rfind("http://", 0) != 0 && base.rfind("https://", 0) != 0)
+                return {false, "base_url must start with http:// or https://"};
+            spectra::HttpDestination after = *cur;
+            after.name = jd.value("name", after.name);
+            after.base_url = base;
+            if (jd.contains("headers")) {
+                after.headers.clear();
+                for (const auto& jh : jd["headers"])
+                    after.headers.push_back({jh.value("name", ""), jh.value("value", "")});
+            }
+            engine.execute_command(
+                std::make_unique<spectra::EditHttpDestinationCommand>(*cur, std::move(after)));
+            sync_http(ctx);
+            return {true, {}};
+        }
+        if (cmd == "remove_http_destination") {
+            std::string id = body.value("destination_id", std::string());
+            if (id.empty()) return {false, "missing destination_id"};
+            if (!engine.show().find_http_destination(id)) return {false, "no such destination"};
+            engine.execute_command(std::make_unique<spectra::RemoveHttpDestinationCommand>(id));
+            sync_http(ctx);
+            return {true, {}};
+        }
         if (cmd == "add_midi_destination") {
             spectra::MidiDestination d;
             d.id = spectra::new_id();
@@ -712,6 +764,7 @@ CommandResult open_show_on_engine(BridgeContext& ctx, const std::filesystem::pat
     ctx.engine.load_show(std::move(res.show));
     sync_osc(ctx);   // the loaded show's OSC destinations reach the sender's map
     sync_midi(ctx);  // and the MIDI destinations reach the MIDI sender's map
+    sync_http(ctx);  // and the HTTP destinations reach the HTTP sender's map
     if (ctx.session) ctx.session->show_path = path;   // the real path, not the autosave
     if (from_autosave || !res.relinked.empty())
         ctx.engine.mark_external_dirty();   // differs from the saved file
