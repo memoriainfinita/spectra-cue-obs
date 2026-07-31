@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-31 (sesión 76)
+last_updated: 2026-07-31 (sesión 77)
 ---
 
 # plugin spectra v0 — State
@@ -35,6 +35,8 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
   Ejecutar `core\build\Debug\spectra-core-tests.exe`.
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
+- UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
+  directorio en vez del glob falla (verificado s77). Suite completa: 121 tests en 16 archivos.
 
 ### Sondas CDP (UI offline contra dev_server)
 
@@ -94,6 +96,10 @@ macro `emit` de Qt choca con el método privado `Engine::emit`.
 `%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`
 (test-show.spectra, panel.html, audio\beep.wav, locale\en-US.ini). Cerrar OBS antes de
 recopiar (el dll queda bloqueado mientras OBS corre).
+
+Cada deploy deja un `.bak` del dll y de cada archivo UI tocado: se acumulan sin límite (en s77
+eran 70 archivos / 132 MB con un `.pdb` obsoleto de 41 MB). Purgar de vez en cuando dejando los
+2-3 backups de dll más recientes; el `.pdb` se regenera con el build.
 
 ## Plan de trabajo (sesión 62)
 
@@ -158,9 +164,9 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   (4) thumbnails de vídeo; (6) precomputar peaks al importar. Resueltos: (1) zoom+scroll s58,
   (2) loop points+devamp s59, (3) keypoints de automatización volumen s66 + estéreo/pan s70 (el
   varispeed ligado se descartó s70), (5) onda estéreo/N-canales s57, (7) fade curves s56
-- [ ] **Slices de audio (feature QLab)** — marcadores de slice (tecla M) que trocean el clip en
-  secciones con play count propio. Generalización de la región de loop (s59) a N secciones. En
-  `docs/investigacion-hallazgos-2.md:30` y `diseno.md` §1b. Sin spec/plan/código. Decidir prioridad
+- [x] **Slices de audio (feature QLab) — DESCARTADO s77** (decisión del usuario): la región de loop
+  (s59) con cuenta finita + devamp ya cubre la necesidad; no se generaliza a N secciones con marcadores
+  (tecla M). Referencia histórica en `docs/investigacion-hallazgos-2.md:30` y `diseno.md` §1b
 - [ ] **Sistema de plugins v1** (construcción; el análisis se cerró s71 en
   `docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`): loader + ciclo de vida
   (2 niveles estilo Obsidian, toggleable) + ejes v1 (`command`, `ui-surface`, `plugin-settings`,
@@ -217,6 +223,38 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-31 — Sesión 77: auditoría de estado del proyecto — SIN DEUDA OCULTA; README actualizado
+
+Sesión de revisión pedida por el usuario: comprobar que lo declarado como implementado es real, que la
+documentación está al día y que no hay pendientes olvidados sin registrar. Sin cambios de código.
+
+- **Decisión del usuario**: descartar los **slices de audio** (marcadores tecla M, generalización de la
+  región de loop a N secciones): la región de loop de s59 con cuenta finita + devamp ya cubre la necesidad.
+  TODO movido a cerrado.
+- **Tests, las 3 suites en verde** con las cifras del baseline de s75: core **903 aser./243 casos**, host
+  **1232/312**, UI Node **121 tests/16 archivos**. (La anotación "Node UI 23/23" de s75 era un subconjunto;
+  la suite completa son 121.)
+- **Inventario real vs lo declarado**: 8 cue-types con fuente propia (`audio/video/image/control/obs/osc/
+  midi/http`) y los 8 registrados en `plugin_main.cpp`; **68 comandos** de bridge, **8 rutas**, **20 eventos**
+  SSE, **6** comandos gated a loopback. Nada declarado sin existir, nada implementado sin declarar.
+- **`documentation/control-api.md` cuadra exactamente** con el código: los 68 comandos documentados son los
+  68 reales, y rutas/eventos/gating coinciden uno a uno. Del manual se verificaron los puntos frágiles: 6
+  acciones de Control, 13 de OBS, `OUT_TYPES=["note_on","cc"]` en feedback, Speed 0.1-2.0.
+- **Higiene de código**: cero `TODO`/`FIXME`/`HACK` reales en todo el árbol (los hits son atributos
+  `placeholder` de HTML); ningún módulo UI huérfano; los diferidos siguen realmente sin implementar (grep de
+  thumbnails/precompute vacío, los 4 `<select>` nativos siguen en `inspector.js`).
+- **Deploy verificado sincronizado**: el dll instalado es idéntico al compilado y posterior a la fuente más
+  nueva; los 51 archivos UI del repo, **idénticos por hash** a los instalados.
+- **Hallazgo 1 — `README.md` desactualizado** (único documento público de entrada, parado antes del punto 7).
+  Corregido: cue-types de integración `osc`/`midi`/`http` en la lista, sección nueva **External control**
+  (triggers de entrada MIDI/OSC con Learn, cues de salida a destinos con nombre, feedback a superficies,
+  superficie HTTP de control), sección nueva **Documentation** enlazando el manual y `control-api.md`,
+  `documentation/` añadido al repository layout, envelopes descritos como volumen/pan, y el comando de la
+  suite de tests de UI (que no estaba documentado).
+- **Hallazgo 2 — basura de deploy purgada**: 68 archivos borrados (backups de dll y de UI + el `.pdb`
+  obsoleto del 11/07 que no correspondía al dll actual), **132 MB liberados**; la instalación queda en
+  **17,9 MB** con los 3 backups de dll más recientes y el dll vivo intacto. Regla anotada en Build.
 
 ### 2026-07-31 — Sesión 76: documentación (usuarios + API de control) — HECHO, verificado y auditado
 
