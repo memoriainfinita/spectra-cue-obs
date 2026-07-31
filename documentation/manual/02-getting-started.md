@@ -1,0 +1,61 @@
+# Getting started
+
+## Opening the panel
+
+Spectra installs as an OBS dock titled **Spectra**. Toggle it from OBS's Docks
+menu and place it wherever you like in the OBS window. The dock holds the whole
+Spectra interface.
+
+## Starting or opening a show
+
+The transport bar at the top has the show controls:
+
+- **New** — start an empty show. If the current show has unsaved changes, Spectra
+  asks before discarding them.
+- **Open** — open an existing `.spectra` show. If a newer autosave of that show
+  exists, Spectra offers to restore it (see [Files and recovery](10-files-and-recovery.md)).
+- **Save** / **Save As** — save the show. A show lives in its own folder; Save As
+  creates that folder for you. The first Save of a never-saved show behaves like
+  Save As.
+
+Unsaved changes are tracked; the transport bar reflects them and the New/Open
+prompts guard against losing them.
+
+## Running a show
+
+The transport controls:
+
+- **GO** — fire the standby cue (the playhead) and advance the playhead to the
+  next cue.
+- **PANIC** — stop everything immediately.
+- **Pause** / **Resume** — pause and resume the whole transport.
+
+You can also fire cues out of sequence (per-cue Play), from Action Buttons, or
+from bound MIDI/OSC controls — see [Playback and transport](07-playback-and-transport.md)
+and [Action Buttons](08-action-buttons.md).
+
+## Keyboard control (OBS hotkeys)
+
+Spectra registers five OBS hotkeys. They have **no default keys** — assign them in
+OBS's Settings → Hotkeys:
+
+- **Spectra: GO**
+- **Spectra: PANIC**
+- **Spectra: PAUSE toggle**
+- **Spectra: Select previous cue**
+- **Spectra: Select next cue**
+
+Because they are OBS hotkeys, they work even when the Spectra dock is not focused.
+
+## Network access
+
+The panel is served locally and can also be opened from another device on the
+same network (a phone or tablet as a remote). Open the **Network** dialog from the
+transport bar:
+
+- It lists the URLs to open from another device on the same network.
+- **Port** sets the network port. After changing it, **restart OBS to apply**
+  (the panel shows "Saved. Restart OBS to apply.").
+
+The control surface behind this is documented in
+[`../control-api.md`](../control-api.md).

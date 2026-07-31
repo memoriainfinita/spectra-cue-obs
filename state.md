@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-30 (sesión 75)
+last_updated: 2026-07-31 (sesión 76)
 ---
 
 # plugin spectra v0 — State
@@ -147,14 +147,13 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 - [x] **Punto 5 del plan (s62) CERRADO s70**: pan/estéreo automatizado + abstracción de automation
   lanes (smoke OK). Varispeed-en-envelope descartado (ver Plan de trabajo punto 5 e History s70)
-- [ ] **Documentación para usuarios + capacidades de control del plugin**: (1) docs de usuario
-  final (cómo usar spectra: crear/cargar shows, cues, buses, botones, warp, envelopes...);
-  (2) documentar la API de control del bridge HTTP (`/api/cmd` + rutas) como superficie de control
-  del plugin, tanto para el asistente como para integraciones externas. Base ya verificada en
-  `docs/backend.md` (s37) y en la memoria `spectra-obs-cdp-backend-recipe`. Incorpora también la
-  superficie de plugins mapeada en s71
-  (`docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`): el nivel 1 se documenta
-  como la API del bridge + el host de extensión del panel. Sin spec/plan/código
+- [x] **Documentación para usuarios + API de control del plugin — HECHO s76** (ver History): (1) manual
+  de usuario en `documentation/manual/` (índice + 10 páginas); (2) referencia de la API de control del
+  bridge en `documentation/control-api.md`. Carpeta nueva `documentation/` en la raíz, tracked (separada
+  del `docs/` privado gitignored). En inglés. Todo verificado contra el código y auditado (2 pasadas por
+  documento). PENDIENTE opcional: apuntar `docs/backend.md` (dato obsoleto: token en descriptors) a
+  `control-api.md`. La doc del nivel 1 de plugins (bridge + host de extensión del panel) queda ligada al
+  TODO "Sistema de plugins v1", a documentar cuando se construya
 - [ ] Diferidos del editor de audio pendientes (grupo C, tras el A+B cerrado en s56/57/58/59):
   (4) thumbnails de vídeo; (6) precomputar peaks al importar. Resueltos: (1) zoom+scroll s58,
   (2) loop points+devamp s59, (3) keypoints de automatización volumen s66 + estéreo/pan s70 (el
@@ -218,6 +217,39 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-07-31 — Sesión 76: documentación (usuarios + API de control) — HECHO, verificado y auditado
+
+Ejecutado el TODO de documentación (los 7 puntos del plan ya estaban cerrados en s75). Nueva carpeta
+`documentation/` en la raíz, **tracked**, separada del `docs/` privado (gitignored desde s68). En inglés.
+Todo escrito con trazabilidad al código (no a los planes) y auditado en 2 pasadas por documento.
+
+- **Decisiones del usuario**: (1) API de control primero, luego el manual; (2) ubicación = carpeta nueva
+  `documentation/` en la raíz, tracked; (3) idioma inglés; (4) manual en varias páginas.
+- **`documentation/control-api.md`** (referencia de la API de control del bridge): 8 rutas HTTP, todos los
+  comandos de `/api/cmd` agrupados con args y `data` de respuesta, formato de respuesta, los 20 eventos SSE
+  con sus campos, y ejemplos curl. Verificado contra `bridge_routes.cpp`, `bridge_server.cpp`,
+  `bridge_commands.cpp`, `events.h`. **Hallazgos vs `backend.md` (s37, obsoleto)**: (a) TODAS las rutas
+  `/api/*` exigen `X-Spectra-Token` salvo `/api/events` (usa `?token=`) — backend.md decía que descriptors
+  no; (b) la ruta real es `/api/obs_environment` (no `/api/obs_env`). **Auditoría corrigió 3 defectos**:
+  el snapshot no tiene campo `button_layout` (va dentro de `show`); loopback gating = 6 comandos exactos
+  (`open_show`/`save_show`/`pick_file`/`import_media`/`set_network_port`/`set_osc_input_port`); evento
+  `playhead_moved`=`cue_id,list_id` (no `position`), `cue_armed`=`cue_id,position`.
+- **`documentation/manual/`** (manual de usuario): `README.md` (índice) + 10 páginas — overview, getting
+  started, interface, working with cues, cue types in depth, audio & buses, playback & transport, action
+  buttons, external control, files & recovery. Verificado contra `strings.json`, `layout.mjs`, `sidebar.js`,
+  `inspector.js`, los descriptores de los 8 cue-types (`audio/video/image/control/obs/osc/midi/http_cue.cpp`),
+  `engine.cpp` (group modes, go/select), `buses.js`, `active_cues.mjs`, `action_buttons.mjs/.js`,
+  `triggers.js`, `feedback.js`, `midi_destinations.js` y el bridge (import/autosave/relink). **Auditoría
+  corrigió**: pág 3 (Waveform disponible para audio **y** vídeo; Timeline solo si el cue es/está dentro de
+  un grupo en modo Timeline); pág 7 (ubicación real de los controles per-cue: Play/Stop en la fila,
+  Pause/Resume/Devamp/Stop/scrub en Active Cues); pág 9 (el puerto MIDI es texto libre con `datalist`, no un
+  selector). Datos clave verificados: dock "Spectra", 5 hotkeys sin tecla por defecto, los 4 group modes,
+  las 13 acciones de la cue OBS, Loop→Play count/Loop count, Speed 0.1-2.0 desplaza pitch.
+- **`backend.md` NO sustituido**: es la referencia interna de arquitectura/hilos/wiring; `control-api.md` es
+  la referencia de la API pública. backend.md conserva un dato obsoleto (token en descriptors) — apuntarlo
+  a control-api.md queda como pendiente opcional (ver TODO).
+- **Sin código tocado, sin build**: solo documentación. Git: rama `master`.
 
 ### 2026-07-30 — Sesión 75: salida HTTP (punto 7, slice 4) — HECHO, smoke en vivo OK contra receptor local
 
