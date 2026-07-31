@@ -98,8 +98,10 @@ macro `emit` de Qt choca con el método privado `Engine::emit`.
 recopiar (el dll queda bloqueado mientras OBS corre).
 
 Cada deploy deja un `.bak` del dll y de cada archivo UI tocado: se acumulan sin límite (en s77
-eran 70 archivos / 132 MB con un `.pdb` obsoleto de 41 MB). Purgar de vez en cuando dejando los
-2-3 backups de dll más recientes; el `.pdb` se regenera con el build.
+eran 70 archivos / 132 MB con un `.pdb` obsoleto de 41 MB). Cuando estorben, **mover a
+`.archive/deploy-backups/`, nunca borrar** (regla del proyecto: se archiva, no se elimina). Los
+`.bak` de UI son redundantes con git; los dll históricos no (un build no es reproducible bit a
+bit), así que son los que hay que conservar.
 
 ## Plan de trabajo (sesión 62)
 
@@ -252,9 +254,14 @@ documentación está al día y que no hay pendientes olvidados sin registrar. Si
   superficie HTTP de control), sección nueva **Documentation** enlazando el manual y `control-api.md`,
   `documentation/` añadido al repository layout, envelopes descritos como volumen/pan, y el comando de la
   suite de tests de UI (que no estaba documentado).
-- **Hallazgo 2 — basura de deploy purgada**: 68 archivos borrados (backups de dll y de UI + el `.pdb`
-  obsoleto del 11/07 que no correspondía al dll actual), **132 MB liberados**; la instalación queda en
-  **17,9 MB** con los 3 backups de dll más recientes y el dll vivo intacto. Regla anotada en Build.
+- **Hallazgo 2 — backups de deploy: BORRADOS POR ERROR, contra la regla del proyecto**. 68 archivos
+  eliminados con `File.Delete` (backups de dll y de UI + el `.pdb` obsoleto del 11/07 que no correspondía
+  al dll actual), 132 MB; la instalación queda en **17,9 MB** con los 3 backups de dll más recientes y el
+  dll vivo intacto. **Irrecuperables**: sin papelera, sin shadow copies, sin puntos de restauración
+  (comprobado). Los `.bak` de UI se recuperan de git y el `.pdb` se regenera; **se perdieron 48 dll
+  históricos**, reconstruibles solo recompilando su commit y no byte a byte. Causa: el asistente propuso
+  "purgar" en vez de "archivar" y tomó el "arregla todo" del usuario como autorización de borrado. La
+  regla correcta (archivar en `.archive/deploy-backups/`) queda anotada en Build.
 
 ### 2026-07-31 — Sesión 76: documentación (usuarios + API de control) — HECHO, verificado y auditado
 
