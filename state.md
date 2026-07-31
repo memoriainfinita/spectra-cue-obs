@@ -151,9 +151,9 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   de usuario en `documentation/manual/` (índice + 10 páginas); (2) referencia de la API de control del
   bridge en `documentation/control-api.md`. Carpeta nueva `documentation/` en la raíz, tracked (separada
   del `docs/` privado gitignored). En inglés. Todo verificado contra el código y auditado (2 pasadas por
-  documento). PENDIENTE opcional: apuntar `docs/backend.md` (dato obsoleto: token en descriptors) a
-  `control-api.md`. La doc del nivel 1 de plugins (bridge + host de extensión del panel) queda ligada al
-  TODO "Sistema de plugins v1", a documentar cuando se construya
+  documento). `docs/backend.md` corregido (token en descriptors) + puntero a `control-api.md` (s76,
+  gitignored, no entra en git). La doc del nivel 1 de plugins (bridge + host de extensión del panel) queda
+  ligada al TODO "Sistema de plugins v1", a documentar cuando se construya
 - [ ] Diferidos del editor de audio pendientes (grupo C, tras el A+B cerrado en s56/57/58/59):
   (4) thumbnails de vídeo; (6) precomputar peaks al importar. Resueltos: (1) zoom+scroll s58,
   (2) loop points+devamp s59, (3) keypoints de automatización volumen s66 + estéreo/pan s70 (el
@@ -247,8 +247,9 @@ Todo escrito con trazabilidad al código (no a los planes) y auditado en 2 pasad
   selector). Datos clave verificados: dock "Spectra", 5 hotkeys sin tecla por defecto, los 4 group modes,
   las 13 acciones de la cue OBS, Loop→Play count/Loop count, Speed 0.1-2.0 desplaza pitch.
 - **`backend.md` NO sustituido**: es la referencia interna de arquitectura/hilos/wiring; `control-api.md` es
-  la referencia de la API pública. backend.md conserva un dato obsoleto (token en descriptors) — apuntarlo
-  a control-api.md queda como pendiente opcional (ver TODO).
+  la referencia de la API pública. Corregido su dato obsoleto (la fila `/api/descriptors` ahora indica que
+  exige `X-Spectra-Token`) y añadido un puntero a `control-api.md` como fuente de la superficie de control.
+  backend.md vive en `docs/` (gitignored desde s68), así que ese cambio no entra en git.
 - **Sin código tocado, sin build**: solo documentación. Git: rama `master`.
 
 ### 2026-07-30 — Sesión 75: salida HTTP (punto 7, slice 4) — HECHO, smoke en vivo OK contra receptor local
