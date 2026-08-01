@@ -693,7 +693,10 @@ function BottomPanel({ st }) {
         : tab === "warp"
         ? html`<${WarpPanel} st=${st} preview=${uiState.warpPreview} setPreview=${setWarpPreview}
             previewState=${uiState.previewState} />`
-        : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}
+        : html`<${Inspector} st=${st} store=${store} abSelected=${abSel}
+            sections=${uiState.layout.inspectorSections}
+            onToggleSection=${(id, isOpen) => setLayout(
+              { inspectorSections: { ...uiState.layout.inspectorSections, [id]: isOpen } }, true)} />`}
     </div>`;
 }
 
