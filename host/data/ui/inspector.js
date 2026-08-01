@@ -11,6 +11,7 @@ import { parseArgs, addArg, removeArg, setType, setValue, TYPES } from "/osc_arg
 import { parseHeaders, addHeader, removeHeader,
          setName as setHeaderName, setValue as setHeaderValue } from "/http_headers.mjs";
 import { parseMessages, addMessage, removeMessage, setField, TYPES as MIDI_TYPES } from "/midi_messages.mjs";
+import { chokeOptions } from "/choke_groups.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -140,6 +141,23 @@ function TimingFields({ cue }) {
           onChange=${(shape) => postCmd("edit_cue", { cue: { ...cue,
             fade_out: { duration_ms: cue.fade_out.duration_ms, curve: shape } } })} /></label>` : null}` : null}
   </div>`;
+}
+
+// Choke group: an integer in the model, a pick list here. "New group" offers the
+// first free number so creating one never means typing a number that might
+// already be taken.
+function ChokeField({ cue, st }) {
+  const current = cue.choke_group || 0;
+  const label = (o) => {
+    if (o.kind === "none") return S.choke_none || "None";
+    if (o.kind === "new") return (S.choke_new || "New group") + " (" + o.value + ")";
+    return (S.choke_group_n || "Group") + " " + o.value;
+  };
+  const options = chokeOptions(st.show, current)
+    .map((o) => ({ value: String(o.value), label: label(o) }));
+  return html`<label>${S.f_choke_group}<${Dropdown} id=${cue.id + ":choke"}
+    value=${String(current)} options=${options}
+    onChange=${(v) => commit(cue, { choke_group: parseInt(v, 10) || 0 })} /></label>`;
 }
 
 function BehaviorFields({ cue, st }) {
