@@ -98,6 +98,7 @@ Unless noted, `cue_id`, `bus_id`, etc. are required and refer to existing object
 | `edit_cue` | `cue` (full cue object) | Type is immutable (delete + recreate to change it); a changed number must be unique. |
 | `move_cue` | `cue_id`, `location` | |
 | `renumber` | `list_id?` (default: active), `start?` (1), `step?` (1) | |
+| `color_cue` | `cue_id`, `color` (integer `0xRRGGBB`, `0` = none) | Applies the colour to the cue and, for a group, to its whole descendance, as a single undoable step. |
 | `undo` / `redo` | — | `{undo_label, redo_label}` |
 
 ### Show

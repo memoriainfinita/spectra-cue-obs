@@ -295,6 +295,13 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 id, location_from(body, engine)));
             return {true, {}};
         }
+        if (cmd == "color_cue") {
+            std::string id = need_cue();
+            if (id.empty() || !engine.show().find_cue(id)) return {false, "no such cue"};
+            const auto color = static_cast<std::uint32_t>(body.value("color", 0)) & 0xFFFFFFu;
+            engine.execute_command(std::make_unique<spectra::ColorCuesCommand>(id, color));
+            return {true, {}};
+        }
         if (cmd == "renumber") {
             spectra::CueList* list = engine.show().active_list();
             if (body.contains("list_id"))

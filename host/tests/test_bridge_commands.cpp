@@ -867,3 +867,37 @@ TEST_CASE("add/edit/remove_feedback mutate the show", "[cmd][feedback]") {
     REQUIRE(rem.ok);
     REQUIRE(f.engine.show().find_feedback(id) == nullptr);
 }
+
+TEST_CASE("color_cue colours the cue and its children in one undo step") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    auto g = apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "group"},
+                                   {"mode", "timeline"},
+                                   {"location", {{"list_id", "L"}, {"index", 0}}}});
+    REQUIRE(g.ok);
+    const std::string gid = g.data["cue_id"];
+    auto child = apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "audio"},
+                                       {"location", {{"list_id", "L"},
+                                                     {"parent_id", gid}, {"index", 0}}}});
+    REQUIRE(child.ok);
+    const std::string cid = child.data["cue_id"];
+
+    REQUIRE(apply_command(f.ctx, {{"cmd", "color_cue"},
+                                  {"cue_id", gid}, {"color", 0xd1495b}}).ok);
+    REQUIRE(f.engine.show().find_cue(gid)->color == 0xd1495bu);
+    REQUIRE(f.engine.show().find_cue(cid)->color == 0xd1495bu);
+    REQUIRE(f.engine.show().find_cue("c1")->color == 0u);   // outside the subtree
+
+    REQUIRE(f.engine.undo());
+    REQUIRE(f.engine.show().find_cue(gid)->color == 0u);
+    REQUIRE(f.engine.show().find_cue(cid)->color == 0u);
+}
+
+TEST_CASE("color_cue on an unknown cue reports an error") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult r = apply_command(f.ctx, {{"cmd", "color_cue"},
+                                            {"cue_id", "nope"}, {"color", 1}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "no such cue");
+}
