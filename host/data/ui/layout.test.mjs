@@ -56,10 +56,9 @@ test("layout carries Action Buttons width and hidden with defaults", () => {
 });
 test("resolveBottomTab: honra la pestaña elegida", () => {
   assert.equal(resolveBottomTab("inspector", true), "inspector");
-  assert.equal(resolveBottomTab("buses", true), "buses");
   assert.equal(resolveBottomTab("timeline", true), "timeline");
 });
-test("resolveBottomTab: timeline sin contexto cae a inspector, no a buses", () => {
+test("resolveBottomTab: timeline sin contexto cae a inspector", () => {
   assert.equal(resolveBottomTab("timeline", false), "inspector");
 });
 test("resolveBottomTab: valor desconocido cae a inspector", () => {
@@ -70,13 +69,14 @@ test("resolveBottomTab: waveform honored when available, else inspector", () => 
   assert.equal(resolveBottomTab("waveform", false, true), "waveform");
   assert.equal(resolveBottomTab("waveform", false, false), "inspector");
   assert.equal(resolveBottomTab("timeline", true, false), "timeline");
-  assert.equal(resolveBottomTab("buses", false, false), "buses");
+  assert.equal(resolveBottomTab("buses", false, false), "inspector");
   assert.equal(resolveBottomTab("inspector", false, false), "inspector");
 });
 test("resolveBottomTab: warp honored when available, else inspector", () => {
   assert.equal(resolveBottomTab("warp", false, false, true), "warp");
   assert.equal(resolveBottomTab("warp", false, false, false), "inspector");
 });
-test("resolveBottomTab: http honored", () => {
-  assert.equal(resolveBottomTab("http", false, false, false), "http");
+test("resolveBottomTab: las pestañas de configuración ya no viven aquí", () => {
+  for (const tab of ["buses", "osc", "http", "midi", "feedback", "control"])
+    assert.equal(resolveBottomTab(tab, false, false, false), "inspector");
 });

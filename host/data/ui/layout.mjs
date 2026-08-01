@@ -54,17 +54,13 @@ export function serializeLayout(l) {
   });
 }
 
-// Qué pestaña del panel inferior mostrar. Honra la elegida; cae a "inspector"
-// cuando la elegida no tiene contexto (timeline sin grupo, waveform sin media).
+// Qué pestaña del panel inferior mostrar. Todo aquí es contextual a la cue
+// seleccionada; la configuración global vive en el diálogo de ajustes. Honra la
+// pestaña elegida y cae a "inspector" cuando no tiene contexto (timeline sin
+// grupo, waveform sin media).
 export function resolveBottomTab(chosen, canTimeline, canWaveform, canWarp) {
   if (chosen === "timeline") return canTimeline ? "timeline" : "inspector";
   if (chosen === "waveform") return canWaveform ? "waveform" : "inspector";
   if (chosen === "warp") return canWarp ? "warp" : "inspector";
-  if (chosen === "buses") return "buses";
-  if (chosen === "osc") return "osc";
-  if (chosen === "http") return "http";
-  if (chosen === "midi") return "midi";
-  if (chosen === "feedback") return "feedback";
-  if (chosen === "control") return "control";
   return "inspector";
 }
