@@ -183,10 +183,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   pendientes **4** color (comando de grupo en core/host + render + estados + playhead), **5** errores con
   severidad + pestaña Log, **6** foco, teclado del `Dropdown`, migración de los `<select>` y consistencia
   (dependía del 3, ya hecho). Los TODO de abajo son el detalle de lo que cubre el spec
-- [ ] **Bug preexistente: `RenumberModal` renumera desde 1 en silencio** (encontrado s78, no arreglado).
-  `start` y `step` son variables de la función y se reinicializan en cada render, mientras los `<input>`
-  conservan lo tecleado por ser no controlados (`defaultValue`). Si el panel repinta entre teclear y
-  pulsar OK — y repinta con cada evento del motor — el renumerado ignora lo escrito
+- [x] **Bug preexistente: `RenumberModal` renumeraba desde 1 en silencio — ARREGLADO s78**. `start` y
+  `step` eran variables de la función, reinicializadas en cada render, mientras los `<input>` conservaban
+  lo tecleado por ser no controlados. Reproducido en vivo contra el código anterior (teclear 50 +
+  repintado → `{"cmd":"renumber","start":1}`) y verificado con el arreglo (→ `start:50`). Ahora los
+  valores se leen del DOM al pulsar OK, idioma de `EditCell`
 - [ ] **Revisión de UX: inspector sobrecargado + diálogo de configuración global** (petición s78):
   (a) el inspector acumula demasiados campos por cue y puede resultar confuso; revisar agrupación,
   progresividad y jerarquía. (b) Sacar la configuración global del panel inferior a un diálogo de
@@ -365,8 +366,12 @@ plan. Spec y planes en `docs/superpowers/` (gitignored).
   y estado inicial correctos; **el foco se mantiene tras un repintado del motor dentro de una sección**
   (prueba del `Section` a ámbito de módulo); el plegado de Behavior llega a `localStorage`; choke
   ofrece `None, New group (1)`.
+- **Bug de `RenumberModal` ARREGLADO** (fuera de plan, a petición del usuario): los valores se leen de
+  los inputs al pulsar OK en vez de rastrearse en variables de la función. **Reproducido primero contra
+  el código anterior** desplegando el `.bak`: teclear 50 + un repintado del motor →
+  `{"cmd":"renumber","start":1,"step":1}`; con el arreglo → `start:50`. Desaparecen los dos `onChange`.
 - **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`); show vacío, solo
-  el bus `Main`, cero triggers: la cue, el bus y el trigger de las pruebas se deshicieron.
+  el bus `Main`, cero triggers: las cues, el bus y el trigger de las pruebas se deshicieron.
 
 ### 2026-07-31 — Sesión 77: auditoría de estado del proyecto — SIN DEUDA OCULTA; README actualizado
 

@@ -351,17 +351,27 @@ function Toolbar({ st }) {
   </div>`;
 }
 
+// Values are read from the inputs on commit, not tracked while typing: the
+// inputs are uncontrolled and keep what you typed, but function-local variables
+// reset on every repaint, and the panel repaints on every engine event. Tracking
+// them in a closure silently renumbered from 1. Same idiom as EditCell.
 function RenumberModal() {
   if (!uiState.renumberOpen) return null;
-  let start = 1, step = 1;
+  const read = (root, sel, dflt) => {
+    const el = root && root.querySelector(sel);
+    return (parseInt(el && el.value, 10) || dflt);
+  };
   return html`<${Modal} id="renumber" onClose=${() => setRenumberOpen(false)} closeOnBackdrop=${true}>
     <p>${S.renumber}</p>
-    <label>${S.renumber_start}<input type="number" defaultValue="1"
-      onChange=${(e) => (start = parseInt(e.target.value, 10) || 1)} /></label>
-    <label>${S.renumber_step}<input type="number" defaultValue="1"
-      onChange=${(e) => (step = parseInt(e.target.value, 10) || 1)} /></label>
+    <label>${S.renumber_start}<input class="rn-start" type="number" defaultValue="1" /></label>
+    <label>${S.renumber_step}<input class="rn-step" type="number" defaultValue="1" /></label>
     <div class="modal-buttons">
-      <button onClick=${() => { setRenumberOpen(false); postCmd("renumber", { start, step }); }}>OK</button>
+      <button onClick=${(e) => {
+        const dlg = e.target.closest(".modal");
+        const start = read(dlg, ".rn-start", 1), step = read(dlg, ".rn-step", 1);
+        setRenumberOpen(false);
+        postCmd("renumber", { start, step });
+      }}>OK</button>
       <button onClick=${() => setRenumberOpen(false)}>${S.cancel}</button>
     </div>
   <//>`;
