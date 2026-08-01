@@ -23,6 +23,8 @@ import { findCue, computeMove, resolveDropTarget } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 import { iconForCue, ICONS } from "/cue_icons.mjs";
 import { obsTargetLabel } from "/obs_fields.mjs";
+import { classifyKey } from "/key_gate.mjs";
+import { anyModalOpen } from "/modal_stack.mjs";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -823,8 +825,9 @@ function currentFlatCues(st) {
 }
 
 document.addEventListener("keydown", (e) => {
-  const tag = (e.target.tagName || "").toLowerCase();
-  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  // "ignore" covers text fields and any open dialog; "activate" leaves Space
+  // and Enter to the focused control instead of firing the global action.
+  if (classifyKey({ key: e.key, tag: e.target.tagName, modalOpen: anyModalOpen() }) !== "global") return;
   if (e.repeat) return;
   if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") {
     e.preventDefault();
