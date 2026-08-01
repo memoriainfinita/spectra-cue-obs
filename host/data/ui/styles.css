@@ -400,3 +400,23 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
 .warp-transport { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
 .warp-playpause { min-width: 28px; font-size: 12px; padding: 1px 7px; border-radius: 3px;
   cursor: pointer; background: #232a35; border: 1px solid #3a4353; color: #cdd6e4; }
+
+/* Settings dialog: wide, two columns. The panels inside were built for the
+   bottom panel, so the body is a column flex parent (that is what keeps
+   .bus-panel's own scroll working) and scrolls as a fallback. */
+.modal-wide { max-width: none; width: min(900px, 92vw); height: min(600px, 86vh);
+  display: flex; flex-direction: column; padding: 16px 18px; }
+.modal-title { font-weight: 600; margin-bottom: 12px; }
+.set-layout { display: flex; gap: 16px; flex: 1; min-height: 0; }
+.set-nav { flex: 0 0 170px; display: flex; flex-direction: column; gap: 2px;
+  border-right: 1px solid var(--border); padding-right: 10px; overflow-y: auto; }
+.set-block { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.set-block-label { color: var(--dim); font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.06em; margin-bottom: 4px; }
+.set-nav-item { background: none; border: none; color: var(--text); text-align: left;
+  padding: 5px 8px; border-radius: 4px; cursor: pointer; font: inherit; }
+.set-nav-item:hover { background: var(--row); }
+.set-nav-item.active { background: var(--row); color: var(--accent); }
+.set-body { flex: 1; min-width: 0; min-height: 0; display: flex;
+  flex-direction: column; overflow-y: auto; }
+.set-section { display: flex; flex-direction: column; gap: 10px; }
