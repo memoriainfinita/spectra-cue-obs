@@ -261,19 +261,21 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
 .ab-pages { display: flex; gap: 3px; }
 .ab-grid { display: grid; gap: 6px; flex: 1; min-height: 0; }
 .ab-cell { position: relative; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--ab-tint, var(--row)); display: flex; flex-direction: column;
+  background: var(--ab-tint, var(--row)); color: var(--ab-fg, var(--text));
+  display: flex; flex-direction: column;
   justify-content: center; align-items: center; overflow: hidden; padding: 4px;
   text-align: center; cursor: pointer; user-select: none; }
 .ab-cell.empty { background: transparent; border-style: dashed; opacity: 0.5; cursor: default; }
 .ab-panel.editing .ab-cell.empty { opacity: 0.8; border-color: var(--accent); cursor: pointer; }
 .ab-cell.running { border-color: var(--running); box-shadow: 0 0 0 1px var(--running) inset; }
 .ab-cell.broken, .ab-cell.dangling { border-color: var(--broken); }
-.ab-num { font-size: 11px; color: var(--dim); }
+.ab-num { font-size: 11px; color: var(--ab-fg-dim, var(--dim)); }
 .ab-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ab-key { position: absolute; top: 2px; right: 3px; font-size: 10px; color: var(--accent);
   border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; background: var(--panel); }
 /* linked (cue_ref) marker: owned cues have no badge */
-.ab-ref { position: absolute; bottom: 2px; right: 4px; font-size: 10px; color: var(--dim); }
+.ab-ref { position: absolute; bottom: 2px; right: 4px; font-size: 10px;
+  color: var(--ab-fg-dim, var(--dim)); }
 .ab-prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--running); }
 .ab-create { background: transparent; border: none; color: var(--dim); font-size: 20px; cursor: pointer; }
 .ab-panel.editing .ab-cell.empty:hover .ab-create { color: var(--accent); }

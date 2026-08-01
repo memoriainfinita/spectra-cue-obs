@@ -3,6 +3,7 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
 import { slotAt, buttonsOnPage, resolveButtonCue, activeSet } from "/action_buttons.mjs";
+import { rowColors } from "/cue_color.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -100,7 +101,7 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
 
 function cell(st, ui, setUi, setId, page, r, c, slot, cue, editing, types) {
   const live = cue && st.live[cue.id];
-  const color = cue && cue.color ? "#" + cue.color.toString(16).padStart(6, "0") : null;
+  const paint = cue && cue.color ? rowColors(cue.color) : null;
   const selected = editing && ui.abSelected &&
     ui.abSelected.page === page && ui.abSelected.row === r && ui.abSelected.col === c;
   const dropTarget = ui.drag && ui.drag.abCell &&
@@ -144,7 +145,7 @@ function cell(st, ui, setUi, setId, page, r, c, slot, cue, editing, types) {
   const onContextMenu = !editing && slot
     ? (e) => { e.preventDefault(); if (cue) postCmd("stop_cue", { cue_id: cue.id }); } : null;
   return html`<div key=${cellKey} class=${cls} data-r=${r} data-c=${c}
-      style=${color ? `--ab-tint:${color}` : ""} onPointerDown=${onDown}
+      style=${paint ? `--ab-tint:${paint.bg};--ab-fg:${paint.fg};--ab-fg-dim:${paint.dim}` : ""} onPointerDown=${onDown}
       onClick=${onClick} onContextMenu=${onContextMenu}>
     ${editing && slot ? html`<button class="ab-remove" title=${S.btn_remove}
         onClick=${(e) => { e.stopPropagation(); postCmd("set_button", { action: "remove", set_id: setId, page, row: r, col: c }); }}>×</button>` : null}
