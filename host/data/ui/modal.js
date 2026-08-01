@@ -44,7 +44,7 @@ function refFor(id) {
   return refs.get(id);
 }
 
-export function Modal({ id, onClose, closeOnBackdrop, children }) {
+export function Modal({ id, onClose, closeOnBackdrop, className, children }) {
   const onKeyDown = (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -64,7 +64,8 @@ export function Modal({ id, onClose, closeOnBackdrop, children }) {
   };
   return html`<div class="modal-backdrop"
       onClick=${closeOnBackdrop ? (e) => { if (e.target === e.currentTarget) onClose(); } : null}>
-    <div class="modal" role="dialog" aria-modal="true" tabIndex="-1"
+    <div class=${"modal" + (className ? " " + className : "")}
+      role="dialog" aria-modal="true" tabIndex="-1"
       onKeyDown=${onKeyDown} ref=${refFor(id)}>${children}</div>
   </div>`;
 }
