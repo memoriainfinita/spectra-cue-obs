@@ -16,8 +16,13 @@ function close() { if (openId !== null) { openId = null; redraw(); } }
 document.addEventListener("pointerdown", (e) => {
   if (openId !== null && !e.target.closest(".dd")) close();
 });
+// Escape closes the open list and stops there: letting it through would reach
+// the document-level shortcut handler, whose Escape is panic.
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") close();
+  if (e.key !== "Escape" || openId === null) return;
+  e.preventDefault();
+  e.stopPropagation();
+  close();
 }, true);
 
 // Props: id (stable per call site), value, options [{value,label}], onChange,
