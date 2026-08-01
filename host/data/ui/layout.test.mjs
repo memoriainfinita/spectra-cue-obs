@@ -26,7 +26,9 @@ test("parseLayout: ignora claves viejas del inspector sin romper", () => {
 });
 test("serializeLayout round-trips through parseLayout", () => {
   const l = { bottomHeight: 300, bottomHidden: false, buttonsWidth: 360, buttonsHidden: false,
-              sidebarWidth: 240, sidebarHidden: false, waveformStereo: true };
+              sidebarWidth: 240, sidebarHidden: false, waveformStereo: true,
+              inspectorSections: { identity: true, type: false, timing: true,
+                                   behavior: true, buttons: false } };
   assert.deepEqual(parseLayout(serializeLayout(l)), l);
 });
 test("layout carries waveformStereo, default false", () => {
