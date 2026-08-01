@@ -425,3 +425,13 @@ tr.cue:hover .dd-cell .dd-caret { opacity: 0.5; }
 .inspector summary { font-weight: 600; color: var(--text); padding: 3px 0;
   border-bottom: 1px solid var(--border); margin-bottom: 8px; }
 .inspector details[open] > summary { margin-bottom: 8px; }
+.color-field { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.color-swatch { width: 18px; height: 18px; padding: 0; border-radius: 3px;
+  border: 1px solid var(--border); cursor: pointer; }
+.color-swatch.on { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+/* "no colour" is a swatch too, or it cannot be chosen at all */
+.color-swatch.none { background: var(--row);
+  background-image: linear-gradient(45deg, transparent 44%, var(--broken) 44%,
+    var(--broken) 56%, transparent 56%); }
+.color-custom { width: 26px; height: 20px; padding: 0; background: none;
+  border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }

@@ -67,6 +67,8 @@
   "f_name": "Name",
   "f_notes": "Notes",
   "f_color": "Color",
+  "f_color_none": "None",
+  "f_color_custom": "Custom",
   "f_prewait": "Pre-wait (ms)",
   "f_duration": "Duration (ms)",
   "f_media_out": "Media out (ms)",

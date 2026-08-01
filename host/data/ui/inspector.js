@@ -12,6 +12,7 @@ import { parseHeaders, addHeader, removeHeader,
          setName as setHeaderName, setValue as setHeaderValue } from "/http_headers.mjs";
 import { parseMessages, addMessage, removeMessage, setField, TYPES as MIDI_TYPES } from "/midi_messages.mjs";
 import { chokeOptions } from "/choke_groups.mjs";
+import { PALETTE, hex } from "/cue_color.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -79,6 +80,23 @@ function Section({ id, title, open, onToggle, children }) {
   </details>`;
 }
 
+// Colour goes through color_cue, not edit_cue: on a group the command carries
+// the whole descendance, so clearing a twelve-cue group is one undo press.
+function ColorField({ cue }) {
+  const set = (color) => postCmd("color_cue", { cue_id: cue.id, color });
+  return html`<div class="color-field">
+    <button type="button" class=${"color-swatch none" + (cue.color ? "" : " on")}
+      title=${S.f_color_none} onClick=${() => set(0)}></button>
+    ${PALETTE.map((p) => html`<button type="button" key=${p.name}
+      class=${"color-swatch" + (cue.color === p.value ? " on" : "")}
+      style=${`background:${hex(p.value)}`} title=${p.name}
+      onClick=${() => set(p.value)}></button>`)}
+    <input type="color" class="color-custom" title=${S.f_color_custom}
+      key=${cue.id + ":color:" + cue.color} value=${hex(cue.color)}
+      onChange=${(e) => set(parseInt(e.target.value.slice(1), 16))} />
+  </div>`;
+}
+
 function IdentityFields({ cue }) {
   return html`<div class="insp-fields">
     <label>${S.f_number}<${Field} id=${cue.id + ":number"} value=${cue.number}
@@ -87,9 +105,7 @@ function IdentityFields({ cue }) {
       onCommit=${(v) => commit(cue, { name: v })} /></label>
     <label>${S.f_notes}<${Field} id=${cue.id + ":notes"} value=${cue.notes}
       onCommit=${(v) => commit(cue, { notes: v })} /></label>
-    <label>${S.f_color}<input type="color" key=${cue.id + ":color:" + cue.color}
-      value=${"#" + (cue.color || 0).toString(16).padStart(6, "0")}
-      onChange=${(e) => commit(cue, { color: parseInt(e.target.value.slice(1), 16) })} /></label>
+    <label>${S.f_color}<${ColorField} cue=${cue} /></label>
   </div>`;
 }
 
