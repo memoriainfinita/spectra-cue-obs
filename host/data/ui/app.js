@@ -532,6 +532,14 @@ function showBar(cue, st) {
   return (live && live.progress != null) || seekable(cue, st);
 }
 
+// Glyphs are deliberately plain text: the codebase's SVG icon set is per cue
+// type, and a state marker is not a cue type.
+const STATUS_GLYPH = { playhead: "▶", running: "●", paused: "❚❚", broken: "✕", disarmed: "○" };
+const STATUS_TITLE = {
+  playhead: "st_playhead", running: "st_running", paused: "st_paused",
+  broken: "badge_broken", disarmed: "badge_disarmed",
+};
+
 function CueRow({ cue, st, depth }) {
   const live = st.live[cue.id];
   const isPlayhead = st.playheads[st.activeListId] === cue.id;
@@ -578,6 +586,10 @@ function CueRow({ cue, st, depth }) {
       style=${rowStyle} data-cue-id=${cue.id}
       onPointerDown=${(e) => onRowPointerDown(e, cue)}
       onClick=${() => { if (suppressClick) return; if (uiState.abSelected) setUi({ abSelected: null }); postCmd("select", { cue_id: cue.id }); if (cue.type === "obs") store.refreshObsEnv(); }}>
+      <td class="cue-status">${rowMarkers(
+        { playhead: isPlayhead, live, broken: st.broken.has(cue.id), armed: cue.armed })
+        .map((m) => html`<span key=${m} class=${"st st-" + m}
+          title=${S[STATUS_TITLE[m]]}>${STATUS_GLYPH[m]}</span>`)}</td>
       <td class="cue-icon" data-icon=${iconKey} title=${iconKey}
         dangerouslySetInnerHTML=${{ __html: ICONS[iconKey] || ICONS.unknown }}></td>
       <${EditCell} cue=${cue} field="number" start=${cue.number}
@@ -595,9 +607,7 @@ function CueRow({ cue, st, depth }) {
             </div>` : null}`} />
       <${EditCell} cue=${cue} field="name" start=${cue.name}
         onCommit=${(v) => commitCue({ name: v })}
-        display=${html`${cue.name}
-          ${st.broken.has(cue.id) ? html`<span class="badge broken">${S.badge_broken}</span>` : null}
-          ${cue.armed === false ? html`<span class="badge disarmed">${S.badge_disarmed}</span>` : null}`} />
+        display=${html`${cue.name}`} />
       <${EditCell} cue=${cue} field="pre_wait_ms" start=${formatMs(cue.pre_wait_ms)}
         onCommit=${commitTime("pre_wait_ms")} display=${formatMs(cue.pre_wait_ms)} />
       <${EditCell} cue=${cue} field="duration_ms"
@@ -648,6 +658,7 @@ function CueList({ st }) {
     </div></div>`;
   return html`<div class="cuelist"><${Toolbar} st=${st} /><table>
     <thead><tr>
+      <th></th>
       <th></th>
       <th>${S.col_number}</th><th>${S.col_name}</th>
       <th>${S.col_prewait}</th><th>${S.col_duration}</th>

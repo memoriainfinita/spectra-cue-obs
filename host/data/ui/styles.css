@@ -59,9 +59,14 @@ tr.cue .seektrack { position: absolute; left: 0; right: 0; bottom: 0;
 /* Infinite loop: the bar is a per-pass running indicator, not scrubbable. */
 tr.cue .seektrack.loop { cursor: default; }
 tr.cue .seektrack .progress { pointer-events: none; }
-.badge { font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-left: 6px; }
-.badge.broken { background: var(--broken); color: #fff; }
-.badge.disarmed { background: var(--dim); color: #101010; }
+td.cue-status { width: 1%; padding: 4px 2px 4px 5px; white-space: nowrap;
+  font-size: 10px; line-height: 1; }
+td.cue-status .st { margin-right: 2px; }
+.st-playhead { color: var(--accent); }
+.st-running { color: var(--running); }
+.st-paused { color: var(--accent); }
+.st-broken { color: var(--broken); }
+.st-disarmed { color: var(--cue-fg-dim, var(--dim)); }
 .group-toggle { cursor: pointer; margin-right: 4px; color: var(--cue-fg-dim, var(--dim)); }
 .cell-edit { width: 100%; box-sizing: border-box; background: var(--row);
   color: var(--text); border: 1px solid var(--accent); border-radius: 3px;
