@@ -4,12 +4,12 @@ import htm from "/vendor/htm.mjs";
 import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts } from "/api.js";
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
-import { BusPanel, setStrings as setBusStrings } from "/buses.js";
-import { OscDestinationsPanel, setStrings as setOscStrings } from "/osc_destinations.js";
-import { HttpDestinationsPanel, setStrings as setHttpStrings } from "/http_destinations.js";
-import { MidiDestinationsPanel, setStrings as setMidiStrings } from "/midi_destinations.js";
-import { FeedbackPanel, setStrings as setFeedbackStrings } from "/feedback.js";
-import { TriggersPanel, setStrings as setTriggerStrings } from "/triggers.js";
+import { setStrings as setBusStrings } from "/buses.js";
+import { setStrings as setOscStrings } from "/osc_destinations.js";
+import { setStrings as setHttpStrings } from "/http_destinations.js";
+import { setStrings as setMidiStrings } from "/midi_destinations.js";
+import { setStrings as setFeedbackStrings } from "/feedback.js";
+import { setStrings as setTriggerStrings } from "/triggers.js";
 import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } from "/timeline.js";
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { Sidebar, setStrings as setSidebarStrings } from "/sidebar.js";
@@ -26,6 +26,7 @@ import { obsTargetLabel } from "/obs_fields.mjs";
 import { classifyKey } from "/key_gate.mjs";
 import { anyModalOpen } from "/modal_stack.mjs";
 import { Modal } from "/modal.js";
+import { SettingsDialog, setStrings as setSettingsStrings } from "/settings.js";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -35,7 +36,7 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   sidebarTab: "lists", editingListId: null, editingSetId: null,
                   waveformView: null, wfSelId: null, warpPreview: null,
                   previewState: null, previewPoll: null,
-                  networkOpen: false, netCopied: null,
+                  settingsOpen: false, settingsSection: "buses", netCopied: null,
                   waveformEnvMode: false, waveformEnvLane: "volume", envLive: null };
 // Injected by the bridge into index.html; the LAN URLs the panel is reachable at.
 const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URLS : [];
@@ -44,7 +45,16 @@ const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URL
 const IS_LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
-function setNetworkOpen(v) { if (v) uiState.netPortMsg = null; uiState.networkOpen = v; draw(store.getState()); }
+function setSettingsOpen(v) {
+  if (v) uiState.netPortMsg = null;
+  // Closing the dialog must disarm Learn. startLearn runs a 120 ms poll that
+  // only stops on capture, so an abandoned Learn would keep polling and would
+  // eventually rewrite a binding with the dialog long closed.
+  if (!v) { stopLearnPoll(); uiState.learningId = null; postCmd("learn_stop"); }
+  uiState.settingsOpen = v;
+  draw(store.getState());
+}
+function setSettingsSection(v) { uiState.settingsSection = v; draw(store.getState()); }
 async function saveNetworkPort(port) {
   const r = await postCmd("set_network_port", { port });
   uiState.netPortMsg = r.ok ? S.network_port_saved : S.network_port_bad;
@@ -422,37 +432,13 @@ function Transport({ st }) {
       <button onClick=${() => saveShow()}>${S.save_show}</button>
       <button onClick=${() => saveShow({ save_as: true })}>${S.save_as}</button>
     </span>
-    ${LAN_URLS.length ? html`<button class="net-btn" title=${S.network}
-      onClick=${() => setNetworkOpen(true)}>${S.network}</button>` : null}
+    <button class="net-btn" title=${S.settings}
+      onClick=${() => setSettingsOpen(true)}>${S.settings}</button>
     <span class="show-name">${showDisplayName(st)}
       ${st.modified ? html`<span class="modified-dot" title=${S.unsaved}>●</span>` : null}
     </span>
     ${st.connected ? null : html`<span class="conn">${S.reconnecting}</span>`}
   </div>`;
-}
-
-function NetworkModal() {
-  if (!uiState.networkOpen) return null;
-  const close = () => setNetworkOpen(false);
-  let portVal = parseInt(location.port, 10) || 4470;
-  return html`<${Modal} id="network" onClose=${close} closeOnBackdrop=${true}>
-    <p>${S.network_title}</p>
-    <div class="net-hint">${S.network_hint}</div>
-    <div class="net-urls">
-      ${LAN_URLS.map((u) => html`<div class="net-url-row">
-        <span class="net-url">${u}</span>
-        <button onClick=${() => copyUrl(u)}>${uiState.netCopied === u ? S.copied : S.copy}</button>
-      </div>`)}
-    </div>
-    ${IS_LOCAL ? html`<div class="net-port">
-      <label>${S.network_port}
-        <input type="number" min="1" max="65535" defaultValue=${portVal}
-          onChange=${(e) => (portVal = parseInt(e.target.value, 10) || 0)} /></label>
-      <button onClick=${() => saveNetworkPort(portVal)}>${S.save_show}</button>
-      ${uiState.netPortMsg ? html`<span class="net-hint">${uiState.netPortMsg}</span>` : null}
-    </div>` : null}
-    <div class="modal-buttons"><button onClick=${close}>${S.close}</button></div>
-  <//>`;
 }
 
 // Double-click-to-edit cell. Shows `display`; editing swaps in a text input
@@ -694,18 +680,6 @@ function BottomPanel({ st }) {
           onClick=${() => setBottomTab("waveform")}>${S.tab_waveform}</button>` : null}
         ${canWarp ? html`<button class=${tab === "warp" ? "active" : ""}
           onClick=${() => setBottomTab("warp")}>${S.tab_warp}</button>` : null}
-        <button class=${tab === "buses" ? "active" : ""}
-          onClick=${() => setBottomTab("buses")}>${S.tab_buses}</button>
-        <button class=${tab === "osc" ? "active" : ""}
-          onClick=${() => setBottomTab("osc")}>${S.tab_osc || "OSC"}</button>
-        <button class=${tab === "http" ? "active" : ""}
-          onClick=${() => setBottomTab("http")}>${S.tab_http || "HTTP"}</button>
-        <button class=${tab === "midi" ? "active" : ""}
-          onClick=${() => setBottomTab("midi")}>${S.tab_midi || "MIDI"}</button>
-        <button class=${tab === "feedback" ? "active" : ""}
-          onClick=${() => setBottomTab("feedback")}>${S.tab_feedback || "Feedback"}</button>
-        <button class=${tab === "control" ? "active" : ""}
-          onClick=${() => setBottomTab("control")}>${S.tab_control || "Control"}</button>
       </div>
       ${tab === "timeline"
         ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
@@ -719,18 +693,6 @@ function BottomPanel({ st }) {
         : tab === "warp"
         ? html`<${WarpPanel} st=${st} preview=${uiState.warpPreview} setPreview=${setWarpPreview}
             previewState=${uiState.previewState} />`
-        : tab === "buses"
-        ? html`<${BusPanel} st=${st} />`
-        : tab === "osc"
-        ? html`<${OscDestinationsPanel} st=${st} />`
-        : tab === "http"
-        ? html`<${HttpDestinationsPanel} st=${st} />`
-        : tab === "midi"
-        ? html`<${MidiDestinationsPanel} st=${st} ports=${uiState.midiPorts || []} />`
-        : tab === "feedback"
-        ? html`<${FeedbackPanel} st=${st} />`
-        : tab === "control"
-        ? html`<${TriggersPanel} st=${st} learningId=${uiState.learningId} onLearn=${startLearn} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel} />`}
     </div>`;
 }
@@ -786,7 +748,14 @@ function App({ st }) {
     ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}
     <${ConfirmModal} st=${st} />
     <${RenumberModal} />
-    <${NetworkModal} />
+    ${uiState.settingsOpen ? html`<${SettingsDialog} st=${st}
+      section=${uiState.settingsSection} setSection=${setSettingsSection}
+      onClose=${() => setSettingsOpen(false)}
+      ports=${uiState.midiPorts || []}
+      learningId=${uiState.learningId} onLearn=${startLearn}
+      lanUrls=${LAN_URLS} isLocal=${IS_LOCAL}
+      netCopied=${uiState.netCopied} netPortMsg=${uiState.netPortMsg}
+      onCopyUrl=${copyUrl} onSavePort=${saveNetworkPort} />` : null}
     <${Notice} st=${st} />
   </div>`;
 }
@@ -904,6 +873,7 @@ async function boot() {
   setABStrings(S);
   setSidebarStrings(S);
   setWaveformStrings(S);
+  setSettingsStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   store.refreshObsEnv();   // obs cue inspector dropdowns; refreshed on selecting an obs cue
   getMidiPorts().then((j) => { uiState.midiPorts = j.ports || []; draw(store.getState()); }).catch(() => {});
