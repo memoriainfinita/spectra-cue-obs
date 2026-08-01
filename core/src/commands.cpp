@@ -199,6 +199,13 @@ void renumber_children(Cue& group,
         if (!ch.children.empty()) renumber_children(ch, saved);
     }
 }
+
+void color_subtree(Cue& c, std::uint32_t color,
+                   std::vector<std::pair<std::string, std::uint32_t>>& old) {
+    old.emplace_back(c.id, c.color);
+    c.color = color;
+    for (Cue& child : c.children) color_subtree(child, color, old);
+}
 }  // namespace
 
 void RenumberCommand::apply(Show& show) {
@@ -217,6 +224,16 @@ void RenumberCommand::apply(Show& show) {
 void RenumberCommand::revert(Show& show) {
     for (const auto& [id, num] : old_numbers_)
         if (Cue* c = show.find_cue(id)) c->number = num;
+}
+
+void ColorCuesCommand::apply(Show& show) {
+    old_colors_.clear();
+    if (Cue* c = show.find_cue(cue_id_)) color_subtree(*c, color_, old_colors_);
+}
+
+void ColorCuesCommand::revert(Show& show) {
+    for (const auto& [id, color] : old_colors_)
+        if (Cue* c = show.find_cue(id)) c->color = color;
 }
 
 void UndoStack::execute(std::unique_ptr<Command> cmd, Show& show) {

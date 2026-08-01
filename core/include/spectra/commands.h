@@ -112,6 +112,23 @@ private:
     std::vector<std::pair<std::string, CueNumber>> old_numbers_;  // cue id -> number
 };
 
+// Colours a cue and, when it is a group, its whole descendance in one
+// undoable step: N edit_cue commands would mean N undo entries, so removing
+// a group's colour would cost one undo press per child.
+class ColorCuesCommand : public Command {
+public:
+    ColorCuesCommand(std::string cue_id, std::uint32_t color)
+        : cue_id_(std::move(cue_id)), color_(color) {}
+    void apply(Show& show) override;
+    void revert(Show& show) override;
+    std::string label() const override { return "Color cue"; }
+
+private:
+    std::string cue_id_;
+    std::uint32_t color_;
+    std::vector<std::pair<std::string, std::uint32_t>> old_colors_;  // cue id -> color
+};
+
 // Action Buttons grid dimensions (rows/cols/pages), undoable (spec §3).
 class SetButtonGridCommand : public Command {
 public:

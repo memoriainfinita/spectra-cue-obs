@@ -213,3 +213,61 @@ TEST_CASE("transport does not enter the history", "[undo]") {
     f.engine.panic();
     REQUIRE_FALSE(f.engine.undo_stack().can_undo());  // GO/panic are not commands
 }
+
+TEST_CASE("colouring a group reaches every descendant and undoes in one step", "[undo]") {
+    Fixture f;
+    Cue g = Cue::make("1", "group");
+    g.group_mode = GroupMode::playlist;
+    g.color = 0x111111;
+    Cue child = Cue::make("1.1", "fake");
+    child.color = 0x222222;
+    Cue sub = Cue::make("1.2", "group");
+    sub.group_mode = GroupMode::timeline;
+    Cue grandchild = Cue::make("1.21", "fake");
+    grandchild.color = 0x333333;
+    sub.children.push_back(grandchild);
+    g.children.push_back(child);
+    g.children.push_back(sub);
+    Cue other = Cue::make("2", "fake");
+    other.color = 0x444444;
+    f.engine.execute_command(
+        std::make_unique<AddCueCommand>(CueLocation{f.list_id(), "", 0}, g));
+    f.engine.execute_command(
+        std::make_unique<AddCueCommand>(CueLocation{f.list_id(), "", 1}, other));
+
+    f.engine.execute_command(std::make_unique<ColorCuesCommand>(g.id, 0xd1495bu));
+    const Show& s = f.engine.show();
+    REQUIRE(s.find_cue(g.id)->color == 0xd1495bu);
+    REQUIRE(s.find_cue(child.id)->color == 0xd1495bu);
+    REQUIRE(s.find_cue(sub.id)->color == 0xd1495bu);
+    REQUIRE(s.find_cue(grandchild.id)->color == 0xd1495bu);
+    REQUIRE(s.find_cue(other.id)->color == 0x444444u);   // outside the subtree
+
+    f.engine.undo();
+    REQUIRE(f.engine.show().find_cue(g.id)->color == 0x111111u);
+    REQUIRE(f.engine.show().find_cue(child.id)->color == 0x222222u);
+    REQUIRE(f.engine.show().find_cue(sub.id)->color == 0u);
+    REQUIRE(f.engine.show().find_cue(grandchild.id)->color == 0x333333u);
+}
+
+TEST_CASE("colouring a leaf cue touches only that cue", "[undo]") {
+    Fixture f;
+    Cue a = Cue::make("1", "fake");
+    Cue b = Cue::make("2", "fake");
+    f.engine.execute_command(
+        std::make_unique<AddCueCommand>(CueLocation{f.list_id(), "", 0}, a));
+    f.engine.execute_command(
+        std::make_unique<AddCueCommand>(CueLocation{f.list_id(), "", 1}, b));
+
+    f.engine.execute_command(std::make_unique<ColorCuesCommand>(a.id, 0x4aa96cu));
+    REQUIRE(f.engine.show().find_cue(a.id)->color == 0x4aa96cu);
+    REQUIRE(f.engine.show().find_cue(b.id)->color == 0u);
+    f.engine.undo();
+    REQUIRE(f.engine.show().find_cue(a.id)->color == 0u);
+}
+
+TEST_CASE("colouring an unknown cue is a no-op, not a crash", "[undo]") {
+    Fixture f;
+    f.engine.execute_command(std::make_unique<ColorCuesCommand>("nope", 0xd1495bu));
+    REQUIRE(f.engine.undo());
+}
