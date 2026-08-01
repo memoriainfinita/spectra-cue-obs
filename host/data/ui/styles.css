@@ -31,14 +31,24 @@ th { position: sticky; top: 0; background: var(--panel); color: var(--dim);
   text-align: left; font-weight: 600; padding: 5px 8px;
   border-bottom: 1px solid var(--border); }
 td { padding: 4px 8px; border-bottom: 1px solid var(--border); }
-tr.cue { background: var(--row); cursor: default; position: relative; }
-tr.cue:nth-child(odd) { background: var(--row-alt); }
-tr.cue.playhead { background: var(--playhead); }
-tr.cue.running td:nth-child(2) { color: var(--running); font-weight: 700; }
+tr.cue { background: var(--cue-bg, var(--row)); color: var(--cue-fg, var(--text));
+  cursor: default; position: relative; }
+/* zebra only where the user has not chosen a colour: alternating a chosen
+   colour would misreport it */
+tr.cue:not(.colored):nth-child(odd) { background: var(--row-alt); }
 body.dragging { user-select: none; }
+/* One treatment whether the cue has a colour or not: the background lifts from
+   whatever base the row already has, so a coloured row keeps its colour. */
+tr.cue.playhead { background: color-mix(in srgb, var(--cue-bg, var(--row)) 84%, #ffffff); }
+tr.cue.playhead td { box-shadow: inset 0 2px 0 0 var(--accent), inset 0 -2px 0 0 var(--accent); }
+tr.cue.playhead td:first-child { box-shadow: inset 0 2px 0 0 var(--accent),
+  inset 0 -2px 0 0 var(--accent), inset 2px 0 0 0 var(--accent); }
+tr.cue.playhead td:last-child { box-shadow: inset 0 2px 0 0 var(--accent),
+  inset 0 -2px 0 0 var(--accent), inset -2px 0 0 0 var(--accent); }
 tr.cue.drop-before td { box-shadow: inset 0 2px 0 0 var(--accent); }
 tr.cue.drop-after td { box-shadow: inset 0 -2px 0 0 var(--accent); }
-tr.cue.drop-into td { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+/* an accent wash would vanish under a strong row colour: outline instead */
+tr.cue.drop-into td { box-shadow: inset 0 2px 0 0 var(--accent), inset 0 -2px 0 0 var(--accent); }
 tr.cue .progress { position: absolute; left: 0; bottom: 0; height: 2px;
   background: var(--running); }
 /* Scrub affordance: a thin grabbable strip along the bottom of the number
@@ -52,24 +62,25 @@ tr.cue .seektrack .progress { pointer-events: none; }
 .badge { font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-left: 6px; }
 .badge.broken { background: var(--broken); color: #fff; }
 .badge.disarmed { background: var(--dim); color: #101010; }
-.group-toggle { cursor: pointer; margin-right: 4px; color: var(--dim); }
+.group-toggle { cursor: pointer; margin-right: 4px; color: var(--cue-fg-dim, var(--dim)); }
 .cell-edit { width: 100%; box-sizing: border-box; background: var(--row);
   color: var(--text); border: 1px solid var(--accent); border-radius: 3px;
   padding: 1px 4px; margin: -2px 0; font: inherit; }
 /* middle-truncate: start of path shrinks with ellipsis, file name (last segment)
    stays pinned on the right */
-td.target { color: var(--dim); }
+td.target { color: var(--cue-fg-dim, var(--dim)); }
 td.target .t-wrap { display: flex; max-width: 150px; overflow: hidden; }
 td.target .t-start { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td.target .t-end { flex: 0 0 auto; white-space: nowrap; }
 td.target .t-full { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td.actions { white-space: nowrap; text-align: right; }
-td.actions button { background: none; border: none; color: var(--dim);
+td.actions button { background: none; border: none; color: var(--cue-fg-dim, var(--dim));
   cursor: pointer; font-size: 11px; padding: 0 3px; visibility: hidden; }
 tr.cue:hover td.actions button { visibility: visible; }
 td.actions button:hover { color: var(--text); }
 .indent { display: inline-block; }
-td.cue-icon { width: 1%; padding: 4px 6px; color: var(--dim); white-space: nowrap; }
+td.cue-icon { width: 1%; padding: 4px 6px; color: var(--cue-fg-dim, var(--dim));
+  white-space: nowrap; }
 td.cue-icon svg { display: block; }
 .empty { display: flex; flex-direction: column; align-items: center;
   justify-content: center; height: 100%; gap: 12px; color: var(--dim); }

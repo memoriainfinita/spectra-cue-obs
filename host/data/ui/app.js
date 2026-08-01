@@ -23,6 +23,8 @@ import { findCue, computeMove, resolveDropTarget } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 import { iconForCue, ICONS } from "/cue_icons.mjs";
 import { obsTargetLabel } from "/obs_fields.mjs";
+import { rowColors } from "/cue_color.mjs";
+import { rowMarkers } from "/cue_status.mjs";
 import { classifyKey } from "/key_gate.mjs";
 import { anyModalOpen } from "/modal_stack.mjs";
 import { Modal } from "/modal.js";
@@ -535,11 +537,14 @@ function CueRow({ cue, st, depth }) {
   const isPlayhead = st.playheads[st.activeListId] === cue.id;
   const isGroup = cue.group_mode && cue.group_mode !== "none";
   const collapsed = st.collapsed.has(cue.id);
-  const cls = ["cue", isPlayhead ? "playhead" : "", live ? "running" : ""].join(" ");
-  // Cue color (inspector picker): stripe always, translucent row tint except on
-  // the playhead row (inline style would beat the .playhead class otherwise).
-  const color = cue.color ? "#" + cue.color.toString(16).padStart(6, "0") : null;
-  const rowStyle = color && !isPlayhead ? `background:${color}40` : "";
+  // The colour rides on custom properties, never on an inline background: an
+  // inline style beats every class, which is why the playhead row used to have
+  // to drop the cue colour entirely.
+  const paint = rowColors(cue.color);
+  const rowStyle = paint
+    ? `--cue-bg:${paint.bg};--cue-fg:${paint.fg};--cue-fg-dim:${paint.dim}` : "";
+  const cls = ["cue", isPlayhead ? "playhead" : "", live ? "running" : "",
+               paint ? "colored" : ""].join(" ");
   const iconKey = iconForCue(cue, st.descriptors);
   const commitCue = (patch) => postCmd("edit_cue", { cue: { ...cue, ...patch } });
   const commitTime = (field) => (v) => {
@@ -574,7 +579,6 @@ function CueRow({ cue, st, depth }) {
       onPointerDown=${(e) => onRowPointerDown(e, cue)}
       onClick=${() => { if (suppressClick) return; if (uiState.abSelected) setUi({ abSelected: null }); postCmd("select", { cue_id: cue.id }); if (cue.type === "obs") store.refreshObsEnv(); }}>
       <td class="cue-icon" data-icon=${iconKey} title=${iconKey}
-        style=${color ? `border-left:3px solid ${color}` : ""}
         dangerouslySetInnerHTML=${{ __html: ICONS[iconKey] || ICONS.unknown }}></td>
       <${EditCell} cue=${cue} field="number" start=${cue.number}
         onCommit=${(v) => commitCue({ number: v })}
