@@ -60,7 +60,7 @@ SNAPSHOT = {
              "triggers": [],
              "feedback": [],
              "lists": [{"id": "L", "name": "Main", "cues": [
-                 # color set: the row must show the tint + stripe (UI fixes probe)
+                 # color set: the row must wear it as its background (color probe)
                  {"id": "c1", "number": "1", "name": "Intro music", "type": "audio",
                   "target": "audio/loop.wav", "pre_wait_ms": 0, "post_wait_ms": 0,
                   "next_action": "do_nothing", "armed": True, "group_mode": "none",
@@ -429,6 +429,27 @@ class H(http.server.SimpleHTTPRequestHandler):
                 # Reflect edits so conditional UI (show_when) re-renders offline.
                 for lst in SNAPSHOT["show"]["lists"]:
                     if _replace_cue(lst["cues"], cmd.get("cue", {})):
+                        break
+                GENERATION += 1
+            elif cmd.get("cmd") == "color_cue":
+                # Mirrors ColorCuesCommand: the whole subtree, so the probe can
+                # check that colouring a group reaches its children.
+                def _paint_all(cues, color):
+                    for c in cues:
+                        c["color"] = color
+                        _paint_all(c.get("children", []), color)
+
+                def _paint(cues, cue_id, color):
+                    for c in cues:
+                        if c["id"] == cue_id:
+                            _paint_all([c], color)
+                            return True
+                        if _paint(c.get("children", []), cue_id, color):
+                            return True
+                    return False
+
+                for lst in SNAPSHOT["show"]["lists"]:
+                    if _paint(lst["cues"], cmd.get("cue_id", ""), cmd.get("color", 0)):
                         break
                 GENERATION += 1
             elif cmd.get("cmd") == "add_osc_destination":
