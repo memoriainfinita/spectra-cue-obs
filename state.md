@@ -175,14 +175,14 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
-- [ ] **Slice de UX — 6 planes, 2 EJECUTADOS (s78)**. Spec único
+- [ ] **Slice de UX — 6 planes, 3 EJECUTADOS (s78)**. Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
-  **2 diálogo de configuración HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-settings-dialog.md`);
-  pendientes **3** inspector agrupado + choke group,
-  **4** color (comando de grupo en core/host + render + estados + playhead), **5** errores con severidad
-  + pestaña Log, **6** foco, teclado del `Dropdown`, migración de los `<select>` y consistencia (depende
-  del 3). Los TODO de abajo son el detalle de lo que cubre el spec
+  **2 diálogo de configuración HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-settings-dialog.md`),
+  **3 inspector agrupado + choke group HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-inspector-groups.md`);
+  pendientes **4** color (comando de grupo en core/host + render + estados + playhead), **5** errores con
+  severidad + pestaña Log, **6** foco, teclado del `Dropdown`, migración de los `<select>` y consistencia
+  (dependía del 3, ya hecho). Los TODO de abajo son el detalle de lo que cubre el spec
 - [ ] **Bug preexistente: `RenumberModal` renumera desde 1 en silencio** (encontrado s78, no arreglado).
   `start` y `step` son variables de la función y se reinicializan en cada render, mientras los `<input>`
   conservan lo tecleado por ser no controlados (`defaultValue`). Si el panel repinta entre teclear y
@@ -344,6 +344,27 @@ plan. Spec y planes en `docs/superpowers/` (gitignored).
   diálogo (1→2 filas); sección Network con URLs y puerto; Escape cierra y devuelve el foco; Espacio no
   dispara GO con el diálogo abierto; y **el `learn_poll` se congela en 8 al cerrar** (armado→8, tras
   cerrar→8, 2 s después→8), que es la prueba del desarmado.
+- **PLAN 3 (inspector agrupado + choke group) EJECUTADO**, 7 tasks TDD, 8 commits (`7f79b38`…`dbe77be`):
+  `choke_groups.mjs` puro (6 casos); `inspectorSections` en `layout.mjs` con `clampInspectorSections`
+  (4 casos); `inspector.js` repartido en `IdentityFields`/`TimingFields`/`BehaviorFields` + componente
+  `Section`; orden **Identity → ‹tipo› → Timing → Behavior → Buttons** (la sección del tipo sube al
+  segundo puesto y Buttons baja al último); `ChokeField` con desplegable None + grupos usados + "New
+  group (n)"; `tab_basics` borrado de `strings.json`.
+- **El gap-check del plan 3 cazó tres cosas antes de escribir código**: (a) `Section` definido dentro de
+  `Inspector` habría tenido identidad nueva en cada dibujo y preact habría remontado el subárbol
+  `<details>` entero **perdiendo el foco mientras escribes** — va a ámbito de módulo; (b) el plan ponía
+  Buttons la primera, contra la tabla del spec; (c) el evento `toggle` de `<details>` no tiene
+  precedente en el codebase y un fallo silencioso ahí significaría que el plegado nunca se guarda — se
+  usa `onClick` en el `summary` con `preventDefault` y estado controlado por props.
+- **Fallo de proceso propio**: se commiteó `eadca3f` sin comprobar la suite (verificación y commit en el
+  mismo comando). Había un caso rojo real — el round-trip preexistente de `layout.test.mjs` comparaba
+  contra un literal sin el campo nuevo. Corregido en `c55b297`.
+- **Verificación plan 3**: suite UI **145/145 en 20 archivos**. `probe_inspector_groups.py` **PROBE OK a
+  la primera**, con la comprobación de orden en positivo (`["identity","audio","timing","behavior"]`,
+  posible porque la primera cue del fixture es `c1` tipo audio y no grupo). **Smoke en vivo 4/4**: orden
+  y estado inicial correctos; **el foco se mantiene tras un repintado del motor dentro de una sección**
+  (prueba del `Section` a ámbito de módulo); el plegado de Behavior llega a `localStorage`; choke
+  ofrece `None, New group (1)`.
 - **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`); show vacío, solo
   el bus `Main`, cero triggers: la cue, el bus y el trigger de las pruebas se deshicieron.
 
