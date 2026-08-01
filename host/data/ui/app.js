@@ -25,6 +25,7 @@ import { iconForCue, ICONS } from "/cue_icons.mjs";
 import { obsTargetLabel } from "/obs_fields.mjs";
 import { classifyKey } from "/key_gate.mjs";
 import { anyModalOpen } from "/modal_stack.mjs";
+import { Modal } from "/modal.js";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -343,7 +344,7 @@ function Toolbar({ st }) {
 function RenumberModal() {
   if (!uiState.renumberOpen) return null;
   let start = 1, step = 1;
-  return html`<div class="modal-backdrop"><div class="modal">
+  return html`<${Modal} id="renumber" onClose=${() => setRenumberOpen(false)} closeOnBackdrop=${true}>
     <p>${S.renumber}</p>
     <label>${S.renumber_start}<input type="number" defaultValue="1"
       onChange=${(e) => (start = parseInt(e.target.value, 10) || 1)} /></label>
@@ -353,7 +354,7 @@ function RenumberModal() {
       <button onClick=${() => { setRenumberOpen(false); postCmd("renumber", { start, step }); }}>OK</button>
       <button onClick=${() => setRenumberOpen(false)}>${S.cancel}</button>
     </div>
-  </div></div>`;
+  <//>`;
 }
 
 function showDisplayName(st) {
@@ -383,19 +384,17 @@ function ConfirmModal({ st }) {
   if (!st.confirm) return null;
   const { message, action, saveButton, discardButton, saveAs } = st.confirm;   // saveButton: false hides Save
   const close = () => store.setConfirm(null);
-  return html`<div class="modal-backdrop">
-    <div class="modal">
-      <p>${message}</p>
-      <div class="modal-buttons">
-        ${saveButton !== false ? html`<button onClick=${async () => {
-          const r = await saveShow(saveAs ? { save_as: true } : {});
-          if (r.ok) { close(); action(false); }
-        }}>${S.save_and_continue}</button>` : null}
-        ${discardButton !== false ? html`<button onClick=${() => { close(); action(true); }}>${S.discard}</button>` : null}
-        <button onClick=${close}>${S.cancel}</button>
-      </div>
+  return html`<${Modal} id="confirm" onClose=${close} closeOnBackdrop=${false}>
+    <p>${message}</p>
+    <div class="modal-buttons">
+      ${saveButton !== false ? html`<button onClick=${async () => {
+        const r = await saveShow(saveAs ? { save_as: true } : {});
+        if (r.ok) { close(); action(false); }
+      }}>${S.save_and_continue}</button>` : null}
+      ${discardButton !== false ? html`<button onClick=${() => { close(); action(true); }}>${S.discard}</button>` : null}
+      <button onClick=${close}>${S.cancel}</button>
     </div>
-  </div>`;
+  <//>`;
 }
 
 function Transport({ st }) {
