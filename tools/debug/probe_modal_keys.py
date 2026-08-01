@@ -30,6 +30,13 @@ def main():
         send(ws, "Runtime.enable")
         send(ws, "Network.enable")
         send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
+        # Chrome is launched with the URL, so the first load happens before
+        # cacheDisabled is in effect -- and the profile directory is shared
+        # between runs. Without this reload the probe can run against cached
+        # modules and fail for the wrong reason.
+        send(ws, "Page.enable")
+        send(ws, "Page.reload", {"ignoreCache": True})
+        time.sleep(1.5)
         # Wait for the element the first check needs, not just for the panel:
         # a bare wait that falls through leaves the failure to surface later
         # as a misleading "not found".
