@@ -175,6 +175,38 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
+- [ ] **Slice de UX — 6 planes, 1 EJECUTADO (s78)**. Spec único
+  `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
+  just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`);
+  pendientes **2** diálogo de configuración (depende del 1), **3** inspector agrupado + choke group,
+  **4** color (comando de grupo en core/host + render + estados + playhead), **5** errores con severidad
+  + pestaña Log, **6** foco, teclado del `Dropdown`, migración de los `<select>` y consistencia (depende
+  del 3). Los TODO de abajo son el detalle de lo que cubre el spec
+- [ ] **Bug preexistente: `RenumberModal` renumera desde 1 en silencio** (encontrado s78, no arreglado).
+  `start` y `step` son variables de la función y se reinicializan en cada render, mientras los `<input>`
+  conservan lo tecleado por ser no controlados (`defaultValue`). Si el panel repinta entre teclear y
+  pulsar OK — y repinta con cada evento del motor — el renumerado ignora lo escrito
+- [ ] **Revisión de UX: inspector sobrecargado + diálogo de configuración global** (petición s78):
+  (a) el inspector acumula demasiados campos por cue y puede resultar confuso; revisar agrupación,
+  progresividad y jerarquía. (b) Sacar la configuración global del panel inferior a un diálogo de
+  preferencias propio: hoy 6 de las 10 pestañas de `resolveBottomTab` (`layout.mjs:59`) no dependen de
+  la cue seleccionada (buses, control/triggers, feedback, osc, midi, http) y compiten con el inspector
+  por el mismo espacio, mientras el puerto de red vive aparte en `NetworkModal` (`app.js:433`).
+  **Criterio de corte = alcance, no tema**: al diálogo va la *definición* de los objetos globales
+  (crear/editar buses y destinos osc/midi/http, triggers, feedback, red); en el inspector se queda la
+  *asignación* por cue (a qué buses manda con sus crosspoints, qué destino usa la cue de integración),
+  y lo mismo para cualquier otra opción con esa doble faceta. El panel inferior quedaría solo para lo
+  contextual a la cue (inspector, timeline, waveform, warp). Sin plan ni código: abrir con brainstorming
+- [ ] **UI: paleta de 6 colores de cue + personalizado** (petición s78): hoy el color de cue es solo un
+  `<input type="color">` pelado en el inspector (`inspector.js:72`), sin presets — colorear varias cues
+  igual obliga a acertar el hex a mano. Ofrecer 6 muestras predefinidas (elección rápida y consistente)
+  manteniendo el personalizado como opción. El modelo no cambia: `cue.color` sigue siendo el entero que
+  ya pintan la banda/tinte de fila (`app.js:545`) y el action button (`action_buttons.js:103`).
+  Definir de paso qué muestra representa "sin color" (`color = 0`), que hoy el picker no permite elegir.
+  Además, **el color mostrado no es el elegido: se ven oscuros** (reporte del usuario, s78). Sospecha a
+  verificar antes de tocar nada: la fila pinta el color con alfa `40` sobre fondo oscuro
+  (`app.js:548`, `background:${color}40`), mientras la banda (`app.js:583`) y el action button
+  (`--ab-tint`, `styles.css:248`) van a color pleno. Diagnosticar con `superpowers:systematic-debugging`
 - [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7). **Salida OSC HECHA s72**; **ENTRADA
   MIDI+OSC HECHA s73** (modelo unificado `TriggerBinding{source,action}`; smoke OSC OK, MIDI-in real sin probar);
   **SALIDA MIDI + feedback HECHOS s74** (cue-type `midi` + `MidiDestination` + encoder + seam `MidiSender`;
@@ -225,6 +257,73 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-01 — Sesión 78: auditoría de UX + slice de UX (spec único, plan 1 de 6 EJECUTADO)
+
+Auditoría de UI pedida por el usuario, decisión de arreglarlo todo en un slice, y ejecución del primer
+plan. Spec y planes en `docs/superpowers/` (gitignored).
+
+- **Auditoría (solo lectura sobre `host/data/ui`)**: 10 hallazgos en 3 grupos. A1 atajos globales activos
+  con modal abierto; A2 controles de fila ocultos hasta el hover; A3 errores en el mismo toast efímero
+  que los avisos; B1 cero estilos de foco y cero ARIA; B2 dos sistemas de desplegable conviviendo; B3
+  jerga sin traducir en `retrigger`/`group_mode`; B4 glifos de texto donde el resto usa SVG; B5
+  atenuación por opacidad sin medir; C1 edición en línea sin pista visual; C2 `choke_group` como entero
+  desnudo; C3 inspector plano de ~15 campos.
+- **Decisiones del usuario**: (1) arreglarlo todo, incluido C3, unificado con los dos TODO de UX abiertos
+  ese mismo día, en **un solo slice**; (2) diálogo de configuración = **modal con nav lateral**, con la
+  navegación partida en bloques **Show** (se guarda en el `.spectra`) y **Application** (`AppSettings`);
+  (3) el **Log NO va en el modal** (propuesta suya, retirada tras exponer que el modal es bloqueante y
+  con A1 además desarma el teclado): queda como pestaña del sidebar; (4) inspector en **5 grupos**
+  (Identity, ‹tipo›, Timing, Behavior, Buttons) con la sección del tipo en segundo lugar; (5) paleta de
+  **6 colores** + None + Custom, sin subir a 8 por accesibilidad porque Custom ya cubre el caso; (6) el
+  color pinta **la fila entera** (referencia Reaper), no un velo; (7) selección múltiple **fuera** del
+  slice.
+- **Regla de superficies fijada**: sidebar = qué está pasando (Lists, Active Cues, Log); panel inferior =
+  la cue seleccionada (inspector, timeline, waveform, warp); modal = ajustes que persisten.
+- **Consultado en la doc de QLab 5** (no de memoria): el estado no vive en el fondo de la fila — playhead
+  = triángulo en el borde, reproducción = barra de progreso (verde/amarillo), problemas = columna de
+  estado con iconos; 20 colores (8+12) ampliados por deficiencia de visión del color; segundo color al
+  arrancar (descartado aquí). Se adopta la separación: fondo para el usuario, estados a una **columna de
+  estado** nueva.
+- **Spec único** `2026-08-01-spectra-ux-slice-design.md`, 12 secciones, 8 fases, con **dos gap-checks**
+  que añadieron: comando de color de grupo en core/host (colorear N hijos con `edit_cue` daría N
+  entradas de undo); el teclado del `Dropdown` como **requisito previo** a migrar los `<select>` (si no,
+  se sustituyen controles accesibles por otros que no lo son); filtrado de `cue_progress`/`bus_level` en
+  el Log; enganche del Log en `onEvent` (no en `applyEvent`); sello de hora en cliente; contraste también
+  en Action Buttons; zebra solo para cues sin color; `Application` vacío visto desde LAN; y **aplicar el
+  color por propiedad `--cue-color`, no por `background` en línea** (un estilo en línea gana a las clases:
+  es la razón por la que hoy el playhead descarta el color).
+- **Bugs preexistentes encontrados por los gap-checks**: (a) **cerrar un desplegable con Escape disparaba
+  `panic`** — `dropdown.js` escuchaba en captura sin detener la propagación y el manejador global lo
+  recibía después; (b) Espacio nunca podía activar un botón enfocado (`preventDefault` + `go`
+  incondicional); (c) `RenumberModal` reinicializa `start`/`step` en cada render mientras los inputs no
+  controlados conservan lo tecleado → renumerado desde 1 en silencio si el panel repinta (anotado en TODO,
+  no arreglado).
+- **Ejecución troceada en 6 planes**, uno por fase, escritos **just-in-time**: un plan lleva rutas con
+  número de línea y código exacto, y escribir cinco contra un árbol que van a modificar los anteriores
+  fabrica referencias muertas. Dependencias reales: 2 depende de 1, 6 depende de 3.
+- **PLAN 1 (teclado y modales) EJECUTADO**, 9 tasks TDD, 8 commits (`86c0ad8`…`f19ef6c`): módulos puros
+  `key_gate.mjs` (5 casos) y `modal_stack.mjs` (4 casos); componente `modal.js` compartido con backdrop,
+  trampa de foco, Escape y restitución; los 3 diálogos migrados (ya no queda ningún `modal-backdrop` en
+  `app.js`); el manejador global consulta en vez de decidir.
+- **El gap-check del plan cazó un bug antes de escribirlo**: el `ref` inline de `Modal` se reinvoca en
+  cada repintado (preact llama al viejo con null y al nuevo con el elemento cuando cambia la identidad),
+  lo que habría desregistrado el diálogo y devuelto el foco al primer control en cada evento del motor.
+  Resuelto con callbacks estables cacheados por `id`.
+- **La sonda CDP pasaba por vacío y se corrigió**: los `KeyboardEvent` sintéticos no llevaban `code`, y
+  `app.js` decide con `e.code` — ni `panic` ni `go` se habrían disparado nunca. Verificado que la sonda
+  **falla** contra el código sin arreglar (`Escape on a dropdown fired panic: ["panic"]`) y pasa con él.
+- **Verificación**: suite UI **130/130 en 18 archivos** (baseline 121/16). Sonda offline `PROBE OK`.
+  **Smoke en vivo en el CEF de OBS, 5/5 concluyentes**: Escape sobre desplegable abierto cierra sin
+  postear nada; el foco entra en el diálogo; **el foco se mantiene en el último campo tras un repintado
+  real del motor** (índice 1 → 1, la prueba del `ref` estable); Escape cierra y devuelve el foco al botón
+  que abrió; Espacio sin diálogo sigue disparando `go`. Las dos primeras versiones del smoke daban falsos
+  verdes (show vacío sin desplegables; inputs con HTML idéntico que no distinguían primero de último).
+- **Despliegue**: 7 archivos de UI copiados, hashes repo/instalado verificados; backups de `app.js` y
+  `dropdown.js` **archivados** en `.archive/deploy-backups/2026-08-01-ui/`. Sin recompilar: el plan no
+  toca C++.
+- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`); el show sigue
+  vacío, la cue de prueba se deshizo.
 
 ### 2026-07-31 — Sesión 77: auditoría de estado del proyecto — SIN DEUDA OCULTA; README actualizado
 
