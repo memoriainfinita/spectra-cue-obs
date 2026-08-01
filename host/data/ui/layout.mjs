@@ -7,6 +7,10 @@ export const LAYOUT_DEFAULTS = {
   buttonsWidth: 360, buttonsHidden: false,
   sidebarWidth: 240, sidebarHidden: false,
   waveformStereo: false,
+  // Which inspector sections are open. Behavior starts collapsed: it holds the
+  // fields you set once and forget. Persisted, or collapsing it would be undone
+  // by the next repaint.
+  inspectorSections: { identity: true, type: true, timing: true, behavior: false, buttons: true },
 };
 
 const BOTTOM_MIN = 120, BOTTOM_MAX = 500;
@@ -31,6 +35,16 @@ export function clampBottomHeight(h) {
   return Math.max(BOTTOM_MIN, Math.min(BOTTOM_MAX, v));
 }
 
+// Only known sections survive, and only as booleans: the value comes from
+// localStorage, which anything can write.
+export function clampInspectorSections(o) {
+  const src = o && typeof o === "object" ? o : {};
+  const out = {};
+  for (const [k, def] of Object.entries(LAYOUT_DEFAULTS.inspectorSections))
+    out[k] = typeof src[k] === "boolean" ? src[k] : def;
+  return out;
+}
+
 export function parseLayout(raw) {
   let o = {};
   if (raw) { try { o = JSON.parse(raw) || {}; } catch { o = {}; } }
@@ -42,6 +56,7 @@ export function parseLayout(raw) {
     sidebarWidth: clampSidebarWidth(o.sidebarWidth),
     sidebarHidden: o.sidebarHidden === true,
     waveformStereo: o.waveformStereo === true,
+    inspectorSections: clampInspectorSections(o.inspectorSections),
   };
 }
 
@@ -51,6 +66,7 @@ export function serializeLayout(l) {
     buttonsWidth: l.buttonsWidth, buttonsHidden: l.buttonsHidden,
     sidebarWidth: l.sidebarWidth, sidebarHidden: l.sidebarHidden,
     waveformStereo: l.waveformStereo,
+    inspectorSections: l.inspectorSections,
   });
 }
 

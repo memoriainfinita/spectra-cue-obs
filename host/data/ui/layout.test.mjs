@@ -80,3 +80,33 @@ test("resolveBottomTab: las pestañas de configuración ya no viven aquí", () =
   for (const tab of ["buses", "osc", "http", "midi", "feedback", "control"])
     assert.equal(resolveBottomTab(tab, false, false, false), "inspector");
 });
+test("parseLayout: secciones del inspector por defecto, behavior plegado", () => {
+  const l = parseLayout(null);
+  assert.deepEqual(l.inspectorSections,
+    { identity: true, type: true, timing: true, behavior: false, buttons: true });
+});
+
+test("parseLayout: respeta las secciones guardadas y descarta claves desconocidas", () => {
+  const raw = JSON.stringify({ inspectorSections: { timing: false, behavior: true, nope: true } });
+  const l = parseLayout(raw);
+  assert.equal(l.inspectorSections.timing, false);
+  assert.equal(l.inspectorSections.behavior, true);
+  assert.equal(l.inspectorSections.identity, true);   // ausente -> default
+  assert.equal("nope" in l.inspectorSections, false);
+});
+
+test("parseLayout: un valor no booleano cae al default de esa sección", () => {
+  const raw = JSON.stringify({ inspectorSections: { timing: "yes", behavior: 1 } });
+  const l = parseLayout(raw);
+  assert.equal(l.inspectorSections.timing, true);
+  assert.equal(l.inspectorSections.behavior, false);
+});
+
+test("serializeLayout: las secciones sobreviven al round-trip", () => {
+  const l = parseLayout(null);
+  l.inspectorSections.behavior = true;
+  l.inspectorSections.timing = false;
+  const back = parseLayout(serializeLayout(l));
+  assert.equal(back.inspectorSections.behavior, true);
+  assert.equal(back.inspectorSections.timing, false);
+});
