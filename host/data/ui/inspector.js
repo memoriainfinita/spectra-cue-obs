@@ -61,7 +61,24 @@ function TimeField({ id, valueMs, onCommit }) {
     onCommit=${(v) => onCommit(parseTime(v))} />`;
 }
 
-function BasicsTab({ cue }) {
+// Module scope on purpose: a component defined inside a render function gets a
+// new identity on every draw, and preact would unmount and remount the whole
+// <details> subtree each time -- losing focus mid-typing in any field inside.
+//
+// The open state is driven entirely from props: the summary click is cancelled
+// and the toggle reported instead. The native <details> toggle event would be
+// the obvious route, but nothing else in this codebase relies on preact
+// lower-casing an on* prop into a non-bubbling listener, and a silent miss there
+// would mean the collapsed state simply never persists.
+function Section({ id, title, open, onToggle, children }) {
+  const isOpen = open !== false;
+  return html`<details open=${isOpen}>
+    <summary onClick=${(e) => { e.preventDefault(); onToggle && onToggle(id, !isOpen); }}>
+      ${title}</summary>${children}
+  </details>`;
+}
+
+function IdentityFields({ cue }) {
   return html`<div class="insp-fields">
     <label>${S.f_number}<${Field} id=${cue.id + ":number"} value=${cue.number}
       onCommit=${(v) => commit(cue, { number: v })} /></label>
@@ -72,6 +89,12 @@ function BasicsTab({ cue }) {
     <label>${S.f_color}<input type="color" key=${cue.id + ":color:" + cue.color}
       value=${"#" + (cue.color || 0).toString(16).padStart(6, "0")}
       onChange=${(e) => commit(cue, { color: parseInt(e.target.value.slice(1), 16) })} /></label>
+  </div>`;
+}
+
+function TimingFields({ cue }) {
+  const showFades = (!cue.group_mode || cue.group_mode === "none") && cue.type !== "control";
+  return html`<div class="insp-fields">
     <label>${S.f_prewait}<${TimeField} id=${cue.id + ":pre"}
       valueMs=${cue.pre_wait_ms}
       onCommit=${(ms) => commit(cue, { pre_wait_ms: ms == null ? 0 : ms })} /></label>
@@ -85,7 +108,7 @@ function BasicsTab({ cue }) {
     <label>${S.f_postwait}<${TimeField} id=${cue.id + ":post"}
       valueMs=${cue.post_wait_ms}
       onCommit=${(ms) => commit(cue, { post_wait_ms: ms == null ? 0 : ms })} /></label>
-    ${(!cue.group_mode || cue.group_mode === "none") && cue.type !== "control" ? html`
+    ${showFades ? html`
       <label>${S.f_fade_in}<${TimeField} id=${cue.id + ":fin"}
         valueMs=${cue.fade_in ? cue.fade_in.duration_ms : null}
         onCommit=${(ms) => {
@@ -116,6 +139,11 @@ function BasicsTab({ cue }) {
           value=${cue.fade_out.curve?.shape || "linear"} options=${curveOptions()}
           onChange=${(shape) => postCmd("edit_cue", { cue: { ...cue,
             fade_out: { duration_ms: cue.fade_out.duration_ms, curve: shape } } })} /></label>` : null}` : null}
+  </div>`;
+}
+
+function BehaviorFields({ cue, st }) {
+  return html`<div class="insp-fields">
     <label>${S.f_next}<select value=${cue.next_action}
       onChange=${(e) => commit(cue, { next_action: e.target.value })}>
       ${["do_nothing", "trigger_after_postwait", "trigger_after_end"].map((v) =>
@@ -127,9 +155,7 @@ function BasicsTab({ cue }) {
     </select></label>
     <label>${S.f_armed}<input type="checkbox" checked=${cue.armed !== false}
       onChange=${(e) => commit(cue, { armed: e.target.checked })} /></label>
-    <label>${S.f_choke_group}<${Field} id=${cue.id + ":choke"} type="number"
-      value=${cue.choke_group || 0} extra=${{ min: 0 }}
-      onCommit=${(v) => commit(cue, { choke_group: Math.max(0, Math.floor(num(v, 0))) })} /></label>
+    <${ChokeField} cue=${cue} st=${st} />
     ${cue.group_mode && cue.group_mode !== "none" ? html`<label>${S.f_group_mode}
       <select value=${cue.group_mode}
         onChange=${(e) => commit(cue, { group_mode: e.target.value })}>
@@ -426,7 +452,7 @@ function MediaOutField({ cue, st }) {
     }} /></label>`;
 }
 
-export function Inspector({ st, store, abSelected }) {
+export function Inspector({ st, store, abSelected, sections, onToggleSection }) {
   let cue = null, slot = null;
   if (abSelected && st.show) {
     const set = activeSet(st.show, st.activeSetId);
@@ -441,8 +467,7 @@ export function Inspector({ st, store, abSelected }) {
   if (!cue) return html`<div class="inspector empty">${S.no_selection}</div>`;
   const desc = st.descriptors[cue.type];
   const isGroup = cue.group_mode && cue.group_mode !== "none";
-  const abSection = slot ? html`<details open class="insp-ab"><summary>${S.panel_buttons}</summary>
-    <div class="insp-fields">
+  const abSection = slot ? html`<div class="insp-fields insp-ab">
       <div>${slot.cue_ref ? (S.btn_ref || "Reference") : (S.btn_owned || "Owned")}</div>
       <label>${S.btn_key}<input class="ab-key-capture" value=${slot.key || ""} readonly
         onKeyDown=${(e) => {
@@ -451,13 +476,15 @@ export function Inspector({ st, store, abSelected }) {
           postCmd("set_button", { action: "set_key", page: slot.page, row: slot.row, col: slot.col, key: e.key });
         }} /></label>
       <button onClick=${() => postCmd("set_button", { action: "remove", page: slot.page, row: slot.row, col: slot.col })}>${S.btn_remove}</button>
-    </div></details>` : null;
+    </div>` : null;
+  const open = sections || {};
   return html`<div class="inspector">
     <div class="insp-header">${cue.number} · ${cue.name || cue.type}</div>
-    ${abSection}
-    <details open><summary>${S.tab_basics}</summary>
-      <${BasicsTab} cue=${cue} /></details>
-    ${!isGroup && desc ? html`<details open><summary>${cue.type}</summary>
+    <${Section} id="identity" title=${S.insp_identity}
+      open=${open.identity} onToggle=${onToggleSection}>
+      <${IdentityFields} cue=${cue} /><//>
+    ${!isGroup && desc ? html`<${Section} id="type" title=${cue.type}
+      open=${open.type} onToggle=${onToggleSection}>
       <div class="insp-fields">
         ${desc.properties.filter((p) => propVisible(cue, p)).map((p) =>
           html`<${TypeField} cue=${cue} prop=${p} buses=${st.show.buses || []}
@@ -466,6 +493,14 @@ export function Inspector({ st, store, abSelected }) {
           ? html`<${MediaOutField} cue=${cue} st=${st} />` : null}
         ${cue.type === "obs" ? html`<button class="obs-refresh"
           onClick=${() => store.refreshObsEnv && store.refreshObsEnv()}>${S.obs_refresh || "Refresh OBS"}</button>` : null}
-      </div></details>` : null}
+      </div><//>` : null}
+    <${Section} id="timing" title=${S.insp_timing}
+      open=${open.timing} onToggle=${onToggleSection}>
+      <${TimingFields} cue=${cue} /><//>
+    <${Section} id="behavior" title=${S.insp_behavior}
+      open=${open.behavior} onToggle=${onToggleSection}>
+      <${BehaviorFields} cue=${cue} st=${st} /><//>
+    ${slot ? html`<${Section} id="buttons" title=${S.panel_buttons}
+      open=${open.buttons} onToggle=${onToggleSection}>${abSection}<//>` : null}
   </div>`;
 }
