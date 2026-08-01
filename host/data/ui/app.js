@@ -435,27 +435,24 @@ function NetworkModal() {
   if (!uiState.networkOpen) return null;
   const close = () => setNetworkOpen(false);
   let portVal = parseInt(location.port, 10) || 4470;
-  return html`<div class="modal-backdrop"
-      onClick=${(e) => { if (e.target === e.currentTarget) close(); }}>
-    <div class="modal">
-      <p>${S.network_title}</p>
-      <div class="net-hint">${S.network_hint}</div>
-      <div class="net-urls">
-        ${LAN_URLS.map((u) => html`<div class="net-url-row">
-          <span class="net-url">${u}</span>
-          <button onClick=${() => copyUrl(u)}>${uiState.netCopied === u ? S.copied : S.copy}</button>
-        </div>`)}
-      </div>
-      ${IS_LOCAL ? html`<div class="net-port">
-        <label>${S.network_port}
-          <input type="number" min="1" max="65535" defaultValue=${portVal}
-            onChange=${(e) => (portVal = parseInt(e.target.value, 10) || 0)} /></label>
-        <button onClick=${() => saveNetworkPort(portVal)}>${S.save_show}</button>
-        ${uiState.netPortMsg ? html`<span class="net-hint">${uiState.netPortMsg}</span>` : null}
-      </div>` : null}
-      <div class="modal-buttons"><button onClick=${close}>${S.close}</button></div>
+  return html`<${Modal} id="network" onClose=${close} closeOnBackdrop=${true}>
+    <p>${S.network_title}</p>
+    <div class="net-hint">${S.network_hint}</div>
+    <div class="net-urls">
+      ${LAN_URLS.map((u) => html`<div class="net-url-row">
+        <span class="net-url">${u}</span>
+        <button onClick=${() => copyUrl(u)}>${uiState.netCopied === u ? S.copied : S.copy}</button>
+      </div>`)}
     </div>
-  </div>`;
+    ${IS_LOCAL ? html`<div class="net-port">
+      <label>${S.network_port}
+        <input type="number" min="1" max="65535" defaultValue=${portVal}
+          onChange=${(e) => (portVal = parseInt(e.target.value, 10) || 0)} /></label>
+      <button onClick=${() => saveNetworkPort(portVal)}>${S.save_show}</button>
+      ${uiState.netPortMsg ? html`<span class="net-hint">${uiState.netPortMsg}</span>` : null}
+    </div>` : null}
+    <div class="modal-buttons"><button onClick=${close}>${S.close}</button></div>
+  <//>`;
 }
 
 // Double-click-to-edit cell. Shows `display`; editing swaps in a text input
