@@ -175,10 +175,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
-- [ ] **Slice de UX — 6 planes, 1 EJECUTADO (s78)**. Spec único
+- [ ] **Slice de UX — 6 planes, 2 EJECUTADOS (s78)**. Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
-  just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`);
-  pendientes **2** diálogo de configuración (depende del 1), **3** inspector agrupado + choke group,
+  just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
+  **2 diálogo de configuración HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-settings-dialog.md`);
+  pendientes **3** inspector agrupado + choke group,
   **4** color (comando de grupo en core/host + render + estados + playhead), **5** errores con severidad
   + pestaña Log, **6** foco, teclado del `Dropdown`, migración de los `<select>` y consistencia (depende
   del 3). Los TODO de abajo son el detalle de lo que cubre el spec
@@ -322,8 +323,29 @@ plan. Spec y planes en `docs/superpowers/` (gitignored).
 - **Despliegue**: 7 archivos de UI copiados, hashes repo/instalado verificados; backups de `app.js` y
   `dropdown.js` **archivados** en `.archive/deploy-backups/2026-08-01-ui/`. Sin recompilar: el plan no
   toca C++.
-- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`); el show sigue
-  vacío, la cue de prueba se deshizo.
+- **PLAN 2 (diálogo de configuración) EJECUTADO**, 8 tasks TDD, 8 commits (`f538afe`…`676bc15`):
+  `settings_nav.mjs` puro (5 casos) con el reparto Show/Application; `settings.js` con navegación
+  lateral que **reutiliza los seis paneles sin tocarlos**; `Modal` gana `className` para el diálogo
+  ancho; `resolveBottomTab` pierde las seis ramas globales; `NetworkModal` eliminado y su contenido
+  convertido en la sección Network del bloque Application; botón Settings en el transporte.
+- **El gap-check del plan 2 cazó dos cosas**: (a) cerrar el diálogo dejaba el **Learn corriendo** —
+  `startLearn` (`app.js`) mantiene un poll de 120 ms que solo para al capturar, así que un Learn
+  abandonado habría reescrito un binding con el diálogo cerrado; resuelto desarmando en
+  `setSettingsOpen(false)`. (b) `.set-body` debe ser contenedor flex en columna: los paneles fueron
+  escritos como hijos de `.bottom-panel` y `.bus-panel` es `flex:1; min-height:0; overflow-y:auto`.
+- **Trampa de caché en las sondas, corregida en las dos**: Chrome se lanza con la URL, así que la
+  primera carga ocurre **antes** de que `setCacheDisabled` tenga efecto, y `cdp_profile` se comparte
+  entre ejecuciones. La sonda del plan 2 falló por eso con un mensaje engañoso ("no Settings button")
+  cuando en realidad servía un `strings.json` cacheado. Ambas sondas hacen ahora
+  `Page.reload{ignoreCache:true}` tras conectar.
+- **Verificación plan 2**: suite UI **135/135 en 19 archivos**. `probe_settings.py` y
+  `probe_modal_keys.py` en `PROBE OK`. **Smoke en vivo 7/7**: panel inferior solo con lo contextual;
+  diálogo con ambos bloques y 7 secciones; las 6 secciones de Show pintan; alta real de un bus desde el
+  diálogo (1→2 filas); sección Network con URLs y puerto; Escape cierra y devuelve el foco; Espacio no
+  dispara GO con el diálogo abierto; y **el `learn_poll` se congela en 8 al cerrar** (armado→8, tras
+  cerrar→8, 2 s después→8), que es la prueba del desarmado.
+- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`); show vacío, solo
+  el bus `Main`, cero triggers: la cue, el bus y el trigger de las pruebas se deshicieron.
 
 ### 2026-07-31 — Sesión 77: auditoría de estado del proyecto — SIN DEUDA OCULTA; README actualizado
 
