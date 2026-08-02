@@ -128,7 +128,7 @@ def main():
         out["errors"] = ev(ws, "window.__errs")
         out["PASS"] = (
             out["sidebar_in_mainrow"]
-            and out["tab_labels"] == ["Lists & Sets", "Active Cues"]
+            and out["tab_labels"] == ["Lists & Sets", "Active Cues", "Log"]
             and out["section_labels"] == ["Cue Lists", "Button Sets"]
             and out["rows_initial"] == ["Main"]
             and out["active_initial"] == "Main"

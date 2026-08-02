@@ -777,7 +777,8 @@ function App({ st }) {
         <div class="sidebar-col">
           <${Sidebar} st=${st} tab=${uiState.sidebarTab} setTab=${setSidebarTab}
             editingListId=${uiState.editingListId} setEditingListId=${setEditingListId}
-            editingSetId=${uiState.editingSetId} setEditingSetId=${setEditingSetId} />
+            editingSetId=${uiState.editingSetId} setEditingSetId=${setEditingSetId}
+            onClearLog=${() => store.clearLog()} />
         </div>`}
     </div>
     ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}

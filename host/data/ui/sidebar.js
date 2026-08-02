@@ -4,6 +4,8 @@ import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
 import { flattenActive } from "/active_cues.mjs";
 import { formatMs } from "/timefmt.mjs";
+import { clockLabel } from "/log_buffer.mjs";
+import { findCue } from "/dnd_drop.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -186,8 +188,42 @@ export function ActiveCuesPanel({ st }) {
   </div>`;
 }
 
+// findCue only walks the cue lists, so a cue that lives inside a button set
+// falls back to its raw id. Better a raw id than a blank line.
+function cueLabel(show, cueId) {
+  if (!cueId) return "";
+  // findCue walks show.lists unguarded, and a render that throws tears the whole
+  // root down through the error boundary.
+  const c = show && show.lists ? findCue(show, cueId) : null;
+  return c ? `${c.number} ${c.name}` : cueId;
+}
+
+function LogRow({ e, show }) {
+  const what = [cueLabel(show, e.cueId), e.message].filter(Boolean).join(" — ");
+  return html`<div class=${"log-row " + e.severity}>
+    <span class="log-time">${clockLabel(e.at)}</span>
+    <span class="log-type">${S["log_" + e.type] || e.type}</span>
+    <span class="log-what" title=${what}>${what}</span>
+  </div>`;
+}
+
+export function LogPanel({ st, onClear }) {
+  const log = st.log || [];
+  // Newest first, and no autoscroll: the operator is reading the thing that
+  // just went wrong, not chasing the bottom of a list.
+  const rows = log.slice().reverse();
+  return html`<div class="sidebar-body log-body">
+    <div class="log-header">
+      <button disabled=${!log.length} onClick=${onClear}>${S.log_clear}</button>
+    </div>
+    ${rows.length
+      ? rows.map((e) => html`<${LogRow} key=${e.id} e=${e} show=${st.show} />`)
+      : html`<div class="sidebar-empty">${S.log_none}</div>`}
+  </div>`;
+}
+
 export function Sidebar({ st, tab, setTab, editingListId, setEditingListId,
-                          editingSetId, setEditingSetId }) {
+                          editingSetId, setEditingSetId, onClearLog }) {
   const lists = (st.show && st.show.lists) || [];
   const sets = (st.show && st.show.button_sets) || [];
   const removable = lists.length > 1;
@@ -197,9 +233,13 @@ export function Sidebar({ st, tab, setTab, editingListId, setEditingListId,
         onClick=${() => setTab("lists")}>${S.tab_lists}</button>
       <button class=${tab === "active" ? "active" : ""}
         onClick=${() => setTab("active")}>${S.tab_active}</button>
+      <button class=${tab === "log" ? "active" : ""}
+        onClick=${() => setTab("log")}>${S.tab_log}</button>
     </div>
     ${tab === "active"
       ? html`<${ActiveCuesPanel} st=${st} />`
+      : tab === "log"
+      ? html`<${LogPanel} st=${st} onClear=${onClearLog} />`
       : html`<div class="sidebar-body">
           <div class="sidebar-section-label">${S.section_cue_lists}</div>
           ${lists.map((l, i) => html`<${ListRow}
