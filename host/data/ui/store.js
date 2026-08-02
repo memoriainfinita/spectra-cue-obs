@@ -2,9 +2,11 @@
 // Single store: snapshot + events applied on top. No show logic here — the
 // core is the single source of truth; this only mirrors it.
 import { getObsEnvironment } from "/api.js";
+import { logEntry, pushLog } from "/log_buffer.mjs";
 
 export function createStore() {
   let noticeTimer = null;
+  let logSeq = 0;   // render key: the buffer drops entries from the front
   let state = {
     connected: false,
     show: null,               // show-file schema (lists[].cues[] tree)
@@ -27,6 +29,7 @@ export function createStore() {
     obsEnv: {},               // obs cue: current OBS scenes/sources/filters/hotkeys (edit-time)
     confirm: null,            // { message, action, saveButton? } for guarded commands
     notice: null,             // { message, severity }: info self-clears, error waits
+    log: [],                  // client-only ring buffer of engine events (Log tab)
   };
   const subs = new Set();
   const notify = () => subs.forEach((fn) => fn(state));
@@ -54,6 +57,16 @@ export function createStore() {
       clearTimeout(noticeTimer);
       state = { ...state, notice: null }; notify();
     },
+    // Fed from app.js onEvent, NOT from applyEvent: applyEvent never sees
+    // show_loaded/show_edited, and the events buffered during a resync reach it
+    // out of order.
+    appendLog(ev) {
+      const entry = logEntry(ev, Date.now());
+      if (!entry) return;   // high-rate event: no state change, no repaint
+      entry.id = ++logSeq;
+      state = { ...state, log: pushLog(state.log, entry) }; notify();
+    },
+    clearLog() { state = { ...state, log: [] }; notify(); },
     toggleCollapsed(id) {
       const collapsed = new Set(state.collapsed);
       collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);

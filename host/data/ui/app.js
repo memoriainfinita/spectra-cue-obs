@@ -890,6 +890,8 @@ async function resync() {
 }
 
 function onEvent(ev) {
+  store.appendLog(ev);   // before the early returns below: those two types are
+                         // exactly what applyEvent never gets to see.
   if (ev.type === "show_loaded" || ev.type === "show_edited") { resync(); return; }
   if (pendingEvents) { pendingEvents.push(ev); return; }
   store.applyEvent(ev);
