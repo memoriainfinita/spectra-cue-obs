@@ -313,9 +313,9 @@ Plan `docs/superpowers/plans/2026-08-01-spectra-ux-cue-color.md`, 11 tasks TDD, 
 - **Despliegue**: dll RelWithDebInfo (literal `color_cue` verificado en el binario) + 7 archivos de UI,
   los 8 con hash repo/instalado idéntico. Backups de lo reemplazado **archivados** en
   `.archive/deploy-backups/2026-08-01-color/`.
-- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`) con un show de
-  pruebas en memoria (un grupo con 2 hijos + 3 cues, coloreadas); no está guardado, un reinicio abre
-  limpio.
+- **Nota de cierre**: OBS **cerrado limpiamente** al final de la sesión (`CloseMainWindow` +
+  `WaitForExit`, nunca `-Force`: un kill forzado lo hace arrancar en modo seguro y deshabilitar el
+  plugin). El show de pruebas (un grupo con 2 hijos + 3 cues coloreadas) era en memoria y no se guardó.
 
 ### 2026-08-01 — Sesión 78: auditoría de UX + slice de UX (spec único, plan 1 de 6 EJECUTADO)
 
