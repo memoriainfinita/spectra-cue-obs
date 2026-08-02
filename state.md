@@ -64,6 +64,10 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
   anillo de foco comprobaba `outlineWidth != 0`, y Chrome pinta su propio `:focus-visible`
   (`1px rgb(16,16,16)`), así que pasaba con y sin la regla nueva. Afirmar el **valor exacto**
   (`2px rgb(122, 167, 255)`). Lo destapó la comprobación en negativo, no la revisión del código.
+- **La comprobación en negativo también se puede engañar** (s81): `git stash` a secas guarda la sonda
+  junto al arreglo, así que corre sin la comprobación nueva y pasa. Retroceder solo el código:
+  `git checkout <sha> -- host/data/ui` si ya está commiteado, o `git stash push <ruta-del-arreglo>` si
+  no lo está.
 
 ### Sondas CDP contra el CEF VIVO de OBS (para bugs que no reproducen offline)
 
@@ -250,16 +254,20 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   virtual "loopMIDI Port" creado por el usuario (en Windows solo la GUI de loopMIDI crea puertos virtuales); notas
   MIDI reales enviadas por winmm (`midiOutShortMsg`) → `RtMidiIn`→`parse_midi`→dispatch→pause/resume del transporte
   verificado en vivo (ver History s75). **Integraciones (Plan 4/§7) = punto 7 del plan: COMPLETO.**
-- [ ] **Contraste de Active Cues bajo AA con la fila en pausa** (medido en s81 al auditar los hallazgos
-  del slice; el spec §11 solo inventarió 2 de los 6 sitios de atenuación por opacidad). `.ac-row.paused`
-  (`styles.css:397`) atenúa al 70% el contenido de la fila, y dentro `.ac-num` (`#888`, `:403`) cae a
-  **2.90:1** y `.ac-remain` (`#aaa`, `:405`) a **4.08:1** sobre `--panel`; el mínimo AA es 4.5. Son el
-  número de cue y el tiempo restante, justo lo que se lee en directo. `.ac-num` ya está en **4.44:1**
-  en reposo, sin pausa. Arreglo del mismo molde que la task 6 del plan 7: color explícito en vez de
-  opacidad, y llevar esos hex fijos al sistema de variables. Las otras tres reglas de opacidad medidas
-  (`.wf-title`, `.warp-title`, `.wf-empty`) dan 7.67, 7.67 y 5.09: **no** hace falta tocarlas
-- [ ] **Colores en hex fijo fuera del sistema de variables** (visto en s81): `.ac-num` `#888`,
-  `.ac-remain` `#aaa`, `.list-del` `#999`, `.sidebar-tabs button` `#222`/`#ccc`, `.ac-track` `#333`,
+- [x] **Contraste de Active Cues bajo AA con la fila en pausa — ARREGLADO s81** (`93e7903`). Detectado
+  al auditar los hallazgos del slice: el spec §11 solo inventarió 2 de los 6 sitios de atenuación por
+  opacidad. `.ac-row.paused` atenuaba al 70% el contenido, dejando `.ac-num` (`#888`) en **2.90:1** y
+  `.ac-remain` (`#aaa`) en **4.08:1** sobre `--panel`, con el mínimo AA en 4.5 — el número de cue y el
+  tiempo restante, lo que se lee en directo. `.ac-num` ya estaba en **4.44:1** en reposo. La pausa pasa
+  a **marcador** (barra interior de 2 px en `--paused`, variable nueva compartida con el punto de
+  estado) en vez de atenuación; `.ac-num` a `var(--dim)` (4.85:1) y el fondo de hover de `#2a2a2a` a
+  `var(--row)`, porque sobre el hex viejo `--dim` daba 4.42, otra vez marginal. Comprobación añadida a
+  `probe_consistency.py` afirmando los valores exactos, **vista fallar** contra el CSS anterior
+  (`0.7/rgb(136, 136, 136)`). Las otras tres reglas de opacidad medidas (`.wf-title`, `.warp-title`,
+  `.wf-empty`) dan 7.67, 7.67 y 5.09: no hacía falta tocarlas
+- [ ] **Colores en hex fijo fuera del sistema de variables** (visto en s81; `.ac-num` y el hover de
+  `.ac-row` ya migrados al arreglar el contraste): `.ac-remain` `#aaa`, `.list-del` `#999`,
+  `.sidebar-tabs button` `#222`/`#ccc`, `.ac-track` `#333`, `.ac-state.running` `#3a5`,
   `.warp-playpause` `#232a35`/`#3a4353`/`#cdd6e4`. No se miden contra `--panel`/`--row` ni siguen al
   tema. Cosmético mientras el tema sea único; bloquearía cualquier trabajo de tematización
 - [ ] **Selección múltiple en la lista de cues** (dejado fuera del slice de UX en s78; el spec decía
@@ -379,6 +387,15 @@ Plan `docs/superpowers/plans/2026-08-02-spectra-ux-consistency.md`, 10 tasks, 9 
   `styles.css` para las dos antes de commitear. Sin efecto en el resultado; el reparto no es limpio.
 - **Nota de cierre**: OBS **cerrado limpiamente**. Las cues de prueba se deshicieron con undo; el show
   quedó vacío y sin marca de modificado.
+- **Arreglo posterior, ya cerrando la sesión** (`93e7903`): la auditoría de los propios hallazgos —"¿has
+  anotado todo lo que requiere arreglo?"— destapó un defecto que el slice no cubría, el contraste de
+  Active Cues en pausa (ver el TODO cerrado). Se arregló, se desplegó y se verificó en el CEF vivo:
+  `opacity: 1`, barra `rgb(204,204,51)` y número en `rgb(138,143,153)`. **No se logró una fila pausada
+  real** (la cue de prueba nunca llegó a sonar pese a apuntarla al `beep.wav` instalado), así que se
+  inyectó la fila para leer los valores computados: eso verifica la hoja desplegada, no la interacción,
+  que queda cubierta por `probe_active_cues.py`. **La comprobación en negativo se engañó primero**:
+  `git stash` sin ruta guardó la sonda junto al arreglo y pasó por vacío; con
+  `git stash push host/data/ui/styles.css` falló como debía. Variante nueva de la trampa ya conocida.
 
 ### 2026-08-02 — Sesión 81: foco, teclado del Dropdown y migración de los `<select>` (plan 6 de 7 del slice de UX) — EJECUTADO, smoke en vivo 10/10
 
