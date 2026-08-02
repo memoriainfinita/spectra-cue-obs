@@ -323,6 +323,10 @@ Plan `docs/superpowers/plans/2026-08-02-spectra-ux-errors-log.md`, 7 tasks, 6 co
   usuario pidió hacerlo ya): el manual se había quedado atrás en los planes 2, 3 y 4, no solo en el 5.
   6 de las 11 páginas corregidas — el diálogo de configuración no aparecía en ninguna parte y el panel
   inferior seguía documentado con las 6 pestañas globales. Ver el TODO cerrado para el detalle.
+- **Atajos de teclado del panel documentados** (`423d10c`), hueco preexistente que salió al revisar: el
+  manual solo documentaba los 5 hotkeys de OBS. Los 6 atajos leídos de `app.js:828-870` y, sobre todo,
+  **las tres condiciones en que NO se disparan** (campo de texto, diálogo abierto, control activable
+  enfocado), que es lo que decide si un operador puede fiarse de la barra espaciadora en directo.
 - **Nota de cierre**: OBS **cerrado limpiamente** (`CloseMainWindow` + `WaitForExit`). El show de
   pruebas (cues Smoke Beep / Smoke HTTP y el destino "Smoke Dead") era en memoria y no se guardó.
 
