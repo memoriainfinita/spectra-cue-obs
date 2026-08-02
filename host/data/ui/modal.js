@@ -19,8 +19,13 @@ const restoreTo = new Map();
 // focus and re-focus its first control on every repaint. Cached per id instead.
 const refs = new Map();
 
+// tabIndex >= 0 is the real test, not the selector: a <button tabindex="-1">
+// still matches `button`, and the dropdown's options are exactly that. Without
+// this filter an open list inside a dialog would join the Tab cycle and the
+// trap would wrap around an option instead of the dialog's last control.
 function focusables(root) {
-  return Array.from(root.querySelectorAll(FOCUSABLE)).filter((el) => !el.disabled);
+  return Array.from(root.querySelectorAll(FOCUSABLE))
+    .filter((el) => !el.disabled && el.tabIndex >= 0);
 }
 
 function refFor(id) {

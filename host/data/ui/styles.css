@@ -317,6 +317,10 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
   padding: 4px 10px; cursor: pointer; white-space: nowrap; font-size: 12px; }
 .dd-item:hover { background: var(--row); }
 .dd-item.active { color: var(--accent); }
+/* The keyboard-active option: the ring lives on the item, not on the button,
+   because focus never leaves the button while the list is open. */
+.dd-item.kbd { background: var(--row); outline: 2px solid var(--focus);
+  outline-offset: -2px; }
 /* in-table variant (Next column): plain text until hovered */
 td.next { overflow: visible; }
 .dd-cell { display: block; width: 100%; }
