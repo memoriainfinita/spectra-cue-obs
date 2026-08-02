@@ -460,7 +460,7 @@ function Transport({ st }) {
 function EditCell({ cue, field, display, start, onCommit, tdStyle }) {
   const ed = uiState.editing;
   if (!ed || ed.cueId !== cue.id || ed.field !== field)
-    return html`<td style=${tdStyle || ""} onDblClick=${(e) => {
+    return html`<td class="editable" style=${tdStyle || ""} onDblClick=${(e) => {
       e.stopPropagation();
       // Freeze the cell at its current width: the input's intrinsic size
       // (~20 chars) would otherwise widen the column while editing.
