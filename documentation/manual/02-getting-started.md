@@ -55,6 +55,8 @@ These are deliberately inhibited where they would do harm:
 - While a dialog is open — so Space cannot fire a GO behind a settings dialog.
 - When the focused control is a button or link: there Space and Enter press it,
   rather than firing the global action.
+- While a dropdown list is open — there the arrow keys walk the list, Enter
+  chooses, and Escape closes it without choosing.
 
 Holding a key down does not repeat the action.
 

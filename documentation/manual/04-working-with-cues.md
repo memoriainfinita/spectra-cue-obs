@@ -55,7 +55,7 @@ Each section remembers whether you left it open or collapsed, between sessions.
 | Field | Notes |
 |-------|-------|
 | **Continue** | How the cue chains to the next one (see below). |
-| **Retrigger** | What happens when a running cue is fired again: `restart`, `new_instance`, or `ignore`. |
+| **Retrigger** | What happens when a running cue is fired again: **Restart**, **New instance**, or **Ignore**. |
 | **Armed** | Unchecked = **disarmed**; the cue will not fire. Cues are armed by default. |
 | **Choke group** | A dropdown: **None**, any choke group already used in the show, or **New group**. Firing a cue stops other live cues in the same choke group, each one honouring its own fade-out. |
 | **Group mode** | Groups only (see below). |
@@ -81,7 +81,7 @@ or **S-curve**.
 
 ### Group fields
 
-For a group cue, **Group mode** selects `timeline`, `start first enter`,
-`start first exit`, or `playlist`. A **playlist** group adds **Repeat** and
-**Shuffle** toggles. The modes are described in
+For a group cue, **Group mode** selects **Timeline**, **Start first, enter
+group**, **Start first, exit group**, or **Playlist**. A **Playlist** group adds
+**Repeat** and **Shuffle** toggles. The modes are described in
 [Cue types in depth](05-cue-types.md).

@@ -67,10 +67,10 @@ Holds child cues and fires them according to its **Group mode**:
 
 | Mode | Behaviour |
 |------|-----------|
-| **timeline** | All children start together; each child's pre-wait is its offset on the timeline. The group ends when every child has finished. Editable in the **Timeline** tab. |
-| **playlist** | Children play one after another. **Repeat** loops the list until stopped; **Shuffle** randomises the order. |
-| **start first enter** | Fires the first child and leaves the next child on standby (the playhead moves into the group). |
-| **start first exit** | Fires the first child; the playhead stays after the group. |
+| **Timeline** | All children start together; each child's pre-wait is its offset on the timeline. The group ends when every child has finished. Editable in the **Timeline** tab. |
+| **Playlist** | Children play one after another. **Repeat** loops the list until stopped; **Shuffle** randomises the order. |
+| **Start first, enter group** | Fires the first child and leaves the next child on standby (the playhead moves into the group). |
+| **Start first, exit group** | Fires the first child; the playhead stays after the group. |
 
 ## OBS
 
