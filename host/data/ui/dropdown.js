@@ -11,6 +11,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { dropdownKey } from "/dropdown_keys.mjs";
+import { icon } from "/ui_icons.mjs";
 
 const html = htm.bind(h);
 
@@ -84,7 +85,8 @@ export function Dropdown({ id, value, options, onChange, className,
       onKeyDown=${onKeyDown}
       onClick=${openOn === "dblclick" ? null : toggle}
       onDblClick=${openOn === "dblclick" ? toggle : null}>
-      <span class="dd-label">${label}</span><span class="dd-caret">▾</span>
+      <span class="dd-label">${label}</span><span class="dd-caret"
+        dangerouslySetInnerHTML=${{ __html: icon("caret", 12) }}></span>
     </button>
     ${open ? html`<div class="dd-list" role="listbox">
       ${options.map((o, i) => html`<button type="button" key=${o.value}

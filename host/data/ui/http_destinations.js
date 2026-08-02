@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { icon } from "/ui_icons.mjs";
 import { parseHeaders, addHeader, removeHeader, setName, setValue } from "/http_headers.mjs";
 
 const html = htm.bind(h);
@@ -26,7 +27,8 @@ export function HttpDestinationsPanel({ st }) {
         <input type="text" value=${d.base_url} placeholder=${S.http_base_url || "Base URL"}
           onChange=${(e) => edit(d, { base_url: e.target.value })} />
         <button title=${S.remove || "Remove"}
-          onClick=${() => postCmd("remove_http_destination", { destination_id: d.id })}>x</button>
+          onClick=${() => postCmd("remove_http_destination", { destination_id: d.id })}
+          dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
         <div class="http-dest-headers">
           ${headers.map((hd, i) => html`
             <div class="http-header-row">
@@ -34,7 +36,8 @@ export function HttpDestinationsPanel({ st }) {
                 onChange=${(e) => edit(d, { headers: setName(headers, i, e.target.value) })} />
               <input type="text" value=${hd.value} placeholder=${S.http_header_value || "Value"}
                 onChange=${(e) => edit(d, { headers: setValue(headers, i, e.target.value) })} />
-              <button onClick=${() => edit(d, { headers: removeHeader(headers, i) })}>x</button>
+              <button onClick=${() => edit(d, { headers: removeHeader(headers, i) })}
+                title=${S.remove} dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
             </div>`)}
           <button onClick=${() => edit(d, { headers: addHeader(headers) })}>${S.http_add_header || "+ header"}</button>
         </div>

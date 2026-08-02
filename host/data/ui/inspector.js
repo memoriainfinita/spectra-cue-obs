@@ -13,6 +13,7 @@ import { parseHeaders, addHeader, removeHeader,
 import { parseMessages, addMessage, removeMessage, setField, TYPES as MIDI_TYPES } from "/midi_messages.mjs";
 import { chokeOptions } from "/choke_groups.mjs";
 import { PALETTE, hex } from "/cue_color.mjs";
+import { icon } from "/ui_icons.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -352,7 +353,8 @@ function TypeField({ cue, prop, buses, st, store }) {
                   onChange=${(e) => setLvl(i, posToVol(parseFloat(e.target.value)))} />
                 <span class="fader-db">${toDb(s.level == null ? 1 : s.level)}</span>
               </span>
-              <button class="send-rm" title="Remove send" onClick=${() => rmRow(i)}>x</button>
+              <button class="send-rm" title=${S.remove} onClick=${() => rmRow(i)}
+                dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
             </div>`)}
           <button class="send-add" disabled=${!free} onClick=${addRow}>+ send</button>
         </div>
@@ -401,7 +403,8 @@ function TypeField({ cue, prop, buses, st, store }) {
                       a.type === "i" ? parseInt(e.target.value, 10) : parseFloat(e.target.value)))} />`
                 : null}
               <button class="osc-arg-rm" title=${S.remove || "Remove"}
-                onClick=${() => set(removeArg(args, i))}>x</button>
+                onClick=${() => set(removeArg(args, i))}
+                dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
             </div>`)}
           <button class="osc-arg-add" onClick=${() => set(addArg(args))}>${S.osc_add_arg || "+ arg"}</button>
         </div>
@@ -425,7 +428,8 @@ function TypeField({ cue, prop, buses, st, store }) {
               <input type="text" value=${hd.value} placeholder=${S.http_header_value || "Value"}
                 onChange=${(e) => set(setHeaderValue(headers, i, e.target.value))} />
               <button class="http-header-rm" title=${S.remove || "Remove"}
-                onClick=${() => set(removeHeader(headers, i))}>x</button>
+                onClick=${() => set(removeHeader(headers, i))}
+                dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
             </div>`)}
           <button class="http-header-add"
             onClick=${() => set(addHeader(headers))}>${S.http_add_header || "+ header"}</button>
@@ -461,7 +465,8 @@ function TypeField({ cue, prop, buses, st, store }) {
                 <input type="number" min="0" max="127" title="velocity/value" value=${m.value == null ? 0 : m.value}
                   onChange=${(e) => set(setField(msgs, i, "value", parseInt(e.target.value, 10)))} />`}
               <button class="midi-msg-rm" title=${S.remove || "Remove"}
-                onClick=${() => set(removeMessage(msgs, i))}>x</button>
+                onClick=${() => set(removeMessage(msgs, i))}
+                dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
             </div>`)}
           <button class="midi-msg-add" onClick=${() => set(addMessage(msgs))}>${S.midi_add_msg || "+ message"}</button>
         </div>

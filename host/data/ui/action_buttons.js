@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { icon } from "/ui_icons.mjs";
 import { slotAt, buttonsOnPage, resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { rowColors } from "/cue_color.mjs";
 
@@ -129,7 +130,8 @@ function cell(st, ui, setUi, setId, page, r, c, slot, cue, editing, types) {
                 postCmd("set_button", { action: "create", set_id: setId, page, row: r, col: c, type: t });
                 setUi({ abCreating: null }); }}>${t}</button>`)}
             <button key="tp-cancel" class="ab-type ab-type-cancel"
-              onClick=${(e) => { e.stopPropagation(); setUi({ abCreating: null }); }}>×</button>
+              onClick=${(e) => { e.stopPropagation(); setUi({ abCreating: null }); }} title=${S.cancel}
+              dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
           </div>`
         : html`<button class="ab-create" title=${S.btn_create_action}
             onClick=${(e) => { e.stopPropagation(); setUi({ abCreating: { page, row: r, col: c } }); }}>＋</button>`}
@@ -148,7 +150,8 @@ function cell(st, ui, setUi, setId, page, r, c, slot, cue, editing, types) {
       style=${paint ? `--ab-tint:${paint.bg};--ab-fg:${paint.fg};--ab-fg-dim:${paint.dim}` : ""} onPointerDown=${onDown}
       onClick=${onClick} onContextMenu=${onContextMenu}>
     ${editing && slot ? html`<button class="ab-remove" title=${S.btn_remove}
-        onClick=${(e) => { e.stopPropagation(); postCmd("set_button", { action: "remove", set_id: setId, page, row: r, col: c }); }}>×</button>` : null}
+        onClick=${(e) => { e.stopPropagation(); postCmd("set_button", { action: "remove", set_id: setId, page, row: r, col: c }); }}
+        dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>` : null}
     ${cue ? html`<span class="ab-num">${cue.number || ""}</span>
                  <span class="ab-name">${cue.name || cue.type}</span>` : null}
     ${slot && slot.cue_ref ? html`<span class="ab-ref" title=${S.btn_ref}>⛓</span>` : null}

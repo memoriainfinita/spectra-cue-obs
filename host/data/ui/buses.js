@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { icon } from "/ui_icons.mjs";
 import { toDb, volToPos, posToVol } from "/fader.js";
 import { Dropdown } from "/dropdown.js";
 
@@ -55,7 +56,8 @@ function BusRow({ bus, live }) {
       options=${MONITORING.map((m) => ({ value: m, label: m.replaceAll("_", " ") }))}
       onChange=${(v) => editRouting({ monitoring: v })} />
     ${bus.id !== "main" ? html`<button
-      onClick=${() => postCmd("remove_bus", { bus_id: bus.id })}>✕</button>` : null}
+      onClick=${() => postCmd("remove_bus", { bus_id: bus.id })} title=${S.remove}
+        dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>` : null}
   </div>`;
 }
 

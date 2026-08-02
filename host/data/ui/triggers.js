@@ -4,6 +4,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { icon } from "/ui_icons.mjs";
 import { Dropdown } from "/dropdown.js";
 import { formatSource, emptySource } from "/trigger_source.mjs";
 
@@ -116,7 +117,8 @@ export function TriggersPanel({ st, learningId, onLearn }) {
         ${actionEditor(t)}
         <span class="tg-summary">${summarizeAction(t.action)}</span>
         <button title=${S.remove || "Remove"}
-          onClick=${() => postCmd("remove_trigger", { trigger_id: t.id })}>✕</button>
+          onClick=${() => postCmd("remove_trigger", { trigger_id: t.id })}
+          dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
       </div>`)}
     <button onClick=${() => postCmd("add_trigger", {
       source: emptySource("midi_note"),

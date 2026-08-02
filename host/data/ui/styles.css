@@ -461,6 +461,12 @@ tr.cue:hover .dd-cell .dd-caret,
 .warp-playpause { min-width: 28px; font-size: 12px; padding: 1px 7px; border-radius: 3px;
   cursor: pointer; background: #232a35; border: 1px solid #3a4353; color: #cdd6e4; }
 
+/* Any button whose whole content is an icon: keeps the glyph centred and stops
+   the line-height of the surrounding text from stretching it. */
+button svg { display: block; }
+.send-rm, .warp-playpause { display: inline-flex; align-items: center;
+  justify-content: center; }
+
 /* Settings dialog: wide, two columns. The panels inside were built for the
    bottom panel, so the body is a column flex parent (that is what keeps
    .bus-panel's own scroll working) and scrolls as a fallback. */

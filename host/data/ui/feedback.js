@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { icon } from "/ui_icons.mjs";
 import { Dropdown } from "/dropdown.js";
 
 const html = htm.bind(h);
@@ -57,7 +58,8 @@ export function FeedbackPanel({ st }) {
         <input type="number" min="0" max="127" value=${f.output.off_value}
           onChange=${(e) => editOut(f, { off_value: num(e) })} title="off" />
         <button title=${S.remove || "Remove"}
-          onClick=${() => postCmd("remove_feedback", { feedback_id: f.id })}>✕</button>
+          onClick=${() => postCmd("remove_feedback", { feedback_id: f.id })}
+          dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
       </div>`)}
     <button onClick=${() => postCmd("add_feedback", {
       state: { kind: "cue", params: {} },

@@ -3,9 +3,12 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
 import { postCmd } from "/api.js";
+import { icon } from "/ui_icons.mjs";
 import { identityCorners, isIdentity, dragCorner } from "/corner_pin_editor.mjs";
 
 const html = htm.bind(h);
+let S = {};
+export function setStrings(s) { S = s; }
 const PAD = 0.1;   // fractional margin so corners at [0,1] sit inside the canvas
 
 // The bottom-panel Warp tab shows for a selected video or image leaf cue.
@@ -156,7 +159,9 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
       </div>
     </div>
     ${showTransport ? html`<div class="warp-transport">
-      <button class="warp-playpause" onClick=${onPlayPause}>${playing ? "⏸" : "▶"}</button>
+      <button class="warp-playpause" title=${playing ? S.pause : S.play}
+        onClick=${onPlayPause}
+        dangerouslySetInnerHTML=${{ __html: icon(playing ? "pause" : "play", 12) }}></button>
       <div class="warp-scrub" onPointerDown=${onScrub}
         style="position:relative;flex:1;height:14px;background:#2a323e;border-radius:3px;cursor:pointer;touch-action:none">
         <span class="warp-scrub-fill"

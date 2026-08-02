@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { icon } from "/ui_icons.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -25,7 +26,8 @@ export function MidiDestinationsPanel({ st, ports = [] }) {
           placeholder=${S.midi_port || "Output port"}
           onChange=${(e) => edit(d, { port_name: e.target.value })} />
         <button title=${S.remove || "Remove"}
-          onClick=${() => postCmd("remove_midi_destination", { destination_id: d.id })}>✕</button>
+          onClick=${() => postCmd("remove_midi_destination", { destination_id: d.id })}
+          dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
       </div>`)}
     <datalist id="midi-port-list">
       ${ports.map((p) => html`<option value=${p}></option>`)}

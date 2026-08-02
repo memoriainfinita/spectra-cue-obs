@@ -14,7 +14,7 @@ import { TimelinePanel, timelineAvailable, setStrings as setTimelineStrings } fr
 import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.js";
 import { Sidebar, setStrings as setSidebarStrings } from "/sidebar.js";
 import { WaveformPanel, waveformAvailable, setStrings as setWaveformStrings } from "/waveform.js";
-import { WarpPanel, warpAvailable } from "/warp.js";
+import { WarpPanel, warpAvailable, setStrings as setWarpStrings } from "/warp.js";
 import { setRedraw as setWaveformRedraw } from "/waveform_data.js";
 import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
@@ -917,6 +917,7 @@ async function boot() {
   setTimelineStrings(S);
   setABStrings(S);
   setSidebarStrings(S);
+  setWarpStrings(S);
   setWaveformStrings(S);
   setSettingsStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }

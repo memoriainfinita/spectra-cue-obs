@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { icon } from "/ui_icons.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -25,7 +26,8 @@ export function OscDestinationsPanel({ st }) {
         <input type="number" min="1" max="65535" value=${d.port} placeholder=${S.osc_port || "Port"}
           onChange=${(e) => edit(d, { port: parseInt(e.target.value, 10) })} />
         <button title=${S.remove || "Remove"}
-          onClick=${() => postCmd("remove_osc_destination", { destination_id: d.id })}>✕</button>
+          onClick=${() => postCmd("remove_osc_destination", { destination_id: d.id })}
+          dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
       </div>`)}
     <button onClick=${() => postCmd("add_osc_destination", { name: "Destination", host: "127.0.0.1", port: 8000 })}>
       ${S.osc_add_dest || "Add destination"}</button>
