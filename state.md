@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-07-31 (sesión 77)
+last_updated: 2026-08-01 (sesión 79)
 ---
 
 # plugin spectra v0 — State
@@ -36,7 +36,7 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
-  directorio en vez del glob falla (verificado s77). Suite completa: 121 tests en 16 archivos.
+  directorio en vez del glob falla (verificado s77). Suite completa: 156 tests en 22 archivos (s79).
 
 ### Sondas CDP (UI offline contra dev_server)
 
@@ -175,14 +175,15 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
-- [ ] **Slice de UX — 6 planes, 3 EJECUTADOS (s78)**. Spec único
+- [ ] **Slice de UX — 6 planes, 4 EJECUTADOS (s78-s79)**. Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
   **2 diálogo de configuración HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-settings-dialog.md`),
-  **3 inspector agrupado + choke group HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-inspector-groups.md`);
-  pendientes **4** color (comando de grupo en core/host + render + estados + playhead), **5** errores con
-  severidad + pestaña Log, **6** foco, teclado del `Dropdown`, migración de los `<select>` y consistencia
-  (dependía del 3, ya hecho). Los TODO de abajo son el detalle de lo que cubre el spec
+  **3 inspector agrupado + choke group HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-inspector-groups.md`),
+  **4 color de cue y estados HECHO s79** (`docs/superpowers/plans/2026-08-01-spectra-ux-cue-color.md`);
+  pendientes **5** errores con severidad + pestaña Log, **6** foco, teclado del `Dropdown`, migración de
+  los `<select>` y consistencia (dependía del 3, ya hecho). Los TODO de abajo son el detalle de lo que
+  cubre el spec
 - [x] **Bug preexistente: `RenumberModal` renumeraba desde 1 en silencio — ARREGLADO s78**. `start` y
   `step` eran variables de la función, reinicializadas en cada render, mientras los `<input>` conservaban
   lo tecleado por ser no controlados. Reproducido en vivo contra el código anterior (teclear 50 +
@@ -199,16 +200,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   *asignación* por cue (a qué buses manda con sus crosspoints, qué destino usa la cue de integración),
   y lo mismo para cualquier otra opción con esa doble faceta. El panel inferior quedaría solo para lo
   contextual a la cue (inspector, timeline, waveform, warp). Sin plan ni código: abrir con brainstorming
-- [ ] **UI: paleta de 6 colores de cue + personalizado** (petición s78): hoy el color de cue es solo un
-  `<input type="color">` pelado en el inspector (`inspector.js:72`), sin presets — colorear varias cues
-  igual obliga a acertar el hex a mano. Ofrecer 6 muestras predefinidas (elección rápida y consistente)
-  manteniendo el personalizado como opción. El modelo no cambia: `cue.color` sigue siendo el entero que
-  ya pintan la banda/tinte de fila (`app.js:545`) y el action button (`action_buttons.js:103`).
-  Definir de paso qué muestra representa "sin color" (`color = 0`), que hoy el picker no permite elegir.
-  Además, **el color mostrado no es el elegido: se ven oscuros** (reporte del usuario, s78). Sospecha a
-  verificar antes de tocar nada: la fila pinta el color con alfa `40` sobre fondo oscuro
-  (`app.js:548`, `background:${color}40`), mientras la banda (`app.js:583`) y el action button
-  (`--ab-tint`, `styles.css:248`) van a color pleno. Diagnosticar con `superpowers:systematic-debugging`
+- [x] **UI: paleta de 6 colores de cue + personalizado — HECHO s79** (petición s78, plan 4 del slice):
+  paleta de 6 + None + Custom en el inspector, colores de fila compuestos por luminancia, columna de
+  estado y playhead de contorno. **El síntoma "se ven oscuros" queda cerrado**: la causa era el alfa `40`
+  (25% sobre fondo oscuro) que la fila concatenaba en un `background` en línea; ese estilo en línea era
+  además el que obligaba a descartar el color en la fila del playhead. Ver History s79
 - [ ] **Integraciones MIDI/OSC** (= Plan 4, `diseno.md` §7). **Salida OSC HECHA s72**; **ENTRADA
   MIDI+OSC HECHA s73** (modelo unificado `TriggerBinding{source,action}`; smoke OSC OK, MIDI-in real sin probar);
   **SALIDA MIDI + feedback HECHOS s74** (cue-type `midi` + `MidiDestination` + encoder + seam `MidiSender`;
@@ -254,11 +250,72 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Ejes de extensibilidad — análisis y mapa (punto 6 del plan, s71): 2 niveles Obsidian, catálogo + veredicto por eje + conjunto v1
 - [x] Cue OSC de salida (punto 7, slice 1, s72): cue-type `osc` que emite por UDP a destinos con nombre; encoder OSC propio i/f/s/T/F; smoke real OK con receptor local
 - [x] Salida MIDI + feedback a superficies (punto 7, slice 3, s74): cue-type `midi`, destinos MIDI con nombre, encoder puro, seam `MidiSender`/`RealMidiSender` (RtMidiOut + hotplug); feedback `FeedbackBinding` + `FeedbackDriver` (EventBus → post → send); ruta `/api/midi_ports`; smoke MIDI-out+feedback en vivo OK contra puerto real. MIDI-in end-to-end pendiente (loopMIDI)
+- [x] Color de cue y estados (plan 4 del slice de UX, s79): `ColorCuesCommand` en core + `color_cue` en
+  el bridge; `cue_color.mjs`/`cue_status.mjs`; fila pintada por `--cue-bg`/`--cue-fg`/`--cue-fg-dim`,
+  columna de estado, playhead de contorno, Action Buttons con el mismo contraste; smoke en vivo 9/9
 - [x] Salida HTTP (punto 7, slice 4, s75): cue-type `http` (params-opaca, fire-and-forget), `HttpDestination{base_url,headers}` con nombre, resolver puro `http_request` (URL join + merge de headers), seam `HttpSender`/`RealHttpSender` (QNAM en hilo GUI, `send()` marshala engine→GUI, `sendCustomRequest` para todos los verbos), error async → `Engine::report_error`→`cue_error`→toast; smoke en vivo OK contra receptor local (POST con headers fusionados + body; 500 y connection-refused → cue_error). Punto 7 completo salvo MIDI-in en vivo
 
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-01 — Sesión 79: color de cue y estados (plan 4 de 6 del slice de UX) — EJECUTADO, smoke en vivo 9/9
+
+Plan `docs/superpowers/plans/2026-08-01-spectra-ux-cue-color.md`, 11 tasks TDD, 9 commits
+(`9c4edec`…`e6509b9`). Única fase del slice que toca C++.
+
+- **Gap-check del plan a petición del usuario, antes de ejecutar: 9 huecos**. Los tres que habrían roto
+  la ejecución: (a) el test de la task 2 estaba escrito contra un fixture inexistente (`Fixture f` +
+  `f.dispatch`) cuando el idioma real es `EngineFixture` + la función libre `apply_command`; (b) abría un
+  segundo `namespace {}` anónimo en `commands.cpp`, que ya tiene uno; (c) la zebra condicionada con
+  `[style*="--cue-bg"]`, que deja de casar en silencio si cambia el orden de las propiedades — sustituido
+  por una clase `colored`. Dos contradicciones del spec resueltas a favor del código: la regla del número
+  en verde **se borra** en vez de renumerarse (es uno de los tres mecanismos de estado que el slice saca
+  de la fila, y borrarla elimina el único acoplamiento de orden entre dos tasks), y el desplegable de
+  next action no necesita nada porque `.dd-cell .dd-btn` ya declara `color: inherit`. Faltaba
+  `td.cue-icon` (fijaba `--dim`) y faltaba **documentar el comando nuevo**: `control-api.md` lista los
+  comandos del bridge y la auditoría de s77 verificó que cuadraban exactamente, así que pasan a 69.
+- **Core**: `ColorCuesCommand(cue_id, color)` colorea la cue y toda su descendencia guardando el color
+  previo de cada una, molde de `RenumberCommand`. Con `edit_cue` habrían sido N comandos y por tanto N
+  entradas de deshacer. `Engine::execute_command` ya emite `show_edited` para todo comando: sin trabajo
+  de eventos.
+- **Bridge**: `color_cue` (`cue_id`, `color`), reutilizando el helper `need_cue()`.
+- **UI, dos módulos puros**: `cue_color.mjs` (paleta de 6, mezcla en sRGB al 70% sobre `--row`, luminancia
+  WCAG) y `cue_status.mjs` (marcadores ordenados de la fila). **El color de texto no sale de un umbral de
+  luminancia sino de comparar el ratio de contraste de los dos candidatos**: con umbral fijo, el amarillo
+  mezclado (luminancia ≈0.29) recibiría texto claro a 2.7:1 cuando el oscuro da 5.9:1.
+- **Render**: la fila declara `--cue-bg`/`--cue-fg`/`--cue-fg-dim` y la hoja compone; desaparecen el
+  `background` en línea y la banda lateral. Columna de estado nueva (playhead, sonando/pausado, rota,
+  desarmada) que se lleva los tres mecanismos que competían con el color: fondo azul de playhead, número
+  en verde y badges rojas. Zebra solo en filas sin color. Playhead = contorno de acento 2 px + realce
+  sobre su propio fondo. `td.target`, `td.actions button`, `td.cue-icon` y `.group-toggle` derivan de
+  `--cue-fg-dim`; `.drop-into` pasa de lavado a contorno. Action Buttons bajo la misma regla
+  (`--ab-fg`/`--ab-fg-dim`).
+- **Dos comprobaciones de la sonda se estaban engañando y se corrigieron**: la cue `c1` del fixture de
+  `dev_server` **ya trae color** (`0xFF8800`), así que "una fila sin color no lleva estilo en línea"
+  estaba mirando una fila coloreada; y la comprobación del swatch habría pasado sin que el clic llegara,
+  porque solo miraba si existía `--cue-bg`. Ahora afirma el valor exacto que produce el rojo (`#9d3f4e`)
+  y el invariante correcto (ninguna fila lleva `background` en línea).
+- **Verificación offline**: core **916 aser./246 casos** (baseline 903/243), host **1243/314** (baseline
+  1232/312), UI **156/156 en 22 archivos** (baseline 145/20). `probe_cue_color.py` **PROBE OK**, y
+  verificado que **falla** contra el código anterior (`first cell is not the status column: cue-icon`).
+- **Smoke en vivo en el CEF de OBS, 9/9**: la fila viste el color exacto calculado (`#a29242` para el
+  amarillo, no un lavado oscuro), texto oscuro sobre el amarillo y claro sobre el violeta, el playhead
+  conserva el color de la cue, la columna de estado muestra el marcador, cero badges junto al nombre,
+  colorear un grupo pinta sus 3 filas y **un solo undo las devuelve todas** al color anterior, sin
+  excepciones in-page. **Los dos primeros intentos fallaron por el fixture del propio smoke, no por el
+  producto**: creó 1 fila en vez de 3, y contar filas coloreadas no probaba nada porque la primera fila
+  *es* el grupo y ya estaba pintada por los pasos anteriores; se pasó a comparar los valores de
+  `--cue-bg` antes y después.
+- **Decisión del usuario sobre el punto que el spec dejaba abierto**: el playhead **se queda con el
+  contorno**, sin plan B. Sobre fila sin color se lee muy claro; sobre fila de color es más sutil pero
+  visible y el triángulo de la columna de estado refuerza. La cue seleccionada conserva su color.
+- **Despliegue**: dll RelWithDebInfo (literal `color_cue` verificado en el binario) + 7 archivos de UI,
+  los 8 con hash repo/instalado idéntico. Backups de lo reemplazado **archivados** en
+  `.archive/deploy-backups/2026-08-01-color/`.
+- **Nota de cierre**: OBS quedó abierto (lanzado con `--remote-debugging-port=9222`) con un show de
+  pruebas en memoria (un grupo con 2 hijos + 3 cues, coloreadas); no está guardado, un reinicio abre
+  limpio.
 
 ### 2026-08-01 — Sesión 78: auditoría de UX + slice de UX (spec único, plan 1 de 6 EJECUTADO)
 
