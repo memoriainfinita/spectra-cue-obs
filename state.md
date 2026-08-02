@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-01 (sesión 79)
+last_updated: 2026-08-02 (sesión 80)
 ---
 
 # plugin spectra v0 — State
