@@ -34,10 +34,34 @@ You can also fire cues out of sequence (per-cue Play), from Action Buttons, or
 from bound MIDI/OSC controls — see [Playback and transport](07-playback-and-transport.md)
 and [Action Buttons](08-action-buttons.md).
 
-## Keyboard control (OBS hotkeys)
+## Keyboard control
 
-Spectra registers five OBS hotkeys. They have **no default keys** — assign them in
-OBS's Settings → Hotkeys:
+### Panel shortcuts
+
+While the Spectra panel has focus:
+
+| Key | Does |
+|-----|------|
+| **Space** | GO — fire the standby cue. |
+| **Escape** | PANIC — stop everything. |
+| **↑** / **↓** | Move the playhead up and down the list without firing. |
+| **Delete** | Delete the selected cue (Spectra asks first if it is playing). |
+| **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / Redo. |
+| Any single character | Fires the Action Button bound to that key on the active page — see [Action Buttons](08-action-buttons.md). |
+
+These are deliberately inhibited where they would do harm:
+
+- While you are typing in a text field.
+- While a dialog is open — so Space cannot fire a GO behind a settings dialog.
+- When the focused control is a button or link: there Space and Enter press it,
+  rather than firing the global action.
+
+Holding a key down does not repeat the action.
+
+### OBS hotkeys
+
+Spectra also registers five OBS hotkeys. They have **no default keys** — assign
+them in OBS's Settings → Hotkeys:
 
 - **Spectra: GO**
 - **Spectra: PANIC**
@@ -45,7 +69,9 @@ OBS's Settings → Hotkeys:
 - **Spectra: Select previous cue**
 - **Spectra: Select next cue**
 
-Because they are OBS hotkeys, they work even when the Spectra dock is not focused.
+Because they are OBS hotkeys, they work even when the Spectra dock is not focused
+— which is the difference that matters: the panel shortcuts above need the panel
+to have focus.
 
 ## Network access
 

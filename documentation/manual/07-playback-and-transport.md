@@ -5,8 +5,8 @@
 The **playhead** marks the standby cue — the one the next GO will fire.
 
 - **GO** fires the playhead cue and advances the playhead to the next cue.
-- **Select previous / next cue** (or clicking a row) moves the playhead without
-  firing.
+- **Select previous / next cue** (or clicking a row, or the **↑** / **↓** keys
+  while the panel has focus) moves the playhead without firing.
 
 A cue's **Continue** mode (see [Working with cues](04-working-with-cues.md)) can
 chain the next cue automatically, so one GO can run a whole sequence.

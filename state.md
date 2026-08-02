@@ -193,7 +193,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   secciones, color de paleta que pinta la fila y colorea grupos con un solo undo, choke group como
   desplegable); `05/06/09` (destinos y buses y triggers y feedback → `Settings → …`);
   `02-getting-started.md` (diálogo Network → Settings). Verificado que las menciones restantes a
-  pestañas (Timeline, Waveform, Warp, Inspector, Log, Lists & Sets, Active Cues) siguen siendo ciertas
+  pestañas (Timeline, Waveform, Warp, Inspector, Log, Lists & Sets, Active Cues) siguen siendo ciertas.
+  **Añadidos además los atajos de teclado del panel**, que no estaban documentados en ninguna parte
+  (hueco preexistente, no del slice): los 6 de `app.js:828-870` — Espacio/Escape/flechas/Delete/Ctrl+Z/
+  tecla de Action Button — con sus tres condiciones de inhibición (campo de texto, diálogo abierto,
+  control activable enfocado) y la distinción frente a los hotkeys de OBS, que sí funcionan sin foco
 - [x] **Bug preexistente: `RenumberModal` renumeraba desde 1 en silencio — ARREGLADO s78**. `start` y
   `step` eran variables de la función, reinicializadas en cada render, mientras los `<input>` conservaban
   lo tecleado por ser no controlados. Reproducido en vivo contra el código anterior (teclear 50 +
