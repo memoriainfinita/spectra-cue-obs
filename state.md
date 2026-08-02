@@ -184,6 +184,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   pendientes **5** errores con severidad + pestaña Log, **6** foco, teclado del `Dropdown`, migración de
   los `<select>` y consistencia (dependía del 3, ya hecho). Los TODO de abajo son el detalle de lo que
   cubre el spec
+- [ ] **Documentación desincronizada por el slice de UX** (detectado s80 al escribir el plan 5):
+  `documentation/manual/03-interface.md` describe el panel inferior con las pestañas **Buses /
+  OSC / MIDI / HTTP / Feedback / Control**, que salieron al diálogo de configuración en el plan 2
+  (s78), y no menciona el diálogo de Settings ni su reparto Show/Application. Revisar el manual
+  entero contra la UI cuando el slice esté cerrado, no fase a fase: quedan las fases 5 a 8 y
+  volvería a desincronizarse
 - [x] **Bug preexistente: `RenumberModal` renumeraba desde 1 en silencio — ARREGLADO s78**. `start` y
   `step` eran variables de la función, reinicializadas en cada render, mientras los `<input>` conservaban
   lo tecleado por ser no controlados. Reproducido en vivo contra el código anterior (teclear 50 +
