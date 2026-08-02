@@ -48,6 +48,13 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
   los siguientes quedan encolados (ni waits, ni buttons:0, ni flush-move lo arreglan).
   Navegar fresco (`Page.navigate`) antes de cada gesto de arrastre.
 - Ventana baja recorta filas fuera del `.cuelist` (scroll propio); usar `--window-size 1400,1400`.
+- **Encadenar sondas en un solo comando provoca carrera de puerto** (s81): la siguiente arranca antes
+  de que la anterior libere `:9333` / el `dev_server`, y falla con `URLError ... 10061` que no tiene
+  nada que ver con el producto. Correrlas de una en una, o dejar margen entre ellas.
+- **Afirmar "existe X" puede pasar por un defecto del navegador, no por el código** (s81): la sonda del
+  anillo de foco comprobaba `outlineWidth != 0`, y Chrome pinta su propio `:focus-visible`
+  (`1px rgb(16,16,16)`), así que pasaba con y sin la regla nueva. Afirmar el **valor exacto**
+  (`2px rgb(122, 167, 255)`). Lo destapó la comprobación en negativo, no la revisión del código.
 
 ### Sondas CDP contra el CEF VIVO de OBS (para bugs que no reproducen offline)
 
@@ -233,6 +240,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   virtual "loopMIDI Port" creado por el usuario (en Windows solo la GUI de loopMIDI crea puertos virtuales); notas
   MIDI reales enviadas por winmm (`midiOutShortMsg`) → `RtMidiIn`→`parse_midi`→dispatch→pause/resume del transporte
   verificado en vivo (ver History s75). **Integraciones (Plan 4/§7) = punto 7 del plan: COMPLETO.**
+- [ ] **El `Dropdown` no tiene búsqueda por escritura** (teclear "n" para saltar a la primera opción que
+  empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
+  todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
+  retomar si estorba en uso real
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
