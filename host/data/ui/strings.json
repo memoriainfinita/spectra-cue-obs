@@ -34,6 +34,7 @@
   "badge_disarmed": "disarmed",
   "play": "Play",
   "stop": "Stop",
+  "toggle_group": "Expand or collapse group",
   "devamp": "Devamp (leave loop)",
   "new_show": "New",
   "save_show": "Save",

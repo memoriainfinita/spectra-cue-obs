@@ -22,6 +22,7 @@ import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomH
 import { findCue, computeMove, resolveDropTarget } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 import { iconForCue, ICONS } from "/cue_icons.mjs";
+import { icon } from "/ui_icons.mjs";
 import { obsTargetLabel } from "/obs_fields.mjs";
 import { rowColors } from "/cue_color.mjs";
 import { rowMarkers } from "/cue_status.mjs";
@@ -532,9 +533,8 @@ function showBar(cue, st) {
   return (live && live.progress != null) || seekable(cue, st);
 }
 
-// Glyphs are deliberately plain text: the codebase's SVG icon set is per cue
-// type, and a state marker is not a cue type.
-const STATUS_GLYPH = { playhead: "▶", running: "●", paused: "❚❚", broken: "✕", disarmed: "○" };
+// The markers are icons from ui_icons.mjs, not the cue-type catalogue: a state
+// is not a cue type, which is why the two catalogues stay separate.
 const STATUS_TITLE = {
   playhead: "st_playhead", running: "st_running", paused: "st_paused",
   broken: "badge_broken", disarmed: "badge_disarmed",
@@ -589,16 +589,18 @@ function CueRow({ cue, st, depth }) {
       <td class="cue-status">${rowMarkers(
         { playhead: isPlayhead, live, broken: st.broken.has(cue.id), armed: cue.armed })
         .map((m) => html`<span key=${m} class=${"st st-" + m}
-          title=${S[STATUS_TITLE[m]]}>${STATUS_GLYPH[m]}</span>`)}</td>
+          title=${S[STATUS_TITLE[m]]}
+          dangerouslySetInnerHTML=${{ __html: icon(m, 12) }}></span>`)}</td>
       <td class="cue-icon" data-icon=${iconKey} title=${iconKey}
         dangerouslySetInnerHTML=${{ __html: ICONS[iconKey] || ICONS.unknown }}></td>
       <${EditCell} cue=${cue} field="number" start=${cue.number}
         onCommit=${(v) => commitCue({ number: v })}
         display=${html`
           <span class="indent" style=${`width:${depth * 16}px`}></span>
-          ${isGroup ? html`<span class="group-toggle"
-              onClick=${(e) => { e.stopPropagation(); store.toggleCollapsed(cue.id); }}>
-              ${collapsed ? "▸" : "▾"}</span>` : null}
+          ${isGroup ? html`<span class="group-toggle" title=${S.toggle_group}
+              onClick=${(e) => { e.stopPropagation(); store.toggleCollapsed(cue.id); }}
+              dangerouslySetInnerHTML=${{
+                __html: icon(collapsed ? "collapsed" : "expanded", 12) }}></span>` : null}
           ${cue.number}
           ${showBar(cue, st) ? html`<div
               class=${"seektrack" + (seekable(cue, st) ? "" : " loop")}
@@ -633,14 +635,18 @@ function CueRow({ cue, st, depth }) {
       <td class="actions">
         ${!live
           ? html`<button title=${S.play}
-              onClick=${(e) => { e.stopPropagation(); postCmd("play_cue", { cue_id: cue.id }); }}>▶</button>`
+              onClick=${(e) => { e.stopPropagation(); postCmd("play_cue", { cue_id: cue.id }); }}
+              dangerouslySetInnerHTML=${{ __html: icon("play") }}></button>`
           : live.paused
             ? html`<button class="paused-on" title=${S.resume}
-                onClick=${(e) => { e.stopPropagation(); postCmd("resume_cue", { cue_id: cue.id }); }}>▶</button>`
+                onClick=${(e) => { e.stopPropagation(); postCmd("resume_cue", { cue_id: cue.id }); }}
+                dangerouslySetInnerHTML=${{ __html: icon("play") }}></button>`
             : html`<button title=${S.pause}
-                onClick=${(e) => { e.stopPropagation(); postCmd("pause_cue", { cue_id: cue.id }); }}>❚❚</button>`}
+                onClick=${(e) => { e.stopPropagation(); postCmd("pause_cue", { cue_id: cue.id }); }}
+                dangerouslySetInnerHTML=${{ __html: icon("pause") }}></button>`}
         <button title=${S.stop} disabled=${!live}
-          onClick=${(e) => { e.stopPropagation(); postCmd("stop_cue", { cue_id: cue.id }); }}>■</button>
+          onClick=${(e) => { e.stopPropagation(); postCmd("stop_cue", { cue_id: cue.id }); }}
+          dangerouslySetInnerHTML=${{ __html: icon("stop") }}></button>
       </td>
     </tr>
     ${isGroup && !collapsed
@@ -676,7 +682,8 @@ function Notice({ st }) {
     <span class="notice-text">${message}</span>
     ${severity === "error"
       ? html`<button class="notice-dismiss" title=${S.dismiss}
-          onClick=${() => store.dismissNotice()}>✕</button>`
+          onClick=${() => store.dismissNotice()}
+          dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>`
       : null}
   </div>`;
 }

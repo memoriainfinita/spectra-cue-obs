@@ -66,8 +66,10 @@ tr.cue .seektrack { position: absolute; left: 0; right: 0; bottom: 0;
 tr.cue .seektrack.loop { cursor: default; }
 tr.cue .seektrack .progress { pointer-events: none; }
 td.cue-status { width: 1%; padding: 4px 2px 4px 5px; white-space: nowrap;
-  font-size: 10px; line-height: 1; }
-td.cue-status .st { margin-right: 2px; }
+  line-height: 1; }
+td.cue-status .st { margin-right: 2px; display: inline-flex; vertical-align: middle; }
+td.cue-status .st svg { display: block; }
+.group-toggle svg { display: block; }
 .st-playhead { color: var(--accent); }
 .st-running { color: var(--running); }
 .st-paused { color: var(--accent); }
