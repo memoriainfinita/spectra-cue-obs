@@ -36,7 +36,7 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
-  directorio en vez del glob falla (verificado s77). Suite completa: 174 tests en 24 archivos (s81).
+  directorio en vez del glob falla (verificado s77). Suite completa: 179 tests en 25 archivos (s81).
 
 ### Sondas CDP (UI offline contra dev_server)
 
@@ -182,7 +182,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
-- [ ] **Slice de UX — 7 planes, 6 EJECUTADOS (s78-s81)**. Spec único
+- [x] **Slice de UX — 7 planes, LOS 7 EJECUTADOS (s78-s81). CERRADO.** Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
   **2 diálogo de configuración HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-settings-dialog.md`),
@@ -191,10 +191,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   **5 errores con severidad + pestaña Log HECHO s80**
   (`docs/superpowers/plans/2026-08-02-spectra-ux-errors-log.md`),
   **6 foco + teclado del `Dropdown` + migración de los 9 `<select>` HECHO s81**
-  (`docs/superpowers/plans/2026-08-02-spectra-ux-focus-dropdown.md`; secciones 7, 8 y 9 del spec).
-  Pendiente **7**, la capa de consistencia: acciones de fila siempre visibles (§6), iconos SVG (§10),
-  contraste medido (§11) y edición en línea con pista visual (§12). Sin plan escrito: se escriben
-  just-in-time. Los TODO de abajo son el detalle de lo que cubre el spec
+  (`docs/superpowers/plans/2026-08-02-spectra-ux-focus-dropdown.md`; secciones 7, 8 y 9 del spec),
+  **7 capa de consistencia HECHO s81**
+  (`docs/superpowers/plans/2026-08-02-spectra-ux-consistency.md`; secciones 6, 10, 11 y 12).
+  **Las 12 secciones del spec tienen fase ejecutada.** El spec se auditó en s81 y lleva su tabla de
+  Estado de ejecución al principio
 - [x] **Documentación desincronizada por el slice de UX — HECHA s80** (detectado al escribir el plan 5;
   el usuario pidió no aplazarla al cierre del slice). Revisadas las 11 páginas del manual contra la UI:
   6 archivos corregidos. `03-interface.md` (Network→Settings en el transporte, columna de estado y
@@ -284,6 +285,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Ejes de extensibilidad — análisis y mapa (punto 6 del plan, s71): 2 niveles Obsidian, catálogo + veredicto por eje + conjunto v1
 - [x] Cue OSC de salida (punto 7, slice 1, s72): cue-type `osc` que emite por UDP a destinos con nombre; encoder OSC propio i/f/s/T/F; smoke real OK con receptor local
 - [x] Salida MIDI + feedback a superficies (punto 7, slice 3, s74): cue-type `midi`, destinos MIDI con nombre, encoder puro, seam `MidiSender`/`RealMidiSender` (RtMidiOut + hotplug); feedback `FeedbackBinding` + `FeedbackDriver` (EventBus → post → send); ruta `/api/midi_ports`; smoke MIDI-out+feedback en vivo OK contra puerto real. MIDI-in end-to-end pendiente (loopMIDI)
+- [x] Capa de consistencia (plan 7 del slice de UX, s81, CIERRA EL SLICE): `ui_icons.mjs` con
+  `icon(key,size)` (5 casos); 17 sitios de glifo migrados a SVG con una sola grafía, más caret, columna
+  de estado y warp; acciones de fila siempre visibles derivando de `--cue-fg-dim`; contraste medido
+  (3.41:1 y 2.33:1 → `--dim`); celdas editables con cursor y subrayado; smoke en vivo 8/8
 - [x] Foco + teclado del Dropdown + migración de los `<select>` (plan 6 del slice de UX, s81): regla
   global `:focus-visible` con variable `--focus`; `dropdown_keys.mjs` puro (9 casos) y patrón combobox
   con `aria-activedescendant`, `role=listbox/option` y `stopPropagation` de toda tecla consumida;
@@ -301,6 +306,58 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-02 — Sesión 81 (cont.): capa de consistencia (plan 7 de 7) — EJECUTADO, smoke en vivo 8/8. SLICE DE UX CERRADO
+
+Plan `docs/superpowers/plans/2026-08-02-spectra-ux-consistency.md`, 10 tasks, 9 commits
+(`165464a`…`7c61e74`). Secciones 6, 10, 11 y 12 del spec. Solo cliente, sin recompilar el dll.
+
+- **Auditoría del spec antes de escribir el plan, a petición del usuario: 8 huecos.** Los dos de
+  fondo eran subestimaciones de alcance del mismo tipo que el recuento de `<select>` de la fase
+  anterior: §10 listaba **4 sitios de glifos y hay 17 solo para "eliminar"**, con **tres grafías**
+  (`✕` en 9, ASCII `x` en 6, `×` en 2). La auditoría de origen (s78) recorrió la lista de cues y el
+  inspector, nunca los seis paneles globales. **Decisión del usuario: entra el inventario completo**,
+  porque migrar 4 de 17 dejaría conviviendo SVG con tres grafías, peor que el punto de partida.
+  Otros: el playhead de contorno y los valores de §11 seguían marcados como pendientes cuando ya
+  estaban resueltos; la sección de Verificación predecía tocar `action_buttons.test.mjs` y
+  `cue_icons.test.mjs`, y no hizo falta ninguna; §7 decía que `dropdown.js` "no tiene `tabIndex`",
+  cierto e irrelevante porque `.dd-btn` ya es un `<button>`. El spec lleva ahora una tabla de Estado
+  de ejecución y las correcciones marcadas.
+- **Contradicción interna resuelta**: §4 crea la columna de estado y §10 manda quitar los glifos.
+  Como la 4 se ejecutó antes, sus marcadores nacieron como texto con un comentario que lo justificaba
+  (un estado no es un tipo de cue). **Decisión del usuario: también a SVG**; el argumento sigue siendo
+  válido y `ui_icons.mjs` es justo el catálogo hermano que faltaba.
+- **`ui_icons.mjs`** (5 casos): expone `icon(key, size)` en vez de cadenas fijas como `cue_icons.mjs`,
+  porque hacen falta tres tamaños reales (12 en la columna de estado, 14 en botones, 16 con texto). Un
+  test afirma que **todo marcador de `rowMarkers` tiene icono**: uno sin él dejaría la celda vacía y la
+  fila diría que no pasa nada mientras una cue suena.
+- **17 sitios migrados**, más el caret del desplegable y el play/pausa del warp. El `●` de "sin
+  guardar" **no** entra: es un indicador, no un control, y está escrito para que no se "arregle" de más.
+- **`warp.js` no tenía cadenas ni estaba en el reparto de `setStrings`**, descubierto al añadirle un
+  `title`: `S` no existía y habría lanzado `ReferenceError` en cuanto se abriera la pestaña Warp. Se le
+  añadió el cableado en vez de quitar el `title`, porque un `title` es texto visible y la regla del
+  proyecto es que salga de `strings.json`. También desaparece `title="Remove send"`
+  (`inspector.js:355`), que era el único literal de interfaz escrito en un `.js`.
+- **§11 medido, no estimado**: `.transport .view-toggle.off` al 45% daba un efectivo `#72757c` =
+  **3.41:1** y `.ab-cell.empty` al 50% dejaba el texto en `#50545b` = **2.33:1**, ambos bajo el mínimo
+  AA de 4.5. `--dim`, que ya existía, mide 4.61:1 y 5.47:1: **sin variable nueva**.
+- **Dos sondas anteriores quedaban invalidadas y se arreglaron en la misma fase**, detectado leyéndolas
+  antes de tocar nada: `probe_active_cues.py:122` afirmaba `textContent === '▶'` y
+  `probe_corner_pin.py:196-197` los glifos del warp. Ahora identifican el botón por su `title` y por la
+  presencia de un `<svg>`.
+- **Verificación offline**: UI **179/179 en 25 archivos** (baseline 174/24) más `node --check` sobre los
+  22 `.js` de componente, que no entran en la suite. `probe_consistency.py` **PROBE OK a la primera** y
+  **verificado que falla** contra el código anterior (`row actions still hidden: hidden/true`). Las
+  otras cinco sondas en verde, corridas de una en una.
+- **Smoke en vivo 8/8 a la primera, cero excepciones** — el primero del slice que no falló por su
+  propio fixture. El punto que importaba: sobre fila coloreada los botones de acción toman `#cba1aa`,
+  derivado del color de la cue, en vez del `#8a8f99` global.
+- **Despliegue**: 15 archivos de UI, los 15 con hash idéntico; 14 backups **archivados** en
+  `.archive/deploy-backups/2026-08-02-consistency/`.
+- **Nota de proceso**: la regla CSS de la task 7 acabó dentro del commit de la task 6, por editar
+  `styles.css` para las dos antes de commitear. Sin efecto en el resultado; el reparto no es limpio.
+- **Nota de cierre**: OBS **cerrado limpiamente**. Las cues de prueba se deshicieron con undo; el show
+  quedó vacío y sin marca de modificado.
 
 ### 2026-08-02 — Sesión 81: foco, teclado del Dropdown y migración de los `<select>` (plan 6 de 7 del slice de UX) — EJECUTADO, smoke en vivo 10/10
 
