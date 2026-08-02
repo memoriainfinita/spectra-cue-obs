@@ -32,12 +32,18 @@ fire.
 
 ## Sidebar
 
-A collapsible panel (toggle: **Sidebar**) with two tabs:
+A collapsible panel (toggle: **Sidebar**) with three tabs:
 
 - **Lists & Sets** — manage **Cue Lists** and **Button Sets**: create, rename,
   reorder, remove, and choose which is active.
 - **Active Cues** — everything currently playing, with **Pause All**, **Resume
   All**, and **Stop All**.
+- **Log** — the most recent show events, newest first: cues starting and
+  stopping, standby moves, transport changes, and errors, each with the time it
+  arrived. Errors are highlighted. The buffer holds the last 200 events, lives
+  in the panel only (nothing is written to disk here) and is emptied by
+  **Clear** or by reloading the panel. Playback progress is excluded, so one
+  playing cue does not flood it.
 
 ## Action Buttons panel
 

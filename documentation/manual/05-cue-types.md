@@ -109,7 +109,8 @@ Sends MIDI messages to a named output port (configured in the **MIDI** tab).
 ## HTTP
 
 Sends an HTTP request to a named destination (configured in the **HTTP** tab).
-The request is fire-and-forget; a failure surfaces as a notice.
+The request is fire-and-forget; a failure surfaces as an error notice that stays
+on screen until you dismiss it, and is recorded in the **Log** tab.
 
 | Field | Notes |
 |-------|-------|
