@@ -222,7 +222,11 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
   border: 1px solid var(--border); border-radius: 3px; padding: 2px 4px; }
 .notice { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
   background: var(--panel); color: var(--text); border: 1px solid var(--border);
-  padding: 6px 12px; border-radius: 4px; z-index: 50; }
+  padding: 6px 12px; border-radius: 4px; z-index: 50;
+  display: flex; align-items: center; gap: 10px; max-width: 70vw; }
+.notice.error { background: #4a1f24; border-color: #b0454f; color: #ffdde0; }
+.notice-dismiss { background: none; border: none; color: inherit; cursor: pointer;
+  font-size: 13px; line-height: 1; padding: 0 2px; }
 
 .row-divider { height: 5px; cursor: ns-resize; background: transparent; flex: none; }
 .row-divider:hover { background: var(--accent); }

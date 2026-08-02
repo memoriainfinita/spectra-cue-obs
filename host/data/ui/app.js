@@ -671,7 +671,14 @@ function CueList({ st }) {
 
 function Notice({ st }) {
   if (!st.notice) return null;
-  return html`<div class="notice">${st.notice}</div>`;
+  const { message, severity } = st.notice;
+  return html`<div class=${"notice" + (severity === "error" ? " error" : "")}>
+    <span class="notice-text">${message}</span>
+    ${severity === "error"
+      ? html`<button class="notice-dismiss" title=${S.dismiss}
+          onClick=${() => store.dismissNotice()}>✕</button>`
+      : null}
+  </div>`;
 }
 
 function onBottomResizeDown(e) {

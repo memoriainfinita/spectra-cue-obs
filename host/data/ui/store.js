@@ -26,7 +26,7 @@ export function createStore() {
     descriptors: {},          // type_id -> descriptor (fetched once at boot)
     obsEnv: {},               // obs cue: current OBS scenes/sources/filters/hotkeys (edit-time)
     confirm: null,            // { message, action, saveButton? } for guarded commands
-    notice: null,             // transient message (auto-clears)
+    notice: null,             // { message, severity }: info self-clears, error waits
   };
   const subs = new Set();
   const notify = () => subs.forEach((fn) => fn(state));
@@ -42,10 +42,17 @@ export function createStore() {
       catch (e) { /* offline / OBS not ready: keep the last snapshot */ }
     },
     setConfirm(c) { state = { ...state, confirm: c }; notify(); },
-    setNotice(message) {
-      state = { ...state, notice: message }; notify();
+    setNotice(message, severity = "info") {
+      state = { ...state, notice: { message, severity } }; notify();
       clearTimeout(noticeTimer);
-      noticeTimer = setTimeout(() => { state = { ...state, notice: null }; notify(); }, 3000);
+      // An error waits to be dismissed. A failure that vanishes after 3 s while
+      // the operator is looking at the cue list is the defect this replaces.
+      if (severity !== "error")
+        noticeTimer = setTimeout(() => { state = { ...state, notice: null }; notify(); }, 3000);
+    },
+    dismissNotice() {
+      clearTimeout(noticeTimer);
+      state = { ...state, notice: null }; notify();
     },
     toggleCollapsed(id) {
       const collapsed = new Set(state.collapsed);
@@ -116,8 +123,8 @@ export function createStore() {
         }
         case "cue_error":
           // Transient error (e.g. an async HTTP failure whose cue already
-          // finished). Surface it as the 3s notice toast; do not mark broken.
-          this.setNotice(ev.message);
+          // finished). Surfaced as a sticky toast; does not mark the cue broken.
+          this.setNotice(ev.message, "error");
           return;
         case "playhead_moved": {
           const playheads = { ...state.playheads, [ev.list_id]: ev.cue_id };

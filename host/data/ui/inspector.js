@@ -296,7 +296,7 @@ function TypeField({ cue, prop, buses, st, store }) {
               store.setNotice((r.data.copied ? S.notice_copied : S.notice_linked)
                               + " " + r.data.name);
             } else if (r.error && r.error !== "cancelled") {
-              store.setNotice(S.notice_import_failed);
+              store.setNotice(S.notice_import_failed, "error");
             }
           }}>${S.browse}</button>
         </span></label>`;
