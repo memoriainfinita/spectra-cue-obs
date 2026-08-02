@@ -240,6 +240,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   virtual "loopMIDI Port" creado por el usuario (en Windows solo la GUI de loopMIDI crea puertos virtuales); notas
   MIDI reales enviadas por winmm (`midiOutShortMsg`) → `RtMidiIn`→`parse_midi`→dispatch→pause/resume del transporte
   verificado en vivo (ver History s75). **Integraciones (Plan 4/§7) = punto 7 del plan: COMPLETO.**
+- [ ] **Selección múltiple en la lista de cues** (dejado fuera del slice de UX en s78; el spec decía
+  "queda como TODO propio" y nunca llegó aquí, detectado al auditar el spec en s81). Hoy la selección
+  *es* el playhead, una sola cue (`app.js:581`). Shift/ctrl-click toca el modelo de selección entero y
+  todo lo que lee el playhead; su valor va más allá del color y merece diseñarse por sí misma. Sin plan
+  ni código: abrir con brainstorming
 - [ ] **El `Dropdown` no tiene búsqueda por escritura** (teclear "n" para saltar a la primera opción que
   empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
   todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
