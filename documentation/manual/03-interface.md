@@ -6,7 +6,7 @@ dockable panels you can show, hide, and resize.
 ## Transport bar
 
 Across the top: **GO**, **PANIC**, **Pause** / **Resume**, the show buttons
-(**New**, **Open**, **Save**, **Save As**), and **Network**. It also holds the
+(**New**, **Open**, **Save**, **Save As**), and **Settings**. It also holds the
 toggles for the surrounding panels — **Sidebar**, **Buttons**, and **Bottom
 panel** — so you can collapse anything you are not using.
 
@@ -16,6 +16,8 @@ The centre of the panel is the active cue list, one row per cue. Columns:
 
 | Column | Meaning |
 |--------|---------|
+| *(status)* | A narrow column on the left carrying the cue's live state — see below. |
+| *(icon)* | The cue type's icon. |
 | **#** | Cue number (unique within the show). |
 | **Name** | Cue name. |
 | **Target** | What the cue points at (media file, target cue, etc.). |
@@ -26,9 +28,24 @@ The centre of the panel is the active cue list, one row per cue. Columns:
 
 The cue-list toolbar: **Add…** (pick a type from the palette), **Delete**,
 **Renumber**, **Undo**, **Redo**, and **Into group** / **Out of group** for
-nesting cues inside a group. A row flagged **broken** cannot play as configured
-(for example, a missing media file); **disarmed** means the cue is set not to
-fire.
+nesting cues inside a group.
+
+### Row colour and the status column
+
+The row background belongs to **you**: it shows the cue's colour (see
+[Working with cues](04-working-with-cues.md)) and nothing else. Everything the
+cue is *doing* lives in the status column, so a coloured row never competes with
+a state:
+
+| Marker | Meaning |
+|--------|---------|
+| Playhead pointer | This is the standby cue — the one the next GO fires. The row also carries an outline. |
+| Running / paused | The cue has live instances, playing or paused. |
+| Broken | The cue cannot play as configured (for example, a missing media file). |
+| Disarmed | The cue is set not to fire. |
+
+Text colour is chosen automatically for contrast against the row's colour, so a
+pale or a dark cue colour both stay readable.
 
 ## Sidebar
 
@@ -52,22 +69,40 @@ or key. Covered in [Action Buttons](08-action-buttons.md).
 
 ## Bottom panel
 
-A collapsible panel (toggle: **Bottom panel**) with tabbed editors. Some tabs are
-**contextual** — they appear only when the selected cue supports them:
+A collapsible panel (toggle: **Bottom panel**) with tabbed editors. Everything
+here is about **the selected cue**; settings that belong to the whole show live
+in the Settings dialog below. Most tabs are **contextual** — they appear only
+when the selected cue supports them:
 
 | Tab | Shows | Available when |
 |-----|-------|----------------|
 | **Inspector** | All of the selected cue's settings. | Always. |
-| **Buses** | The show's audio buses. | Always. |
-| **OSC** / **MIDI** / **HTTP** | Named output destinations for those cue types. | Always. |
-| **Feedback** | Bindings that light up control surfaces from show state. | Always. |
-| **Control** | MIDI/OSC input bindings (triggers). | Always. |
 | **Timeline** | A group's child cues on a timeline. | The selected cue is, or is inside, a group in **Timeline** mode. |
 | **Waveform** | The audio clip editor (in/out, loop, fades, automation). | The selected cue is an **audio** or **video** cue. |
 | **Warp** | Corner-pin editor. | The selected cue is a **video** or **image** cue. |
 
 When a contextual tab has nothing to show (a timeline with no group, a waveform
 with no media), the panel falls back to the Inspector.
+
+## Settings dialog
+
+**Settings** in the transport bar opens a dialog where the show's global objects
+are defined. Its navigation is split into two blocks, because they are saved in
+different places:
+
+| Block | Sections | Saved in |
+|-------|----------|----------|
+| **Show** | **Buses**, **OSC**, **HTTP**, **MIDI**, **Feedback**, **Control** | The `.spectra` show file. |
+| **Application** | **Network** | This OBS installation, not the show. |
+
+The dividing line is **scope, not topic**: the dialog is where you *define* a
+global object (a bus, a named OSC/MIDI/HTTP destination, a trigger, a feedback
+binding), while the inspector is where a cue *uses* one (which buses it sends to,
+which destination it targets).
+
+Escape closes the dialog and returns focus to the button that opened it. While a
+dialog is open the global keyboard shortcuts are inhibited, so Space will not
+fire a GO by accident.
 
 ## Layout
 

@@ -89,7 +89,7 @@ live dropdowns (use **Refresh OBS** to re-read the environment).
 
 ## OSC
 
-Sends an OSC message to a named destination (configured in the **OSC** tab).
+Sends an OSC message to a named destination (configured in **Settings → OSC**).
 
 | Field | Notes |
 |-------|-------|
@@ -99,7 +99,7 @@ Sends an OSC message to a named destination (configured in the **OSC** tab).
 
 ## MIDI
 
-Sends MIDI messages to a named output port (configured in the **MIDI** tab).
+Sends MIDI messages to a named output port (configured in **Settings → MIDI**).
 
 | Field | Notes |
 |-------|-------|
@@ -108,7 +108,7 @@ Sends MIDI messages to a named output port (configured in the **MIDI** tab).
 
 ## HTTP
 
-Sends an HTTP request to a named destination (configured in the **HTTP** tab).
+Sends an HTTP request to a named destination (configured in **Settings → HTTP**).
 The request is fire-and-forget; a failure surfaces as an error notice that stays
 on screen until you dismiss it, and is recorded in the **Log** tab.
 

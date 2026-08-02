@@ -10,10 +10,12 @@ In an audio or video cue's inspector, the **Sends** field lists the buses the cu
 plays into. Each send has its own level (dB fader), so one cue can feed several
 buses at different levels. A cue with no working bus is marked broken.
 
-## The Buses tab
+## Managing buses (Settings → Buses)
 
-The **Buses** tab manages the show's buses. **Add bus** creates one; every show
-has a **main** bus that cannot be removed.
+**Settings → Buses** manages the show's buses. **Add bus** creates one; every show
+has a **main** bus that cannot be removed. Which buses a *cue* sends to stays in
+that cue's inspector (**Sends**, above): the dialog defines the buses, the
+inspector assigns them.
 
 Each bus row has:
 

@@ -185,12 +185,15 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   (`docs/superpowers/plans/2026-08-02-spectra-ux-errors-log.md`); pendiente **6** foco, teclado del
   `Dropdown`, migración de los `<select>` y consistencia (dependía del 3, ya hecho). Los TODO de abajo
   son el detalle de lo que cubre el spec
-- [ ] **Documentación desincronizada por el slice de UX** (detectado s80 al escribir el plan 5):
-  `documentation/manual/03-interface.md` describe el panel inferior con las pestañas **Buses /
-  OSC / MIDI / HTTP / Feedback / Control**, que salieron al diálogo de configuración en el plan 2
-  (s78), y no menciona el diálogo de Settings ni su reparto Show/Application. Revisar el manual
-  entero contra la UI cuando el slice esté cerrado, no fase a fase: quedan las fases 5 a 8 y
-  volvería a desincronizarse
+- [x] **Documentación desincronizada por el slice de UX — HECHA s80** (detectado al escribir el plan 5;
+  el usuario pidió no aplazarla al cierre del slice). Revisadas las 11 páginas del manual contra la UI:
+  6 archivos corregidos. `03-interface.md` (Network→Settings en el transporte, columna de estado y
+  colores de fila, panel inferior sin las 6 pestañas globales, sección nueva del diálogo con el reparto
+  Show/Application y el criterio alcance-no-tema); `04-working-with-cues.md` (inspector de 2 a 5
+  secciones, color de paleta que pinta la fila y colorea grupos con un solo undo, choke group como
+  desplegable); `05/06/09` (destinos y buses y triggers y feedback → `Settings → …`);
+  `02-getting-started.md` (diálogo Network → Settings). Verificado que las menciones restantes a
+  pestañas (Timeline, Waveform, Warp, Inspector, Log, Lists & Sets, Active Cues) siguen siendo ciertas
 - [x] **Bug preexistente: `RenumberModal` renumeraba desde 1 en silencio — ARREGLADO s78**. `start` y
   `step` eran variables de la función, reinicializadas en cada render, mientras los `<input>` conservaban
   lo tecleado por ser no controlados. Reproducido en vivo contra el código anterior (teclear 50 +
@@ -312,9 +315,10 @@ Plan `docs/superpowers/plans/2026-08-02-spectra-ux-errors-log.md`, 7 tasks, 6 co
   la cue ya terminada: exactamente lo que justifica que el toast no se autodestruya.
 - **Despliegue**: 7 archivos de UI, los 7 con hash repo/instalado idéntico. Sin recompilar. Backups
   de lo reemplazado **archivados** en `.archive/deploy-backups/2026-08-02-log/`.
-- **Hallazgo anotado como TODO aparte** (decisión del usuario): `documentation/manual/03-interface.md`
-  sigue describiendo el panel inferior con las 6 pestañas globales que salieron al diálogo de
-  configuración en el plan 2 (s78). Revisión del manual completa aplazada al cierre del slice.
+- **Revisión completa del manual, en la misma sesión** (el hallazgo se anotó como TODO aparte y el
+  usuario pidió hacerlo ya): el manual se había quedado atrás en los planes 2, 3 y 4, no solo en el 5.
+  6 de las 11 páginas corregidas — el diálogo de configuración no aparecía en ninguna parte y el panel
+  inferior seguía documentado con las 6 pestañas globales. Ver el TODO cerrado para el detalle.
 - **Nota de cierre**: OBS **cerrado limpiamente** (`CloseMainWindow` + `WaitForExit`). El show de
   pruebas (cues Smoke Beep / Smoke HTTP y el destino "Smoke Dead") era en memoria y no se guardó.
 

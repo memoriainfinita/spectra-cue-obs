@@ -7,9 +7,9 @@ up** a control surface from show state.
 For driving Spectra over its HTTP control surface from a script or another tool,
 see [`../control-api.md`](../control-api.md).
 
-## Receiving: triggers (Control tab)
+## Receiving: triggers (Settings → Control)
 
-The **Control** tab holds **trigger bindings** — each maps an incoming message
+**Settings → Control** holds **trigger bindings** — each maps an incoming message
 (the **source**) to an **action**.
 
 **Source** — pick a kind and either **Learn** it or type it:
@@ -35,18 +35,18 @@ Each binding has an **On** toggle; several bindings can share one source.
 Output cues (`osc`, `midi`, `http`) send to **named destinations** you configure
 once and reuse:
 
-- **OSC** tab — **Name**, **Host (IP)**, **Port**.
-- **MIDI** tab — **Name** and **Output port** (type it, or pick from the detected
-  ports offered as suggestions).
-- **HTTP** tab — **Name**, **Base URL**, and default **Headers** (a cue's own
-  headers merge over these).
+- **Settings → OSC** — **Name**, **Host (IP)**, **Port**.
+- **Settings → MIDI** — **Name** and **Output port** (type it, or pick from the
+  detected ports offered as suggestions).
+- **Settings → HTTP** — **Name**, **Base URL**, and default **Headers** (a cue's
+  own headers merge over these).
 
 The cue then picks a destination and fills in the message — see
 [Cue types in depth](05-cue-types.md).
 
 ## Feedback (lighting a surface)
 
-The **Feedback** tab maps show **state** to a MIDI **output**, so a controller's
+**Settings → Feedback** maps show **state** to a MIDI **output**, so a controller's
 LEDs track what Spectra is doing.
 
 - **State**: a **cue** (by id), an **Action Button** (page/row/col), or the
@@ -58,5 +58,5 @@ LEDs track what Spectra is doing.
 ## Ports
 
 - The panel's **network port** (for the UI and the HTTP control surface) is set in
-  the **Network** dialog; restart OBS to apply.
+  **Settings → Network**, under the **Application** block; restart OBS to apply.
 - Incoming OSC is received on a configurable OSC input port.

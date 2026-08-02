@@ -50,8 +50,8 @@ Because they are OBS hotkeys, they work even when the Spectra dock is not focuse
 ## Network access
 
 The panel is served locally and can also be opened from another device on the
-same network (a phone or tablet as a remote). Open the **Network** dialog from the
-transport bar:
+same network (a phone or tablet as a remote). Open **Settings** from the transport
+bar and pick **Network**, under the **Application** block:
 
 - It lists the URLs to open from another device on the same network.
 - **Port** sets the network port. After changing it, **restart OBS to apply**
