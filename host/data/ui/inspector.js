@@ -178,24 +178,24 @@ function ChokeField({ cue, st }) {
 
 function BehaviorFields({ cue, st }) {
   return html`<div class="insp-fields">
-    <label>${S.f_next}<select value=${cue.next_action}
-      onChange=${(e) => commit(cue, { next_action: e.target.value })}>
-      ${["do_nothing", "trigger_after_postwait", "trigger_after_end"].map((v) =>
-        html`<option value=${v}>${S["na_" + v] || v.replaceAll("_", " ")}</option>`)}
-    </select></label>
-    <label>${S.f_retrigger}<select value=${cue.retrigger}
-      onChange=${(e) => commit(cue, { retrigger: e.target.value })}>
-      ${["restart", "new_instance", "ignore"].map((v) => html`<option value=${v}>${v}</option>`)}
-    </select></label>
+    <label>${S.f_next}<${Dropdown} id=${cue.id + ":next"}
+      value=${cue.next_action}
+      options=${["do_nothing", "trigger_after_postwait", "trigger_after_end"].map((v) =>
+        ({ value: v, label: S["na_" + v] || v.replaceAll("_", " ") }))}
+      onChange=${(v) => commit(cue, { next_action: v })} /></label>
+    <label>${S.f_retrigger}<${Dropdown} id=${cue.id + ":retrigger"}
+      value=${cue.retrigger || "restart"}
+      options=${["restart", "new_instance", "ignore"].map((v) =>
+        ({ value: v, label: S["rt_" + v] || v }))}
+      onChange=${(v) => commit(cue, { retrigger: v })} /></label>
     <label>${S.f_armed}<input type="checkbox" checked=${cue.armed !== false}
       onChange=${(e) => commit(cue, { armed: e.target.checked })} /></label>
     <${ChokeField} cue=${cue} st=${st} />
     ${cue.group_mode && cue.group_mode !== "none" ? html`<label>${S.f_group_mode}
-      <select value=${cue.group_mode}
-        onChange=${(e) => commit(cue, { group_mode: e.target.value })}>
-        ${["timeline", "start_first_enter", "start_first_exit", "playlist"].map((v) =>
-          html`<option value=${v}>${v.replaceAll("_", " ")}</option>`)}
-      </select></label>` : null}
+      <${Dropdown} id=${cue.id + ":groupmode"} value=${cue.group_mode}
+        options=${["timeline", "start_first_enter", "start_first_exit", "playlist"].map((v) =>
+          ({ value: v, label: S["gm_" + v] || v.replaceAll("_", " ") }))}
+        onChange=${(v) => commit(cue, { group_mode: v })} /></label>` : null}
     ${cue.group_mode === "playlist" ? html`
       <label>${S.f_playlist_repeat}<input type="checkbox" class="pl-repeat"
         checked=${cue.playlist_repeat === true}
@@ -269,11 +269,16 @@ function TypeField({ cue, prop, buses, st, store }) {
     case "string":
       return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key}
         value=${value} onCommit=${set} /></label>`;
-    case "enum":
-      return html`<label>${prop.label}<select value=${value || ""}
-        onChange=${(e) => set(e.target.value)}>
-        ${(prop.extra?.values || []).map((v) => html`<option value=${v}>${v}</option>`)}
-      </select></label>`;
+    case "enum": {
+      // Labels stay raw: these values come from the cue type's C++ descriptor,
+      // not from a closed catalogue the client could translate. An unset param
+      // falls back to the first value, which is what the native <select> showed.
+      const values = prop.extra?.values || [];
+      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
+        value=${value || values[0] || ""}
+        options=${values.map((v) => ({ value: v, label: v }))}
+        onChange=${set} /></label>`;
+    }
     case "file":
       return html`<label>${prop.label}
         <span class="file-field">
@@ -316,10 +321,10 @@ function TypeField({ cue, prop, buses, st, store }) {
         value=${value || ""} placeholder=${S.pick_cue}
         options=${cueOptions(st.show, cue.id)} onChange=${set} /></label>`;
     case "bus":
-      return html`<label>${prop.label}<select value=${value || "main"}
-        onChange=${(e) => set(e.target.value)}>
-        ${buses.map((b) => html`<option value=${b.id}>${b.name}</option>`)}
-      </select></label>`;
+      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
+        value=${value || "main"}
+        options=${buses.map((b) => ({ value: b.id, label: b.name }))}
+        onChange=${set} /></label>`;
     case "sends": {
       // One row per send: a bus Dropdown (never a native <select>, CEF corrupts
       // its commit) + a unity dB fader. The whole array commits through set.
