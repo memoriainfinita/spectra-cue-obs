@@ -3,11 +3,17 @@
   --bg: #16181d; --panel: #1f232b; --row: #23272f; --row-alt: #202430;
   --text: #d7dae0; --dim: #8a8f99; --accent: #d8a531; --running: #3fa650;
   --broken: #c04040; --playhead: #2c4a7c; --border: #30343d;
+  --focus: #7aa7ff;
 }
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; }
 body { background: var(--bg); color: var(--text);
   font: 13px/1.45 "Segoe UI", system-ui, sans-serif; }
+/* One rule for the whole panel instead of a per-component treatment. Only
+   :focus-visible, so a pointer click never leaves a ring behind; keyboard
+   focus always shows one. The offset keeps the ring off the control's own
+   border, which is frequently the accent colour. */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .app { display: flex; flex-direction: column; height: 100%; }
 
 .transport { display: flex; align-items: center; gap: 8px;
