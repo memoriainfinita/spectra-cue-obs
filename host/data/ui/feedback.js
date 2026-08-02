@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { Dropdown } from "/dropdown.js";
 
 const html = htm.bind(h);
 let S = {};
@@ -24,10 +25,9 @@ export function FeedbackPanel({ st }) {
       <div class="feedback-row">
         <input type="checkbox" checked=${f.enabled}
           onChange=${(e) => edit(f, { enabled: e.target.checked })} />
-        <select value=${f.state.kind}
-          onChange=${(e) => editState(f, { kind: e.target.value, params: {} })}>
-          ${STATE_KINDS.map((k) => html`<option value=${k}>${k}</option>`)}
-        </select>
+        <${Dropdown} id=${f.id + ":kind"} value=${f.state.kind}
+          options=${STATE_KINDS.map((k) => ({ value: k, label: k }))}
+          onChange=${(v) => editState(f, { kind: v, params: {} })} />
         ${f.state.kind === "cue"
           ? html`<input type="text" placeholder="cue id" value=${f.state.params.cue_id || ""}
               onChange=${(e) => editState(f, { params: { cue_id: e.target.value } })} />`
@@ -38,17 +38,16 @@ export function FeedbackPanel({ st }) {
                 onChange=${(e) => editState(f, { params: { ...f.state.params, row: num(e) } })} />
               <input type="number" placeholder="col" value=${f.state.params.col || 0}
                 onChange=${(e) => editState(f, { params: { ...f.state.params, col: num(e) } })} />`
-          : html`<select value=${f.state.params.op || "pause"}
-              onChange=${(e) => editState(f, { params: { op: e.target.value } })}>
-                <option value="pause">paused</option><option value="resume">running</option>
-              </select>`}
-        <select value=${f.output.destination}
-          onChange=${(e) => editOut(f, { destination: e.target.value })}>
-          ${dests.map((d) => html`<option value=${d.id}>${d.name}</option>`)}
-        </select>
-        <select value=${f.output.type} onChange=${(e) => editOut(f, { type: e.target.value })}>
-          ${OUT_TYPES.map((t) => html`<option value=${t}>${t}</option>`)}
-        </select>
+          : html`<${Dropdown} id=${f.id + ":op"} value=${f.state.params.op || "pause"}
+              options=${[{ value: "pause", label: "paused" },
+                         { value: "resume", label: "running" }]}
+              onChange=${(v) => editState(f, { params: { op: v } })} />`}
+        <${Dropdown} id=${f.id + ":dest"} value=${f.output.destination}
+          options=${dests.map((d) => ({ value: d.id, label: d.name }))}
+          onChange=${(v) => editOut(f, { destination: v })} />
+        <${Dropdown} id=${f.id + ":outtype"} value=${f.output.type}
+          options=${OUT_TYPES.map((t) => ({ value: t, label: t }))}
+          onChange=${(v) => editOut(f, { type: v })} />
         <input type="number" min="1" max="16" value=${f.output.channel}
           onChange=${(e) => editOut(f, { channel: num(e) })} title="ch" />
         <input type="number" min="0" max="127" value=${f.output.number}
