@@ -6,6 +6,7 @@ import { flattenActive } from "/active_cues.mjs";
 import { formatMs } from "/timefmt.mjs";
 import { clockLabel } from "/log_buffer.mjs";
 import { findCue } from "/dnd_drop.mjs";
+import { icon } from "/ui_icons.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -45,7 +46,8 @@ function ListRow({ l, active, editing, setEditingListId }) {
       : html`<span class="list-name">${listName(l)}</span>`}
     <button class="list-del" title=${S.remove_list} disabled=${!l.removable}
       onClick=${(e) => { e.stopPropagation();
-        if (l.removable) postCmd("remove_list", { list_id: l.id }); }}>✕</button>
+        if (l.removable) postCmd("remove_list", { list_id: l.id }); }}
+      dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
   </div>`;
 }
 
@@ -83,7 +85,8 @@ function SetRow({ s, active, editing, setEditingSetId }) {
       : html`<span class="list-name">${setName(s)}</span>`}
     <button class="list-del" title=${S.remove_set} disabled=${!s.removable}
       onClick=${(e) => { e.stopPropagation();
-        if (s.removable) postCmd("remove_set", { set_id: s.id }); }}>✕</button>
+        if (s.removable) postCmd("remove_set", { set_id: s.id }); }}
+      dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
   </div>`;
 }
 
@@ -159,12 +162,14 @@ function ActiveCueRow({ row, st }) {
       <span class="ac-remain">${remainingLabel(cue, live, st.durations)}</span>
       <button class="ac-btn" title=${paused ? S.resume : S.pause}
         onClick=${(e) => { e.stopPropagation();
-          postCmd(paused ? "resume_cue" : "pause_cue", { cue_id: cue.id }); }}>
-        ${paused ? "▶" : "⏸"}</button>
+          postCmd(paused ? "resume_cue" : "pause_cue", { cue_id: cue.id }); }}
+        dangerouslySetInnerHTML=${{ __html: icon(paused ? "play" : "pause") }}></button>
       ${vamping && html`<button class="ac-btn ac-devamp" title=${S.devamp}
-        onClick=${(e) => { e.stopPropagation(); postCmd("devamp_cue", { cue_id: cue.id }); }}>⤼</button>`}
+        onClick=${(e) => { e.stopPropagation(); postCmd("devamp_cue", { cue_id: cue.id }); }}
+        dangerouslySetInnerHTML=${{ __html: icon("devamp") }}></button>`}
       <button class="ac-btn" title=${S.stop}
-        onClick=${(e) => { e.stopPropagation(); postCmd("stop_cue", { cue_id: cue.id }); }}>⏹</button>
+        onClick=${(e) => { e.stopPropagation(); postCmd("stop_cue", { cue_id: cue.id }); }}
+        dangerouslySetInnerHTML=${{ __html: icon("stop") }}></button>
     </div>
     <div class=${"ac-track" + (seekable ? "" : " loop")}
       onPointerDown=${seekable ? onActiveSeekDown(cue, st.durations) : null}>
