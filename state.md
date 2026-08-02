@@ -36,7 +36,7 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
-  directorio en vez del glob falla (verificado s77). Suite completa: 156 tests en 22 archivos (s79).
+  directorio en vez del glob falla (verificado s77). Suite completa: 165 tests en 23 archivos (s80).
 
 ### Sondas CDP (UI offline contra dev_server)
 
@@ -180,10 +180,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
   **2 diálogo de configuración HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-settings-dialog.md`),
   **3 inspector agrupado + choke group HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-inspector-groups.md`),
-  **4 color de cue y estados HECHO s79** (`docs/superpowers/plans/2026-08-01-spectra-ux-cue-color.md`);
-  pendientes **5** errores con severidad + pestaña Log, **6** foco, teclado del `Dropdown`, migración de
-  los `<select>` y consistencia (dependía del 3, ya hecho). Los TODO de abajo son el detalle de lo que
-  cubre el spec
+  **4 color de cue y estados HECHO s79** (`docs/superpowers/plans/2026-08-01-spectra-ux-cue-color.md`),
+  **5 errores con severidad + pestaña Log HECHO s80**
+  (`docs/superpowers/plans/2026-08-02-spectra-ux-errors-log.md`); pendiente **6** foco, teclado del
+  `Dropdown`, migración de los `<select>` y consistencia (dependía del 3, ya hecho). Los TODO de abajo
+  son el detalle de lo que cubre el spec
 - [ ] **Documentación desincronizada por el slice de UX** (detectado s80 al escribir el plan 5):
   `documentation/manual/03-interface.md` describe el panel inferior con las pestañas **Buses /
   OSC / MIDI / HTTP / Feedback / Control**, que salieron al diálogo de configuración en el plan 2
@@ -256,6 +257,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Ejes de extensibilidad — análisis y mapa (punto 6 del plan, s71): 2 niveles Obsidian, catálogo + veredicto por eje + conjunto v1
 - [x] Cue OSC de salida (punto 7, slice 1, s72): cue-type `osc` que emite por UDP a destinos con nombre; encoder OSC propio i/f/s/T/F; smoke real OK con receptor local
 - [x] Salida MIDI + feedback a superficies (punto 7, slice 3, s74): cue-type `midi`, destinos MIDI con nombre, encoder puro, seam `MidiSender`/`RealMidiSender` (RtMidiOut + hotplug); feedback `FeedbackBinding` + `FeedbackDriver` (EventBus → post → send); ruta `/api/midi_ports`; smoke MIDI-out+feedback en vivo OK contra puerto real. MIDI-in end-to-end pendiente (loopMIDI)
+- [x] Errores con severidad + pestaña Log (plan 5 del slice de UX, s80): `log_buffer.mjs` puro (filtro
+  de `cue_progress`/`bus_level`, severidad, recorte a 200, hora de pared); `notice` pasa a
+  `{message, severity}` con los errores esperando descarte; pestaña Log en el sidebar alimentada desde
+  `onEvent`; `_emit_event` dev-only en `dev_server`; smoke en vivo 16/16
 - [x] Color de cue y estados (plan 4 del slice de UX, s79): `ColorCuesCommand` en core + `color_cue` en
   el bridge; `cue_color.mjs`/`cue_status.mjs`; fila pintada por `--cue-bg`/`--cue-fg`/`--cue-fg-dim`,
   columna de estado, playhead de contorno, Action Buttons con el mismo contraste; smoke en vivo 9/9
@@ -264,6 +269,54 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-02 — Sesión 80: errores con severidad + pestaña Log (plan 5 de 6 del slice de UX) — EJECUTADO, smoke en vivo 16/16
+
+Plan `docs/superpowers/plans/2026-08-02-spectra-ux-errors-log.md`, 7 tasks, 6 commits
+(`fae17f8`…`51dd19b`). Solo cliente: sin C++, sin ruta nueva, sin recompilar el dll.
+
+- **Tres gap-checks del plan antes de ejecutar, a petición del usuario: 11 huecos.** Los dos que
+  habrían dolido: (a) la comprobación en negativo de la sonda usaba `git stash`, pero llegado ese
+  paso todo está commiteado, así que no habría guardado nada y la sonda habría pasado, leyéndose
+  como "detecta la regresión"; (b) faltaba **toda la documentación** — el manual describía el
+  sidebar como "two tabs" y el fallo HTTP como "a notice". El tercero, real pero silencioso:
+  `probe_sidebar_lists.py` afirma la lista exacta de pestañas y la tercera la rompía, dejando roja
+  una sonda que nadie iba a correr hasta la fase siguiente. Otros: `findCue` sin guarda sobre
+  `show.lists` (un throw en render desmonta la raíz por el error boundary), `.log-what` sin
+  `min-width: 0` (el `text-overflow: ellipsis` no actúa y la línea desborda el sidebar), tres
+  pestañas donde cabían dos, `HEAD~4` frágil ante un commit intercalado, y el baseline de tests de
+  `state.md` que se quedaba viejo.
+- **Módulo puro `log_buffer.mjs`** (9 casos): `logEntry` filtra `cue_progress` y `bus_level` —los dos
+  que llegan a decenas por segundo—, marca `cue_error`/`cue_broken` como `error`, y el llamante sella
+  la hora, así que los tests son deterministas. `pushLog` recorta a 200 por la izquierda.
+- **Toast con severidad**: `notice` pasa de string a `{message, severity}`; `info` se autodestruye a
+  los 3 s, `error` espera un descarte manual. El fallo de importación pasa a `error`; el aviso de
+  copiado sigue siendo `info`.
+- **Pestaña Log**, tercera del sidebar, más reciente arriba y sin autoscroll. La `key` de fila la
+  asigna el store con un contador propio, no el módulo puro, para que este siga sin estado.
+  **Enganchado en `onEvent`, no en `applyEvent`**: `applyEvent` nunca ve `show_loaded`/`show_edited`
+  y recibe desordenados los encolados durante un resync.
+- **`_emit_event` en `dev_server`** (dev-only, sin tocar `GENERATION`): inyecta un evento arbitrario
+  en el stream SSE. Sin él no se puede ejercitar offline ni el toast de error ni el log.
+- **Verificación offline**: UI **165/165 en 23 archivos** (baseline 156/22). `probe_log.py`
+  **PROBE OK a la primera**, y verificado que **falla** contra el código anterior
+  (`no Log tab: Lists & Sets|Active Cues`), retrocediendo la UI al SHA anotado antes de la task 1.
+  `probe_sidebar_lists.py` de nuevo en `PASS` con la pestaña añadida.
+- **Smoke en vivo en el CEF de OBS, 16/16**, cero excepciones a nivel protocolo (`obs_listen.py`).
+  **Los dos primeros intentos fallaron por el fixture del smoke, no por el producto**, igual que en
+  s78 y s79: (a) el `stop_cue` caía sobre una cue que ya había terminado —el beep es corto— así que
+  nunca hubo `cue_stopped`; (b) el parámetro de la cue HTTP se llama `destination`, no
+  `http_destination` (ese es el *kind* del campo, `http_cue.cpp:53`), de modo que el toast saltaba
+  por "unknown destination" y **no** por el fallo de red, que es el caso interesante. Corregidos,
+  el error real llegó **a los 4 s** (`http GET http://127.0.0.1:9/nope -> Connection refused`), con
+  la cue ya terminada: exactamente lo que justifica que el toast no se autodestruya.
+- **Despliegue**: 7 archivos de UI, los 7 con hash repo/instalado idéntico. Sin recompilar. Backups
+  de lo reemplazado **archivados** en `.archive/deploy-backups/2026-08-02-log/`.
+- **Hallazgo anotado como TODO aparte** (decisión del usuario): `documentation/manual/03-interface.md`
+  sigue describiendo el panel inferior con las 6 pestañas globales que salieron al diálogo de
+  configuración en el plan 2 (s78). Revisión del manual completa aplazada al cierre del slice.
+- **Nota de cierre**: OBS **cerrado limpiamente** (`CloseMainWindow` + `WaitForExit`). El show de
+  pruebas (cues Smoke Beep / Smoke HTTP y el destino "Smoke Dead") era en memoria y no se guardó.
 
 ### 2026-08-01 — Sesión 79: color de cue y estados (plan 4 de 6 del slice de UX) — EJECUTADO, smoke en vivo 9/9
 
