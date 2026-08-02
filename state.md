@@ -48,6 +48,15 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
   los siguientes quedan encolados (ni waits, ni buttons:0, ni flush-move lo arreglan).
   Navegar fresco (`Page.navigate`) antes de cada gesto de arrastre.
 - Ventana baja recorta filas fuera del `.cuelist` (scroll propio); usar `--window-size 1400,1400`.
+- **Un control dentro de un `<details>` plegado está en el DOM pero no es enfocable** (s81):
+  `querySelector` lo encuentra, `focus()` no hace nada y `dispatchEvent` funciona igual, así que una
+  sonda que solo dispare teclas pasa sin que nada haya estado enfocado nunca. Desplegar la sección y
+  **afirmar `document.activeElement`** tras cada `focus()`. Afecta al inspector: Behavior arranca
+  plegada (`layout.mjs:13`).
+- **El fixture de `dev_server` no es lo que emite el bridge real** (s81): sus cues no traen
+  `retrigger`, mientras `cue_to_json` (`show_io.cpp:308`) lo emite siempre. Una sonda que dependa de
+  un campo ausente falla por el fixture, no por el producto. Comprobar el campo en el fixture antes de
+  apoyar una aserción en él.
 - **Encadenar sondas en un solo comando provoca carrera de puerto** (s81): la siguiente arranca antes
   de que la anterior libere `:9333` / el `dev_server`, y falla con `URLError ... 10061` que no tiene
   nada que ver con el producto. Correrlas de una en una, o dejar margen entre ellas.
@@ -241,6 +250,18 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   virtual "loopMIDI Port" creado por el usuario (en Windows solo la GUI de loopMIDI crea puertos virtuales); notas
   MIDI reales enviadas por winmm (`midiOutShortMsg`) → `RtMidiIn`→`parse_midi`→dispatch→pause/resume del transporte
   verificado en vivo (ver History s75). **Integraciones (Plan 4/§7) = punto 7 del plan: COMPLETO.**
+- [ ] **Contraste de Active Cues bajo AA con la fila en pausa** (medido en s81 al auditar los hallazgos
+  del slice; el spec §11 solo inventarió 2 de los 6 sitios de atenuación por opacidad). `.ac-row.paused`
+  (`styles.css:397`) atenúa al 70% el contenido de la fila, y dentro `.ac-num` (`#888`, `:403`) cae a
+  **2.90:1** y `.ac-remain` (`#aaa`, `:405`) a **4.08:1** sobre `--panel`; el mínimo AA es 4.5. Son el
+  número de cue y el tiempo restante, justo lo que se lee en directo. `.ac-num` ya está en **4.44:1**
+  en reposo, sin pausa. Arreglo del mismo molde que la task 6 del plan 7: color explícito en vez de
+  opacidad, y llevar esos hex fijos al sistema de variables. Las otras tres reglas de opacidad medidas
+  (`.wf-title`, `.warp-title`, `.wf-empty`) dan 7.67, 7.67 y 5.09: **no** hace falta tocarlas
+- [ ] **Colores en hex fijo fuera del sistema de variables** (visto en s81): `.ac-num` `#888`,
+  `.ac-remain` `#aaa`, `.list-del` `#999`, `.sidebar-tabs button` `#222`/`#ccc`, `.ac-track` `#333`,
+  `.warp-playpause` `#232a35`/`#3a4353`/`#cdd6e4`. No se miden contra `--panel`/`--row` ni siguen al
+  tema. Cosmético mientras el tema sea único; bloquearía cualquier trabajo de tematización
 - [ ] **Selección múltiple en la lista de cues** (dejado fuera del slice de UX en s78; el spec decía
   "queda como TODO propio" y nunca llegó aquí, detectado al auditar el spec en s81). Hoy la selección
   *es* el playhead, una sola cue (`app.js:581`). Shift/ctrl-click toca el modelo de selección entero y
