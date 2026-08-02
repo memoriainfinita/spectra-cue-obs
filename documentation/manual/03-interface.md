@@ -20,11 +20,19 @@ The centre of the panel is the active cue list, one row per cue. Columns:
 | *(icon)* | The cue type's icon. |
 | **#** | Cue number (unique within the show). |
 | **Name** | Cue name. |
-| **Target** | What the cue points at (media file, target cue, etc.). |
 | **Pre** | Pre-wait before the cue acts. |
 | **Duration** | The cue's duration. |
 | **Post** | Post-wait after the cue. |
 | **Next** | Continue mode — how the cue chains to the next one. |
+| **Target** | What the cue points at (media file, target cue, etc.). |
+| *(actions)* | Play / Pause and Stop for that row — see below. |
+
+### Row actions
+
+The last column carries **Play** (**Pause** while the cue runs) and **Stop** for
+that one cue, without moving the playhead or firing anything else. They are
+always visible, drawn muted, and brighten when you point at them or reach them
+with the keyboard. Stop is greyed out while the cue is not playing.
 
 The cue-list toolbar: **Add…** (pick a type from the palette), **Delete**,
 **Renumber**, **Undo**, **Redo**, and **Into group** / **Out of group** for

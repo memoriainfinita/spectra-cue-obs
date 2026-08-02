@@ -11,6 +11,14 @@
 - **Undo** / **Redo** cover every edit (add, delete, edit, move, renumber, and
   the bus/button/destination edits).
 
+## Editing in the list
+
+**#**, **Name**, **Pre**, **Duration**, **Post** and **Next** are editable in
+place: **double-click** the cell. Editable cells show a text cursor and a dotted
+underline as you pass over them. Enter commits, Escape cancels.
+
+Everything else about a cue is edited in the inspector.
+
 ## Grouping
 
 Use **Into group** / **Out of group** to nest cues. A **group** cue holds child
