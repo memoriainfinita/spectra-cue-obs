@@ -141,12 +141,12 @@ def main():
         })()""")
         time.sleep(0.4)   # let the poll fetch + redraw
         out["transport_present"] = ev(ws, "!!document.querySelector('.warp-transport')")
-        out["playpause_before"] = ev(ws, "(() => { const b = document.querySelector('.warp-playpause'); return b ? b.textContent.trim() : null; })()")
+        out["playpause_before"] = ev(ws, "(() => { const b = document.querySelector('.warp-playpause'); return b ? (b.title || '') + '/' + !!b.querySelector('svg') : null; })()")
 
         # Play -> the glyph flips to pause after the next poll.
         ev(ws, "document.querySelector('.warp-playpause').click()")
         time.sleep(0.4)
-        out["playpause_after"] = ev(ws, "(() => { const b = document.querySelector('.warp-playpause'); return b ? b.textContent.trim() : null; })()")
+        out["playpause_after"] = ev(ws, "(() => { const b = document.querySelector('.warp-playpause'); return b ? (b.title || '') + '/' + !!b.querySelector('svg') : null; })()")
 
         # Scrub to ~50% -> the head moves to ~50% after the next poll.
         ev(ws, """(() => {
@@ -193,8 +193,8 @@ def main():
             and isinstance(corners_commit, list) and len(corners_commit) == 4
             and out["preview_toggled"] is True
             and out["transport_present"] is True
-            and out["playpause_before"] == "▶"       # play glyph (paused)
-            and out["playpause_after"] == "⏸"        # pause glyph (playing)
+            and out["playpause_before"] == "Play/true"   # icon + title (paused)
+            and out["playpause_after"] == "Pause/true"   # icon + title (playing)
             and isinstance(out["scrub_head_pct"], (int, float))
             and 40 <= out["scrub_head_pct"] <= 60
             and out["canvas_fills_lane"] is True

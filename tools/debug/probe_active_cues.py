@@ -119,7 +119,10 @@ def main():
         # pause the first row (c1) -> button flips to play, row gets .paused
         ev(ws, "document.querySelectorAll('.ac-row')[0].querySelectorAll('.ac-btn')[0].click()"); time.sleep(0.4)
         out["first_paused_class"] = ev(ws, "document.querySelectorAll('.ac-row')[0].classList.contains('paused')")
-        out["first_btn_is_play"] = ev(ws, "document.querySelectorAll('.ac-row')[0].querySelectorAll('.ac-btn')[0].textContent.trim()==='▶'")
+        out["first_btn_is_play"] = ev(
+            ws, "(() => { const b = document.querySelectorAll('.ac-row')[0]"
+                ".querySelectorAll('.ac-btn')[0];"
+                " return /play|resume/i.test(b.title) && !!b.querySelector('svg'); })()")
 
         # click a list row (c1) -> moves the cuelist playhead to it
         ev(ws, "document.querySelectorAll('.ac-row')[0].click()"); time.sleep(0.4)
