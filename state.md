@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-02 (sesión 80)
+last_updated: 2026-08-02 (sesión 81)
 ---
 
 # plugin spectra v0 — State
@@ -36,7 +36,7 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
-  directorio en vez del glob falla (verificado s77). Suite completa: 165 tests en 23 archivos (s80).
+  directorio en vez del glob falla (verificado s77). Suite completa: 174 tests en 24 archivos (s81).
 
 ### Sondas CDP (UI offline contra dev_server)
 
@@ -175,16 +175,19 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
   runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
   plan/código. Petición s34
-- [ ] **Slice de UX — 6 planes, 4 EJECUTADOS (s78-s79)**. Spec único
+- [ ] **Slice de UX — 7 planes, 6 EJECUTADOS (s78-s81)**. Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
   **2 diálogo de configuración HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-settings-dialog.md`),
   **3 inspector agrupado + choke group HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-inspector-groups.md`),
   **4 color de cue y estados HECHO s79** (`docs/superpowers/plans/2026-08-01-spectra-ux-cue-color.md`),
   **5 errores con severidad + pestaña Log HECHO s80**
-  (`docs/superpowers/plans/2026-08-02-spectra-ux-errors-log.md`); pendiente **6** foco, teclado del
-  `Dropdown`, migración de los `<select>` y consistencia (dependía del 3, ya hecho). Los TODO de abajo
-  son el detalle de lo que cubre el spec
+  (`docs/superpowers/plans/2026-08-02-spectra-ux-errors-log.md`),
+  **6 foco + teclado del `Dropdown` + migración de los 9 `<select>` HECHO s81**
+  (`docs/superpowers/plans/2026-08-02-spectra-ux-focus-dropdown.md`; secciones 7, 8 y 9 del spec).
+  Pendiente **7**, la capa de consistencia: acciones de fila siempre visibles (§6), iconos SVG (§10),
+  contraste medido (§11) y edición en línea con pista visual (§12). Sin plan escrito: se escriben
+  just-in-time. Los TODO de abajo son el detalle de lo que cubre el spec
 - [x] **Documentación desincronizada por el slice de UX — HECHA s80** (detectado al escribir el plan 5;
   el usuario pidió no aplazarla al cierre del slice). Revisadas las 11 páginas del manual contra la UI:
   6 archivos corregidos. `03-interface.md` (Network→Settings en el transporte, columna de estado y
@@ -230,8 +233,9 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   virtual "loopMIDI Port" creado por el usuario (en Windows solo la GUI de loopMIDI crea puertos virtuales); notas
   MIDI reales enviadas por winmm (`midiOutShortMsg`) → `RtMidiIn`→`parse_midi`→dispatch→pause/resume del transporte
   verificado en vivo (ver History s75). **Integraciones (Plan 4/§7) = punto 7 del plan: COMPLETO.**
-- [ ] Migrar los selects nativos del inspector a `dropdown.js` si dan síntomas (el `<select>` nativo
-  corrompe el commit de Preact en el CEF, regla s33; hoy funcionan, el usuario decidió dejarlos)
+- [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
+  no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
+  `<select>` en toda la UI, verificado por grep y por la sonda
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -264,6 +268,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] Ejes de extensibilidad — análisis y mapa (punto 6 del plan, s71): 2 niveles Obsidian, catálogo + veredicto por eje + conjunto v1
 - [x] Cue OSC de salida (punto 7, slice 1, s72): cue-type `osc` que emite por UDP a destinos con nombre; encoder OSC propio i/f/s/T/F; smoke real OK con receptor local
 - [x] Salida MIDI + feedback a superficies (punto 7, slice 3, s74): cue-type `midi`, destinos MIDI con nombre, encoder puro, seam `MidiSender`/`RealMidiSender` (RtMidiOut + hotplug); feedback `FeedbackBinding` + `FeedbackDriver` (EventBus → post → send); ruta `/api/midi_ports`; smoke MIDI-out+feedback en vivo OK contra puerto real. MIDI-in end-to-end pendiente (loopMIDI)
+- [x] Foco + teclado del Dropdown + migración de los `<select>` (plan 6 del slice de UX, s81): regla
+  global `:focus-visible` con variable `--focus`; `dropdown_keys.mjs` puro (9 casos) y patrón combobox
+  con `aria-activedescendant`, `role=listbox/option` y `stopPropagation` de toda tecla consumida;
+  `focusables` de `modal.js` filtra por `tabIndex >= 0`; 9 `<select>` migrados (5 inspector + 4
+  feedback); familias `rt_`/`gm_` en `strings.json`; smoke en vivo 10/10
 - [x] Errores con severidad + pestaña Log (plan 5 del slice de UX, s80): `log_buffer.mjs` puro (filtro
   de `cue_progress`/`bus_level`, severidad, recorte a 200, hora de pared); `notice` pasa a
   `{message, severity}` con los errores esperando descarte; pestaña Log en el sidebar alimentada desde
@@ -276,6 +285,65 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-61 (2026-07-01 a 2026-07-22) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-02 — Sesión 81: foco, teclado del Dropdown y migración de los `<select>` (plan 6 de 7 del slice de UX) — EJECUTADO, smoke en vivo 10/10
+
+Plan `docs/superpowers/plans/2026-08-02-spectra-ux-focus-dropdown.md`, 9 tasks, 8 commits
+(`c78086c`…`16b931f`). Solo cliente: sin C++, sin ruta nueva, sin recompilar el dll.
+
+- **El slice pasa de 6 planes a 7.** Decisión del usuario al abrir la fase: las secciones 7-12 del spec
+  se parten en dos planes en vez de uno, siguiendo las fases 7 y 8 del orden de implementación. Un plan
+  único habrían sido ~20 tasks escritas contra un árbol que la primera mitad ya habría movido, que es
+  justo lo que la regla just-in-time del proyecto evita. La sección 9 (cadenas) sí se plegó aquí: son
+  literalmente las etiquetas de los arrays de opciones que la migración reescribe.
+- **Gap-check del plan a petición del usuario, comprobando cada supuesto contra el código: 4 huecos,
+  3 habrían roto la ejecución.**
+  (a) **La trampa de foco del diálogo habría envuelto sobre una opción del desplegable**: `modal.js:12`
+  empieza el selector por `button`, y un `<button tabindex="-1">` casa con `button`, así que las
+  opciones nuevas entrarían en el ciclo de Tab de cualquier diálogo — y `buses.js` y `triggers.js` ya
+  pintan desplegables ahí. Resuelto filtrando por `el.tabIndex >= 0`.
+  (b) **La sonda apuntaba a un control que no está operable**: Behavior arranca plegada (`layout.mjs:13`)
+  y `Section` usa `<details open=...>`, que deja los hijos en el DOM — `querySelector` los encuentra,
+  `focus()` no hace nada y `dispatchEvent` funciona igual. Resuelto desplegando la sección y afirmando
+  `document.activeElement` tras cada `focus()`.
+  (c) **Y al desplegable equivocado**: las cues del fixture de `dev_server` no traen `retrigger`, al
+  revés que el bridge real (`show_io.cpp:308`), así que `currentIdx` sería −1 y la comprobación del
+  movimiento fallaría. Se apunta a Continue, y el selector deja de ser posicional para buscarse por su
+  etiqueta.
+  (d) **La migración perdía el valor visible de los campos sin correspondencia**: un `<select>` nativo
+  cuyo `value` no casa muestra la primera opción, el `Dropdown` muestra el placeholder. `retrigger` y
+  `enum` se defaultan explícitamente.
+- **`dropdown_keys.mjs` puro** (9 casos): devuelve `{action, index, preventDefault}`. **`preventDefault`
+  se devuelve en vez de deducirse de la acción** porque `Tab` es el único caso que cierra la lista sin
+  consumir la tecla — deducirlo habría atrapado el foco dentro del control.
+- **El punto que decide si la fase funciona: `stopPropagation`.** `classifyKey` (`key_gate.mjs:11-17`)
+  clasifica una flecha sobre un `BUTTON` como `"global"`, y el manejador de `app.js:863` mueve el
+  playhead: sin detener la propagación, abrir un desplegable con el teclado habría arrastrado el
+  playhead por la lista de cues mientras el usuario recorre las opciones.
+- **Patrón combobox**: el foco se queda en el botón y la opción activa se nombra con
+  `aria-activedescendant`. Mover el foco a la lista habría peleado con el `pointerdown` de documento que
+  cierra al pulsar fuera, y habría debido restituirlo al cerrar.
+- **9 `<select>` migrados**, no los 5 del spec: los 4 de `feedback.js` no estaban en la auditoría de
+  s78. Cierra el TODO abierto desde s33.
+- **La comprobación en negativo destapó un falso positivo de la sonda misma.** Contra el código
+  anterior falló en la aserción 2, no en la 1: **Chrome pinta su propio anillo `:focus-visible`**
+  (`1px rgb(16,16,16)`), así que "existe un outline" pasaba con y sin la regla nueva. Corregida para
+  afirmar el ancho y color exactos (`2px rgb(122, 167, 255)`); entonces sí falla en la aserción 1.
+- **Verificación offline**: UI **174/174 en 24 archivos** (baseline 165/23). `probe_focus_dropdown.py`
+  **PROBE OK a la primera**, y verificado que falla contra el código anterior. `probe_modal_keys.py`,
+  `probe_settings.py` y `probe_inspector_groups.py` siguen en `PROBE OK` (la de inspector falló una vez
+  por carrera de puerto al encadenar sondas, no por el producto).
+- **Smoke en vivo en el CEF de OBS, 10/10**, cero excepciones a nivel protocolo: anillo de foco en el
+  transporte y en el desplegable, flechas que recorren la lista **sin mover el playhead**, End que salta
+  al final y desplaza la opción a la vista, Escape que cierra **sin disparar PANIC**, Enter que commitea,
+  las etiquetas nuevas ("Restart", "Timeline") y, dentro del diálogo, **cero opciones en el ciclo de Tab**
+  (0/3), que es la prueba del arreglo de `focusables`. **El primer intento falló por el fixture del
+  smoke, no por el producto**, igual que en s78, s79 y s80: el show estaba vacío y el respaldo de buscar
+  un botón "+" no encontró nada; se pasó a crear las cues por `add_cue` del bridge.
+- **Despliegue**: 7 archivos de UI, los 7 con hash repo/instalado idéntico. Sin recompilar. Backups de
+  lo reemplazado **archivados** en `.archive/deploy-backups/2026-08-02-focus/`.
+- **Nota de cierre**: OBS **cerrado limpiamente** (`CloseMainWindow` + `WaitForExit`). Las cues de
+  prueba se deshicieron con undo; el show quedó vacío y sin marca de modificado.
 
 ### 2026-08-02 — Sesión 80: errores con severidad + pestaña Log (plan 5 de 6 del slice de UX) — EJECUTADO, smoke en vivo 16/16
 
