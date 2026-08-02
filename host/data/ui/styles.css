@@ -23,7 +23,9 @@ body { background: var(--bg); color: var(--text);
   font-size: 13px; cursor: pointer; }
 .transport button:hover { border-color: var(--accent); }
 .transport .view-group { display: inline-flex; gap: 6px; margin-left: 8px; }
-.transport .view-toggle.off { opacity: 0.45; }
+/* An explicit colour instead of opacity: 0.45 over the row background left the
+   label at 3.41:1, under the 4.5 floor. --dim measures 4.61:1 there. */
+.transport .view-toggle.off { color: var(--dim); border-color: var(--border); }
 .transport .go { font-weight: 700; font-size: 15px; padding: 6px 26px;
   color: #101010; background: var(--accent); border-color: var(--accent); }
 .transport .panic { color: #fff; background: var(--broken); border-color: var(--broken); }
@@ -79,6 +81,12 @@ td.cue-status .st svg { display: block; }
 .cell-edit { width: 100%; box-sizing: border-box; background: var(--row);
   color: var(--text); border: 1px solid var(--accent); border-radius: 3px;
   padding: 1px 4px; margin: -2px 0; font: inherit; }
+/* Double-click opens an editor here. The text cursor is unconditional -- a
+   cursor is only ever seen while pointing at the cell anyway -- and the dotted
+   rule appears on hover so the table does not read as underlined at rest.
+   td.next is the Continue cell, whose dropdown opens on double-click too. */
+td.editable, td.next { cursor: text; }
+tr.cue:hover td.editable:hover { text-decoration: underline dotted var(--cue-fg-dim, var(--dim)); }
 /* middle-truncate: start of path shrinks with ellipsis, file name (last segment)
    stays pinned on the right */
 td.target { color: var(--cue-fg-dim, var(--dim)); }
@@ -284,8 +292,12 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
   display: flex; flex-direction: column;
   justify-content: center; align-items: center; overflow: hidden; padding: 4px;
   text-align: center; cursor: pointer; user-select: none; }
-.ab-cell.empty { background: transparent; border-style: dashed; opacity: 0.5; cursor: default; }
-.ab-panel.editing .ab-cell.empty { opacity: 0.8; border-color: var(--accent); cursor: pointer; }
+/* Opacity faded the label to 2.33:1. The dashed border carries the "empty"
+   reading; the text only needs to stay legible. */
+.ab-cell.empty { background: transparent; border-style: dashed;
+  color: var(--dim); cursor: default; }
+.ab-panel.editing .ab-cell.empty { color: var(--text); border-color: var(--accent);
+  cursor: pointer; }
 .ab-cell.running { border-color: var(--running); box-shadow: 0 0 0 1px var(--running) inset; }
 .ab-cell.broken, .ab-cell.dangling { border-color: var(--broken); }
 .ab-num { font-size: 11px; color: var(--ab-fg-dim, var(--dim)); }
