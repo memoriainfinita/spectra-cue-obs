@@ -3,7 +3,7 @@
   --bg: #16181d; --panel: #1f232b; --row: #23272f; --row-alt: #202430;
   --text: #d7dae0; --dim: #8a8f99; --accent: #d8a531; --running: #3fa650;
   --broken: #c04040; --playhead: #2c4a7c; --border: #30343d;
-  --focus: #7aa7ff;
+  --focus: #7aa7ff; --paused: #cccc33;
 }
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; }
@@ -393,14 +393,20 @@ tr.cue:hover .dd-cell .dd-caret,
   border: 1px solid #444; padding: 5px; cursor: pointer; border-radius: 3px; font-size: 11px; }
 .ac-header button:disabled, .log-header button:disabled { opacity: 0.4; cursor: default; }
 .ac-row { padding: 3px 4px; border-radius: 3px; cursor: pointer; }
-.ac-row:hover { background: #2a2a2a; }
-.ac-row.paused { opacity: 0.7; }
+.ac-row:hover { background: var(--row); }
+/* Paused is a marker, not a dimming. Fading the row took the cue number to
+   2.90:1 and the remaining time to 4.08:1 -- under the 4.5 floor, on the two
+   readouts this panel exists to show during a show. The state already has a
+   dot; this adds a bar the eye catches at a glance, and costs no legibility. */
+.ac-row.paused { box-shadow: inset 2px 0 0 0 var(--paused); }
 .ac-main { display: flex; align-items: center; gap: 6px; }
 .ac-indent { display: inline-block; flex: none; }
 .ac-state { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .ac-state.running { background: #3a5; }
-.ac-state.paused { background: #cc3; }
-.ac-num { color: #888; min-width: 24px; }
+.ac-state.paused { background: var(--paused); }
+/* #888 measured 4.44:1 on --panel: under the floor even before the row was
+   dimmed. --dim is 4.85:1 there and 4.61:1 on the hover surface. */
+.ac-num { color: var(--dim); min-width: 24px; }
 .ac-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-remain { color: #aaa; font-variant-numeric: tabular-nums; font-size: 11px; }
 .ac-loops { color: #8ab4f8; font-variant-numeric: tabular-nums; font-size: 11px; margin-left: 6px; }

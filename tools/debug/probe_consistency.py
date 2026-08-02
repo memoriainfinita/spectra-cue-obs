@@ -109,7 +109,24 @@ def main():
         })()""")
         assert off == "rgb(138, 143, 153)/1", f"view-toggle.off not remeasured: {off}"
 
-        # 7. Editable cells advertise themselves.
+        # 7. A paused Active Cues row is marked, not dimmed. Opacity there took
+        #    the cue number to 2.90:1. Asserting the exact resting values, not
+        #    "some colour": the point is the measured floor, not the presence.
+        ac = ev(ws, """(() => {
+          const row = document.createElement('div');
+          row.className = 'ac-row paused';
+          const num = document.createElement('span');
+          num.className = 'ac-num';
+          row.appendChild(num);
+          (document.querySelector('.sidebar-body') || document.body).appendChild(row);
+          const s = getComputedStyle(row), n = getComputedStyle(num);
+          const r = s.opacity + '/' + n.color;
+          row.remove();
+          return r;
+        })()""")
+        assert ac == "1/rgb(138, 143, 153)", f"paused row still dims its content: {ac}"
+
+        # 8. Editable cells advertise themselves.
         cur = ev(ws, """(() => {
           const td = document.querySelector('tr.cue td.editable');
           if (!td) return 'no editable cell';
