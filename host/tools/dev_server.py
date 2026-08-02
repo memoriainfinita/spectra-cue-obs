@@ -35,6 +35,7 @@ PREVIEW = {"active": False, "cue_id": "", "playing": False,
 LOCK = threading.Lock()
 GENERATION = 0   # bumped on every mutating command -> SSE emits show_edited
 LEARN = {"armed": False, "captured": None}   # simulated MIDI/OSC learn for probes
+PENDING_EVENTS = []   # dev-only: _emit_event pushes here, the SSE loop drains it
 # Cue ids the SSE ticker drives with cue_progress. Defaults to the historical
 # ["c1"] so every existing probe behaves identically; _set_live/transport
 # handlers below rewrite it so stopped/paused cues are not resurrected by a tick.
@@ -373,6 +374,13 @@ class H(http.server.SimpleHTTPRequestHandler):
                         ev = {"type": "show_edited"}
                         self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
                         self.wfile.flush(); i += 1
+                    if PENDING_EVENTS:
+                        with LOCK:
+                            drain = PENDING_EVENTS[:]
+                            del PENDING_EVENTS[:]
+                        for pe in drain:
+                            self.wfile.write(f"id: {i}\ndata: {json.dumps(pe)}\n\n".encode())
+                            self.wfile.flush(); i += 1
                     if tick % 5 == 0:   # heartbeat every 0.5 s, as before
                         # c1 only: a live leaf drives its row progress. g1 stays
                         # stopped so the Load-to-Time armed playhead can be probed
@@ -607,6 +615,11 @@ class H(http.server.SimpleHTTPRequestHandler):
                                      "loops_total": e.get("loops_total", 1)} for e in entries]
                 TICK_IDS[:] = [e["cue_id"] for e in entries
                                if not e.get("paused") and e["cue_id"] in SNAPSHOT["durations"]]
+            elif cmd.get("cmd") == "_emit_event":
+                # Dev-only: put an arbitrary event on the SSE stream, so probes
+                # can exercise paths the fixture never produces (errors above
+                # all). GENERATION is untouched: no resync, no snapshot refetch.
+                PENDING_EVENTS.append(cmd.get("event", {}))
             elif cmd.get("cmd") == "_set_live":
                 # Dev-only: install a live hierarchy for the Active Cues probe
                 # without touching the default fixture. entries: [{cue_id,paused?}].
