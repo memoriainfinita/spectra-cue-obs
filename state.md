@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-02 (sesión 82)
+last_updated: 2026-08-04 (sesión 83)
 ---
 
 # plugin spectra v0 — State
@@ -189,12 +189,20 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Slices de audio (feature QLab) — DESCARTADO s77** (decisión del usuario): la región de loop
   (s59) con cuenta finita + devamp ya cubre la necesidad; no se generaliza a N secciones con marcadores
   (tecla M). Referencia histórica en `docs/investigacion-hallazgos-2.md:30` y `diseno.md` §1b
-- [ ] **Sistema de plugins v1** (construcción; el análisis se cerró s71 en
-  `docs/superpowers/specs/2026-07-27-spectra-plugin-extensibility-design.md`): loader + ciclo de vida
-  (2 niveles estilo Obsidian, toggleable) + ejes v1 (`command`, `ui-surface`, `plugin-settings`,
-  `event-consumer`, `trigger-source`, `cue-type de integración`) + host de extensión del panel +
-  runtime nativo MIDI/OSC/HTTP (compartido con el punto 7). El resto de ejes, roadmap en el doc. Sin
-  plan/código. Petición s34
+- [ ] **Sistema de plugins — EN CURSO desde s83; FASE 1 DE 6 HECHA**. Petición s34. El análisis de
+  s71 se **auditó y corrigió en s83** contra el código (7 correcciones en el spec de extensibilidad;
+  la de fondo: el runtime nativo MIDI/OSC/HTTP que ese análisis daba como el bloque de trabajo del v1
+  **ya estaba construido** en s72-s75, así que la única pieza nativa pendiente era la persistencia).
+  Spec propio: `docs/superpowers/specs/2026-08-03-spectra-plugin-system-design.md` (nivel JS +
+  capacidades del host; el **nivel nativo con ABI estable** entra en el producto pero con spec aparte,
+  aún sin escribir). Decisiones del usuario s83: los dos niveles; modelo Obsidian potenciado con
+  **capacidades del host** (el panel es CEF sin Node, así que el "solo JS" de Obsidian sería aquí más
+  pobre); **confianza total, sin sistema de permisos**; 10 capacidades. Fases: **1 host (manifiesto,
+  escaneo, `enabled_plugins`, rutas y comandos) HECHA s83** — plan
+  `docs/superpowers/plans/2026-08-03-spectra-plugins-phase1.md`, 7 tasks, 7 commits
+  (`07a6fe7`…`f7d074e`); **2 host de extensión del panel**, **3 huecos de UI + pantalla de plugins +
+  modo seguro**, **4 registro de capacidades + las que ya existen**, **5 capacidades nuevas**,
+  **6 ejes declarativos + plugin de referencia**. Planes just-in-time, uno por fase
 - [x] **Slice de UX — 7 planes, LOS 7 EJECUTADOS (s78-s81). CERRADO.** Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
@@ -340,6 +348,59 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-03/04 — Sesión 83: sistema de plugins — spec, plan y FASE 1 EJECUTADA (7 tasks, 7 commits)
+
+Tres entregas: auditoría del análisis de s71, spec nuevo, y la fase 1 construida y verificada en vivo.
+
+- **El análisis de extensibilidad de s71 había envejecido en el punto que más manda: el alcance.**
+  Auditado contra el código en `26da3a4`, 7 correcciones marcadas `[s83]` en el propio documento, con
+  tabla de revisión al principio. La de fondo: el spec cerraba diciendo que el runtime bidireccional
+  MIDI/OSC/HTTP era "la única pieza nativa del v1", y **se construyó entero entre s72 y s75**. Otras:
+  `control-surface` ya está hecho host-side (feedback s74) y sube de diferido a candidato; el MIDI
+  learn (`bridge_commands.cpp:563-571`) no estaba contemplado; no existe un cue-type genérico de
+  integración (son tres, registrados a mano); `AppSettings` descartaba claves desconocidas; los tres
+  huecos de `ui-surface` identificados y el slice de UX imponiendo reglas de estilo que el análisis no
+  conocía; `media`/`theme`/`language-pack` recolocados; la mitad "bridge" de la documentación ya
+  escrita (s76).
+- **Corrección de marco del usuario a mitad del brainstorming**: mis dos primeras decisiones estaban
+  argumentadas por coste ("menos trabajo", "cubre el caso común"), que es razonamiento de MVP. Se
+  retiraron y se reinició. Recortar exige argumento técnico, nunca esfuerzo.
+- **Obsidian consultado en su documentación oficial, a petición del usuario.** Todo JS, sin ABI;
+  `manifest.json` + entrypoint por carpeta; `onload`/`onunload` con **registro auto-revertible**;
+  `data.json` por plugin; sin sandbox; y su techo alto viene de Electron, porque un plugin puede
+  `require` módulos de Node. **La asimetría que decidió el diseño**: el panel de spectra es CEF sin
+  Node, así que copiar el modelo tal cual daría un sistema más pobre que el suyo. De ahí las
+  **capacidades del host**. Y eso desmontó mi propio argumento anterior: Art-Net desde JS no necesita
+  C++ por protocolo, necesita una primitiva UDP.
+- **Gap-check del spec antes de planificar: 5 huecos.** Los tres que habrían roto la ejecución:
+  (a) los eventos de capacidad **no pueden ir por el `EventBus`**, que dispara en el hilo del motor
+  (`bridge_server.cpp:91-93`) y cuyo `sse_frame` toma un `spectra::Event` — se añadió un
+  `push_plugin_event` host-side; (b) la capacidad `media` era **redundante y su justificación falsa**
+  (el panel ya decodifica con WebAudio, `waveform_data.js:29-38`), eliminada; (c) **el agujero de LAN**:
+  sin tocar `command_needs_loopback`, cualquiera en la red podría pedir `plugin_call` con
+  `process.spawn`. Más: la guarda de path traversal ya existía (`bridge_routes.cpp:55-65`) y se
+  reutiliza, y los plugins deben importar Preact de `/vendor/` o habría dos instancias.
+- **Dos gap-checks del plan: 4 + 4 huecos.** Bloqueantes: añadir el `.cpp` a CMake antes de que exista
+  falla en configuración, no en compilación, así que el RED nunca llegaría; el filtro `[plugin]` de
+  Catch2 **no casa con nada** porque ningún `TEST_CASE` del proyecto lleva tags, y Catch2 responde "No
+  test cases matched", que se lee como verde. Y me había inventado la forma de `BridgeServer`: no tiene
+  settings **por diseño** (`bridge_server.h:48-49`), todo entra por `std::function` inyectadas.
+  El hallazgo de fondo: **la puerta por capacidad estaba escrita como deny-list y falla abierta** —
+  invertida a allow-list, con tres casos de test (vacío, typo, mayúscula).
+- **Fase 1 ejecutada inline**: 7 tasks TDD, 7 commits, cada test visto fallar antes de implementar.
+  Host **1348 assertions en 337 test cases** (baseline 1243/314). Core 916/246 intacto.
+- **Verificación en vivo contra OBS real** (la Task 6 no tiene cobertura automática: `bridge_server.cpp`
+  solo entra en el target con Qt): carpeta creada al cargar; plugin válido listado; `enable_plugin`
+  persiste en `settings.json`; manifiesto roto **sigue listado con su motivo**; asset servido; tres
+  intentos de escape a 404. Y **la puerta probada desde la IP de LAN de la propia máquina**:
+  `enable_plugin` 403, `plugin_call`+`process` 403, `plugin_call`+`udp` pasa y llega al despacho (que
+  es de la fase 4), `go` sigue funcionando.
+- **Límite honesto de esa verificación**: el 404 de los `../` en vivo **no prueba que actuara la
+  guarda**, porque el cliente HTTP puede normalizar la ruta antes de enviarla. Lo que sí lo prueba es
+  el test unitario de `resolve_plugin_asset`, que recibe la ruta sin normalizar.
+- **Nota de cierre**: OBS cerrado limpiamente; plugin de prueba desactivado y su carpeta borrada;
+  `enabled_plugins` de vuelta a vacío.
 
 ### 2026-08-02 — Sesión 82: auditoría de `state.md` contra el código — 2 desviaciones corregidas
 
