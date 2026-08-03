@@ -18,6 +18,7 @@ add_executable(spectra-host-tests
     src/channel_pool.cpp
     src/app_settings.cpp
     src/plugin_manifest.cpp
+    src/plugin_registry.cpp
     src/lan_addresses.cpp
     src/audio_params.cpp
     src/audio_cue.cpp
@@ -81,6 +82,7 @@ add_executable(spectra-host-tests
     tests/test_trigger_dispatch.cpp
     tests/test_feedback_runtime.cpp
     tests/test_plugin_manifest.cpp
+    tests/test_plugin_registry.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
@@ -135,6 +137,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/bus_manager.cpp
         src/app_settings.cpp
         src/plugin_manifest.cpp
+        src/plugin_registry.cpp
         src/lan_addresses.cpp
         src/bridge_http.cpp
         src/bridge_routes.cpp
