@@ -193,6 +193,7 @@
   "log_show_edited": "Show edited",
   "log_show_loaded": "Show loaded",
   "log_show_modified_changed": "Unsaved changes",
+  "log_plugin_error": "Plugin error",
   "section_cue_lists": "Cue Lists",
   "section_sets": "Button Sets",
   "new_list": "+ New List",

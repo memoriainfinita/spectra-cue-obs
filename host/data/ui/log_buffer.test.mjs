@@ -14,6 +14,14 @@ test("logEntry: keeps the rest, stamping the time it was given", () => {
                         cueId: "c1", message: "" });
 });
 
+test("a plugin error is logged with error severity", () => {
+  const e = logEntry({ type: "plugin_error", message: "shot-log: activate failed" }, 1000);
+  assert.equal(e.severity, "error");
+  assert.equal(e.type, "plugin_error");
+  assert.equal(e.message, "shot-log: activate failed");
+  assert.equal(e.cueId, "");
+});
+
 test("logEntry: cue_error and cue_broken are errors", () => {
   assert.equal(logEntry({ type: "cue_error", message: "refused" }, 0).severity, "error");
   assert.equal(logEntry({ type: "cue_broken", cue_id: "c1" }, 0).severity, "error");

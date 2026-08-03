@@ -48,6 +48,12 @@ export async function getMidiPorts() {
   return res.json();   // { ports: [...] }
 }
 
+export async function getPlugins() {
+  const res = await fetch("/api/plugins", { headers: { "X-Spectra-Token": TOKEN } });
+  if (!res.ok) throw new Error("plugins " + res.status);
+  return res.json();   // [{id,name,version,author,description,entrypoint,loadable,error,enabled},…]
+}
+
 export async function loadStrings() {
   const res = await fetch("/strings.json");
   return res.json();

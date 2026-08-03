@@ -7,7 +7,9 @@ export const LOG_MAX = 200;
 // The two events that arrive dozens of times a second. Without this filter one
 // playing cue eats the whole buffer in seconds.
 const SKIP = new Set(["cue_progress", "bus_level"]);
-const ERRORS = new Set(["cue_error", "cue_broken"]);
+// plugin_error is synthesised by the panel's plugin host, not sent by the
+// engine: a plugin that throws is a failure the operator has to be able to see.
+const ERRORS = new Set(["cue_error", "cue_broken", "plugin_error"]);
 
 // null = not logged.
 export function logEntry(ev, at) {
