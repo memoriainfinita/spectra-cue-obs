@@ -194,6 +194,7 @@
   "log_show_loaded": "Show loaded",
   "log_show_modified_changed": "Unsaved changes",
   "log_plugin_error": "Plugin error",
+  "plugin_toggle_failed": "Could not change the plugin",
   "section_cue_lists": "Cue Lists",
   "section_sets": "Button Sets",
   "new_list": "+ New List",

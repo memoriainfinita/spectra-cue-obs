@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { h, render } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
-import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts } from "/api.js";
+import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts, getPlugins } from "/api.js";
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
 import { setStrings as setBusStrings } from "/buses.js";
@@ -30,9 +30,26 @@ import { classifyKey } from "/key_gate.mjs";
 import { anyModalOpen } from "/modal_stack.mjs";
 import { Modal } from "/modal.js";
 import { SettingsDialog, setStrings as setSettingsStrings } from "/settings.js";
+import { createRegistry } from "/plugin_registry.mjs";
+import { createPluginHost } from "/plugin_host.js";
+import { setStrings as setPluginApiStrings } from "/plugin_api.js";
 
 const html = htm.bind(h);
 const store = createStore();
+const pluginRegistry = createRegistry();
+// A plugin failure is a Log row, not a toast: ctx.notice is what a plugin says
+// on purpose, and turning every internal throw into a sticky toast would fill
+// the screen mid-show because of a third party.
+const pluginHost = createPluginHost({
+  registry: pluginRegistry,
+  postCmd,
+  getState: () => store.getState(),
+  notice: (message, severity) => store.setNotice(message, severity),
+  onError: (pluginId, message) => {
+    console.error("plugin " + pluginId + ": " + message);
+    store.appendLog({ type: "plugin_error", message: pluginId + ": " + message });
+  },
+});
 let S = {};   // strings
 const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null, midiPorts: [],
                   layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0,
@@ -63,6 +80,29 @@ async function saveNetworkPort(port) {
   uiState.netPortMsg = r.ok ? S.network_port_saved : S.network_port_bad;
   draw(store.getState());
 }
+async function refreshPlugins() {
+  try { pluginHost.setPlugins(await getPlugins()); }
+  catch (e) { console.error("plugins", e); pluginHost.setPlugins([]); }
+}
+
+// Exported: the plugins screen (phase 3) drives the lifecycle through these.
+export async function setPluginEnabled(id, enabled) {
+  const r = await postCmd(enabled ? "enable_plugin" : "disable_plugin", { id });
+  if (!r || !r.ok) { store.setNotice(S.plugin_toggle_failed, "error"); return false; }
+  await refreshPlugins();
+  const ok = enabled ? await pluginHost.activate(id) : await pluginHost.deactivate(id);
+  draw(store.getState());
+  return ok;
+}
+
+export async function reloadPlugin(id) {
+  await postCmd("reload_plugin", { id });
+  await refreshPlugins();
+  const ok = await pluginHost.reload(id);
+  draw(store.getState());
+  return ok;
+}
+
 function copyUrl(u) {
   try { if (navigator.clipboard) navigator.clipboard.writeText(u); } catch (_) { /* CEF may block */ }
   uiState.netCopied = u; draw(store.getState());
@@ -900,9 +940,13 @@ async function resync() {
 function onEvent(ev) {
   store.appendLog(ev);   // before the early returns below: those two types are
                          // exactly what applyEvent never gets to see.
-  if (ev.type === "show_loaded" || ev.type === "show_edited") { resync(); return; }
-  if (pendingEvents) { pendingEvents.push(ev); return; }
-  store.applyEvent(ev);
+  if (ev.type === "show_loaded" || ev.type === "show_edited") { resync(); }
+  else if (pendingEvents) { pendingEvents.push(ev); }
+  else { store.applyEvent(ev); }
+  // Plugins see every event, including the two the store never applies, and
+  // including those buffered during a resync: a monitoring plugin that misses
+  // events while the show reloads is a monitor with holes.
+  pluginHost.dispatchEvent(ev);
 }
 
 async function boot() {
@@ -920,6 +964,7 @@ async function boot() {
   setWarpStrings(S);
   setWaveformStrings(S);
   setSettingsStrings(S);
+  setPluginApiStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   store.refreshObsEnv();   // obs cue inspector dropdowns; refreshed on selecting an obs cue
   getMidiPorts().then((j) => { uiState.midiPorts = j.ports || []; draw(store.getState()); }).catch(() => {});
@@ -928,6 +973,11 @@ async function boot() {
   setDropdownRedraw(() => draw(store.getState()));
   setWaveformRedraw(() => draw(store.getState()));
   store.subscribe(draw);
+  draw(store.getState());
+  // After the first draw (a view needs a mounted panel) and before the event
+  // stream (a handler registered in activate must not miss the first events).
+  await refreshPlugins();
+  await pluginHost.activateEnabled();
   draw(store.getState());
   connectEvents(
     onEvent,
