@@ -1,0 +1,10 @@
+{
+  "id": "probe-plugin",
+  "name": "Probe plugin",
+  "version": "1.0.0",
+  "author": "spectra",
+  "description": "Fixture used by the offline probe. Not a product plugin.",
+  "entrypoint": "main.mjs",
+  "api": 1,
+  "min_spectra": "0.1.0"
+}

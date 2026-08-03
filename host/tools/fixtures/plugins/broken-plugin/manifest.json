@@ -1,0 +1,10 @@
+{
+  "id": "broken-plugin",
+  "name": "Broken plugin",
+  "version": "1.0.0",
+  "author": "spectra",
+  "description": "Throws in activate. Fixture used by the offline probe.",
+  "entrypoint": "main.mjs",
+  "api": 1,
+  "min_spectra": "0.1.0"
+}

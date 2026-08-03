@@ -28,6 +28,20 @@ def _fixture_wav(ms=500, hz=8000, freq=220):
 FIXTURE_WAV = _fixture_wav()
 
 UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
+PLUGINS_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "plugins")
+# Mirrors what the bridge's plugins_json emits. `enabled` is mutated by the
+# lifecycle commands below, like enabled_plugins in settings.json.
+PLUGINS = [
+    {"id": "broken-plugin", "name": "Broken plugin", "version": "1.0.0",
+     "author": "spectra", "description": "Throws in activate.",
+     "entrypoint": "main.mjs", "loadable": True, "error": "", "enabled": False},
+    {"id": "probe-plugin", "name": "Probe plugin", "version": "1.0.0",
+     "author": "spectra", "description": "Fixture used by the offline probe.",
+     "entrypoint": "main.mjs", "loadable": True, "error": "", "enabled": False},
+    {"id": "unloadable-plugin", "name": "unloadable-plugin", "version": "",
+     "author": "", "description": "", "entrypoint": "",
+     "loadable": False, "error": "manifest.json is not valid JSON", "enabled": False},
+]
 TOKEN = "devtoken"
 LAST_POST = {}   # last command received, exposed at /api/lastpost for drag probes
 PREVIEW = {"active": False, "cue_id": "", "playing": False,
@@ -358,6 +372,25 @@ class H(http.server.SimpleHTTPRequestHandler):
             self._json(DESCRIPTORS)
         elif self.path.startswith("/api/obs_environment"):
             self._json(OBS_ENV)
+        elif self.path.startswith("/api/plugins"):
+            with LOCK:
+                self._json(copy.deepcopy(PLUGINS))
+        elif self.path.startswith("/plugins/"):
+            # Same shape as the bridge: files come from the plugin folder, and
+            # nothing outside it is reachable.
+            rel = self.path[len("/plugins/"):].split("?")[0]
+            full = os.path.normpath(os.path.join(PLUGINS_DIR, rel))
+            if not full.startswith(os.path.normpath(PLUGINS_DIR) + os.sep) \
+               or not os.path.isfile(full):
+                self.send_error(404); return
+            with open(full, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", self.extensions_map.get(
+                os.path.splitext(full)[1], "application/octet-stream"))
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif self.path.startswith("/api/events"):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -425,6 +458,17 @@ class H(http.server.SimpleHTTPRequestHandler):
                 apply_set_button(cmd); GENERATION += 1
             elif cmd.get("cmd") == "set_button_grid":
                 apply_set_button_grid(cmd); GENERATION += 1
+            elif cmd.get("cmd") in ("enable_plugin", "disable_plugin"):
+                want = cmd.get("cmd") == "enable_plugin"
+                resp = {"ok": False, "error": "unknown_plugin"}
+                for p in PLUGINS:
+                    if p["id"] == cmd.get("id"):
+                        p["enabled"] = want
+                        resp = {"ok": True}
+                # No GENERATION bump: the plugin list is not show state, so it
+                # must not ride on show_edited.
+            elif cmd.get("cmd") == "reload_plugin":
+                resp = {"ok": any(p["id"] == cmd.get("id") for p in PLUGINS)}
             elif cmd.get("cmd") == "select":
                 # Reflect the playhead like the bridge does, so probes can put
                 # any fixture cue in the inspector.
