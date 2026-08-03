@@ -36,6 +36,11 @@ std::string inject_token(std::string html, const std::string& token);  // __SPEC
 // True for the commands that open a host file dialog or touch the filesystem by
 // client-given path; those are gated to loopback in the transport layer.
 bool command_needs_loopback(const std::string& cmd);
+
+// plugin_call is gated by what the capability reaches, not by the command name.
+// Fails closed: only the capabilities known to stay on the network are allowed
+// from off-machine clients, so an unknown or misspelled name is booth-only.
+bool plugin_capability_needs_loopback(const std::string& capability);
 std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls);  // __SPECTRA_LAN_URLS__
 std::string http_response(int status, const std::string& content_type, const std::string& body);
 

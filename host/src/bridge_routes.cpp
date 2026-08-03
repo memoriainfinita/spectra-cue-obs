@@ -119,7 +119,17 @@ std::string inject_token(std::string html, const std::string& token) {
 bool command_needs_loopback(const std::string& cmd) {
     return cmd == "open_show" || cmd == "save_show" ||
            cmd == "pick_file" || cmd == "import_media" ||
-           cmd == "set_network_port" || cmd == "set_osc_input_port";   // host config: booth-only
+           cmd == "set_network_port" || cmd == "set_osc_input_port" ||  // host config: booth-only
+           cmd == "enable_plugin" || cmd == "disable_plugin" ||
+           cmd == "reload_plugin";   // what runs on this machine: booth-only
+}
+
+bool plugin_capability_needs_loopback(const std::string& capability) {
+    // Allow-list, not deny-list: anything not named here is booth-only. Adding a
+    // network capability is a deliberate one-line change; forgetting to add a
+    // machine-touching one must not open it to the network by default.
+    return !(capability == "udp" || capability == "tcp" || capability == "http" ||
+             capability == "midi" || capability == "obs" || capability == "store");
 }
 
 std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls) {

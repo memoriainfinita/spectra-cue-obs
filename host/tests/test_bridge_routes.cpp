@@ -138,6 +138,34 @@ TEST_CASE("command_needs_loopback flags host-dialog commands") {
     REQUIRE_FALSE(command_needs_loopback("play_cue"));
 }
 
+TEST_CASE("plugin lifecycle commands are booth-only") {
+    REQUIRE(command_needs_loopback("enable_plugin"));
+    REQUIRE(command_needs_loopback("disable_plugin"));
+    REQUIRE(command_needs_loopback("reload_plugin"));
+    // plugin_call is gated per capability, not by name.
+    REQUIRE_FALSE(command_needs_loopback("plugin_call"));
+}
+
+TEST_CASE("capabilities that touch the machine are booth-only, network ones are not") {
+    REQUIRE(plugin_capability_needs_loopback("fs"));
+    REQUIRE(plugin_capability_needs_loopback("process"));
+    REQUIRE(plugin_capability_needs_loopback("serial"));
+    REQUIRE_FALSE(plugin_capability_needs_loopback("udp"));
+    REQUIRE_FALSE(plugin_capability_needs_loopback("tcp"));
+    REQUIRE_FALSE(plugin_capability_needs_loopback("http"));
+    REQUIRE_FALSE(plugin_capability_needs_loopback("midi"));
+    REQUIRE_FALSE(plugin_capability_needs_loopback("obs"));
+    REQUIRE_FALSE(plugin_capability_needs_loopback("store"));
+}
+
+TEST_CASE("an unknown or absent capability is treated as booth-only") {
+    // A gate must fail closed: a typo, or a capability added later without
+    // touching this list, must not become reachable from the LAN by omission.
+    REQUIRE(plugin_capability_needs_loopback(""));
+    REQUIRE(plugin_capability_needs_loopback("typo"));
+    REQUIRE(plugin_capability_needs_loopback("Fs"));
+}
+
 TEST_CASE("inject_lan_urls substitutes the placeholder") {
     const std::string tpl = "window.U=[__SPECTRA_LAN_URLS__];";
     REQUIRE(inject_lan_urls(tpl, {"http://192.168.1.50:4470/"}) ==
