@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <spectra_host/plugin_manifest.h>
+
+using namespace spectra::host;
+
+static nlohmann::json good_manifest() {
+    return nlohmann::json{
+        {"id", "artnet-out"}, {"name", "Art-Net output"}, {"version", "1.0.0"},
+        {"author", "someone"}, {"description", "sends Art-Net"},
+        {"entrypoint", "main.mjs"}, {"api", 1}, {"min_spectra", "0.1.0"}};
+}
+
+TEST_CASE("a complete manifest parses") {
+    ManifestResult r = parse_plugin_manifest(good_manifest());
+    REQUIRE(r.ok);
+    REQUIRE(r.manifest.id == "artnet-out");
+    REQUIRE(r.manifest.entrypoint == "main.mjs");
+    REQUIRE(r.manifest.api == 1);
+}
+
+TEST_CASE("missing required fields are rejected by name") {
+    for (const char* key : {"id", "name", "version", "entrypoint", "api"}) {
+        nlohmann::json j = good_manifest();
+        j.erase(key);
+        ManifestResult r = parse_plugin_manifest(j);
+        REQUIRE_FALSE(r.ok);
+        REQUIRE(r.error.find(key) != std::string::npos);
+    }
+}
+
+TEST_CASE("optional fields default to empty") {
+    nlohmann::json j = good_manifest();
+    j.erase("author");
+    j.erase("description");
+    j.erase("min_spectra");
+    ManifestResult r = parse_plugin_manifest(j);
+    REQUIRE(r.ok);
+    REQUIRE(r.manifest.author.empty());
+    REQUIRE(r.manifest.min_spectra.empty());
+}
+
+TEST_CASE("an unsupported api version is refused, not attempted") {
+    nlohmann::json j = good_manifest();
+    j["api"] = kPluginApiVersion + 1;
+    ManifestResult r = parse_plugin_manifest(j);
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error.find("api") != std::string::npos);
+}
+
+TEST_CASE("plugin ids that could escape their folder are invalid") {
+    REQUIRE(plugin_id_valid("artnet-out"));
+    REQUIRE(plugin_id_valid("a1"));
+    REQUIRE_FALSE(plugin_id_valid(""));
+    REQUIRE_FALSE(plugin_id_valid(".."));
+    REQUIRE_FALSE(plugin_id_valid("a/b"));
+    REQUIRE_FALSE(plugin_id_valid("a\\b"));
+    REQUIRE_FALSE(plugin_id_valid("a.b"));
+    REQUIRE_FALSE(plugin_id_valid("Caps"));
+    REQUIRE_FALSE(plugin_id_valid("with space"));
+}
+
+TEST_CASE("an invalid id fails the manifest") {
+    nlohmann::json j = good_manifest();
+    j["id"] = "../evil";
+    ManifestResult r = parse_plugin_manifest(j);
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error.find("id") != std::string::npos);
+}
+
+TEST_CASE("version_at_least compares numerically, not as text") {
+    REQUIRE(version_at_least("0.1.0", "0.1.0"));
+    REQUIRE(version_at_least("0.2.0", "0.1.9"));
+    REQUIRE(version_at_least("0.10.0", "0.9.0"));   // text compare would fail here
+    REQUIRE(version_at_least("1.0.0", "0.9.9"));
+    REQUIRE_FALSE(version_at_least("0.1.0", "0.2.0"));
+    REQUIRE(version_at_least("0.1.0", ""));         // no floor declared
+}
