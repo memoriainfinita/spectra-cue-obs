@@ -28,6 +28,10 @@ AppSettings app_settings_from_json(const nlohmann::json& j) {
     s.default_monitoring = mon_parse(j.value("default_monitoring", std::string("none")));
     s.network_port = j.value("network_port", s.network_port);
     s.osc_input_port = j.value("osc_input_port", s.osc_input_port);
+    if (j.contains("enabled_plugins") && j["enabled_plugins"].is_array()) {
+        for (const auto& e : j["enabled_plugins"])
+            if (e.is_string()) s.enabled_plugins.push_back(e.get<std::string>());
+    }
     return s;
 }
 
@@ -40,6 +44,7 @@ nlohmann::json app_settings_to_json(const AppSettings& s) {
         {"default_monitoring", mon_name(s.default_monitoring)},
         {"network_port", s.network_port},
         {"osc_input_port", s.osc_input_port},
+        {"enabled_plugins", s.enabled_plugins},
     };
 }
 

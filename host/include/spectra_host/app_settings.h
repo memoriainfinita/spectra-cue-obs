@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <filesystem>
+#include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 #include <spectra/clock.h>
@@ -16,6 +18,10 @@ struct AppSettings {
     MonitoringType default_monitoring{MonitoringType::none};
     int network_port{4470};
     int osc_input_port{9000};
+    // Ids of the plugins the user has switched on. What is installed and
+    // enabled belongs to this machine, not to the show. Per-plugin data lives
+    // in each plugin's own folder, so nothing unknown is stored here.
+    std::vector<std::string> enabled_plugins;
 };
 
 AppSettings app_settings_from_json(const nlohmann::json&);

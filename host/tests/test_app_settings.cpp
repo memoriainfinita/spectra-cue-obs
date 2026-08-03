@@ -28,6 +28,25 @@ TEST_CASE("app settings default when keys are missing and round-trip") {
     REQUIRE(r.network_port == 4488);
 }
 
+TEST_CASE("enabled_plugins defaults empty and round-trips in order") {
+    AppSettings d = app_settings_from_json(nlohmann::json::object());
+    REQUIRE(d.enabled_plugins.empty());
+
+    AppSettings s;
+    s.enabled_plugins = {"artnet-out", "shot-log"};
+    AppSettings r = app_settings_from_json(app_settings_to_json(s));
+    REQUIRE(r.enabled_plugins.size() == 2);
+    REQUIRE(r.enabled_plugins[0] == "artnet-out");
+    REQUIRE(r.enabled_plugins[1] == "shot-log");
+}
+
+TEST_CASE("a malformed enabled_plugins value degrades to empty, not a throw") {
+    nlohmann::json j = nlohmann::json::object();
+    j["enabled_plugins"] = "not-an-array";
+    AppSettings r = app_settings_from_json(j);
+    REQUIRE(r.enabled_plugins.empty());
+}
+
 TEST_CASE("write_app_settings persists a readable settings file") {
     auto path = std::filesystem::temp_directory_path() / "spectra_settings_test.json";
     std::filesystem::remove(path);
