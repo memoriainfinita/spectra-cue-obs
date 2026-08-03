@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra_host/bridge_routes.h>
 
+#include <spectra_host/plugin_manifest.h>   // plugin_id_valid
+
 namespace spectra::host {
 
 namespace {
@@ -40,21 +42,28 @@ Route route_request(const HttpRequest& r, const std::string& token,
         return header_token_ok(r, token) ? Route::api_obs_env : Route::forbidden;
     if (r.path == "/api/midi_ports" && r.method == "GET")
         return header_token_ok(r, token) ? Route::api_midi_ports : Route::forbidden;
+    if (r.path == "/api/plugins" && r.method == "GET")
+        return header_token_ok(r, token) ? Route::api_plugins : Route::forbidden;
     if (r.path.rfind("/api/", 0) == 0) return Route::not_found;
+    // Before the ui_static fallback, or plugin assets would resolve against the
+    // UI root. Needs no token: same-origin, like every other static file.
+    if (r.method == "GET" && r.path.rfind("/plugins/", 0) == 0) return Route::plugin_asset;
     if (r.method == "GET") return Route::ui_static;
     return Route::not_found;
 }
 
-std::optional<std::filesystem::path> resolve_static(const std::filesystem::path& ui_root,
-                                                    const std::string& url_path) {
-    std::string rel = url_path == "/" ? "index.html" : url_path.substr(1);
+namespace {
+// Confinement: the canonical path must start with the canonical root AND
+// continue with a separator (…/ui2/x must not pass for root …/ui). Shared by
+// the UI and the plugin roots: a second copy of a security guard is a second
+// place to get it wrong.
+std::optional<std::filesystem::path> confine(const std::filesystem::path& root_in,
+                                             const std::string& rel) {
     std::error_code ec;
-    auto root = std::filesystem::weakly_canonical(ui_root, ec);
+    auto root = std::filesystem::weakly_canonical(root_in, ec);
     if (ec) return std::nullopt;
     auto full = std::filesystem::weakly_canonical(root / rel, ec);
     if (ec) return std::nullopt;
-    // Confinement: the canonical path must start with the canonical root AND
-    // continue with a separator (…/ui2/x must not pass for root …/ui).
     auto rs = root.native();
     auto fs = full.native();
     if (fs.size() <= rs.size() || fs.compare(0, rs.size(), rs) != 0) return std::nullopt;
@@ -62,6 +71,25 @@ std::optional<std::filesystem::path> resolve_static(const std::filesystem::path&
         return std::nullopt;
     if (!std::filesystem::is_regular_file(full, ec) || ec) return std::nullopt;
     return full;
+}
+}  // namespace
+
+std::optional<std::filesystem::path> resolve_static(const std::filesystem::path& ui_root,
+                                                    const std::string& url_path) {
+    std::string rel = url_path == "/" ? "index.html" : url_path.substr(1);
+    return confine(ui_root, rel);
+}
+
+std::optional<std::filesystem::path> resolve_plugin_asset(
+    const std::filesystem::path& plugins_root, const std::string& url_path) {
+    const std::string prefix = "/plugins/";
+    if (url_path.rfind(prefix, 0) != 0) return std::nullopt;
+    std::string rel = url_path.substr(prefix.size());
+    auto slash = rel.find('/');
+    if (slash == std::string::npos || slash == 0) return std::nullopt;
+    // Reject a bad id before the path is touched at all.
+    if (!plugin_id_valid(rel.substr(0, slash))) return std::nullopt;
+    return confine(plugins_root, rel);
 }
 
 std::string mime_for(const std::filesystem::path& p) {

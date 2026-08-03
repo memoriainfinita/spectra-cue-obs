@@ -77,6 +77,43 @@ TEST_CASE("static resolution confines to the ui root") {
     std::filesystem::remove_all(root);
 }
 
+TEST_CASE("GET /api/plugins needs the token") {
+    const std::string tok = "T";
+    REQUIRE(route_request(req("GET", "/api/plugins"), tok) == Route::forbidden);
+    REQUIRE(route_request(req("GET", "/api/plugins", {{"x-spectra-token", "T"}}), tok)
+            == Route::api_plugins);
+}
+
+TEST_CASE("plugin assets route like static files, before the ui fallback") {
+    // No token: the asset is same-origin, like every other static file.
+    REQUIRE(route_request(req("GET", "/plugins/artnet-out/main.mjs"), "T")
+            == Route::plugin_asset);
+    // The generic GET fallback must not swallow it.
+    REQUIRE(route_request(req("GET", "/app.js"), "T") == Route::ui_static);
+}
+
+TEST_CASE("resolve_plugin_asset confines to the plugins root") {
+    namespace fs = std::filesystem;
+    auto root = fs::temp_directory_path() / "spectra_plugin_assets";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root / "artnet-out", ec);
+    { std::ofstream(root / "artnet-out" / "main.mjs") << "export function activate(){}"; }
+    // Sibling root: must not be reachable through the plugins root.
+    fs::create_directories(fs::path(root.string() + "2"), ec);
+    { std::ofstream(fs::path(root.string() + "2") / "secret.mjs") << "x"; }
+
+    REQUIRE(resolve_plugin_asset(root, "/plugins/artnet-out/main.mjs").has_value());
+    REQUIRE_FALSE(resolve_plugin_asset(root, "/plugins/artnet-out/../../secret.mjs").has_value());
+    REQUIRE_FALSE(resolve_plugin_asset(root, "/plugins/../spectra_plugin_assets2/secret.mjs").has_value());
+    REQUIRE_FALSE(resolve_plugin_asset(root, "/plugins/artnet-out/nope.mjs").has_value());
+    REQUIRE_FALSE(resolve_plugin_asset(root, "/plugins/").has_value());
+    REQUIRE_FALSE(resolve_plugin_asset(root, "/plugins/Bad-Id/main.mjs").has_value());
+
+    fs::remove_all(root, ec);
+    fs::remove_all(fs::path(root.string() + "2"), ec);
+}
+
 TEST_CASE("mime types cover the ui file set") {
     REQUIRE(mime_for("index.html") == "text/html; charset=utf-8");
     REQUIRE(mime_for("app.js") == "text/javascript");

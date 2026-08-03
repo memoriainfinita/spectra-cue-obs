@@ -10,7 +10,8 @@
 namespace spectra::host {
 
 enum class Route { ui_static, api_cmd, api_snapshot, api_events, api_descriptors,
-                   api_media, api_obs_env, api_midi_ports, forbidden, not_found };
+                   api_media, api_obs_env, api_midi_ports, api_plugins, plugin_asset,
+                   forbidden, not_found };
 
 // Token: POST /api/cmd and GET /api/snapshot use the X-Spectra-Token header;
 // GET /api/events uses ?token= (EventSource cannot set headers). The Host header
@@ -24,6 +25,11 @@ Route route_request(const HttpRequest& r, const std::string& token,
 // "/" resolves to index.html.
 std::optional<std::filesystem::path> resolve_static(const std::filesystem::path& ui_root,
                                                     const std::string& url_path);
+
+// Same confinement as resolve_static, rooted at the plugins folder. The first
+// path segment after /plugins/ must be a valid plugin id.
+std::optional<std::filesystem::path> resolve_plugin_asset(
+    const std::filesystem::path& plugins_root, const std::string& url_path);
 std::string mime_for(const std::filesystem::path& p);
 std::string inject_token(std::string html, const std::string& token);  // __SPECTRA_TOKEN__
 
