@@ -30,11 +30,28 @@ This reference is verified against the source, not against design docs. Anchors:
 - **Host allowlist**: the `Host` request header must be `127.0.0.1`, `localhost`,
   or one of the machine's own enumerated IPv4 addresses (anti DNS-rebinding).
   A bad host → `403 forbidden`.
-- **Loopback gating**: six commands are refused (`403 local only`) from
+- **Loopback gating**: nine commands are refused (`403 local only`) from
   non-loopback peers — `open_show`, `save_show`, `pick_file`, `import_media`
-  (file dialogs / client-given filesystem paths) and `set_network_port`,
-  `set_osc_input_port` (booth-only host config). See `command_needs_loopback`
-  (`bridge_routes.cpp`).
+  (file dialogs / client-given filesystem paths), `set_network_port`,
+  `set_osc_input_port` (booth-only host config) and `enable_plugin`,
+  `disable_plugin`, `reload_plugin` (what software runs on this machine). See
+  `command_needs_loopback` (`bridge_routes.cpp`).
+- `plugin_call` is gated by the capability it names rather than by the command
+  name, via `plugin_capability_needs_loopback`. Only `udp`, `tcp`, `http`,
+  `midi`, `obs` and `store` are reachable from a non-loopback peer; everything
+  else, including an unknown or missing capability, is booth-only. The check is
+  an allow-list so that a capability added later is refused by default rather
+  than exposed by omission.
+
+## Plugins and trust
+
+A plugin runs with the privileges of the panel: it can send any command in this
+document. There is no permission system. The controls are enabling/disabling a
+plugin and safe mode, which starts with none of them loaded.
+
+The loopback gating above limits **where a capability can be asked from**, not
+what an enabled plugin may do. A plugin acting on the show machine's filesystem,
+processes or serial ports is only reachable from the booth.
 
 ## HTTP routes
 
@@ -48,6 +65,8 @@ This reference is verified against the source, not against design docs. Anchors:
 | `/api/obs_environment` | GET | `X-Spectra-Token` header | OBS environment: `{scenes, scene_sources, audio_sources, source_filters, hotkeys:[{name,description}]}`. |
 | `/api/midi_ports` | GET | `X-Spectra-Token` header | Output MIDI ports: `{ports:[name,…]}`. |
 | `/api/media?cue=<id>` | GET | `X-Spectra-Token` header | Raw bytes of the media file the given cue targets. |
+| `/api/plugins` | GET | `X-Spectra-Token` header | Installed plugins: `[{id,name,version,author,description,entrypoint,loadable,error,enabled},…]`, sorted by id. A plugin that cannot load is listed too, with `loadable:false` and the reason in `error`. |
+| `/plugins/<id>/<file>` | GET | none | A file from that plugin's folder, path-confined to it like the static UI files. |
 
 ## Commands (`POST /api/cmd`)
 
@@ -204,6 +223,42 @@ Handled directly in the transport layer, not on the engine thread:
 |-----|------|-------|
 | `set_network_port` | `port` (1..65535) | Persists the bridge port for next run. |
 | `set_osc_input_port` | `port` (1..65535) | Persists the OSC input listener port. |
+
+### Plugins
+
+Also handled in the transport layer: what is installed and enabled belongs to
+this machine, not to the show, so none of it reaches the engine thread. All four
+are loopback-gated (see Connection and security).
+
+| cmd | Args | Notes |
+|-----|------|-------|
+| `enable_plugin` | `id` | Switches a plugin on and persists the id in app settings. `{"ok":false,"error":"unknown_plugin"}` for an empty id or a failed write. |
+| `disable_plugin` | `id` | Switches it off and persists. |
+| `reload_plugin` | `id` | Leaves the enabled list untouched; the panel re-imports the entrypoint. |
+| `plugin_call` | `plugin`, `capability`, `method`, `args` | Invokes a host capability. Dispatch is not implemented yet; the loopback gate is already in place. |
+
+Plugins are folders under the module config dir (beside `settings.json` and
+`logs/`), each with a `manifest.json` and its entrypoint:
+
+```json
+{
+  "id": "artnet-out",
+  "name": "Art-Net output",
+  "version": "1.0.0",
+  "author": "…",
+  "description": "…",
+  "entrypoint": "main.mjs",
+  "api": 1,
+  "min_spectra": "0.1.0"
+}
+```
+
+`id`, `name`, `version`, `entrypoint` and `api` are required. The id must match
+the folder name and may contain only lowercase letters, digits and dashes: it
+becomes a URL segment as well as a folder name. `api` must equal the contract
+version this build implements (currently `1`); anything else is refused with a
+reason rather than loaded. `min_spectra` is compared against the running version
+as dotted numbers, and may be omitted to declare no floor.
 
 ## Response format
 
