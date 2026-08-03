@@ -2,6 +2,7 @@
 // Core and host headers FIRST: the core has a private Engine::emit method, and
 // Qt defines `emit` as a keyword macro. Parsing the core headers before any Qt
 // header (include guards keep them parsed once) avoids that macro collision.
+#include <algorithm>
 #include <ctime>
 #include <fstream>
 #include <memory>
@@ -9,6 +10,7 @@
 
 #include <spectra/engine_thread.h>
 #include <spectra_host/app_settings.h>
+#include <spectra_host/plugin_registry.h>
 #include <spectra_host/audio_cue.h>
 #include <spectra_host/control_cue.h>
 #include <spectra_host/event_logger.h>
@@ -137,6 +139,16 @@ void obs_module_post_load(void) {
                     cfg_path.string().c_str());
         }
     }
+    // Plugins live beside settings.json and logs/, under the module config dir.
+    {
+        char* pdir = obs_module_config_path("plugins");
+        if (pdir) {
+            std::error_code ec;
+            std::filesystem::create_directories(pdir, ec);
+            bfree(pdir);
+        }
+    }
+
     g_pool = std::make_unique<ChannelPool>(g_settings.pool_lo, g_settings.pool_hi);
     g_buses = std::make_unique<BusManager>(g_backend, *g_pool, g_bus,
                                            g_settings.default_monitoring);
@@ -220,6 +232,24 @@ void obs_module_post_load(void) {
             for (unsigned int i = 0; i < n; ++i) names.push_back(probe.getPortName(i));
         } catch (const RtMidiError&) {}
         return names;
+    });
+    // Plugins. Both lambdas run on the Qt thread, which is where routes and
+    // transport commands are served, so enabled_plugins needs no lock.
+    g_bridge->set_plugins_provider([]() -> nlohmann::json {
+        char* pdir = obs_module_config_path("plugins");
+        std::filesystem::path root = pdir ? pdir : "";
+        if (pdir) bfree(pdir);
+        return spectra::host::plugins_json(
+            spectra::host::scan_plugins(root, g_settings.enabled_plugins, PLUGIN_VERSION));
+    });
+    g_bridge->set_plugin_enabler([](const std::string& cmd, const std::string& id) -> bool {
+        if (id.empty() || g_settings_path.empty()) return false;
+        auto& list = g_settings.enabled_plugins;
+        auto it = std::find(list.begin(), list.end(), id);
+        if (cmd == "enable_plugin" && it == list.end()) list.push_back(id);
+        else if (cmd == "disable_plugin" && it != list.end()) list.erase(it);
+        // reload_plugin leaves the enabled list alone: the panel re-imports.
+        return spectra::host::write_app_settings(g_settings_path, g_settings);
     });
     g_bridge->set_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;

@@ -50,6 +50,14 @@ public:
     void set_port_writer(std::function<bool(int)> w) { port_writer_ = std::move(w); }
     void set_osc_port_writer(std::function<bool(int)> w) { osc_port_writer_ = std::move(w); }
     void set_midi_ports_provider(std::function<std::vector<std::string>()> p) { midi_ports_ = std::move(p); }
+    // Plugin list for GET /api/plugins, built by the module (it owns settings
+    // and the app version). The bridge only serializes what it is handed.
+    void set_plugins_provider(std::function<nlohmann::json()> p) { plugins_ = std::move(p); }
+    // enable/disable/reload by id; the module mutates settings and persists.
+    // Returns false when the id is unknown or the write failed.
+    void set_plugin_enabler(std::function<bool(const std::string&, const std::string&)> e) {
+        plugin_enabler_ = std::move(e);
+    }
     quint16 port() const { return server_ ? server_->serverPort() : 0; }
     QString url() const { return QStringLiteral("http://127.0.0.1:%1/").arg(port()); }
 
@@ -58,6 +66,7 @@ private:
     void on_ready_read(QTcpSocket* sock);
     void handle(QTcpSocket* sock, const HttpRequest& req);
     void serve_static(QTcpSocket* sock, const HttpRequest& req);
+    void serve_plugin_asset(QTcpSocket* sock, const HttpRequest& req);
     void serve_media(QPointer<QTcpSocket> sock, const std::filesystem::path& path);
     void begin_serve_media(QPointer<QTcpSocket> sock, const HttpRequest& req);
     void begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
@@ -77,6 +86,8 @@ private:
     MidiSender* midi_{nullptr};
     HttpSender* http_{nullptr};
     std::function<std::vector<std::string>()> midi_ports_;
+    std::function<nlohmann::json()> plugins_;
+    std::function<bool(const std::string&, const std::string&)> plugin_enabler_;
     QTcpServer* server_{nullptr};
     std::string token_;
     std::vector<std::string> lan_hosts_;

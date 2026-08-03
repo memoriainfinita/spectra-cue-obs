@@ -168,6 +168,18 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         sock->disconnectFromHost();
         return;
     }
+    case Route::api_plugins: {
+        // Disk scan on the Qt thread: a handful of folders, on request, never
+        // per tick. Same treatment serve_static already gets.
+        nlohmann::json list = plugins_ ? plugins_() : nlohmann::json::array();
+        sock->write(QByteArray::fromStdString(http_response(
+            200, "application/json", list.dump())));
+        sock->disconnectFromHost();
+        return;
+    }
+    case Route::plugin_asset:
+        serve_plugin_asset(sock, req);
+        return;
     case Route::api_media:
         begin_serve_media(QPointer<QTcpSocket>(sock), req);
         return;
@@ -197,6 +209,20 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
             sock->write(QByteArray::fromStdString(http_response(
                 403, "application/json", "{\"ok\":false,\"error\":\"local only\"}")));
             sock->disconnectFromHost();
+            return;
+        }
+        if (cmd == "plugin_call" &&
+            plugin_capability_needs_loopback(body.value("capability", std::string())) &&
+            !sock->peerAddress().isLoopback()) {
+            sock->write(QByteArray::fromStdString(http_response(
+                403, "application/json", "{\"ok\":false,\"error\":\"local only\"}")));
+            sock->disconnectFromHost();
+            return;
+        }
+        if (cmd == "enable_plugin" || cmd == "disable_plugin" || cmd == "reload_plugin") {
+            const std::string id = body.value("id", std::string());
+            bool ok = plugin_enabler_ && plugin_enabler_(cmd, id);
+            respond(QPointer<QTcpSocket>(sock), {ok, ok ? std::string() : "unknown_plugin"});
             return;
         }
         if (cmd == "set_network_port") {
@@ -249,6 +275,29 @@ void BridgeServer::serve_static(QTcpSocket* sock, const HttpRequest& req) {
         body = inject_lan_urls(std::move(body), lan_urls_);
     }
     sock->write(QByteArray::fromStdString(http_response(200, mime_for(*file), body)));
+    sock->disconnectFromHost();
+}
+
+void BridgeServer::serve_plugin_asset(QTcpSocket* sock, const HttpRequest& req) {
+    // Root resolved per call, like serve_static does with the ui dir.
+    char* pdir = obs_module_config_path("plugins");
+    std::filesystem::path root = pdir ? pdir : "";
+    if (pdir) bfree(pdir);
+    auto file = resolve_plugin_asset(root, req.path);
+    if (!file) {
+        sock->write(QByteArray::fromStdString(http_response(404, "text/plain", "not found")));
+        sock->disconnectFromHost();
+        return;
+    }
+    QFile f(QString::fromStdString(file->string()));
+    if (!f.open(QIODevice::ReadOnly)) {
+        sock->write(QByteArray::fromStdString(http_response(404, "text/plain", "not found")));
+        sock->disconnectFromHost();
+        return;
+    }
+    // No token or LAN-url injection here: that is index.html's business only.
+    sock->write(QByteArray::fromStdString(
+        http_response(200, mime_for(*file), f.readAll().toStdString())));
     sock->disconnectFromHost();
 }
 
