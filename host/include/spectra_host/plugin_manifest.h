@@ -31,6 +31,12 @@ struct ManifestResult {
 // dashes only, so it cannot carry a path separator or a parent reference.
 bool plugin_id_valid(const std::string& id);
 
+// The entrypoint becomes a URL path under /plugins/<id>/ and a path under the
+// plugin folder. A browser normalises "a/../../b" before sending it, so the
+// confinement guard on the server would never see the escape: it has to be
+// refused here. Forward slashes allowed, backslashes and ".." segments not.
+bool entrypoint_valid(const std::string& entrypoint);
+
 // Dotted numeric compare. An empty `want` means no floor and always passes.
 bool version_at_least(const std::string& have, const std::string& want);
 

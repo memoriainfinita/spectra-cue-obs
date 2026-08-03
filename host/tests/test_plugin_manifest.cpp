@@ -76,3 +76,23 @@ TEST_CASE("version_at_least compares numerically, not as text") {
     REQUIRE_FALSE(version_at_least("0.1.0", "0.2.0"));
     REQUIRE(version_at_least("0.1.0", ""));         // no floor declared
 }
+
+TEST_CASE("entrypoints that could leave the plugin folder are invalid") {
+    REQUIRE(entrypoint_valid("main.mjs"));
+    REQUIRE(entrypoint_valid("src/main.mjs"));       // subfolders are fine
+    REQUIRE_FALSE(entrypoint_valid(""));
+    REQUIRE_FALSE(entrypoint_valid("../main.mjs"));
+    REQUIRE_FALSE(entrypoint_valid("src/../../main.mjs"));
+    REQUIRE_FALSE(entrypoint_valid("/etc/passwd"));
+    REQUIRE_FALSE(entrypoint_valid("C:\\x\\main.mjs"));
+    REQUIRE_FALSE(entrypoint_valid("src\\main.mjs"));   // no backslashes: it is a URL too
+    REQUIRE_FALSE(entrypoint_valid(".."));
+}
+
+TEST_CASE("an escaping entrypoint fails the manifest") {
+    nlohmann::json j = good_manifest();
+    j["entrypoint"] = "../../settings.json";
+    ManifestResult r = parse_plugin_manifest(j);
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error.find("entrypoint") != std::string::npos);
+}

@@ -38,6 +38,23 @@ bool plugin_id_valid(const std::string& id) {
     return true;
 }
 
+bool entrypoint_valid(const std::string& entrypoint) {
+    if (entrypoint.empty()) return false;
+    if (entrypoint.front() == '/') return false;
+    if (entrypoint.find('\\') != std::string::npos) return false;
+    if (entrypoint.find(':') != std::string::npos) return false;   // drive letters
+    std::size_t start = 0;
+    while (start <= entrypoint.size()) {
+        std::size_t slash = entrypoint.find('/', start);
+        std::string seg = entrypoint.substr(
+            start, slash == std::string::npos ? std::string::npos : slash - start);
+        if (seg.empty() || seg == "..") return false;
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return true;
+}
+
 bool version_at_least(const std::string& have, const std::string& want) {
     if (want.empty()) return true;
     auto h = parts_of(have), w = parts_of(want);
@@ -62,6 +79,11 @@ ManifestResult parse_plugin_manifest(const nlohmann::json& j) {
     if (!take_string(j, "name", m.name, r.error)) return r;
     if (!take_string(j, "version", m.version, r.error)) return r;
     if (!take_string(j, "entrypoint", m.entrypoint, r.error)) return r;
+    if (!entrypoint_valid(m.entrypoint)) {
+        r.error = "invalid entrypoint: relative path inside the plugin folder, "
+                  "forward slashes only";
+        return r;
+    }
 
     if (!j.contains("api") || !j["api"].is_number_integer()) {
         r.error = "missing or non-integer field: api";
