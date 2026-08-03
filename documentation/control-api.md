@@ -53,6 +53,9 @@ The loopback gating above limits **where a capability can be asked from**, not
 what an enabled plugin may do. A plugin acting on the show machine's filesystem,
 processes or serial ports is only reachable from the booth.
 
+Writing a plugin — the manifest, the lifecycle and the context object it is
+handed — is `plugin-api.md`.
+
 ## HTTP routes
 
 | Route | Method | Token | Returns |
