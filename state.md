@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-04 (sesión 83)
+last_updated: 2026-08-04 (sesión 84)
 ---
 
 # plugin spectra v0 — State
@@ -36,7 +36,9 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
-  directorio en vez del glob falla (verificado s77). Suite completa: 179 tests en 25 archivos (s81).
+  directorio en vez del glob falla (verificado s77). Suite completa: **201 tests en 27 archivos**
+  (s84; era 179/25 en s81).
+- Baselines s84: host **1359 assertions en 339 test cases**; core **916/246**.
 
 ### Sondas CDP (UI offline contra dev_server)
 
@@ -57,6 +59,16 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
   `retrigger`, mientras `cue_to_json` (`show_io.cpp:308`) lo emite siempre. Una sonda que dependa de
   un campo ausente falla por el fixture, no por el producto. Comprobar el campo en el fixture antes de
   apoyar una aserción en él.
+- **Un toast `info` se autolimpia a los 3 s** (`store.js:54`), así que afirmar su texto después de un
+  paso lento (una recarga de página, un build) mide el reloj y no el producto (s84: el smoke falló ahí
+  con el código correcto). Afirmar el toast solo justo después de la acción; para lo demás, buscar una
+  señal duradera (un contador, un intervalo vivo).
+- **Una sonda debe seguir informando cuando el producto no está** (s84): leer `window.__loQueSea` sin
+  `|| 0` devuelve `None` y la comparación revienta con `TypeError`, de modo que la comprobación en
+  negativo muere en vez de listar los FAIL. Toda lectura de `window` con valor por defecto.
+- **`import('/app.js')` desde la sonda devuelve la instancia ya cargada**, no una copia: `index.html`
+  lo carga con `type="module"` y el módulo queda cacheado. Sirve para accionar funciones exportadas
+  del panel real cuando aún no hay UI que las llame (s84).
 - **Encadenar sondas en un solo comando provoca carrera de puerto** (s81): la siguiente arranca antes
   de que la anterior libere `:9333` / el `dev_server`, y falla con `URLError ... 10061` que no tiene
   nada que ver con el producto. Correrlas de una en una, o dejar margen entre ellas.
@@ -189,7 +201,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Slices de audio (feature QLab) — DESCARTADO s77** (decisión del usuario): la región de loop
   (s59) con cuenta finita + devamp ya cubre la necesidad; no se generaliza a N secciones con marcadores
   (tecla M). Referencia histórica en `docs/investigacion-hallazgos-2.md:30` y `diseno.md` §1b
-- [ ] **Sistema de plugins — EN CURSO desde s83; FASE 1 DE 6 HECHA**. Petición s34. El análisis de
+- [ ] **Sistema de plugins — EN CURSO desde s83; FASES 1 Y 2 DE 6 HECHAS**. Petición s34. El análisis de
   s71 se **auditó y corrigió en s83** contra el código (7 correcciones en el spec de extensibilidad;
   la de fondo: el runtime nativo MIDI/OSC/HTTP que ese análisis daba como el bloque de trabajo del v1
   **ya estaba construido** en s72-s75, así que la única pieza nativa pendiente era la persistencia).
@@ -197,10 +209,16 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   capacidades del host; el **nivel nativo con ABI estable** entra en el producto pero con spec aparte,
   aún sin escribir). Decisiones del usuario s83: los dos niveles; modelo Obsidian potenciado con
   **capacidades del host** (el panel es CEF sin Node, así que el "solo JS" de Obsidian sería aquí más
-  pobre); **confianza total, sin sistema de permisos**; 10 capacidades. Fases: **1 host (manifiesto,
+  pobre); **confianza total, sin sistema de permisos**; 10 capacidades. **El spec se auditó contra el
+  código en s84: 7 correcciones marcadas `[s84]`, con tabla de revisión y tabla de estado de ejecución
+  al principio** (ver History s84). **Deuda que esas correcciones dejan asignada**: el evento
+  `plugins_changed` y su consumo van en la fase 3; el etiquetado de recursos y eventos de capacidad
+  por (cliente, plugin) tiene que nacer con la fase 4, no añadirse después. Fases: **1 host (manifiesto,
   escaneo, `enabled_plugins`, rutas y comandos) HECHA s83** — plan
   `docs/superpowers/plans/2026-08-03-spectra-plugins-phase1.md`, 7 tasks, 7 commits
-  (`07a6fe7`…`f7d074e`); **2 host de extensión del panel**, **3 huecos de UI + pantalla de plugins +
+  (`07a6fe7`…`f7d074e`); **2 host de extensión del panel HECHA s84** — plan
+  `docs/superpowers/plans/2026-08-04-spectra-plugins-phase2.md`, 11 tasks, 10 commits
+  (`9910132`…`5282d1f`), smoke en vivo OK; **3 huecos de UI + pantalla de plugins +
   modo seguro**, **4 registro de capacidades + las que ya existen**, **5 capacidades nuevas**,
   **6 ejes declarativos + plugin de referencia**. Planes just-in-time, uno por fase
 - [x] **Slice de UX — 7 planes, LOS 7 EJECUTADOS (s78-s81). CERRADO.** Spec único
@@ -348,6 +366,55 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-04 — Sesión 84: auditoría del spec de plugins (7 correcciones) y FASE 2 EJECUTADA (11 tasks, 10 commits)
+
+Plan `docs/superpowers/plans/2026-08-04-spectra-plugins-phase2.md`, commits `9910132`…`5282d1f`.
+
+- **La auditoría del spec destapó cuatro huecos de diseño, no solo citas envejecidas.** El de más
+  alcance: **el spec entero estaba escrito como si hubiera un solo panel abierto**. El bridge sirve a
+  la LAN desde s69 y mantiene una lista de clientes SSE (`bridge_server.h:98`), así que el dock y una
+  tablet pueden convivir; con los recursos nativos etiquetados solo por id de plugin, desactivar desde
+  un panel cerraría el socket que usa el otro, y `plugin_event` difundido llevaría el flujo UDP de un
+  plugin a paneles que no lo activaron. Corregido a (cliente, plugin) + evento `plugins_changed`.
+- **Los Action Buttons no podían ser la superficie de invocación que el spec daba por hecha.**
+  `ButtonSlot` (`show.h:129-136`) solo tiene `cue_ref` y una cue desligada: no hay destino de tipo
+  comando, y añadirlo es cambiar el esquema del show file. Y **contradecía la regla de persistencia
+  del propio spec** —un botón guardado apuntando a `<plugin>:<comando>` mete en la obra una
+  dependencia del software instalado—, que es el argumento que ese mismo documento usa dos secciones
+  antes para no escribir los bindings declarados en el show. Retirados.
+- **`plugin_event` por el store habría inundado el Log**: `logEntry` registra todo tipo no filtrado y
+  `appendLog` hace `notify()`, o sea repintado. Un `udp.listen` a 100 datagramas/s daría 100
+  repintados por segundo y vaciaría el buffer de 200 en dos segundos. Mismo problema que obligó a
+  filtrar `cue_progress` en s80. Ahora no pasa por el store; en el Log solo entra `plugin_error`.
+- **Modo seguro con dos mecanismos para una cosa** (parámetro de URL y marca en `settings.json`):
+  todo el JS de plugin corre en el panel, así que el host no tiene nada que evitar al escanear. Queda
+  solo el parámetro de URL, que además no deja la pregunta de quién limpia la marca si el panel muere.
+- **Defecto vivo de la fase 1 encontrado al planificar: `entrypoint` no se validaba como ruta.**
+  `parse_plugin_manifest` aceptaba cualquier cadena y el escaneo solo comprobaba que el fichero
+  existiera, así que `"entrypoint": "../../settings.json"` daba `loadable: true`; el panel habría
+  pedido una ruta que **el navegador normaliza antes de enviarla**, de modo que la guarda de
+  confinamiento del servidor nunca vería el `..`. Es exactamente el límite honesto que se anotó en la
+  verificación de s83. Cerrado en el manifiesto (task 1) y **verificado en vivo**: el bridge lo lista
+  con el motivo.
+- **Fase 2 ejecutada inline**: 11 tasks, cada test visto fallar antes de implementar. UI **201 tests
+  en 27 archivos** (baseline 179/25), host **1359 assertions en 339 casos** (1348/337), core 916/246
+  intacto.
+- **Sonda nueva `probe_plugin_host.py`, PROBE OK 11/11 a la primera.** Acciona el ciclo de vida por
+  `import('/app.js')`, que devuelve la instancia ya cargada del panel. **Comprobación en negativo**
+  contra `db564ab` retrocediendo solo `host/data/ui`: caen 8 de 11 y las 3 que pasan son las que deben
+  pasar sin plugins. `probe_log.py` sigue en verde: el cableado de `onEvent` no rompió nada.
+- **Smoke en vivo 9/9 + 6/6, cero excepciones a nivel de protocolo.** Lo que solo se ve en vivo: la
+  **recarga en caliente contra el caché del CEF** (editado el `main.mjs` instalado, `reloadPlugin`, y
+  el toast dijo el texto nuevo) y la **reactivación sola al recargar el panel** desde
+  `enabled_plugins`, que offline no se ve porque el `dev_server` reinicia su estado.
+- **Dos fallos del smoke que eran de la sonda, no del producto**: afirmar el texto de un toast tras
+  una recarga mide el reloj, porque un aviso `info` se autolimpia a los 3 s (`store.js:54`); y leer
+  `window.__x` sin `|| 0` hace que la comprobación en negativo reviente con `TypeError` en vez de
+  listar los FAIL. Ambas anotadas en la sección de sondas.
+- **Nota de cierre**: OBS cerrado limpiamente, plugins de prueba borrados, `enabled_plugins` de vuelta
+  a `[]`. Backups del despliegue en `.archive/deploy-backups/2026-08-04-plugin-host/`; respaldo del
+  spec previo a la auditoría en `.backups/`.
 
 ### 2026-08-03/04 — Sesión 83: sistema de plugins — spec, plan y FASE 1 EJECUTADA (7 tasks, 7 commits)
 
