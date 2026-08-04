@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pluginEntryProblem, activatablePlugins, entrypointUrl } from "./plugin_manifest.mjs";
+import { pluginEntryProblem, activatablePlugins, entrypointUrl, pluginsToSync } from "./plugin_manifest.mjs";
 
 const entry = (over = {}) => ({
   id: "artnet-out", name: "Art-Net output", version: "1.0.0",
@@ -70,4 +70,36 @@ test("the version is escaped, so it cannot inject query parameters", () => {
 test("a missing version still yields a usable url", () => {
   assert.equal(entrypointUrl(entry({ version: undefined }), 2),
     "/plugins/artnet-out/main.mjs?v=0-2");
+});
+
+test("pluginsToSync: activates the enabled ones that are not running", () => {
+  const entries = [entry({ id: "a" }), entry({ id: "b", enabled: false })];
+  assert.deepEqual(pluginsToSync(entries, [], false), { activate: ["a"], deactivate: [] });
+});
+
+test("pluginsToSync: deactivates what is running and no longer enabled", () => {
+  assert.deepEqual(pluginsToSync([entry({ id: "a", enabled: false })], ["a"], false),
+    { activate: [], deactivate: ["a"] });
+});
+
+test("pluginsToSync: deactivates what is running and is no longer installed", () => {
+  // The folder was deleted between scans; without this the panel would keep
+  // running code that is not there any more and claim it is enabled.
+  assert.deepEqual(pluginsToSync([], ["ghost"], false), { activate: [], deactivate: ["ghost"] });
+});
+
+test("pluginsToSync: nothing to do when both sides already agree", () => {
+  assert.deepEqual(pluginsToSync([entry({ id: "a" })], ["a"], false),
+    { activate: [], deactivate: [] });
+});
+
+test("pluginsToSync: safe mode activates nothing and stops what is running", () => {
+  const entries = [entry({ id: "a" })];
+  assert.deepEqual(pluginsToSync(entries, ["a"], true), { activate: [], deactivate: ["a"] });
+  assert.deepEqual(pluginsToSync(entries, [], true), { activate: [], deactivate: [] });
+});
+
+test("pluginsToSync: a broken plugin is never activated even if enabled", () => {
+  assert.deepEqual(pluginsToSync([entry({ id: "a", loadable: false, error: "bad" })], [], false),
+    { activate: [], deactivate: [] });
 });

@@ -3,11 +3,14 @@
 // Every call into plugin code is wrapped: a third party must not be able to
 // take the panel down, and a plugin that throws stays enabled -- switching it
 // off mid-show without being asked is worse than a broken widget.
-import { activatablePlugins, entrypointUrl, pluginEntryProblem } from "/plugin_manifest.mjs";
+import { entrypointUrl, pluginEntryProblem, pluginsToSync } from "/plugin_manifest.mjs";
 import { createContext } from "/plugin_api.js";
 
 export function createPluginHost(deps) {
   const { registry, onError } = deps;
+  // Safe mode: a plugin that breaks the panel would otherwise leave no way in,
+  // because everything enabled is activated during boot.
+  const safeMode = deps.safeMode === true;
   let entries = [];                 // last /api/plugins payload
   const active = new Map();         // id -> { dispose, module }
   const revisions = new Map();      // id -> import revision, rises on reload
@@ -17,6 +20,10 @@ export function createPluginHost(deps) {
 
   async function activate(id) {
     if (active.has(id)) return true;
+    // No error row: safe mode is a state the plugins screen announces, not a
+    // failure of this plugin. The switch still works, and has to -- turning the
+    // offender off is the whole point of booting without plugins.
+    if (safeMode) return false;
     const entry = entries.find((e) => e.id === id);
     if (!entry) { onError(id, "not installed"); return false; }
     const problem = pluginEntryProblem(entry);
@@ -68,8 +75,16 @@ export function createPluginHost(deps) {
     active() { return Array.from(active.keys()); },
     activate,
     deactivate,
-    async activateEnabled() {
-      for (const e of activatablePlugins(entries)) await activate(e.id);
+    isSafeMode() { return safeMode; },
+    // Go from what is running to what the enabled list says, in both
+    // directions. Deactivate first: a plugin whose folder was replaced would
+    // otherwise have two live instances for an instant, with their intervals
+    // overlapping.
+    async syncEnabled() {
+      const plan = pluginsToSync(entries, Array.from(active.keys()), safeMode);
+      for (const id of plan.deactivate) await deactivate(id);
+      for (const id of plan.activate) await activate(id);
+      return plan;
     },
     async reload(id) {
       await deactivate(id);

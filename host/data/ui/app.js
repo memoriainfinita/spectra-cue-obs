@@ -41,7 +41,12 @@ const pluginRegistry = createRegistry();
 // A plugin failure is a Log row, not a toast: ctx.notice is what a plugin says
 // on purpose, and turning every internal throw into a sticky toast would fill
 // the screen mid-show because of a third party.
+// URL parameter only, deliberately: it does not survive a reload, so nobody
+// has to remember to clear it, and there is no persisted mark left behind if
+// the panel dies before it could.
+const SAFE_MODE = new URLSearchParams(location.search).has("safe");
 const pluginHost = createPluginHost({
+  safeMode: SAFE_MODE,
   registry: pluginRegistry,
   postCmd,
   getState: () => store.getState(),
@@ -979,7 +984,7 @@ async function boot() {
   // After the first draw (a view needs a mounted panel) and before the event
   // stream (a handler registered in activate must not miss the first events).
   await refreshPlugins();
-  await pluginHost.activateEnabled();
+  await pluginHost.syncEnabled();
   draw(store.getState());
   connectEvents(
     onEvent,

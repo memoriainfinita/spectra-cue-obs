@@ -26,6 +26,19 @@ export function activatablePlugins(list) {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+// The difference between what is running and what should be. Returned as two
+// lists rather than applied here so the arithmetic is testable without a
+// browser, and so calling it twice in a row is a no-op: the panel that pressed
+// the switch also receives the plugins_changed it caused.
+export function pluginsToSync(entries, activeIds, safeMode) {
+  const active = Array.isArray(activeIds) ? activeIds : [];
+  const want = safeMode ? [] : activatablePlugins(entries).map((e) => e.id);
+  return {
+    activate: want.filter((id) => !active.includes(id)),
+    deactivate: active.filter((id) => !want.includes(id)),
+  };
+}
+
 // `revision` rises on every reload. Without a changing URL, import() hands back
 // the cached module and the CEF hands back the cached bytes, so editing a
 // plugin would need an OBS restart to be seen.
