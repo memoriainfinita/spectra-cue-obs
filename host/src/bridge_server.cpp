@@ -222,6 +222,11 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         if (cmd == "enable_plugin" || cmd == "disable_plugin" || cmd == "reload_plugin") {
             const std::string id = body.value("id", std::string());
             bool ok = plugin_enabler_ && plugin_enabler_(cmd, id);
+            // Every panel has to hear this, not just the one that asked: the
+            // enabled list belongs to the machine, so a second panel would keep
+            // running a plugin that is already off. The payload carries no list
+            // on purpose -- /api/plugins is the single source and would drift.
+            if (ok) broadcast_json("{\"type\":\"plugins_changed\"}");
             respond(QPointer<QTcpSocket>(sock), {ok, ok ? std::string() : "unknown_plugin"});
             return;
         }
@@ -444,7 +449,15 @@ void BridgeServer::begin_import_media(QPointer<QTcpSocket> sock, const nlohmann:
 void BridgeServer::deliver_event(const spectra::Event& e) {
     if (!throttle_.allow(e)) return;
     if (sse_clients_.empty()) { ++next_event_id_; return; }  // no client: drop (spec)
-    std::string frame = sse_frame(e, next_event_id_++);
+    write_frame(sse_frame(e, next_event_id_++));
+}
+
+void BridgeServer::broadcast_json(const std::string& data) {
+    if (sse_clients_.empty()) { ++next_event_id_; return; }
+    write_frame(sse_frame_json(data, next_event_id_++));
+}
+
+void BridgeServer::write_frame(const std::string& frame) {
     QByteArray bytes = QByteArray::fromStdString(frame);
     bool any_dead = false;
     for (auto& c : sse_clients_) {

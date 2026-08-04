@@ -75,6 +75,13 @@ private:
     void begin_import_media(QPointer<QTcpSocket> sock, const nlohmann::json& body);
     void respond(QPointer<QTcpSocket> sock, const CommandResult& r);
     void deliver_event(const spectra::Event& e);   // runs on the Qt thread
+    // Writes one ready-made frame to every live SSE client, dropping the dead
+    // ones. Qt thread only.
+    void write_frame(const std::string& frame);
+    // Same, given a payload that is not a core event. Shares next_event_id_
+    // with deliver_event: two counters on one stream would hand the same id to
+    // a client twice.
+    void broadcast_json(const std::string& data);
 
     spectra::EngineThread& engine_;
     spectra::EventBus& bus_;
