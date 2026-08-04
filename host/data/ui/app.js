@@ -761,8 +761,11 @@ function BottomPanel({ st }) {
   const canTimeline = timelineAvailable(st);
   const canWaveform = waveformAvailable(st);
   const canWarp = warpAvailable(st);
-  const ids = bottomTabIds({ timeline: canTimeline, waveform: canWaveform, warp: canWarp }, []);
+  const pluginViews = pluginViewsFor("bottom");
+  const ids = bottomTabIds({ timeline: canTimeline, waveform: canWaveform, warp: canWarp },
+                           pluginViews.map((c) => c.key));
   const tab = resolveBottomTab(uiState.bottomTab, ids);
+  const pv = pluginViews.find((c) => c.key === tab);
   const abSel = (uiState.abEdit && !uiState.layout.buttonsHidden) ? uiState.abSelected : null;
   return html`
     <div class="row-divider" onPointerDown=${onBottomResizeDown}></div>
@@ -776,8 +779,13 @@ function BottomPanel({ st }) {
           onClick=${() => setBottomTab("waveform")}>${S.tab_waveform}</button>` : null}
         ${canWarp ? html`<button class=${tab === "warp" ? "active" : ""}
           onClick=${() => setBottomTab("warp")}>${S.tab_warp}</button>` : null}
+        ${pluginViews.map((c) => html`<button key=${c.key}
+          class=${tab === c.key ? "active" : ""} title=${c.value.label || c.localId}
+          onClick=${() => setBottomTab(c.key)}>${c.value.label || c.localId}</button>`)}
       </div>
-      ${tab === "timeline"
+      ${pv
+        ? html`<${PluginView} contribution=${pv} st=${st} onError=${reportPluginError} />`
+        : tab === "timeline"
         ? html`<${TimelinePanel} st=${st} zoom=${uiState.zoom} setZoom=${setZoom} />`
         : tab === "waveform"
         ? html`<${WaveformPanel} st=${st} stereo=${uiState.layout.waveformStereo}
