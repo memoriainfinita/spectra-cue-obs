@@ -69,11 +69,19 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
 - **`import('/app.js')` desde la sonda devuelve la instancia ya cargada**, no una copia: `index.html`
   lo carga con `type="module"` y el módulo queda cacheado. Sirve para accionar funciones exportadas
   del panel real cuando aún no hay UI que las llame (s84).
-- **`probe_inspector_bottom.py` está CADUCO desde s78** (detectado s85): afirma pestañas del panel
-  inferior (buses, osc…) que el slice de UX retiró, así que devuelve `PASS: false` con el código
-  correcto. Verificado que falla **igual contra el código anterior**, o sea no señala regresión. La
-  resolución de pestañas del panel inferior la cubren `probe_waveform` (`tab_for_audio` true /
-  `tab_for_group` false) y `probe_corner_pin`. No usarla como verificación hasta arreglarla.
+- **Una sonda que no arranca su `dev_server` reporta todo en falso, igual que una regresión** (s85):
+  `probe_inspector_bottom.py` lo esperaba ya corriendo y no lo decía en ninguna parte, así que una
+  ejecución normal daba `PASS: false` completo. Diagnostiqué "caduca" y **la comprobación contra el
+  código anterior no probaba nada**, porque corrió sin servidor en los dos lados. Arreglado: arranca el
+  suyo, como el resto. (Además sí estaba caduca: usaba la pestaña **Buses** del panel inferior, que se
+  fue en s78; ahora usa una pestaña de plugin, que es igual de incondicional.)
+- **`tools/debug/negcheck.py <sha> <sonda> [rutas]`** (s85) hace la comprobación en negativo y **se
+  niega a empezar** si la ruta a retroceder tiene cambios sin commitear: el restaurar
+  (`git checkout HEAD -- <ruta>`) los destruye, y pasó en s85 con un arreglo aún en el árbol. Usarlo en
+  vez de encadenar los `git checkout` a mano.
+- **Las evaluaciones CDP llevan `timeout: 8000` y el socket 30 s** (s85, `probe.py`): un bucle de
+  repintado en la página no contesta nunca, y sin eso la sonda **se cuelga en vez de fallar**, se come
+  la ejecución entera y no dice qué comprobación se rompió.
 - **El puerto del `dev_server` es `:8765`; `:9333` es el puerto CDP** (s85). Confundirlos en una sonda
   nueva da un `ConnectionReset` que parece del producto.
 - **`tr.cue` no vale como señal de arranque contra la instalación real** (s85): una obra vacía es un
@@ -327,9 +335,6 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
-- [ ] **`probe_inspector_bottom.py` caduco desde s78** (detectado s85, ver sección de sondas): comprueba
-  pestañas del panel inferior que el slice de UX retiró. Falla igual contra el código anterior, así que
-  no oculta ninguna regresión, pero es una sonda que nadie puede usar. Arreglarla o retirarla
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -413,10 +418,13 @@ smoke. Huecos de UI, pantalla de plugins, modo seguro y `plugins_changed`.
   boundary **sin commitear**, y `git checkout HEAD -- host/data/ui` se lo llevó. Recuperado a mano. La
   regla que el plan ya traía escrita —verificar `git status` limpio en esa ruta antes de retroceder— es
   exactamente lo que no apliqué.
-- **`probe_inspector_bottom.py` está CADUCO desde s78** y nadie lo había notado: busca pestañas del
-  panel inferior que se retiraron entonces. **Verificado que falla igual contra el código anterior**, o
-  sea no es regresión de esta fase. Sin arreglar, fuera de alcance. La resolución de pestañas la cubren
-  `probe_waveform` (`tab_for_audio` true / `tab_for_group` false) y `probe_corner_pin`.
+- **`probe_inspector_bottom.py`: mi diagnóstico inicial era erróneo y se corrigió en la misma sesión.**
+  Dije "caduca desde s78, verificado que falla igual contra el código anterior". Esa verificación **no
+  probaba nada**: la sonda no arranca su propio `dev_server` —lo espera ya corriendo, sin decirlo— así
+  que corrió sin servidor en los dos lados y por eso daba todo en falso. Arreglado en el cierre de la
+  sesión: arranca el suyo. Caduca sí estaba, además, pero por otra cosa: usaba la pestaña **Buses**,
+  que s78 se llevó del panel inferior. Ahora usa una pestaña de plugin, incondicional como lo era
+  aquella, y de paso cubre que un panel de plugin no se cierre al seleccionar otra cue. **PASS true.**
 - **Sonda nueva `probe_plugins_screen.py`: 24/24.** Comprobación en negativo contra `37ebc8e`
   retrocediendo solo `host/data/ui`: **caen 17 de 24**, y las 7 que pasan son las que deben (el panel
   sigue vivo, y las de "la pestaña ya no está" se cumplen trivialmente cuando nunca hubo pestaña).
@@ -430,6 +438,15 @@ smoke. Huecos de UI, pantalla de plugins, modo seguro y `plugins_changed`.
   una instalación real con la obra vacía — la señal buena es el transporte.
 - **Baselines**: UI **211 tests en 28 archivos** (201/27), host **1362 assertions en 341 casos**
   (1359/339), core 916/246 intacto.
+- **Cierre de la sesión: tres arreglos de arnés, no de producto.** (1) `negcheck.py`, que hace la
+  comprobación en negativo y se niega a empezar con la ruta sucia — la regla estaba escrita en el plan
+  y aun así la incumplí, así que ahora es una guarda y no un recordatorio. (2) Watchdog en las
+  evaluaciones CDP: el bucle del boundary se manifestaba como **cuelgue**, que es peor que un FAIL
+  porque no dice nada. (3) `probe_inspector_bottom.py` reparado.
+- **Una comprobación explícita de la reentrancia se intentó y se descartó**: pasaba con y sin el
+  arreglo, o sea no medía nada. Validado quitando la serialización a mano: lo que se pone rojo,
+  determinista, es la comprobación 2 de `probe_plugin_host` ("activate ran once"), porque la carrera
+  ocurre ya en el primer enable. Anotado ahí mismo para que nadie la "mejore" quitándola.
 - **Nota de cierre**: OBS cerrado limpio, plugins de prueba borrados, `enabled_plugins` de vuelta a `[]`.
   Backups del despliegue en `.archive/deploy-backups/2026-08-04-plugins-phase3/` (13 archivos; los tres
   nuevos no generan `.bak` y hay que copiarlos a mano o el panel instalado no arranca).

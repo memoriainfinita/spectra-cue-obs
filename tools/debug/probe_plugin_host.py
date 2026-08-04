@@ -61,7 +61,14 @@ def main():
         # 1. Nothing is enabled at boot, so nothing activated.
         check("no plugin active at boot", ev(ws, "window.__probeActivations || 0"), 0)
 
-        # 2. Enabling one runs activate: its notice is on screen and its interval ticks.
+        # 2. Enabling one runs activate: its notice is on screen and its interval
+        # ticks. "ran ONCE" is also the guard on the lifecycle being serialized
+        # per plugin: the enable command comes back as plugins_changed, so the
+        # panel's own call and the reconciliation reach activate together, and
+        # the "already running" check sits before an await. Verified in s85 by
+        # removing the serialization: this is the check that turns red. An
+        # explicit concurrency check was tried and dropped -- it passed with and
+        # without the fix, which is worse than no check.
         call(ws, "m.setPluginEnabled('probe-plugin', true)")
         check("activate ran once", ev(ws, "window.__probeActivations || 0"), 1)
         check("its notice is showing",

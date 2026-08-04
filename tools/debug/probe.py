@@ -26,6 +26,10 @@ def cdp():
     targets = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))
     page = next(t for t in targets if t["type"] == "page")
     ws = websocket.create_connection(page["webSocketDebuggerUrl"], max_size=None)
+    # Belt and braces with the per-evaluate timeout below: if the renderer is
+    # wedged hard enough not to answer at all, recv would block for ever and the
+    # probe would look like it is still working.
+    ws.settimeout(30.0)
     return ws
 
 
@@ -42,8 +46,13 @@ def send(ws, method, params=None):
 
 def ev(ws, expr):
     # awaitPromise + returnByValue; value is at result.result.value
+    #
+    # timeout: a render loop in the page never answers, and without this the
+    # probe hangs instead of failing -- it burns the whole run and says nothing
+    # about which check was the one that broke (s85, the plugin view boundary).
     r = send(ws, "Runtime.evaluate", {
-        "expression": expr, "awaitPromise": True, "returnByValue": True})
+        "expression": expr, "awaitPromise": True, "returnByValue": True,
+        "timeout": 8000})
     res = r.get("result", {})
     if "exceptionDetails" in res:
         return {"__exc": res["exceptionDetails"].get("text"),
