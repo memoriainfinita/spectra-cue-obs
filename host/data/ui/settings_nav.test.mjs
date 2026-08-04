@@ -16,9 +16,33 @@ test("the six show sections are the ones leaving the bottom panel", () => {
   assert.deepEqual(show, ["buses", "osc", "http", "midi", "feedback", "control"]);
 });
 
-test("network is the application section", () => {
+test("the plugins screen is an application section, after network", () => {
   const app = SETTINGS_SECTIONS.filter((s) => s.block === "application").map((s) => s.id);
-  assert.deepEqual(app, ["network"]);
+  assert.deepEqual(app, ["network", "plugins"]);
+});
+
+test("plugin sections get a block of their own, last", () => {
+  const blocks = settingsBlocks([{ id: "p:setup", label: "Setup" }]);
+  assert.deepEqual(blocks.map((b) => b.block), ["show", "application", "plugins"]);
+  assert.deepEqual(blocks[2].sections, [{ id: "p:setup", label: "Setup", block: "plugins" }]);
+});
+
+test("with no plugin sections the block is not there at all", () => {
+  // An empty labelled block reads as something broken, not as something absent.
+  assert.deepEqual(settingsBlocks([]).map((b) => b.block), ["show", "application"]);
+  assert.deepEqual(settingsBlocks().map((b) => b.block), ["show", "application"]);
+});
+
+test("a plugin section can be the selected one", () => {
+  const secs = [{ id: "p:setup", label: "Setup" }];
+  assert.equal(resolveSettingsSection("p:setup", secs), "p:setup");
+  assert.equal(resolveSettingsSection("plugins", secs), "plugins");
+});
+
+test("a plugin section that is gone falls back to the first section", () => {
+  // The deactivation case: its panel must not stay selected and empty.
+  assert.equal(resolveSettingsSection("p:setup", []), "buses");
+  assert.equal(resolveSettingsSection("p:setup"), "buses");
 });
 
 test("blocks keep show first and preserve section order", () => {

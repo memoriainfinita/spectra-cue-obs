@@ -15,17 +15,30 @@ export const SETTINGS_SECTIONS = [
   { id: "feedback", block: "show", stringKey: "tab_feedback" },
   { id: "control", block: "show", stringKey: "tab_control" },
   { id: "network", block: "application", stringKey: "network" },
+  { id: "plugins", block: "application", stringKey: "tab_plugins" },
 ];
 
+// Plugin sections do not join the two blocks above: those are split by where
+// they persist (the show file vs this installation), and a third party's screen
+// is neither. It is also the only block whose contents come and go while the
+// app is running.
 const BLOCK_ORDER = ["show", "application"];
 
-export function settingsBlocks() {
-  return BLOCK_ORDER.map((block) => ({
+export function settingsBlocks(pluginSections) {
+  const extra = Array.isArray(pluginSections) ? pluginSections : [];
+  const blocks = BLOCK_ORDER.map((block) => ({
     block,
     sections: SETTINGS_SECTIONS.filter((s) => s.block === block),
   }));
+  if (extra.length)
+    blocks.push({ block: "plugins",
+                  sections: extra.map((s) => ({ ...s, block: "plugins" })) });
+  return blocks;
 }
 
-export function resolveSettingsSection(chosen) {
-  return SETTINGS_SECTIONS.some((s) => s.id === chosen) ? chosen : SETTINGS_SECTIONS[0].id;
+export function resolveSettingsSection(chosen, pluginSections) {
+  const extra = Array.isArray(pluginSections) ? pluginSections : [];
+  const known = SETTINGS_SECTIONS.some((s) => s.id === chosen) ||
+                extra.some((s) => s.id === chosen);
+  return known ? chosen : SETTINGS_SECTIONS[0].id;
 }
