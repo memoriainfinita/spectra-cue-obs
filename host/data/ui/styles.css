@@ -248,6 +248,13 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
   padding: 6px 12px; border-radius: 4px; z-index: 50;
   display: flex; align-items: center; gap: 10px; max-width: 70vw; }
 .notice.error { background: #4a1f24; border-color: #b0454f; color: #ffdde0; }
+
+/* A plugin view that threw. --broken is the palette's "this is not working";
+   there is no --error variable, and the reds of .notice.error/.log-row.error
+   are fixed hexes already tracked as a debt. */
+.plugin-failed { padding: 12px; color: var(--dim); }
+.plugin-failed-title { color: var(--broken); margin-bottom: 4px; }
+.plugin-failed-why { font-family: monospace; font-size: 11px; }
 .notice-dismiss { background: none; border: none; color: inherit; cursor: pointer;
   font-size: 13px; line-height: 1; padding: 0 2px; }
 

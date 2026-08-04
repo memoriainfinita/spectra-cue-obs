@@ -34,6 +34,7 @@ import { SettingsDialog, setStrings as setSettingsStrings } from "/settings.js";
 import { createRegistry } from "/plugin_registry.mjs";
 import { createPluginHost } from "/plugin_host.js";
 import { setStrings as setPluginApiStrings } from "/plugin_api.js";
+import { PluginView, setStrings as setPluginViewStrings } from "/plugin_view.js";
 
 const html = htm.bind(h);
 const store = createStore();
@@ -972,6 +973,7 @@ async function boot() {
   setWaveformStrings(S);
   setSettingsStrings(S);
   setPluginApiStrings(S);
+  setPluginViewStrings(S);
   try { store.setDescriptors(await getDescriptors()); } catch (e) { console.error(e); }
   store.refreshObsEnv();   // obs cue inspector dropdowns; refreshed on selecting an obs cue
   getMidiPorts().then((j) => { uiState.midiPorts = j.ports || []; draw(store.getState()); }).catch(() => {});
