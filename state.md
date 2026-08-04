@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-04 (sesión 84)
+last_updated: 2026-08-04 (sesión 85)
 ---
 
 # plugin spectra v0 — State
@@ -36,9 +36,9 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
-  directorio en vez del glob falla (verificado s77). Suite completa: **201 tests en 27 archivos**
-  (s84; era 179/25 en s81).
-- Baselines s84: host **1359 assertions en 339 test cases**; core **916/246**.
+  directorio en vez del glob falla (verificado s77). Suite completa: **211 tests en 28 archivos**
+  (s85; era 201/27 en s84 y 179/25 en s81).
+- Baselines s85: host **1362 assertions en 341 test cases**; core **916/246**.
 
 ### Sondas CDP (UI offline contra dev_server)
 
@@ -69,6 +69,15 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
 - **`import('/app.js')` desde la sonda devuelve la instancia ya cargada**, no una copia: `index.html`
   lo carga con `type="module"` y el módulo queda cacheado. Sirve para accionar funciones exportadas
   del panel real cuando aún no hay UI que las llame (s84).
+- **`probe_inspector_bottom.py` está CADUCO desde s78** (detectado s85): afirma pestañas del panel
+  inferior (buses, osc…) que el slice de UX retiró, así que devuelve `PASS: false` con el código
+  correcto. Verificado que falla **igual contra el código anterior**, o sea no señala regresión. La
+  resolución de pestañas del panel inferior la cubren `probe_waveform` (`tab_for_audio` true /
+  `tab_for_group` false) y `probe_corner_pin`. No usarla como verificación hasta arreglarla.
+- **El puerto del `dev_server` es `:8765`; `:9333` es el puerto CDP** (s85). Confundirlos en una sonda
+  nueva da un `ConnectionReset` que parece del producto.
+- **`tr.cue` no vale como señal de arranque contra la instalación real** (s85): una obra vacía es un
+  panel sano sin una sola fila, y la espera no termina nunca. Usar `.transport .go`.
 - **Encadenar sondas en un solo comando provoca carrera de puerto** (s81): la siguiente arranca antes
   de que la anterior libere `:9333` / el `dev_server`, y falla con `URLError ... 10061` que no tiene
   nada que ver con el producto. Correrlas de una en una, o dejar margen entre ellas.
@@ -218,9 +227,14 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `docs/superpowers/plans/2026-08-03-spectra-plugins-phase1.md`, 7 tasks, 7 commits
   (`07a6fe7`…`f7d074e`); **2 host de extensión del panel HECHA s84** — plan
   `docs/superpowers/plans/2026-08-04-spectra-plugins-phase2.md`, 11 tasks, 10 commits
-  (`9910132`…`5282d1f`), smoke en vivo OK; **3 huecos de UI + pantalla de plugins +
-  modo seguro**, **4 registro de capacidades + las que ya existen**, **5 capacidades nuevas**,
-  **6 ejes declarativos + plugin de referencia**. Planes just-in-time, uno por fase
+  (`9910132`…`5282d1f`), smoke en vivo OK; **3 huecos de UI + pantalla de plugins + modo seguro HECHA
+  s85** — plan `docs/superpowers/plans/2026-08-04-spectra-plugins-phase3.md`, 12 tasks, 13 commits
+  (`3b08a34`…`d7e5e9f`), sonda 24/24 y smoke en vivo 15/15 con dos paneles (ver History s85; el evento
+  `plugins_changed` y su consumo, que la revisión s84 dejó asignados a esta fase, entran aquí);
+  **4 registro de capacidades + las que ya existen**, **5 capacidades nuevas**,
+  **6 ejes declarativos + plugin de referencia**. Planes just-in-time, uno por fase.
+  **Deuda que sigue viva para la fase 4**: el etiquetado de recursos y eventos de capacidad por
+  (cliente, plugin) tiene que nacer con ella, no añadirse después
 - [x] **Slice de UX — 7 planes, LOS 7 EJECUTADOS (s78-s81). CERRADO.** Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
@@ -313,6 +327,9 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
+- [ ] **`probe_inspector_bottom.py` caduco desde s78** (detectado s85, ver sección de sondas): comprueba
+  pestañas del panel inferior que el slice de UX retiró. Falla igual contra el código anterior, así que
+  no oculta ninguna regresión, pero es una sonda que nadie puede usar. Arreglarla o retirarla
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -366,6 +383,56 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-04 — Sesión 85: FASE 3 del sistema de plugins EJECUTADA (12 tasks, 13 commits), smoke en vivo 15/15 con dos paneles
+
+Plan `docs/superpowers/plans/2026-08-04-spectra-plugins-phase3.md`, commits `3b08a34`…`d7e5e9f` más el
+smoke. Huecos de UI, pantalla de plugins, modo seguro y `plugins_changed`.
+
+- **La auditoría del propio plan (tras escribirlo) evitó dejar el panel muerto cuatro tasks.** Al mudar
+  `resolveBottomTab` a `panel_tabs.mjs`, `app.js:21` seguía importándolo de `layout.mjs`, y un import
+  que no resuelve tira el módulo entero: de la task 3 a la 8 no habría panel que sondear, y las
+  verificaciones intermedias (`node --test`, `node --check`) no lo habrían destapado porque ninguna
+  resuelve imports. Otros cuatro: **no existe la variable CSS `--error`** que el plan daba por buena
+  (la paleta tiene `--broken`); los dos componentes nuevos tenían `setStrings` y **nadie lo llamaba**,
+  o sea el aviso de vista rota saldría vacío; el `git stash` de la comprobación en negativo sobraba y
+  habría fallado por archivo sin trackear; y el `draw()` tras `plugins_changed` **no es redundante**
+  porque `applyEvent` acaba en `default: return` y nunca llama a `notify()`.
+- **Dos defectos reales los destaparon las sondas, no la revisión de código.**
+  (a) **`activate` no era reentrante**: la guarda `active.has(id)` está antes del `await import(...)`,
+  así que la llamada directa de `setPluginEnabled` y la que dispara `plugins_changed` pasaban las dos y
+  activaban el plugin **dos veces**. Lo vio `probe_plugin_host` en cuanto el evento empezó a circular.
+  Arreglado serializando por id, con la recarga como unidad: una sincronización entre su desactivar y
+  su activar arrancaría una segunda instancia.
+  (b) **El boundary colgaba la página** en el camino de `componentDidCatch` — el repintado que programa
+  la propia captura corría antes de que `setState` fuera visible, se volvía a renderizar el hijo que
+  revienta y se reentraba en la misma captura. El fallo se anota ahora en un campo llano y el reporte
+  al Log se difiere: repintar el panel entero mientras Preact desenreda un árbol con error es
+  renderizado reentrante.
+- **Caí en el riesgo que el propio plan advertía**: hice la comprobación en negativo con el arreglo del
+  boundary **sin commitear**, y `git checkout HEAD -- host/data/ui` se lo llevó. Recuperado a mano. La
+  regla que el plan ya traía escrita —verificar `git status` limpio en esa ruta antes de retroceder— es
+  exactamente lo que no apliqué.
+- **`probe_inspector_bottom.py` está CADUCO desde s78** y nadie lo había notado: busca pestañas del
+  panel inferior que se retiraron entonces. **Verificado que falla igual contra el código anterior**, o
+  sea no es regresión de esta fase. Sin arreglar, fuera de alcance. La resolución de pestañas la cubren
+  `probe_waveform` (`tab_for_audio` true / `tab_for_group` false) y `probe_corner_pin`.
+- **Sonda nueva `probe_plugins_screen.py`: 24/24.** Comprobación en negativo contra `37ebc8e`
+  retrocediendo solo `host/data/ui`: **caen 17 de 24**, y las 7 que pasan son las que deben (el panel
+  sigue vivo, y las de "la pestaña ya no está" se cumplen trivialmente cuando nunca hubo pestaña).
+- **Smoke en vivo `smoke_plugins_phase3.py`: 15/15, cero excepciones a nivel de protocolo.** Lo que solo
+  se ve ahí: la recarga en caliente contra el caché del CEF (editado el `main.mjs` **instalado**), la
+  reactivación sola al recargar el panel desde `enabled_plugins`, y **el escenario de dos paneles** —
+  un Chrome headless contra la URL de LAN del mismo bridge ve aparecer y desaparecer la pestaña sin que
+  nadie toque nada en él, y su interruptor sale deshabilitado con el texto de cabina.
+- **Dos fallos del smoke que eran del arnés, no del producto**: `SERVER` apuntaba a `:9333`, que es el
+  puerto CDP y no el del `dev_server` (`:8765`); y esperar `tr.cue` como señal de arranque cuelga contra
+  una instalación real con la obra vacía — la señal buena es el transporte.
+- **Baselines**: UI **211 tests en 28 archivos** (201/27), host **1362 assertions en 341 casos**
+  (1359/339), core 916/246 intacto.
+- **Nota de cierre**: OBS cerrado limpio, plugins de prueba borrados, `enabled_plugins` de vuelta a `[]`.
+  Backups del despliegue en `.archive/deploy-backups/2026-08-04-plugins-phase3/` (13 archivos; los tres
+  nuevos no generan `.bak` y hay que copiarlos a mano o el panel instalado no arranca).
 
 ### 2026-08-04 — Sesión 84: auditoría del spec de plugins (7 correcciones) y FASE 2 EJECUTADA (11 tasks, 10 commits)
 
