@@ -18,7 +18,8 @@ import { WarpPanel, warpAvailable, setStrings as setWarpStrings } from "/warp.js
 import { setRedraw as setWaveformRedraw } from "/waveform_data.js";
 import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
-import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth, resolveBottomTab } from "/layout.mjs";
+import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth } from "/layout.mjs";
+import { bottomTabIds, resolveBottomTab, sidebarTabIds, resolveSidebarTab } from "/panel_tabs.mjs";
 import { findCue, computeMove, resolveDropTarget } from "/dnd_drop.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 import { iconForCue, ICONS } from "/cue_icons.mjs";
@@ -745,7 +746,8 @@ function BottomPanel({ st }) {
   const canTimeline = timelineAvailable(st);
   const canWaveform = waveformAvailable(st);
   const canWarp = warpAvailable(st);
-  const tab = resolveBottomTab(uiState.bottomTab, canTimeline, canWaveform, canWarp);
+  const ids = bottomTabIds({ timeline: canTimeline, waveform: canWaveform, warp: canWarp }, []);
+  const tab = resolveBottomTab(uiState.bottomTab, ids);
   const abSel = (uiState.abEdit && !uiState.layout.buttonsHidden) ? uiState.abSelected : null;
   return html`
     <div class="row-divider" onPointerDown=${onBottomResizeDown}></div>
