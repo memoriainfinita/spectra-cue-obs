@@ -23,12 +23,22 @@ export class PluginView extends Component {
 
   fail(err) {
     const message = (err && err.message) || String(err);
+    // Plain field, not only state: the re-render that the catch itself
+    // schedules can run before setState is visible, and rendering the failing
+    // child again re-enters the same catch -- a loop that hangs the page.
+    this.failure = message;
     this.setState({ failed: message });
-    if (this.props.onError) this.props.onError(this.props.contribution.pluginId, message);
+    // Reporting repaints the whole panel through the Log, and doing that while
+    // Preact is still unwinding an errored tree is re-entrant rendering. It is
+    // not part of painting, so it waits for the current one to finish.
+    if (this.props.onError) {
+      const id = this.props.contribution.pluginId;
+      queueMicrotask(() => this.props.onError(id, message));
+    }
   }
 
   render() {
-    if (this.state.failed) return notice(this.state.failed);
+    if (this.failure) return notice(this.failure);
     try {
       return this.props.contribution.value.render({ st: this.props.st });
     } catch (e) {
