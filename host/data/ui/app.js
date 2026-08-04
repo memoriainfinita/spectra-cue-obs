@@ -974,6 +974,19 @@ async function resync() {
 function onEvent(ev) {
   store.appendLog(ev);   // before the early returns below: those two types are
                          // exactly what applyEvent never gets to see.
+  if (ev.type === "plugins_changed") {
+    // The enabled list belongs to the machine, so this can come from another
+    // panel -- or from this one, which then re-syncs over a state that is
+    // already right. pluginsToSync makes that a no-op.
+    //
+    // The draw() is not redundant: applyEvent ends in `default: return`, so an
+    // event type it does not know never calls notify(). Without it the tab
+    // would appear or vanish on the next repaint caused by something else,
+    // which in a quiet room may never come.
+    refreshPlugins()
+      .then(() => pluginHost.syncEnabled())
+      .then(() => draw(store.getState()));
+  }
   if (ev.type === "show_loaded" || ev.type === "show_edited") { resync(); }
   else if (pendingEvents) { pendingEvents.push(ev); }
   else { store.applyEvent(ev); }

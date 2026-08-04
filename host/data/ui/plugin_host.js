@@ -18,7 +18,22 @@ export function createPluginHost(deps) {
   const report = (id, phase, err) =>
     onError(id, phase + ": " + (err && err.message ? err.message : String(err)));
 
-  async function activate(id) {
+  // One operation at a time per plugin. activate awaits a dynamic import, and
+  // its "already running" guard sits before that await, so two callers landing
+  // together both got through and activated the same plugin twice -- which is
+  // exactly what happens now that a lifecycle command both activates directly
+  // and comes back as plugins_changed. Reload is serialized as a whole, or a
+  // sync arriving between its deactivate and its activate would start a second
+  // instance.
+  const chain = new Map();   // id -> promise of the last operation
+  function serialize(id, fn) {
+    const prev = chain.get(id) || Promise.resolve();
+    const next = prev.then(fn, fn);
+    chain.set(id, next.then(() => {}, () => {}));
+    return next;
+  }
+
+  async function activateNow(id) {
     if (active.has(id)) return true;
     // No error row: safe mode is a state the plugins screen announces, not a
     // failure of this plugin. The switch still works, and has to -- turning the
@@ -54,7 +69,7 @@ export function createPluginHost(deps) {
     return true;
   }
 
-  async function deactivate(id) {
+  async function deactivateNow(id) {
     const rec = active.get(id);
     if (!rec) return false;
     active.delete(id);
@@ -73,8 +88,8 @@ export function createPluginHost(deps) {
     list() { return entries; },
     entry(id) { return entries.find((e) => e.id === id) || null; },
     active() { return Array.from(active.keys()); },
-    activate,
-    deactivate,
+    activate(id) { return serialize(id, () => activateNow(id)); },
+    deactivate(id) { return serialize(id, () => deactivateNow(id)); },
     isSafeMode() { return safeMode; },
     // Go from what is running to what the enabled list says, in both
     // directions. Deactivate first: a plugin whose folder was replaced would
@@ -82,14 +97,16 @@ export function createPluginHost(deps) {
     // overlapping.
     async syncEnabled() {
       const plan = pluginsToSync(entries, Array.from(active.keys()), safeMode);
-      for (const id of plan.deactivate) await deactivate(id);
-      for (const id of plan.activate) await activate(id);
+      for (const id of plan.deactivate) await serialize(id, () => deactivateNow(id));
+      for (const id of plan.activate) await serialize(id, () => activateNow(id));
       return plan;
     },
-    async reload(id) {
-      await deactivate(id);
-      revisions.set(id, (revisions.get(id) || 0) + 1);
-      return activate(id);
+    reload(id) {
+      return serialize(id, async () => {
+        await deactivateNow(id);
+        revisions.set(id, (revisions.get(id) || 0) + 1);
+        return activateNow(id);
+      });
     },
     dispatchEvent(ev) {
       for (const c of registry.byKind("event")) {

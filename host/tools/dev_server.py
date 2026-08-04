@@ -467,8 +467,15 @@ class H(http.server.SimpleHTTPRequestHandler):
                         resp = {"ok": True}
                 # No GENERATION bump: the plugin list is not show state, so it
                 # must not ride on show_edited.
+                # Mirrors the bridge: every panel hears a lifecycle change. A
+                # fixture that stays quiet here would let a probe pass without
+                # the reconciliation path ever running.
+                if resp["ok"]:
+                    PENDING_EVENTS.append({"type": "plugins_changed"})
             elif cmd.get("cmd") == "reload_plugin":
                 resp = {"ok": any(p["id"] == cmd.get("id") for p in PLUGINS)}
+                if resp["ok"]:
+                    PENDING_EVENTS.append({"type": "plugins_changed"})
             elif cmd.get("cmd") == "select":
                 # Reflect the playhead like the bridge does, so probes can put
                 # any fixture cue in the inspector.
