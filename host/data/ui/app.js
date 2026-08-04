@@ -52,11 +52,14 @@ const pluginHost = createPluginHost({
   postCmd,
   getState: () => store.getState(),
   notice: (message, severity) => store.setNotice(message, severity),
-  onError: (pluginId, message) => {
-    console.error("plugin " + pluginId + ": " + message);
-    store.appendLog({ type: "plugin_error", message: pluginId + ": " + message });
-  },
+  onError: reportPluginError,
 });
+// Shared with the view boundary, so a render failure and an activate failure
+// reach the Log in the same shape.
+function reportPluginError(pluginId, message) {
+  console.error("plugin " + pluginId + ": " + message);
+  store.appendLog({ type: "plugin_error", message: pluginId + ": " + message });
+}
 let S = {};   // strings
 const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editing: null, midiPorts: [],
                   layout: { ...LAYOUT_DEFAULTS }, drag: null, abEdit: false, abPage: 0,
@@ -748,6 +751,12 @@ function onBottomResizeDown(e) {
   document.addEventListener("pointerup", up);
 }
 
+// Registry order, filtered by slot. Read at render time on purpose: the set
+// changes whenever a plugin is activated or deactivated, here or elsewhere.
+function pluginViewsFor(slot) {
+  return pluginHost.contributions("view").filter((c) => c.value.slot === slot);
+}
+
 function BottomPanel({ st }) {
   const canTimeline = timelineAvailable(st);
   const canWaveform = waveformAvailable(st);
@@ -833,7 +842,8 @@ function App({ st }) {
           <${Sidebar} st=${st} tab=${uiState.sidebarTab} setTab=${setSidebarTab}
             editingListId=${uiState.editingListId} setEditingListId=${setEditingListId}
             editingSetId=${uiState.editingSetId} setEditingSetId=${setEditingSetId}
-            onClearLog=${() => store.clearLog()} />
+            onClearLog=${() => store.clearLog()}
+            pluginViews=${pluginViewsFor("sidebar")} onPluginError=${reportPluginError} />
         </div>`}
     </div>
     ${uiState.layout.bottomHidden ? null : html`<${BottomPanel} st=${st} />`}

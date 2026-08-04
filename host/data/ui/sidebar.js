@@ -7,6 +7,8 @@ import { formatMs } from "/timefmt.mjs";
 import { clockLabel } from "/log_buffer.mjs";
 import { findCue } from "/dnd_drop.mjs";
 import { icon } from "/ui_icons.mjs";
+import { sidebarTabIds, resolveSidebarTab } from "/panel_tabs.mjs";
+import { PluginView } from "/plugin_view.js";
 
 const html = htm.bind(h);
 let S = {};
@@ -228,22 +230,35 @@ export function LogPanel({ st, onClear }) {
 }
 
 export function Sidebar({ st, tab, setTab, editingListId, setEditingListId,
-                          editingSetId, setEditingSetId, onClearLog }) {
+                          editingSetId, setEditingSetId, onClearLog,
+                          pluginViews, onPluginError }) {
   const lists = (st.show && st.show.lists) || [];
   const sets = (st.show && st.show.button_sets) || [];
   const removable = lists.length > 1;
+  const views = pluginViews || [];
+  // The chosen tab can name a plugin that is no longer active, from a switch
+  // pressed here or in another panel, so every comparison below is against the
+  // resolved value: against the raw one no tab would look active while the body
+  // painted the lists.
+  const cur = resolveSidebarTab(tab, sidebarTabIds(views.map((c) => c.key)));
+  const pv = views.find((c) => c.key === cur);
   return html`<div class="sidebar">
     <div class="sidebar-tabs">
-      <button class=${tab === "lists" ? "active" : ""}
+      <button class=${cur === "lists" ? "active" : ""}
         onClick=${() => setTab("lists")}>${S.tab_lists}</button>
-      <button class=${tab === "active" ? "active" : ""}
+      <button class=${cur === "active" ? "active" : ""}
         onClick=${() => setTab("active")}>${S.tab_active}</button>
-      <button class=${tab === "log" ? "active" : ""}
+      <button class=${cur === "log" ? "active" : ""}
         onClick=${() => setTab("log")}>${S.tab_log}</button>
+      ${views.map((c) => html`<button key=${c.key}
+        class=${cur === c.key ? "active" : ""} title=${c.value.label || c.localId}
+        onClick=${() => setTab(c.key)}>${c.value.label || c.localId}</button>`)}
     </div>
-    ${tab === "active"
+    ${pv
+      ? html`<${PluginView} contribution=${pv} st=${st} onError=${onPluginError} />`
+      : cur === "active"
       ? html`<${ActiveCuesPanel} st=${st} />`
-      : tab === "log"
+      : cur === "log"
       ? html`<${LogPanel} st=${st} onClear=${onClearLog} />`
       : html`<div class="sidebar-body">
           <div class="sidebar-section-label">${S.section_cue_lists}</div>
