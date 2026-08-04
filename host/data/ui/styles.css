@@ -249,6 +249,20 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
   display: flex; align-items: center; gap: 10px; max-width: 70vw; }
 .notice.error { background: #4a1f24; border-color: #b0454f; color: #ffdde0; }
 
+/* Plugins screen. Every colour is a palette variable: the fixed hexes still in
+   this file are a tracked debt and this is not the place to add to it. */
+.plugins-screen { display: flex; flex-direction: column; gap: 8px; }
+.plugins-safe { padding: 6px 8px; border: 1px solid var(--accent); color: var(--accent); }
+.plug-row { padding: 8px; background: var(--row); border: 1px solid var(--border); }
+.plug-row.broken { border-color: var(--broken); }
+.plug-head { display: flex; align-items: baseline; gap: 8px; }
+.plug-name { color: var(--text); }
+.plug-version, .plug-meta { color: var(--dim); font-size: 11px; }
+.plug-desc { color: var(--dim); font-size: 12px; margin-top: 2px; }
+.plug-error { color: var(--broken); font-size: 12px; margin-top: 4px; }
+.plug-actions { display: flex; gap: 6px; margin-top: 6px; }
+.plug-hint { color: var(--dim); font-size: 11px; }
+
 /* A plugin view that threw. --broken is the palette's "this is not working";
    there is no --error variable, and the reds of .notice.error/.log-row.error
    are fixed hexes already tracked as a debt. */
