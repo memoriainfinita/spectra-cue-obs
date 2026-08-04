@@ -15,6 +15,8 @@ import { HttpDestinationsPanel } from "/http_destinations.js";
 import { MidiDestinationsPanel } from "/midi_destinations.js";
 import { FeedbackPanel } from "/feedback.js";
 import { TriggersPanel } from "/triggers.js";
+import { PluginsScreen } from "/plugins_screen.js";
+import { PluginView } from "/plugin_view.js";
 
 const html = htm.bind(h);
 let S = {};
@@ -57,26 +59,39 @@ function Body(props) {
     case "feedback": return html`<${FeedbackPanel} st=${st} />`;
     case "control":
       return html`<${TriggersPanel} st=${st} learningId=${learningId} onLearn=${onLearn} />`;
-    default:
+    case "network":
       return html`<${NetworkSection} lanUrls=${props.lanUrls} isLocal=${props.isLocal}
         netCopied=${props.netCopied} netPortMsg=${props.netPortMsg}
         onCopyUrl=${props.onCopyUrl} onSavePort=${props.onSavePort} />`;
+    case "plugins":
+      return html`<${PluginsScreen} entries=${props.pluginEntries}
+        activeIds=${props.pluginActiveIds} isLocal=${props.isLocal}
+        safeMode=${props.pluginSafeMode}
+        onToggle=${props.onTogglePlugin} onReload=${props.onReloadPlugin} />`;
+    default: {
+      // Anything else is a plugin's own section. It cannot be an unknown id:
+      // resolveSettingsSection already sent those back to the first section.
+      const pv = (props.pluginViews || []).find((c) => c.key === section);
+      return pv
+        ? html`<${PluginView} contribution=${pv} st=${st} onError=${props.onPluginError} />`
+        : null;
+    }
   }
 }
 
 export function SettingsDialog(props) {
-  const section = resolveSettingsSection(props.section);
+  const section = resolveSettingsSection(props.section, props.pluginSections);
   return html`<${Modal} id="settings" onClose=${props.onClose} closeOnBackdrop=${true}
       className="modal-wide">
     <p class="modal-title">${S.settings}</p>
     <div class="set-layout">
       <nav class="set-nav">
-        ${settingsBlocks().map((b) => html`
+        ${settingsBlocks(props.pluginSections).map((b) => html`
           <div class="set-block" key=${b.block}>
             <div class="set-block-label">${S["settings_" + b.block] || b.block}</div>
             ${b.sections.map((s) => html`<button key=${s.id}
               class=${"set-nav-item" + (s.id === section ? " active" : "")}
-              onClick=${() => props.setSection(s.id)}>${S[s.stringKey] || s.id}</button>`)}
+              onClick=${() => props.setSection(s.id)}>${S[s.stringKey] || s.label || s.id}</button>`)}
           </div>`)}
       </nav>
       <div class="set-body">
