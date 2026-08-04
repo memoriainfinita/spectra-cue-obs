@@ -34,6 +34,22 @@ TEST_CASE("cue_progress frames carry the loop pass counters") {
     REQUIRE(j["media_pos"] == 700);
 }
 
+TEST_CASE("sse_frame_json wraps an arbitrary payload with its id") {
+    std::string f = sse_frame_json("{\"type\":\"plugins_changed\"}", 12);
+    REQUIRE(f == "id: 12\ndata: {\"type\":\"plugins_changed\"}\n\n");
+}
+
+TEST_CASE("sse_frame builds on sse_frame_json") {
+    // The event frame must keep the exact shape the panel already parses: same
+    // envelope, same id line, whatever the internals are refactored into.
+    Event e;
+    e.type = EventType::playhead_moved;
+    e.cue_id = "c1";
+    std::string f = sse_frame(e, 4);
+    REQUIRE(f.rfind("id: 4\ndata: {", 0) == 0);
+    REQUIRE(f.substr(f.size() - 2) == "\n\n");
+}
+
 TEST_CASE("progress throttles to 10 Hz per cue, independent per cue") {
     ProgressThrottle th;
     auto prog = [](const char* id, long long t) {

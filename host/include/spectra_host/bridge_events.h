@@ -8,6 +8,12 @@
 
 namespace spectra::host {
 
+// The SSE envelope, given an already serialized payload. The core's Event is
+// not the only thing that travels this stream: the plugin system pushes frames
+// the core neither produces nor understands, and widening spectra::Event to
+// carry them would put panel concerns inside the engine's vocabulary.
+std::string sse_frame_json(const std::string& data, std::uint64_t id);
+
 // One SSE frame per core event. ids are sequential and informational only:
 // Last-Event-ID is ignored, reconnection always resyncs via snapshot (spec).
 std::string sse_frame(const spectra::Event& e, std::uint64_t id);
