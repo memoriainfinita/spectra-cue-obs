@@ -475,6 +475,19 @@ Registro de capacidades, `plugin_call`, `push_plugin_event` por cliente, y `stor
   el reloj.
 - **Baselines**: host **1521 assertions en 374 test cases** (1362/341), UI **220 tests en 29 archivos**
   (211/28), core 916/246 intacto.
+- **Verificación extra al cierre, y no era ceremonia: los tres archivos `real_*` que la fase tocó
+  (`real_http_sender`, `real_midi_sender`, `real_trigger_input`) NO entran en el target de tests ni los
+  alcanza una sonda offline** (el `dev_server` usa los fakes), y el smoke no cubría lo que ya existía
+  en ellos. `tools/debug/smoke_phase4_regressions.py`, **11/11**: `midi.send` da la vuelta completa por
+  loopMIDI (salida real → entrada real → plugin), una nota real **sigue disparando su trigger** tras
+  reescribir el callback y su puntero `user`, y una cue `http` contra un puerto cerrado **sigue
+  reportando su error con el texto exacto de s75** (`http GET http://127.0.0.1:1/ -> Connection
+  refused`). Ninguna de las tres estaba verificada al dar la fase por hecha.
+- **Y esa verificación destapó una comprobación que pasaba en vacío, en el smoke de la fase**: contar
+  `.log-row` **sin abrir la pestaña Log** da 0 pase lo que pase, porque esas filas no existen si la
+  pestaña no está renderizada. Ahora se abre la pestaña, se afirma que el Log **está pintando filas** y
+  que ninguna es un evento de capacidad. Smoke de la fase reejecutado: **21/21**. Misma familia que la
+  trampa de s81 (afirmar presencia en vez de valor).
 - **Nota de cierre**: OBS cerrado limpio, plugin de prueba archivado en
   `.archive/deploy-backups/2026-08-05-plugins-phase4/` junto a los archivos que sustituyó el despliegue,
   `enabled_plugins` en `[]`.

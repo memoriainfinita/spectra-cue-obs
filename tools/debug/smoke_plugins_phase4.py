@@ -259,10 +259,18 @@ def main():
         check("a refused connection came back as an error event",
               (len(bad) >= 1, bad[0].get("error") if bad else ""), (True, "Connection refused"))
 
-        # 9. None of that went to the Log: only plugin_error does.
+        # 9. None of that went to the Log: only plugin_error does. The tab has to
+        # be OPEN first -- .log-row does not exist otherwise, and counting zero
+        # rows in a Log that is not rendering proves nothing. So: assert the Log
+        # IS showing something, and that none of it is a capability event.
+        dock.ev("[...document.querySelectorAll('.sidebar-tabs button')]"
+                ".find(b => b.textContent === 'Log')?.click(); true")
+        time.sleep(0.5)
+        total = dock.ev("document.querySelectorAll('.log-row').length") or 0
         rows = dock.ev("[...document.querySelectorAll('.log-row')]"
                        ".filter(r => (r.textContent||'').includes('plugin_event')).length")
-        check("no capability event reached the Log", rows, 0)
+        check("the Log is rendering rows at all", total > 0, True)
+        check("and none of them is a capability event", rows, 0)
 
         # 10. A second panel on the LAN URL of the same bridge.
         lan_urls = dock.ev("window.SPECTRA_LAN_URLS || []") or []
