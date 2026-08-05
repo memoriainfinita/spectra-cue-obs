@@ -206,3 +206,14 @@ TEST_CASE("GET /api/obs_environment routes with a valid header token") {
     REQUIRE(route_request(req("GET", "/api/obs_environment", {{"x-spectra-token", "BAD"}}), "T")
             == Route::forbidden);
 }
+
+TEST_CASE("client id shape: minted by the panel, used to tag native resources") {
+    REQUIRE(client_id_valid("a1b2c3d4"));
+    REQUIRE(client_id_valid("panel-2026-08-04-7f3a"));
+    REQUIRE_FALSE(client_id_valid(""));                       // untaggable resource
+    REQUIRE_FALSE(client_id_valid("has space"));
+    REQUIRE_FALSE(client_id_valid("has/slash"));              // it reaches a log line
+    REQUIRE_FALSE(client_id_valid("has:colon"));
+    REQUIRE_FALSE(client_id_valid(std::string(65, 'a')));     // 64 is the ceiling
+    REQUIRE(client_id_valid(std::string(64, 'a')));
+}

@@ -58,6 +58,10 @@ public:
     void set_plugin_enabler(std::function<bool(const std::string&, const std::string&)> e) {
         plugin_enabler_ = std::move(e);
     }
+    // Writes one frame to a single client. Safe from any thread: it marshals to
+    // the Qt thread itself, because the caller that would forget is the MIDI
+    // tap, which arrives on the RtMidi thread.
+    void push_plugin_event(const std::string& client_id, const nlohmann::json& payload);
     quint16 port() const { return server_ ? server_->serverPort() : 0; }
     QString url() const { return QStringLiteral("http://127.0.0.1:%1/").arg(port()); }
 
@@ -82,6 +86,8 @@ private:
     // with deliver_event: two counters on one stream would hand the same id to
     // a client twice.
     void broadcast_json(const std::string& data);
+    void write_to(const std::string& client_id, const std::string& frame);
+    std::string client_id_of(QTcpSocket* sock) const;
 
     spectra::EngineThread& engine_;
     spectra::EventBus& bus_;
@@ -102,7 +108,14 @@ private:
     std::function<bool(int)> port_writer_;
     std::function<bool(int)> osc_port_writer_;
     std::map<QTcpSocket*, HttpRequestBuffer> buffers_;
-    std::vector<QPointer<QTcpSocket>> sse_clients_;
+    // The panel's id travels with its stream socket: it is what tags every
+    // native resource that panel opens, and the socket dying is the signal that
+    // the panel may be gone.
+    struct SseClient {
+        QPointer<QTcpSocket> sock;
+        std::string client_id;   // empty when the panel sent none
+    };
+    std::vector<SseClient> sse_clients_;
     ProgressThrottle throttle_;
     std::uint64_t next_event_id_{0};
     std::uint64_t bus_subscription_{0};

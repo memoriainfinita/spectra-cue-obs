@@ -52,7 +52,7 @@ BridgeServer::~BridgeServer() { shutdown(); }
 void BridgeServer::shutdown() {
     if (bus_subscription_) { bus_.unsubscribe(bus_subscription_); bus_subscription_ = 0; }
     for (auto& c : sse_clients_)
-        if (c) c->close();
+        if (c.sock) c.sock->close();
     sse_clients_.clear();
     if (server_) server_->close();
 }
@@ -146,7 +146,10 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
                     "Cache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n");
         sock->flush();
         buffers_.erase(sock);   // stream socket: no further requests parsed on it
-        sse_clients_.push_back(sock);
+        std::string cid;
+        if (auto it = req.query.find("client"); it != req.query.end() && client_id_valid(it->second))
+            cid = it->second;
+        sse_clients_.push_back(SseClient{QPointer<QTcpSocket>(sock), cid});
         return;   // held open; cleaned up via disconnected/QPointer
     }
     case Route::api_descriptors:
@@ -461,19 +464,49 @@ void BridgeServer::write_frame(const std::string& frame) {
     QByteArray bytes = QByteArray::fromStdString(frame);
     bool any_dead = false;
     for (auto& c : sse_clients_) {
-        if (c && c->state() == QAbstractSocket::ConnectedState) {
-            c->write(bytes);
-            c->flush();
+        if (c.sock && c.sock->state() == QAbstractSocket::ConnectedState) {
+            c.sock->write(bytes);
+            c.sock->flush();
         } else {
             any_dead = true;
         }
     }
     if (any_dead)
         sse_clients_.erase(std::remove_if(sse_clients_.begin(), sse_clients_.end(),
-                                          [](const QPointer<QTcpSocket>& c) {
-                                              return !c || c->state() != QAbstractSocket::ConnectedState;
+                                          [](const SseClient& c) {
+                                              return !c.sock ||
+                                                     c.sock->state() != QAbstractSocket::ConnectedState;
                                           }),
                            sse_clients_.end());
+}
+
+void BridgeServer::push_plugin_event(const std::string& client_id, const nlohmann::json& payload) {
+    // Any thread in, Qt thread out. Queued invoke on `this` is the same hop the
+    // EventBus subscription already uses (see start()).
+    QMetaObject::invokeMethod(this, [this, client_id, payload] {
+        if (client_id.empty()) return;
+        write_to(client_id, sse_frame_json(payload.dump(), next_event_id_++));
+    }, Qt::QueuedConnection);
+}
+
+// An id nobody is listening on consumes an event id and writes nothing: the
+// counter is shared by every stream, and skipping it would desync the numbering
+// between panels.
+void BridgeServer::write_to(const std::string& client_id, const std::string& frame) {
+    QByteArray bytes = QByteArray::fromStdString(frame);
+    for (auto& c : sse_clients_) {
+        if (c.client_id != client_id) continue;
+        if (c.sock && c.sock->state() == QAbstractSocket::ConnectedState) {
+            c.sock->write(bytes);
+            c.sock->flush();
+        }
+    }
+}
+
+std::string BridgeServer::client_id_of(QTcpSocket* sock) const {
+    for (const auto& c : sse_clients_)
+        if (c.sock == sock) return c.client_id;
+    return {};
 }
 
 }  // namespace spectra::host

@@ -132,6 +132,16 @@ bool plugin_capability_needs_loopback(const std::string& capability) {
              capability == "midi" || capability == "obs" || capability == "store");
 }
 
+bool client_id_valid(const std::string& id) {
+    if (id.empty() || id.size() > 64) return false;
+    for (char c : id) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                        (c >= '0' && c <= '9') || c == '-';
+        if (!ok) return false;
+    }
+    return true;
+}
+
 std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls) {
     std::string list;
     for (std::size_t i = 0; i < urls.size(); ++i) {

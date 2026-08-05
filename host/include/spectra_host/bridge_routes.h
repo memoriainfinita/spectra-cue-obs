@@ -41,6 +41,13 @@ bool command_needs_loopback(const std::string& cmd);
 // Fails closed: only the capabilities known to stay on the network are allowed
 // from off-machine clients, so an unknown or misspelled name is booth-only.
 bool plugin_capability_needs_loopback(const std::string& capability);
+
+// One open panel. The panel mints it and sends it on the SSE query and on every
+// plugin_call, so a native resource can be tagged with its owner. Same alphabet
+// as a plugin id plus uppercase: it ends up in log lines and in map keys, and it
+// must never be able to carry a path separator.
+bool client_id_valid(const std::string& id);
+
 std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls);  // __SPECTRA_LAN_URLS__
 std::string http_response(int status, const std::string& content_type, const std::string& body);
 
