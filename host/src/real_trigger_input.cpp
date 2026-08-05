@@ -64,8 +64,18 @@ void RealTriggerInput::on_osc_ready() {
 }
 
 void RealTriggerInput::midi_callback(double, std::vector<unsigned char>* msg, void* user) {
-    auto* self = static_cast<RealTriggerInput*>(user);
-    if (!msg || !self->handler_) return;
+    auto* ctx = static_cast<CallbackCtx*>(user);
+    if (!msg || !ctx || !ctx->self) return;
+    auto* self = ctx->self;
+    if (self->raw_tap_) {
+        std::vector<std::byte> bytes;
+        bytes.reserve(msg->size());
+        for (unsigned char b : *msg) bytes.push_back(static_cast<std::byte>(b));
+        self->raw_tap_(ctx->port, bytes);
+    }
+    // Unchanged: parse_midi has no branch for sysex or realtime, so letting
+    // those through above cannot dispatch anything (test_midi_parse).
+    if (!self->handler_) return;
     if (auto m = parse_midi(*msg)) self->handler_(*m);   // posts to engine; thread-safe
 }
 
@@ -77,11 +87,16 @@ void RealTriggerInput::rescan_midi() {
         if (n == midi_ports_open_) return;
         midi_.clear();
         for (unsigned int i = 0; i < n; ++i) {
-            auto in = std::make_unique<RtMidiIn>();
-            in->openPort(i);
-            in->ignoreTypes(true, true, true);   // drop sysex/timing/sense
-            in->setCallback(&RealTriggerInput::midi_callback, this);
-            midi_.push_back(std::move(in));
+            In slot;
+            slot.ctx = std::make_unique<CallbackCtx>();
+            slot.ctx->self = this;
+            slot.ctx->port = probe.getPortName(i);
+            slot.in = std::make_unique<RtMidiIn>();
+            slot.in->openPort(i);
+            // sysex through (a plugin can ask for it), timing/sense still dropped
+            slot.in->ignoreTypes(false, true, true);
+            slot.in->setCallback(&RealTriggerInput::midi_callback, slot.ctx.get());
+            midi_.push_back(std::move(slot));
         }
         midi_ports_open_ = n;
     } catch (const RtMidiError&) {

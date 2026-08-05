@@ -60,3 +60,12 @@ TEST_CASE("osc decode_address rejects a datagram not starting with slash", "[tri
     for (unsigned char c : raw) d.push_back(std::byte{c});
     REQUIRE_FALSE(osc_message::decode_address(d).has_value());
 }
+
+TEST_CASE("sysex never reaches the trigger path so the raw tap can let it through") {
+    // The input stops ignoring sysex in this phase (a plugin needs it). This is
+    // the assumption that makes that safe: the trigger parser has no branch for
+    // 0xF0 and returns nothing, so nothing new can dispatch a cue.
+    REQUIRE_FALSE(parse_midi({0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7}).has_value());
+    REQUIRE_FALSE(parse_midi({0xF7}).has_value());
+    REQUIRE_FALSE(parse_midi({0xF8}).has_value());   // timing clock, still ignored by RtMidi
+}

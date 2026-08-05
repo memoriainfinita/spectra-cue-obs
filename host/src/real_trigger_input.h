@@ -24,6 +24,7 @@ public:
     explicit RealTriggerInput(int osc_port, QObject* parent = nullptr);
     ~RealTriggerInput() override;
     void set_handler(Handler handler) override { handler_ = std::move(handler); }
+    void set_raw_midi_tap(RawMidiTap tap) override { raw_tap_ = std::move(tap); }
     void start() override;
     void stop() override;
 
@@ -32,11 +33,29 @@ private:
     void rescan_midi();
     static void midi_callback(double, std::vector<unsigned char>* msg, void* user);
 
+    // What RtMidi is handed as its user pointer, so a callback knows which port
+    // it came from.
+    struct CallbackCtx {
+        RealTriggerInput* self{nullptr};
+        std::string port;
+    };
+    struct In {
+        // Declared FIRST so it is destroyed LAST (members die in reverse order
+        // of declaration): the RtMidiIn has to close, and stop calling back,
+        // before the context its callback dereferences goes away. Heap, not a
+        // value: RtMidi keeps the raw pointer, and the vector reallocating on
+        // the next hotplug rescan would leave it dangling on a thread we do not
+        // control.
+        std::unique_ptr<CallbackCtx> ctx;
+        std::unique_ptr<rt::midi::RtMidiIn> in;
+    };
+
     int osc_port_;
     Handler handler_;
+    RawMidiTap raw_tap_;
     QUdpSocket* socket_{nullptr};
     QTimer* rescan_{nullptr};
-    std::vector<std::unique_ptr<rt::midi::RtMidiIn>> midi_;
+    std::vector<In> midi_;
     unsigned int midi_ports_open_{0};
 };
 
