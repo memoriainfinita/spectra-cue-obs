@@ -8,7 +8,7 @@ import { icon } from "/ui_icons.mjs";
 import { Dropdown } from "/dropdown.js";
 import { Modal } from "/modal.js";
 import { CLIENT_ID } from "/api.js";
-import { callBody, createRefMinter, createEventRouter } from "/plugin_calls.mjs";
+import { callBody, createRefMinter, createEventRouter, existingRef } from "/plugin_calls.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -39,12 +39,13 @@ export function createContext(pluginId, deps) {
 
   async function invoke(capability, method, args, onEvent) {
     if (disposed) throw new Error("capability called after deactivate");
-    const ref = typeof onEvent === "function" ? mintRef() : "";
-    if (ref) router.on(ref, onEvent);   // before the call: events can beat the reply
+    const opening = typeof onEvent === "function";
+    const ref = opening ? mintRef() : existingRef(args);
+    if (opening) router.on(ref, onEvent);   // before the call: events can beat the reply
     const r = await postCmd("plugin_call",
       callBody({ client: CLIENT_ID, plugin: pluginId, capability, method, ref, args }));
     if (!r || !r.ok) {
-      if (ref) router.off(ref);
+      if (opening) router.off(ref);
       const why = (r && r.error) || "plugin_call failed";
       // Reported AND thrown. Throwing alone leaves an unhandled rejection when
       // the plugin does not catch, which is invisible to whoever is running the
@@ -52,7 +53,10 @@ export function createContext(pluginId, deps) {
       onError(pluginId, capability + "." + method + ": " + why);
       throw new Error(why);
     }
-    return ref ? { ref, result: r.result } : r.result;
+    // Closing is also the end of the panel-side subscription: leaving the
+    // handler registered would keep a dead ref in the ledger forever.
+    if (!opening && method === "close" && ref) router.off(ref);
+    return opening ? { ref, result: r.result } : r.result;
   }
 
   const ctx = {

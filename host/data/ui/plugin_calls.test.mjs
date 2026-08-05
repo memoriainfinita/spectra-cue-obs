@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { callBody, createRefMinter, createEventRouter } from "./plugin_calls.mjs";
+import { callBody, createRefMinter, createEventRouter, existingRef } from "./plugin_calls.mjs";
 
 test("callBody: the envelope carries the owner triple and nothing else", () => {
   const b = callBody({ client: "cli1", plugin: "probe-plugin", capability: "midi",
@@ -66,4 +66,11 @@ test("router: refs() lists what is open, for the ledger to revert", () => {
   router.on("a#2", () => {});
   router.off("a#1");
   assert.deepEqual(router.refs(), ["a#2"]);
+});
+
+test("existingRef: a call that addresses a resource puts its ref in the envelope", () => {
+  assert.equal(existingRef({ ref: "probe-plugin#1" }), "probe-plugin#1");
+  assert.equal(existingRef({}), "");
+  assert.equal(existingRef(undefined), "");
+  assert.equal(existingRef({ ref: 7 }), "");
 });

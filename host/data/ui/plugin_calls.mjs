@@ -8,6 +8,15 @@ export function callBody({ client, plugin, capability, method, ref, args }) {
   return { client, plugin, capability, method, ref: ref || "", args: args || {} };
 }
 
+// A call either OPENS a resource (it passes a handler, and gets a fresh ref) or
+// ADDRESSES one it already owns (capability.close({ ref })). In the second case
+// the ref belongs in the envelope, where the host reads it -- leaving it buried
+// in args means close silently closes nothing, which is exactly what happened
+// the first time the probe ran.
+export function existingRef(args) {
+  return args && typeof args.ref === "string" ? args.ref : "";
+}
+
 export function createRefMinter(pluginId) {
   let n = 0;
   return () => pluginId + "#" + ++n;
