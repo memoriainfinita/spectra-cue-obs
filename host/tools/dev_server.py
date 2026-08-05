@@ -7,6 +7,7 @@
 # applySnapshot -> render) is exercised offline. Other commands stay canned.
 # The snapshot mutates across probes: restart the server between test runs.
 import http.server, json, os, time, copy, threading
+import urllib.parse
 import io, wave, struct, math
 
 def _fixture_wav(ms=500, hz=8000, freq=220):
@@ -53,6 +54,116 @@ LOCK = threading.Lock()
 GENERATION = 0   # bumped on every mutating command -> SSE emits show_edited
 LEARN = {"armed": False, "captured": None}   # simulated MIDI/OSC learn for probes
 PENDING_EVENTS = []   # dev-only: _emit_event pushes here, the SSE loop drains it
+# Per-client queues, drained only by the stream that carries that client id.
+# A single global list would let the first stream swallow the other panel's
+# events, and the isolation a capability event is supposed to have would pass
+# by accident.
+PENDING_BY_CLIENT = {}
+# Capability state, mirroring the host: plugin data by id, and listeners keyed
+# by (client, plugin, ref) exactly like MidiCapability.
+CAP_STORE = {}
+CAP_LISTENERS = []
+CAP_SENT_MIDI = []
+CAP_OBS_CALLS = []
+CAP_MIDI_PORTS = ["Fixture Port", "Second Port"]
+CAP_SCENES = ["Fixture Main", "Fixture Interval"]
+
+
+def _push_to_client(client, payload):
+    if not client:
+        return
+    PENDING_BY_CLIENT.setdefault(client, []).append(payload)
+
+
+def _cap_event(client, plugin, capability, ref, payload):
+    _push_to_client(client, {"type": "plugin_event", "plugin": plugin,
+                             "capability": capability, "ref": ref, "payload": payload})
+
+
+def _plugin_call(cmd):
+    """The bridge's plugin_call, faithfully enough to probe the panel half."""
+    client = cmd.get("client", "")
+    plugin = cmd.get("plugin", "")
+    capability = cmd.get("capability", "")
+    method = cmd.get("method", "")
+    ref = cmd.get("ref", "")
+    args = cmd.get("args") or {}
+    # Owner first, like CapabilityRegistry::dispatch: an untaggable resource
+    # could never be closed.
+    if not client or not plugin:
+        return {"ok": False, "error": "bad_call"}
+    if capability not in ("store", "obs", "midi", "http"):
+        return {"ok": False, "error": "unknown_capability"}
+    if method == "close":
+        if not ref:
+            return {"ok": False, "error": "bad_args"}
+        CAP_LISTENERS[:] = [l for l in CAP_LISTENERS
+                            if not (l["client"] == client and l["plugin"] == plugin
+                                    and l["ref"] == ref)]
+        return {"ok": True, "result": None}
+
+    if capability == "store":
+        if method == "get":
+            return {"ok": True, "result": CAP_STORE.get(plugin, {})}
+        if method == "set":
+            data = args.get("data")
+            if not isinstance(data, dict):
+                return {"ok": False, "error": "bad_args"}
+            CAP_STORE[plugin] = data
+            return {"ok": True, "result": None}
+        return {"ok": False, "error": "unknown_method"}
+
+    if capability == "obs":
+        if method == "enumerate":
+            return {"ok": True, "result": {"scenes": CAP_SCENES, "scene_sources": {},
+                                           "audio_sources": [], "source_filters": {},
+                                           "hotkeys": []}}
+        if method in ("set_scene", "set_muted", "set_recording"):
+            CAP_OBS_CALLS.append({"op": method, **args})
+            return {"ok": True, "result": None}
+        return {"ok": False, "error": "unknown_method"}
+
+    if capability == "midi":
+        if method == "ports":
+            return {"ok": True, "result": {"ports": CAP_MIDI_PORTS}}
+        if method == "send":
+            port = args.get("port")
+            data = args.get("bytes")
+            if not isinstance(port, str) or not isinstance(data, list) or not data:
+                return {"ok": False, "error": "bad_args"}
+            for b in data:
+                if not isinstance(b, int) or b < 0 or b > 255:
+                    return {"ok": False, "error": "bad_args"}
+            CAP_SENT_MIDI.append({"port": port, "bytes": data})
+            return {"ok": True, "result": None}
+        if method == "listen":
+            if not ref:
+                return {"ok": False, "error": "bad_args"}
+            for l in CAP_LISTENERS:
+                if l["client"] == client and l["plugin"] == plugin and l["ref"] == ref:
+                    return {"ok": True, "result": None}
+            CAP_LISTENERS.append({"client": client, "plugin": plugin, "ref": ref,
+                                  "port": args.get("port", "")})
+            return {"ok": True, "result": None}
+        return {"ok": False, "error": "unknown_method"}
+
+    if capability == "http":
+        if method != "request":
+            return {"ok": False, "error": "unknown_method"}
+        if not ref or not isinstance(args.get("url"), str) or not args.get("url"):
+            return {"ok": False, "error": "bad_args"}
+        # Answers later, like the real one: a fake that replied inline would
+        # never show an ordering bug.
+        def reply():
+            time.sleep(0.15)
+            with LOCK:
+                _cap_event(client, plugin, "http", ref,
+                           {"status": 200, "body": "fixture body for " + args["url"],
+                            "error": ""})
+        threading.Thread(target=reply, daemon=True).start()
+        return {"ok": True, "result": None}
+
+    return {"ok": False, "error": "unknown_capability"}
 # Cue ids the SSE ticker drives with cue_progress. Defaults to the historical
 # ["c1"] so every existing probe behaves identically; _set_live/transport
 # handlers below rewrite it so stopped/paused cues are not resurrected by a tick.
@@ -395,6 +506,10 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif self.path.startswith("/api/events"):
+            # The panel mints this and sends it with the stream; it is what a
+            # per-client event is addressed to.
+            q = urllib.parse.urlparse(self.path).query
+            client_id = urllib.parse.parse_qs(q).get("client", [""])[0]
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -410,9 +525,14 @@ class H(http.server.SimpleHTTPRequestHandler):
                         ev = {"type": "show_edited"}
                         self.wfile.write(f"id: {i}\ndata: {json.dumps(ev)}\n\n".encode())
                         self.wfile.flush(); i += 1
-                    if PENDING_EVENTS:
+                    mine = []
+                    if client_id and PENDING_BY_CLIENT.get(client_id):
                         with LOCK:
-                            drain = PENDING_EVENTS[:]
+                            mine = PENDING_BY_CLIENT[client_id][:]
+                            del PENDING_BY_CLIENT[client_id][:]
+                    if PENDING_EVENTS or mine:
+                        with LOCK:
+                            drain = PENDING_EVENTS[:] + mine
                             del PENDING_EVENTS[:]
                         for pe in drain:
                             self.wfile.write(f"id: {i}\ndata: {json.dumps(pe)}\n\n".encode())
@@ -461,6 +581,18 @@ class H(http.server.SimpleHTTPRequestHandler):
                 apply_set_button(cmd); GENERATION += 1
             elif cmd.get("cmd") == "set_button_grid":
                 apply_set_button_grid(cmd); GENERATION += 1
+            elif cmd.get("cmd") == "plugin_call":
+                resp = _plugin_call(cmd)
+            elif cmd.get("cmd") == "_inject_midi":
+                # Dev-only: stands in for the RtMidi tap, so the probe can make a
+                # raw MIDI event arrive without any hardware.
+                port = cmd.get("port", "")
+                data = cmd.get("bytes", [])
+                for l in CAP_LISTENERS:
+                    if l["port"] and l["port"] != port:
+                        continue
+                    _cap_event(l["client"], l["plugin"], "midi", l["ref"],
+                               {"port": port, "bytes": data})
             elif cmd.get("cmd") in ("enable_plugin", "disable_plugin"):
                 want = cmd.get("cmd") == "enable_plugin"
                 resp = {"ok": False, "error": "unknown_plugin"}
@@ -475,10 +607,17 @@ class H(http.server.SimpleHTTPRequestHandler):
                 # the reconciliation path ever running.
                 if resp["ok"]:
                     PENDING_EVENTS.append({"type": "plugins_changed"})
+                    if not want:
+                        # Machine-wide, like the bridge: every panel's resources
+                        # for this plugin go.
+                        CAP_LISTENERS[:] = [l for l in CAP_LISTENERS
+                                            if l["plugin"] != cmd.get("id")]
             elif cmd.get("cmd") == "reload_plugin":
                 resp = {"ok": any(p["id"] == cmd.get("id") for p in PLUGINS)}
                 if resp["ok"]:
                     PENDING_EVENTS.append({"type": "plugins_changed"})
+                    CAP_LISTENERS[:] = [l for l in CAP_LISTENERS
+                                        if l["plugin"] != cmd.get("id")]
             elif cmd.get("cmd") == "select":
                 # Reflect the playhead like the bridge does, so probes can put
                 # any fixture cue in the inspector.

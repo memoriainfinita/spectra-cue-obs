@@ -16,6 +16,42 @@ export function activate(ctx) {
   ctx.addView({ id: "setup", label: "Setup", slot: "settings",
                 render: () => html`<div class="probe-settings-view">probe settings view</div>` });
   ctx.onEvent((ev) => { window.__probeLastEvent = ev.type; });
+  // Capabilities are exercised on demand, not in activate: a failure here would
+  // break every other probe that only cares about the lifecycle.
+  window.__probeCaps = { events: [], errors: [], httpReplies: [],
+                         // Product state, not fixture state: with no
+                         // capability support this is false, and the
+                         // probe says so instead of passing on a global
+                         // the fixture itself defined.
+                         hasCapability: typeof ctx.capability === "function" };
+  // One listener, minted once: calling this twice would be two listeners and
+  // every injected message would arrive twice, which is correct behaviour and
+  // useless to measure.
+  window.__probeListen = async () => {
+    const caps = window.__probeCaps;
+    const { ref } = await ctx.capability("midi").listen({}, (p) => caps.events.push(p));
+    caps.ref = ref;
+  };
+  window.__probeRun = async () => {
+    const caps = window.__probeCaps;
+    const store = ctx.capability("store");
+    const midi = ctx.capability("midi");
+    const before = await store.get();
+    await store.set({ data: { runs: (before.runs || 0) + 1 } });
+    caps.store = await store.get();
+    caps.scenes = (await ctx.capability("obs").enumerate()).scenes;
+    caps.ports = (await midi.ports()).ports;
+    try { await midi.send({ port: "Fixture Port", bytes: [999] }); }
+    catch (e) { caps.errors.push(String(e.message || e)); }
+    await midi.send({ port: "Fixture Port", bytes: [144, 60, 64] });
+  };
+  window.__probeHttp = async () => {
+    await ctx.capability("http").request({ url: "http://fixture/hook" },
+                                         (p) => window.__probeCaps.httpReplies.push(p));
+  };
+  window.__probeCloseListener = async () => {
+    await ctx.capability("midi").close({ ref: window.__probeCaps.ref });
+  };
   // Registered, so the host clears it: if deactivate left it running, the tick
   // count would keep rising after the plugin is off.
   ctx.registerInterval(setInterval(() => { window.__probeTicks++; }, 50));
