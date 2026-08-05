@@ -972,6 +972,10 @@ async function resync() {
 }
 
 function onEvent(ev) {
+  if (ev.type === "plugin_event") {
+    pluginHost.dispatchPluginEvent(ev);
+    return;   // deliberately before the store: see dispatchPluginEvent
+  }
   store.appendLog(ev);   // before the early returns below: those two types are
                          // exactly what applyEvent never gets to see.
   if (ev.type === "plugins_changed") {

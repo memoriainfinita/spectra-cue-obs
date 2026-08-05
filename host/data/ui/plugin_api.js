@@ -7,6 +7,8 @@ import htm from "/vendor/htm.mjs";
 import { icon } from "/ui_icons.mjs";
 import { Dropdown } from "/dropdown.js";
 import { Modal } from "/modal.js";
+import { CLIENT_ID } from "/api.js";
+import { callBody, createRefMinter, createEventRouter } from "/plugin_calls.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -27,6 +29,31 @@ export function createContext(pluginId, deps) {
     if (disposed) throw new Error(what + " called after deactivate");
     return fn();
   };
+
+  const mintRef = createRefMinter(pluginId);
+  // The plugin id is known here and nowhere downstream, so this is the only
+  // place that can name the offender in the Log.
+  const router = createEventRouter((ref, e) =>
+    onError(pluginId, "capability event handler failed (" + ref + "): " +
+                      (e && e.message ? e.message : String(e))));
+
+  async function invoke(capability, method, args, onEvent) {
+    if (disposed) throw new Error("capability called after deactivate");
+    const ref = typeof onEvent === "function" ? mintRef() : "";
+    if (ref) router.on(ref, onEvent);   // before the call: events can beat the reply
+    const r = await postCmd("plugin_call",
+      callBody({ client: CLIENT_ID, plugin: pluginId, capability, method, ref, args }));
+    if (!r || !r.ok) {
+      if (ref) router.off(ref);
+      const why = (r && r.error) || "plugin_call failed";
+      // Reported AND thrown. Throwing alone leaves an unhandled rejection when
+      // the plugin does not catch, which is invisible to whoever is running the
+      // show; reporting alone would let the plugin carry on as if it worked.
+      onError(pluginId, capability + "." + method + ": " + why);
+      throw new Error(why);
+    }
+    return ref ? { ref, result: r.result } : r.result;
+  }
 
   const ctx = {
     id: pluginId,
@@ -63,6 +90,21 @@ export function createContext(pluginId, deps) {
       domEvents.push({ target, type, fn, opts });
     },
 
+    // --- Capabilities ---
+    // Called by name: midi.send({...}). A method that takes a handler as its
+    // second argument is asynchronous and returns { ref }, which is what closes
+    // it later with the same capability's close({ ref }).
+    capability(name) {
+      return guard("capability", () => new Proxy({}, {
+        get(_, method) {
+          // Awaiting the proxy itself must not look like a thenable, or
+          // `await ctx.capability('x')` would call a method named "then".
+          if (typeof method !== "string" || method === "then") return undefined;
+          return (args, onEvent) => invoke(name, method, args, onEvent);
+        },
+      }));
+    },
+
     // --- The show ---
     command(cmd, args) { return postCmd(cmd, args || {}); },
     show() { return getState().show; },
@@ -79,8 +121,11 @@ export function createContext(pluginId, deps) {
     intervals.length = 0;
     for (const d of domEvents) d.target.removeEventListener(d.type, d.fn, d.opts);
     domEvents.length = 0;
+    // The host closes the native side on deactivate; this is the JS half of the
+    // same leak, a live handler pointing into code that is being unloaded.
+    for (const ref of router.refs()) router.off(ref);
     registry.removePlugin(pluginId);
   }
 
-  return { ctx, dispose };
+  return { ctx, dispose, deliver: (ev) => router.route(ev) };
 }

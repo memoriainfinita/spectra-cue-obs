@@ -55,7 +55,7 @@ export function createPluginHost(deps) {
       onError(id, "entrypoint exports no activate function");
       return false;
     }
-    const { ctx, dispose } = createContext(id, deps);
+    const { ctx, dispose, deliver } = createContext(id, deps);
     try {
       await mod.activate(ctx);
     } catch (e) {
@@ -65,7 +65,7 @@ export function createPluginHost(deps) {
       report(id, "activate failed", e);
       return false;
     }
-    active.set(id, { dispose, module: mod });
+    active.set(id, { dispose, deliver, module: mod });
     return true;
   }
 
@@ -107,6 +107,14 @@ export function createPluginHost(deps) {
         revisions.set(id, (revisions.get(id) || 0) + 1);
         return activateNow(id);
       });
+    },
+    // plugin_event never goes through the store: logEntry would record every
+    // one and appendLog repaints, so a 100 datagram/s listener would be 100
+    // repaints per second and would flush the 200-entry Log in two seconds.
+    dispatchPluginEvent(ev) {
+      const rec = active.get(ev && ev.plugin);
+      if (!rec) return false;
+      return rec.deliver(ev);
     },
     dispatchEvent(ev) {
       for (const c of registry.byKind("event")) {
