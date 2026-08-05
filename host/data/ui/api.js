@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0
 const TOKEN = window.SPECTRA_TOKEN;
 
+// One id per open panel, minted here and never persisted: two tabs are two
+// clients, and a reload is a new one. It tags every native resource this panel
+// opens through a capability, so the host can close exactly what this panel
+// owns once it is gone for good. Alphabet kept to [A-Za-z0-9-]: the host
+// validates it with the same rule (client_id_valid).
+export const CLIENT_ID = (() => {
+  const rnd = new Uint8Array(16);
+  crypto.getRandomValues(rnd);
+  return Array.from(rnd, (b) => b.toString(16).padStart(2, "0")).join("");
+})();
+
 export async function postCmd(cmd, args = {}) {
   try {
     const res = await fetch("/api/cmd", {
@@ -23,7 +34,8 @@ export async function fetchSnapshot() {
 // Order matters (spec): connect SSE FIRST, then snapshot, then apply buffered
 // events. Events are absolute states, so replay over the snapshot is idempotent.
 export function connectEvents(onEvent, onOpen, onError) {
-  const es = new EventSource("/api/events?token=" + encodeURIComponent(TOKEN));
+  const es = new EventSource("/api/events?token=" + encodeURIComponent(TOKEN) +
+                             "&client=" + encodeURIComponent(CLIENT_ID));
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
   es.onopen = onOpen;
   es.onerror = onError;   // EventSource auto-reconnects; onopen fires again
