@@ -25,9 +25,10 @@ public:
     void set_destinations(const std::vector<spectra::HttpDestination>& dests) override;
     bool send(const std::string& dest_id, const http_request::HttpCall& call,
               const std::string& cue_id) override;
+    void send_raw(const http_request::ResolvedRequest& req, HttpDone done) override;
 
 private:
-    void fire(const http_request::ResolvedRequest& req, const std::string& cue_id);  // GUI thread
+    void fire(const http_request::ResolvedRequest& req, HttpDone done);   // GUI thread
 
     std::map<std::string, spectra::HttpDestination> map_;   // engine thread only
     QNetworkAccessManager* qnam_;                           // GUI thread
