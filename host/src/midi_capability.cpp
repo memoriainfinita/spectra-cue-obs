@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra_host/midi_capability.h>
 
+#include <algorithm>
+
 namespace spectra::host {
 
 namespace {
@@ -34,7 +36,63 @@ CapabilityResult MidiCapability::call(const CapabilityCall& c) {
         post_([sender, port, bytes] { sender->send_raw(port, bytes); });
         return CapabilityResult::good();
     }
+
+    if (c.method == "listen") {
+        if (c.ref.empty()) return CapabilityResult::bad(kErrBadArgs);
+        std::string port;
+        if (c.args.contains("port")) {
+            if (!c.args["port"].is_string()) return CapabilityResult::bad(kErrBadArgs);
+            port = c.args["port"].get<std::string>();
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const auto& l : listeners_)
+            if (l.client == c.client && l.plugin == c.plugin && l.ref == c.ref)
+                return CapabilityResult::good();   // a retry is not a second listener
+        listeners_.push_back(Listener{c.client, c.plugin, c.ref, port});
+        return CapabilityResult::good();
+    }
     return CapabilityResult::bad(kErrUnknownMethod);
+}
+
+void MidiCapability::on_raw_midi(const std::string& port, const std::vector<std::byte>& bytes) {
+    nlohmann::json jb = nlohmann::json::array();
+    for (std::byte b : bytes) jb.push_back(static_cast<int>(static_cast<unsigned char>(b)));
+    std::vector<Listener> targets;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const auto& l : listeners_)
+            if (l.port.empty() || l.port == port) targets.push_back(l);
+    }
+    // Sent outside the lock: the sink ends in a queued invoke to another thread,
+    // and holding a mutex across that is how a two-panel deadlock is built.
+    if (!sink_) return;
+    for (const auto& l : targets)
+        sink_(l.client, nlohmann::json{{"type", "plugin_event"},
+                                       {"plugin", l.plugin},
+                                       {"capability", "midi"},
+                                       {"ref", l.ref},
+                                       {"payload", {{"port", port}, {"bytes", jb}}}});
+}
+
+void MidiCapability::release(const std::string& client, const std::string& plugin) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    listeners_.erase(std::remove_if(listeners_.begin(), listeners_.end(),
+                                    [&](const Listener& l) {
+                                        return (client.empty() || l.client == client) &&
+                                               (plugin.empty() || l.plugin == plugin);
+                                    }),
+                     listeners_.end());
+}
+
+void MidiCapability::close_ref(const std::string& client, const std::string& plugin,
+                               const std::string& ref) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    listeners_.erase(std::remove_if(listeners_.begin(), listeners_.end(),
+                                    [&](const Listener& l) {
+                                        return l.client == client && l.plugin == plugin &&
+                                               l.ref == ref;
+                                    }),
+                     listeners_.end());
 }
 
 }  // namespace spectra::host
