@@ -23,6 +23,7 @@ add_executable(spectra-host-tests
     src/client_presence.cpp
     src/store_capability.cpp
     src/obs_capability.cpp
+    src/midi_capability.cpp
     src/lan_addresses.cpp
     src/audio_params.cpp
     src/audio_cue.cpp
@@ -91,6 +92,7 @@ add_executable(spectra-host-tests
     tests/test_client_presence.cpp
     tests/test_store_capability.cpp
     tests/test_obs_capability.cpp
+    tests/test_midi_capability.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
@@ -150,6 +152,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/client_presence.cpp
         src/store_capability.cpp
         src/obs_capability.cpp
+        src/midi_capability.cpp
         src/lan_addresses.cpp
         src/bridge_http.cpp
         src/bridge_routes.cpp

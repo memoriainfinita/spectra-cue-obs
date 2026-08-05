@@ -10,6 +10,9 @@ void RealMidiSender::set_destinations(const std::vector<spectra::MidiDestination
 
 void RealMidiSender::resolve() {
     map_.clear();
+    // Ports opened for plugins go too: after a hotplug the indices moved, so an
+    // open handle may point at a device that is no longer the one asked for.
+    raw_.clear();
     try {
         RtMidiOut probe;
         unsigned int n = probe.getPortCount();
@@ -42,18 +45,50 @@ bool RealMidiSender::rescan() {
     }
 }
 
-bool RealMidiSender::send(const std::string& dest_id, const std::vector<std::byte>& bytes) {
-    auto it = map_.find(dest_id);
-    if (it == map_.end() || !it->second.out) return false;
+bool RealMidiSender::write_bytes(RtMidiOut& out, const std::vector<std::byte>& bytes) {
     std::vector<unsigned char> msg;
     msg.reserve(bytes.size());
     for (std::byte b : bytes) msg.push_back(static_cast<unsigned char>(b));
     try {
-        it->second.out->sendMessage(&msg);
+        out.sendMessage(&msg);
     } catch (const RtMidiError&) {
         return false;
     }
     return true;
+}
+
+bool RealMidiSender::send(const std::string& dest_id, const std::vector<std::byte>& bytes) {
+    auto it = map_.find(dest_id);
+    if (it == map_.end() || !it->second.out) return false;
+    return write_bytes(*it->second.out, bytes);
+}
+
+bool RealMidiSender::send_raw(const std::string& port_name, const std::vector<std::byte>& bytes) {
+    // Reuse a port a destination already opened when the name matches: two
+    // RtMidiOut on one port is two handles to the same device for no reason.
+    for (auto& entry : map_)
+        if (entry.second.port_name == port_name && entry.second.out)
+            return write_bytes(*entry.second.out, bytes);
+
+    auto it = raw_.find(port_name);
+    if (it == raw_.end()) {
+        // A plugin must not need a show destination to exist before it can talk
+        // to a device, so an unknown name opens a private port here.
+        try {
+            auto out = std::make_unique<RtMidiOut>();
+            unsigned int n = out->getPortCount();
+            for (unsigned int i = 0; i < n; ++i) {
+                if (out->getPortName(i) != port_name) continue;
+                out->openPort(i);
+                it = raw_.emplace(port_name, std::move(out)).first;
+                break;
+            }
+        } catch (const RtMidiError&) {
+            return false;
+        }
+        if (it == raw_.end()) return false;   // no such port
+    }
+    return write_bytes(*it->second, bytes);
 }
 
 }  // namespace spectra::host

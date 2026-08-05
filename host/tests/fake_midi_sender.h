@@ -14,6 +14,14 @@ struct FakeMidiSender : MidiSender {
         map.clear();
         for (const auto& d : dests) map[d.id] = d;
     }
+    std::vector<nlohmann::json> raw;
+
+    bool send_raw(const std::string& port_name, const std::vector<std::byte>& bytes) override {
+        nlohmann::json jb = nlohmann::json::array();
+        for (std::byte b : bytes) jb.push_back(static_cast<int>(static_cast<unsigned char>(b)));
+        raw.push_back({{"port", port_name}, {"bytes", jb}});
+        return true;
+    }
     bool send(const std::string& dest_id, const std::vector<std::byte>& bytes) override {
         nlohmann::json jb = nlohmann::json::array();
         for (std::byte b : bytes) jb.push_back(static_cast<int>(static_cast<unsigned char>(b)));

@@ -18,16 +18,20 @@ class RealMidiSender : public MidiSender {
 public:
     void set_destinations(const std::vector<spectra::MidiDestination>& dests) override;
     bool send(const std::string& dest_id, const std::vector<std::byte>& bytes) override;
+    bool send_raw(const std::string& port_name, const std::vector<std::byte>& bytes) override;
     bool rescan();   // reopen if the port count changed; true if it did
 
 private:
     void resolve();  // (re)open each destination's port by name
+    static bool write_bytes(RtMidiOut& out, const std::vector<std::byte>& bytes);
     struct Out {
         std::string port_name;
         std::unique_ptr<RtMidiOut> out;   // null if the port is not present
     };
     std::vector<spectra::MidiDestination> dests_;
     std::map<std::string, Out> map_;   // dest_id -> open port
+    // Ports opened by name for plugins, with no destination behind them.
+    std::map<std::string, std::unique_ptr<RtMidiOut>> raw_;
     unsigned int ports_seen_{static_cast<unsigned int>(-1)};
 };
 
