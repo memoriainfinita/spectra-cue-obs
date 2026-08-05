@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-04 (sesión 85)
+last_updated: 2026-08-05 (sesión 86)
 ---
 
 # plugin spectra v0 — State
@@ -36,9 +36,14 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
-  directorio en vez del glob falla (verificado s77). Suite completa: **211 tests en 28 archivos**
-  (s85; era 201/27 en s84 y 179/25 en s81).
-- Baselines s85: host **1362 assertions en 341 test cases**; core **916/246**.
+  directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
+  (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
+- Baselines s86: host **1521 assertions en 374 test cases** (era 1362/341 en s85); core **916/246**.
+- **Una coma dentro del nombre de un `TEST_CASE` parte el filtro de Catch2** (s86): la lee como
+  separador y contesta "No test cases matched" por cada mitad, el mismo falso verde que los tags.
+  Escaparla (`spectra-host-tests.exe "a\, b"`) o correr la suite entera y leer el recuento.
+- La nota "los `TEST_CASE` del proyecto no llevan tags" es cierta en general pero **no universal**:
+  `test_midi_parse.cpp` los lleva (`"[trigger][osc]"`, s86).
 
 ### Sondas CDP (UI offline contra dev_server)
 
@@ -75,6 +80,12 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
   código anterior no probaba nada**, porque corrió sin servidor en los dos lados. Arreglado: arranca el
   suyo, como el resto. (Además sí estaba caduca: usaba la pestaña **Buses** del panel inferior, que se
   fue en s78; ahora usa una pestaña de plugin, que es igual de incondicional.)
+- **Una sonda puede pasar midiendo el fixture y no el producto** (s86): la comprobación "el plugin
+  tiene `ctx.capability`" leía `typeof window.__probeRun`, un global que define el propio fixture,
+  así que pasaba también con el código viejo. Lo destapó la comprobación en negativo, no la
+  revisión. Afirmar siempre estado que sólo el producto puede haber puesto.
+- **Una espera fija mide el reloj cuando el otro lado es la red** (s86): QNAM tarda más de 2 s en
+  rendirse contra un puerto cerrado, y el smoke daba FAIL con el código correcto. Sondear con tope.
 - **`tools/debug/negcheck.py <sha> <sonda> [rutas]`** (s85) hace la comprobación en negativo y **se
   niega a empezar** si la ruta a retroceder tiene cambios sin commitear: el restaurar
   (`git checkout HEAD -- <ruta>`) los destruye, y pasó en s85 con un arreglo aún en el árbol. Usarlo en
@@ -239,10 +250,13 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   s85** — plan `docs/superpowers/plans/2026-08-04-spectra-plugins-phase3.md`, 12 tasks, 13 commits
   (`3b08a34`…`d7e5e9f`), sonda 24/24 y smoke en vivo 15/15 con dos paneles (ver History s85; el evento
   `plugins_changed` y su consumo, que la revisión s84 dejó asignados a esta fase, entran aquí);
-  **4 registro de capacidades + las que ya existen**, **5 capacidades nuevas**,
-  **6 ejes declarativos + plugin de referencia**. Planes just-in-time, uno por fase.
-  **Deuda que sigue viva para la fase 4**: el etiquetado de recursos y eventos de capacidad por
-  (cliente, plugin) tiene que nacer con ella, no añadirse después
+  **4 registro de capacidades + `plugin_call` + `obs`/`midi`/`http`/`store` HECHA s86** — plan
+  `docs/superpowers/plans/2026-08-04-spectra-plugins-phase4.md`, 14 tasks, 15 commits
+  (`cab5cf7`…`17b3c52`), sonda 16/16 (12 de 16 caen en negativo) y smoke en vivo 20/20 con dos
+  paneles, MIDI real por loopMIDI y receptor HTTP local (ver History s86). **La deuda de s84 queda
+  saldada**: los recursos se etiquetan por (cliente, plugin, ref) desde el primer commit de la fase.
+  Quedan **5 capacidades nuevas** (`udp`, `tcp`, `serial`, `fs`, `process`) y **6 ejes declarativos +
+  plugin de referencia + documentación**. Planes just-in-time, uno por fase
 - [x] **Slice de UX — 7 planes, LOS 7 EJECUTADOS (s78-s81). CERRADO.** Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
@@ -388,6 +402,70 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-05 — Sesión 86: FASE 4 del sistema de plugins EJECUTADA (14 tasks, 15 commits), sonda 16/16 y smoke en vivo 20/20
+
+Plan `docs/superpowers/plans/2026-08-04-spectra-plugins-phase4.md`, commits `cab5cf7`…`17b3c52`.
+Registro de capacidades, `plugin_call`, `push_plugin_event` por cliente, y `store`/`obs`/`midi`/`http`.
+
+- **El gap-check previo al plan cambió el tamaño de la fase en dos puntos, y los decidió el usuario.**
+  (a) **`midi.listen` no existía ni a medias**: `real_trigger_input.cpp:82` hacía
+  `ignoreTypes(true,true,true)` y todo pasaba por `parse_midi` a un `InboundMessage`, o sea **cero
+  bytes crudos en el camino**; el catálogo del spec lo daba por hecho. Entra en la fase (tap nuevo en
+  el seam). (b) **`http` no cabía en el seam**: `send(dest_id, HttpCall, cue_id)` resuelve un destino
+  del show y es fire-and-forget, sin status ni cuerpo. Se amplía el seam existente en vez de montar un
+  QNAM aparte, que dejaría dos rutas HTTP en el host.
+- **La segunda pasada de auditoría — la pidió el usuario, "busca huecos en el plan" — encontró dos
+  fallos que habrían pasado los tests Y el smoke.** Ambos se manifestarían como un plugin que deja de
+  recibir sin decir nada:
+  1. **La reconexión del `EventSource` habría cerrado todo lo del panel.** El plan ataba el `release`
+     al `disconnected` del socket, y el stream se reconecta solo (`app.js:1032` trata `onOpen` como
+     "initial connect AND reconnect"). Un corte de un segundo cerraba los recursos de todos sus
+     plugins con los `ref` aún vivos en el JS y nada que los reabriera.
+  2. **Un recurso podía nacer sin desconexión que lo liberase.** `app.js:1027-1031` activa los plugins
+     **antes** de `connectEvents`, deliberadamente: un `midi.listen` en `activate` se registra para un
+     cliente sin socket, y sin gracia nunca habría tenido una desconexión que lo cerrara.
+  Los dos los tapa `ClientPresence` (módulo puro, reloj inyectado, 6 tests): la presencia se mide por
+  **tiempo**, no por flanco, con 15 s de gracia. Verificado en vivo: `__smokeEarlyRef` = `smoke-plugin#1`.
+- **Tercer hueco: la ruta de errores tenía un agujero y mi propio comentario mentía sobre él.**
+  `createEventRouter` capturaba el throw del manejador con un `catch` que decía "reported by the
+  caller", y ningún llamante lo reportaba; y una llamada fallida sólo lanzaba al plugin, de modo que
+  un plugin que no capture dejaba una promesa rechazada invisible. Ahora `onHandlerError` es
+  obligatorio y sin defecto, e `invoke` reporta al Log **y** lanza.
+- **La sonda destapó un bug real que la revisión no vio**: `capability.close({ref})` mete el ref en
+  `args`, pero el host lo lee del sobre (`body["ref"]`), así que **`close` no cerraba nada**. Arreglado
+  en el punto donde nace el sobre (`existingRef`, `plugin_calls.mjs`), con la regla escrita: una
+  llamada o **abre** un recurso (pasa manejador, ref nuevo) o **direcciona** uno suyo (`{ref}`).
+- **La comprobación en negativo destapó una sonda que medía el fixture**: "the plugin has
+  ctx.capability" comprobaba `typeof window.__probeRun`, que lo define el propio fixture, así que
+  pasaba con el código viejo. Reescrita contra estado del producto. Ahora caen **12 de 16** y las 4 que
+  pasan son trivialmente ciertas sin plugins.
+- **Trampa nueva del arnés: una coma dentro del nombre de un `TEST_CASE` parte el filtro de Catch2**,
+  que contesta "No test cases matched" por cada mitad — el mismo falso verde que los tags. Hay que
+  escaparla (`\,`) o correr la suite entera. Anotada en Tests.
+- **Dato que corrige una nota general del proyecto**: `test_midi_parse.cpp` **sí** lleva tags
+  (`"[trigger][osc]"`), así que "los TEST_CASE del proyecto no llevan tags" es cierto en general pero
+  no universal.
+- **Tres fallos del smoke que eran del arnés, no del producto**: dos por aritmética (el fixture abre un
+  listener en `activate` **además** del explícito, así que una nota son dos entregas por panel, que es
+  el producto siendo correcto) y uno por una espera fija de 2 s frente a QNAM, que tarda más en
+  rendirse contra un puerto cerrado. Ahora se sondea con tope en vez de dormir.
+- **Lo que sólo se ve en vivo, y se vio**: `store` escribiendo `data.json` **de verdad** en la carpeta
+  del plugin (offline vive en memoria del `dev_server`); `obs.enumerate` devolviendo las escenas reales
+  de la sesión; una **nota MIDI real** por loopMIDI llegando al plugin con sus bytes exactos;
+  `http.request` contra un receptor local (200 con cuerpo) y contra un puerto cerrado
+  (`status 0` + `Connection refused`); la puerta de loopback contra el bridge real (**`store` 200 desde
+  la LAN, `fs` 403**); y **dos paneles** con ids distintos recibiendo cada uno lo suyo y sólo lo suyo,
+  con el del dock intacto tras cerrarse el otro y agotarse la gracia.
+- **Límite honesto anotado en el propio smoke**: `obs.set_scene` sólo se afirma como **aceptado**. No
+  hay lectura de vuelta — `enumerate` no devuelve la escena de programa — y el setter va encolado al
+  hilo UI de OBS (`obs_queue_task(..., false)`), así que afirmar el cambio en el mismo instante mediría
+  el reloj.
+- **Baselines**: host **1521 assertions en 374 test cases** (1362/341), UI **220 tests en 29 archivos**
+  (211/28), core 916/246 intacto.
+- **Nota de cierre**: OBS cerrado limpio, plugin de prueba archivado en
+  `.archive/deploy-backups/2026-08-05-plugins-phase4/` junto a los archivos que sustituyó el despliegue,
+  `enabled_plugins` en `[]`.
 
 ### 2026-08-04 — Sesión 85: FASE 3 del sistema de plugins EJECUTADA (12 tasks, 13 commits), smoke en vivo 15/15 con dos paneles
 
