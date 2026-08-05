@@ -30,6 +30,10 @@
 #include "real_http_sender.h"
 #include <spectra_host/http_cue.h>
 #include <spectra_host/feedback.h>
+#include <spectra_host/store_capability.h>
+#include <spectra_host/obs_capability.h>
+#include <spectra_host/midi_capability.h>
+#include <spectra_host/http_capability.h>
 #include "bridge_server.h"   // self-includes core first, then Qt
 
 // OBS + Qt afterwards (Qt now activates its emit/signals keyword macros).
@@ -68,6 +72,9 @@ SessionState g_session;
 QTimer* g_autosave_timer = nullptr;
 QCef* g_cef = nullptr;
 spectra::host::BridgeServer* g_bridge = nullptr;
+// Owned by the bridge's capability registry; kept here because the MIDI input
+// tap has to reach it and the registry hands out no lookups.
+spectra::host::MidiCapability* g_midi_cap = nullptr;
 std::unique_ptr<spectra::host::RealTriggerInput> g_triggers;
 std::unique_ptr<spectra::host::EventLogger> g_logger;
 obs_hotkey_id g_go_hotkey = OBS_INVALID_HOTKEY_ID;
@@ -251,6 +258,38 @@ void obs_module_post_load(void) {
         // reload_plugin leaves the enabled list alone: the panel re-imports.
         return spectra::host::write_app_settings(g_settings_path, g_settings);
     });
+    // Capabilities. Registered here, not inside the bridge: the bridge owns no
+    // seams of its own, every one of them is injected by this module.
+    {
+        char* pdir = obs_module_config_path("plugins");
+        std::filesystem::path plugins_root = pdir ? pdir : "";
+        if (pdir) bfree(pdir);
+        auto sink = [](const std::string& client, const nlohmann::json& payload) {
+            if (g_bridge) g_bridge->push_plugin_event(client, payload);
+        };
+        auto& caps = g_bridge->capabilities();
+        caps.add("store", std::make_unique<spectra::host::StoreCapability>(plugins_root));
+        caps.add("obs", std::make_unique<spectra::host::ObsCapability>(g_backend));
+        auto midi_cap = std::make_unique<spectra::host::MidiCapability>(
+            g_midi.get(),
+            []() -> std::vector<std::string> {
+                std::vector<std::string> names;
+                try {
+                    RtMidiOut probe;
+                    unsigned int n = probe.getPortCount();
+                    for (unsigned int i = 0; i < n; ++i) names.push_back(probe.getPortName(i));
+                } catch (const RtMidiError&) {
+                }
+                return names;
+            },
+            [](std::function<void()> fn) {
+                if (g_engine) g_engine->post([fn](spectra::Engine&) { fn(); });
+            },
+            sink);
+        g_midi_cap = midi_cap.get();
+        caps.add("midi", std::move(midi_cap));
+        caps.add("http", std::make_unique<spectra::host::HttpCapability>(g_http.get(), sink));
+    }
     g_bridge->set_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
         g_settings.network_port = port;
@@ -280,6 +319,12 @@ void obs_module_post_load(void) {
             spectra::host::BridgeContext ctx{e, g_buses.get(), &g_session, g_osc.get()};
             spectra::host::dispatch_trigger(ctx, m);
         });
+    });
+    // Raw MIDI for plugins, alongside the trigger path and not instead of it.
+    g_triggers->set_raw_midi_tap([](const std::string& port, const std::vector<std::byte>& bytes) {
+        // RtMidi thread. on_raw_midi reads its listener list under a mutex and
+        // hands off to push_plugin_event, which does the hop to Qt.
+        if (g_midi_cap) g_midi_cap->on_raw_midi(port, bytes);
     });
     g_triggers->start();
     g_bridge->set_osc_port_writer([](int port) -> bool {
@@ -334,7 +379,12 @@ void obs_module_unload(void) {
     // sockets and bus subscription down first, then the engine joins (a lambda
     // mid-run that captured the bridge/buses still finds them alive), then delete —
     // Qt drops queued invocations pending on a destroyed QObject.
-    if (g_triggers) g_triggers->stop();          // stop posting triggers before the engine joins
+    if (g_triggers) {
+        // The tap points at a capability the registry destroys with the bridge,
+        // below. Cleared first so a callback in flight cannot reach a dead one.
+        g_triggers->set_raw_midi_tap(nullptr);
+        g_triggers->stop();                      // stop posting triggers before the engine joins
+    }
     if (g_bridge) g_bridge->shutdown();          // sockets + bus subscription down
     if (g_logger) g_logger->shutdown();          // logger bus subscription down too
     g_feedback.reset();                          // unsubscribe from the bus before the engine joins
