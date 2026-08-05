@@ -256,7 +256,16 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   paneles, MIDI real por loopMIDI y receptor HTTP local (ver History s86). **La deuda de s84 queda
   saldada**: los recursos se etiquetan por (cliente, plugin, ref) desde el primer commit de la fase.
   Quedan **5 capacidades nuevas** (`udp`, `tcp`, `serial`, `fs`, `process`) y **6 ejes declarativos +
-  plugin de referencia + documentación**. Planes just-in-time, uno por fase
+  plugin de referencia + documentación**. Planes just-in-time, uno por fase.
+  **Dos restricciones que la fase 4 deja escritas para las siguientes** (decididas en su plan, que es
+  gitignored, por eso constan aquí): (a) en la **fase 5**, `plugin_capability_needs_loopback`
+  (`bridge_routes.cpp:127`) pasa a ser **lo único** entre la LAN y escribir ficheros o lanzar procesos
+  en la máquina de cabina — es allow-list y falla cerrado, verificado en vivo en s86 (`store` 200,
+  `fs` 403); añadir un nombre a esa lista es una decisión de seguridad, no una línea de cableado.
+  (b) **Un plugin no puede descubrir qué capacidades existen**: `CapabilityRegistry::names()` existe y
+  no se expone, a propósito, porque el catálogo no está completo hasta la fase 5 y una lista que crece
+  entre versiones invita a consultarla en vez de declarar lo que se necesita. Se decide en la **fase 6**,
+  con el manifiesto delante
 - [x] **Slice de UX — 7 planes, LOS 7 EJECUTADOS (s78-s81). CERRADO.** Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
@@ -349,6 +358,9 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
+- [ ] **Mantenimiento de `state.md`: 1003 líneas, objetivo 300** (s86). Todo agosto (s78-s86) sigue en
+  History sin archivar; julio ya está en `.archive/state-history-2026-07.md`. Mover s78-s84 a
+  `.archive/state-history-2026-08.md` cuando estorbe
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
