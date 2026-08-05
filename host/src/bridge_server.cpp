@@ -88,6 +88,16 @@ bool BridgeServer::start(std::uint16_t desired_port) {
     for (const auto& u : lan_urls_)
         obs_log(LOG_INFO, "spectra: panel on %s", u.c_str());
 
+    // Client presence: a panel's stream dropping is usually its EventSource
+    // reconnecting, so resources are freed on a grace period, not on the edge.
+    uptime_.start();
+    presence_timer_ = new QTimer(this);
+    QObject::connect(presence_timer_, &QTimer::timeout, this, [this] {
+        for (const auto& cid : presence_.expired(std::chrono::milliseconds{uptime_.elapsed()}))
+            caps_.release(cid, "");
+    });
+    presence_timer_->start(5000);   // resolution, not deadline: the grace is 15 s
+
     // EventBus fires on the engine thread (events.h:61-64): hop to the Qt
     // thread before touching any socket. Queued invoke on `this` does that.
     bus_subscription_ = bus_.subscribe([this](const spectra::Event& e) {
@@ -104,6 +114,15 @@ void BridgeServer::on_new_connection() {
                          [this, sock] { on_ready_read(sock); });
         QObject::connect(sock, &QTcpSocket::disconnected, this, [this, sock] {
             buffers_.erase(sock);
+            // NOT a release: the panel's EventSource reconnects by itself, and
+            // freeing a plugin's listeners on a one-second blip would leave it
+            // silent with nothing to reopen them. The grace timer decides.
+            const std::string cid = client_id_of(sock);
+            if (!cid.empty())
+                presence_.stream_closed(cid, std::chrono::milliseconds{uptime_.elapsed()});
+            sse_clients_.erase(std::remove_if(sse_clients_.begin(), sse_clients_.end(),
+                                              [sock](const SseClient& c) { return c.sock == sock; }),
+                               sse_clients_.end());
             sock->deleteLater();
         });
     }
@@ -150,6 +169,7 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         if (auto it = req.query.find("client"); it != req.query.end() && client_id_valid(it->second))
             cid = it->second;
         sse_clients_.push_back(SseClient{QPointer<QTcpSocket>(sock), cid});
+        if (!cid.empty()) presence_.stream_opened(cid);
         return;   // held open; cleaned up via disconnected/QPointer
     }
     case Route::api_descriptors:
@@ -222,9 +242,38 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
             sock->disconnectFromHost();
             return;
         }
+        if (cmd == "plugin_call") {
+            CapabilityCall call;
+            call.client = body.value("client", std::string());
+            call.plugin = body.value("plugin", std::string());
+            call.capability = body.value("capability", std::string());
+            call.method = body.value("method", std::string());
+            call.ref = body.value("ref", std::string());
+            if (body.contains("args") && body["args"].is_object()) call.args = body["args"];
+            // Starts the grace clock for a client whose stream is not up yet:
+            // plugins are activated before connectEvents (app.js), so a resource
+            // can exist before any socket does, and it still has to be freeable.
+            if (client_id_valid(call.client))
+                presence_.seen(call.client, std::chrono::milliseconds{uptime_.elapsed()});
+            CapabilityResult r = caps_.dispatch(call);
+            // Answered by hand, not through respond(): CommandResult carries only
+            // {ok, error} and a capability has a result to hand back.
+            nlohmann::json out{{"ok", r.ok}};
+            if (r.ok) out["result"] = r.result;
+            else out["error"] = r.error;
+            sock->write(QByteArray::fromStdString(
+                http_response(200, "application/json", out.dump())));
+            sock->disconnectFromHost();
+            return;
+        }
         if (cmd == "enable_plugin" || cmd == "disable_plugin" || cmd == "reload_plugin") {
             const std::string id = body.value("id", std::string());
             bool ok = plugin_enabler_ && plugin_enabler_(cmd, id);
+            // Machine-wide: enabled_plugins is not per client, so every panel's
+            // resources for this plugin go. reload closes them too -- the fresh
+            // instance opens its own.
+            if (ok && (cmd == "disable_plugin" || cmd == "reload_plugin"))
+                caps_.release("", id);
             // Every panel has to hear this, not just the one that asked: the
             // enabled list belongs to the machine, so a second panel would keep
             // running a plugin that is already off. The payload carries no list

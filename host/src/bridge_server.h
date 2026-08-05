@@ -6,6 +6,8 @@
 #include <spectra_host/bridge_events.h>
 #include <spectra_host/bridge_http.h>
 #include <spectra_host/bus_manager.h>
+#include <spectra_host/capability_registry.h>
+#include <spectra_host/client_presence.h>
 #include <spectra_host/lan_addresses.h>
 #include <spectra_host/obs_backend.h>
 
@@ -20,8 +22,10 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QElapsedTimer>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 
 namespace spectra::host {
 
@@ -62,6 +66,9 @@ public:
     // the Qt thread itself, because the caller that would forget is the MIDI
     // tap, which arrives on the RtMidi thread.
     void push_plugin_event(const std::string& client_id, const nlohmann::json& payload);
+    // Capabilities are registered by the module after construction: the bridge
+    // owns no seams of its own, everything comes in injected (see the ctor).
+    CapabilityRegistry& capabilities() { return caps_; }
     quint16 port() const { return server_ ? server_->serverPort() : 0; }
     QString url() const { return QStringLiteral("http://127.0.0.1:%1/").arg(port()); }
 
@@ -116,6 +123,12 @@ private:
         std::string client_id;   // empty when the panel sent none
     };
     std::vector<SseClient> sse_clients_;
+    CapabilityRegistry caps_;
+    // 15 s: long enough for an EventSource retry (it backs off from ~3 s), short
+    // enough that a closed panel's port is free before anyone reopens it.
+    ClientPresence presence_{std::chrono::milliseconds{15000}};
+    QTimer* presence_timer_{nullptr};
+    QElapsedTimer uptime_;   // monotonic; a wall-clock jump would reap clients early
     ProgressThrottle throttle_;
     std::uint64_t next_event_id_{0};
     std::uint64_t bus_subscription_{0};
