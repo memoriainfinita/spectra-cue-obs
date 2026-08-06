@@ -50,6 +50,36 @@ TEST_CASE("sse_frame builds on sse_frame_json") {
     REQUIRE(f.substr(f.size() - 2) == "\n\n");
 }
 
+TEST_CASE("a payload with invalid UTF-8 does not throw on the way to the wire") {
+    // It used to: dump() defaults to error_handler_t::strict and raises
+    // type_error 316. Every call site is on the Qt thread inside a queued
+    // lambda with nobody to catch it, so a filename in the local codepage
+    // inside a cue_error -- or later a serial byte or a process's stdout --
+    // took OBS down with it.
+    Event e;
+    e.type = EventType::cue_error;
+    e.message = std::string("bad \xff\xfe byte");
+    std::string f;
+    REQUIRE_NOTHROW(f = sse_frame(e, 1));
+    auto j = nlohmann::json::parse(f.substr(f.find("data: ") + 6));
+    // The readable halves survive and the bad bytes become U+FFFD, one per
+    // byte: asserting the exact string, because "the field is there" would
+    // pass just as well on a message that lost everything after the first byte.
+    REQUIRE(j["message"] == "bad \xEF\xBF\xBD\xEF\xBF\xBD byte");
+}
+
+TEST_CASE("dump_for_wire replaces bad bytes anywhere in the payload") {
+    // Not only core events: the same helper serializes plugin_call replies and
+    // the frames push_plugin_event writes, where the bytes are a plugin's or a
+    // remote endpoint's, not ours.
+    nlohmann::json j{{"body", std::string("\xff")}, {"nested", {{"k", std::string("ok\xfe")}}}};
+    std::string s;
+    REQUIRE_NOTHROW(s = dump_for_wire(j));
+    auto back = nlohmann::json::parse(s);
+    REQUIRE(back["body"] == "\xEF\xBF\xBD");
+    REQUIRE(back["nested"]["k"] == "ok\xEF\xBF\xBD");
+}
+
 TEST_CASE("progress throttles to 10 Hz per cue, independent per cue") {
     ProgressThrottle th;
     auto prog = [](const char* id, long long t) {

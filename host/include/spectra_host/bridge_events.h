@@ -4,9 +4,19 @@
 #include <map>
 #include <string>
 
+#include <nlohmann/json.hpp>
 #include <spectra/events.h>
 
 namespace spectra::host {
+
+// Serialization for anything that leaves the process. Invalid UTF-8 is replaced,
+// never raised: dump() defaults to strict, and every call site is on the Qt
+// thread inside a queued lambda where a throw is std::terminate. The bytes that
+// reach here come from the core's messages, from a plugin's payloads and from
+// whatever a remote endpoint answered, so none of them can be trusted to be
+// valid UTF-8. This is a net, not a way to carry bytes: a payload that is
+// actually binary has to say so in its own shape.
+std::string dump_for_wire(const nlohmann::json& j);
 
 // The SSE envelope, given an already serialized payload. The core's Event is
 // not the only thing that travels this stream: the plugin system pushes frames

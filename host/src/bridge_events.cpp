@@ -5,6 +5,10 @@
 
 namespace spectra::host {
 
+std::string dump_for_wire(const nlohmann::json& j) {
+    return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
 std::string sse_frame_json(const std::string& data, std::uint64_t id) {
     return "id: " + std::to_string(id) + "\ndata: " + data + "\n\n";
 }
@@ -27,7 +31,7 @@ std::string sse_frame(const spectra::Event& e, std::uint64_t id) {
         {"modified", e.modified},
         {"time", e.time.count()},
     };
-    return sse_frame_json(j.dump(), id);
+    return sse_frame_json(dump_for_wire(j), id);
 }
 
 bool ProgressThrottle::allow(const spectra::Event& e) {

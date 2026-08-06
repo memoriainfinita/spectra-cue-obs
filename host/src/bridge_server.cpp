@@ -262,7 +262,7 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
             if (r.ok) out["result"] = r.result;
             else out["error"] = r.error;
             sock->write(QByteArray::fromStdString(
-                http_response(200, "application/json", out.dump())));
+                http_response(200, "application/json", dump_for_wire(out))));
             sock->disconnectFromHost();
             return;
         }
@@ -534,7 +534,7 @@ void BridgeServer::push_plugin_event(const std::string& client_id, const nlohman
     // EventBus subscription already uses (see start()).
     QMetaObject::invokeMethod(this, [this, client_id, payload] {
         if (client_id.empty()) return;
-        write_to(client_id, sse_frame_json(payload.dump(), next_event_id_++));
+        write_to(client_id, sse_frame_json(dump_for_wire(payload), next_event_id_++));
     }, Qt::QueuedConnection);
 }
 
