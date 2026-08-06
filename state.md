@@ -38,7 +38,7 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
-- Baselines s86: host **1521 assertions en 374 test cases** (era 1362/341 en s85); core **916/246**.
+- Baselines s87: host **1526 assertions en 376 test cases** (era 1521/374 en s86); core **916/246**.
 - **Una coma dentro del nombre de un `TEST_CASE` parte el filtro de Catch2** (s86): la lee como
   separador y contesta "No test cases matched" por cada mitad, el mismo falso verde que los tags.
   Escaparla (`spectra-host-tests.exe "a\, b"`) o correr la suite entera y leer el recuento.
@@ -255,8 +255,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   (`cab5cf7`…`17b3c52`), sonda 16/16 (12 de 16 caen en negativo) y smoke en vivo 20/20 con dos
   paneles, MIDI real por loopMIDI y receptor HTTP local (ver History s86). **La deuda de s84 queda
   saldada**: los recursos se etiquetan por (cliente, plugin, ref) desde el primer commit de la fase.
-  Quedan **5 capacidades nuevas** (`udp`, `tcp`, `serial`, `fs`, `process`) y **6 ejes declarativos +
-  plugin de referencia + documentación**. Planes just-in-time, uno por fase.
+  **Fase 5 AUDITADA s87 y partida en dos** (ver History s87): **5** = `udp`, `tcp`, `fs`, `process`;
+  **5b** = `serial`, separada por no tener base construible (no hay Qt6SerialPort en las obs-deps).
+  Quedan esas dos más **6 ejes declarativos + plugin de referencia + documentación**. Planes
+  just-in-time, uno por fase; el de la fase 5 aún sin escribir, con el spec ya revisado delante.
   **Dos restricciones que la fase 4 deja escritas para las siguientes** (decididas en su plan, que es
   gitignored, por eso constan aquí): (a) en la **fase 5**, `plugin_capability_needs_loopback`
   (`bridge_routes.cpp:127`) pasa a ser **lo único** entre la LAN y escribir ficheros o lanzar procesos
@@ -358,7 +360,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
-- [ ] **Mantenimiento de `state.md`: 1003 líneas, objetivo 300** (s86). Todo agosto (s78-s86) sigue en
+- [ ] **Mantenimiento de `state.md`: 1078 líneas, objetivo 300** (s87). Todo agosto (s78-s87) sigue en
   History sin archivar; julio ya está en `.archive/state-history-2026-07.md`. Mover s78-s84 a
   `.archive/state-history-2026-08.md` cuando estorbe
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
@@ -414,6 +416,54 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-06 — Sesión 87: auditoría de la fase 5 del sistema de plugins (10 huecos), spec revisado, y un crash vivo arreglado
+
+Sin ejecución de fase: la sesión fue gap-check del spec contra el código de la fase 4 (`ae9a2eb`),
+tres decisiones del usuario, un arreglo fuera de fase (`a39e42b`) y la revisión `[s87]` del spec.
+
+- **El hueco más grave no era de la fase 5: era un crash vivo, y se probó antes de arreglarlo.**
+  `dump()` de nlohmann viene en `error_handler_t::strict` y lanza `type_error 316` ante UTF-8
+  inválido; los tres bordes que salen del proceso (eventos del core `bridge_events.cpp`,
+  `push_plugin_event` y la respuesta de `plugin_call`) corren en el hilo Qt dentro de un lambda
+  encolado, **sin nadie que capture**, o sea `std::terminate`. Test `REQUIRE_THROWS` escrito primero y
+  **visto pasar contra el código anterior**. El camino más fácil de alcanzar no era ninguna capacidad
+  nueva sino un `cue_error` con un nombre de fichero en la codificación local; la segunda, una
+  respuesta HTTP binaria por la capacidad `http` de s86. Arreglado con `dump_for_wire`
+  (`error_handler_t::replace`) y los tres sitios pasando por él.
+- **`serial` no tiene con qué construirse**: las obs-deps de Qt6 no traen Qt6SerialPort y el plugin
+  enlaza solo `Widgets Core Gui Network` (`host/CMakeLists.txt:110,176`). Queda Win32 crudo o
+  dependencia nueva en las deps. **Decisión del usuario: sale a una fase 5b propia.**
+- **El despacho de capacidades corre en el hilo Qt** (`bridge_server.cpp:258`), no solo la entrega. Las
+  cuatro de la fase 4 lo cumplen por construcción; `tcp.connect`, `fs.read`, `serial.open` y
+  `process.spawn` congelarían la UI de OBS. **Decisión del usuario**: síncronas solo `fs.list`,
+  `udp.send`, `tcp.write` y `process.kill`; el resto devuelve manejador y contesta por evento.
+- **"El socket UDP existe en OSC, falta exponerlo" era falso en las dos mitades**: `OscSender::send`
+  resuelve un `dest_id` del show, que un plugin no tiene (mismo problema que obligó a `send_raw` en
+  `http`), y `RealOscSender` crea el `QUdpSocket` en la pila por envío y **sin bind**, así que no puede
+  escuchar. `udp` cuesta como `tcp`.
+- **`push_plugin_event` no pasa por el throttle** que sí tienen los eventos del core
+  (`bridge_server.cpp:502` vs `:532`). La corrección s84 lo sacó del Log, que era necesario y no
+  suficiente: cada evento es invoke encolado + write + flush en el hilo Qt. Política `[PENDIENTE]`.
+- **Otros cinco huecos anotados**: sin vocabulario de errores ni regla para un recurso exclusivo con
+  dos dueños; `ctx` no puede saber si está en cabina (`IS_LOCAL` existe solo para la UI, `app.js:76`),
+  así que el mismo plugin funciona o no según dónde se abrió el panel; el tope de 1 MB de petición da
+  400 + desconexión en vez de error de capacidad y no hay tope de bajada; la gracia de presencia mata
+  los procesos hijos al cerrar el dock; y los caminos reales caen fuera del target de tests, igual que
+  los `real_*` de s86.
+- **Decisión del usuario sobre payload binario**: array de enteros, como ya hace
+  `midi_capability.cpp:58`. `dump_for_wire` es la red por debajo, no el transporte.
+- **Dato para no volver a leerlo mal**: `plugin_capability_needs_loopback` **ya nombra `udp` y `tcp`**
+  desde la fase 4 (`bridge_routes.cpp:131-132`), o sea que la fase 5 no toca esa lista; la decisión de
+  seguridad estaba tomada. Consecuencia afirmada a conciencia en el spec: cualquiera en la LAN con el
+  token puede hacer que la máquina de cabina emita UDP arbitrario.
+- **Baselines**: host **1526 assertions en 376 test cases** (era 1521/374 en s86); core y UI intactos.
+  `spectra-obs.dll` compila con el cambio; las dos líneas de `bridge_server.cpp` que ningún test
+  alcanza quedan construidas pero **no ejercitadas en vivo** — se engancha al smoke de la fase 5.
+- **Spec revisado**: `docs/superpowers/specs/2026-08-03-spectra-plugin-system-design.md`, de 512 a 662
+  líneas, 18 marcas `[s87]`, tabla de revisión con los 10 huecos y tabla de las 3 decisiones. Cuatro
+  `[PENDIENTE]` explícitos en vez de rellenar: forma de la consulta de alcance desde `ctx`, política de
+  tasa de `plugin_event`, qué hace `reload_plugin` con un proceso vivo, y los huérfanos si OBS cae.
 
 ### 2026-08-05 — Sesión 86: FASE 4 del sistema de plugins EJECUTADA (14 tasks, 15 commits), sonda 16/16 y smoke en vivo 20/20
 
