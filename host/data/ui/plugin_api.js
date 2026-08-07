@@ -42,8 +42,22 @@ export function createContext(pluginId, deps) {
     const opening = typeof onEvent === "function";
     const ref = opening ? mintRef() : existingRef(args);
     if (opening) router.on(ref, onEvent);   // before the call: events can beat the reply
-    const r = await postCmd("plugin_call",
-      callBody({ client: CLIENT_ID, plugin: pluginId, capability, method, ref, args }));
+    const body = callBody({ client: CLIENT_ID, plugin: pluginId, capability, method, ref, args });
+
+    // Checked here rather than left to the host, because the host cannot answer
+    // legibly: its request buffer trips the moment the body passes the limit,
+    // mid-upload, so it writes 413 and closes while the browser is still
+    // sending -- and fetch reports a torn connection, never the status. The
+    // ceiling is the bridge's (bridge_http.h). A byte costs up to four
+    // characters as a JSON integer, so this bites around 250 KB of payload.
+    const serialized = JSON.stringify(body);
+    if (serialized.length > 1024 * 1024) {
+      if (opening) router.off(ref);
+      onError(pluginId, capability + "." + method + ": too_large");
+      throw new Error("too_large");
+    }
+
+    const r = await postCmd("plugin_call", body);
     if (!r || !r.ok) {
       if (opening) router.off(ref);
       const why = (r && r.error) || "plugin_call failed";
