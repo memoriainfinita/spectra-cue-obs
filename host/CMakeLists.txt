@@ -131,6 +131,8 @@ if(BUILD_SPECTRA_PLUGIN)
         src/real_trigger_input.cpp
         src/real_midi_sender.cpp
         src/real_http_sender.cpp
+        src/real_udp_socket.cpp
+        src/real_udp_socket.h            # Q_OBJECT: needs AUTOMOC
         third_party/rtmidi/RtMidi.cpp
         src/channel_pool.cpp
         src/audio_params.cpp

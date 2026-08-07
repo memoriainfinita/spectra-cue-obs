@@ -34,6 +34,8 @@
 #include <spectra_host/obs_capability.h>
 #include <spectra_host/midi_capability.h>
 #include <spectra_host/http_capability.h>
+#include <spectra_host/udp_capability.h>
+#include "real_udp_socket.h"
 #include "bridge_server.h"   // self-includes core first, then Qt
 
 // OBS + Qt afterwards (Qt now activates its emit/signals keyword macros).
@@ -75,6 +77,9 @@ spectra::host::BridgeServer* g_bridge = nullptr;
 // Owned by the bridge's capability registry; kept here because the MIDI input
 // tap has to reach it and the registry hands out no lookups.
 spectra::host::MidiCapability* g_midi_cap = nullptr;
+// Stateless factories: they mint a socket per listener and own nothing
+// themselves, so the registry's capabilities can outlive any single one.
+spectra::host::RealUdpSocketFactory g_udp_factory;
 std::unique_ptr<spectra::host::RealTriggerInput> g_triggers;
 std::unique_ptr<spectra::host::EventLogger> g_logger;
 obs_hotkey_id g_go_hotkey = OBS_INVALID_HOTKEY_ID;
@@ -289,6 +294,7 @@ void obs_module_post_load(void) {
         g_midi_cap = midi_cap.get();
         caps.add("midi", std::move(midi_cap));
         caps.add("http", std::make_unique<spectra::host::HttpCapability>(g_http.get(), sink));
+        caps.add("udp", std::make_unique<spectra::host::UdpCapability>(&g_udp_factory, sink));
     }
     g_bridge->set_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
