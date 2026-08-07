@@ -26,6 +26,7 @@ add_executable(spectra-host-tests
     src/obs_capability.cpp
     src/midi_capability.cpp
     src/http_capability.cpp
+    src/fs_capability.cpp
     src/lan_addresses.cpp
     src/audio_params.cpp
     src/audio_cue.cpp
@@ -92,6 +93,7 @@ add_executable(spectra-host-tests
     tests/test_plugin_registry.cpp
     tests/test_capability_registry.cpp
     tests/test_plugin_event_queue.cpp
+    tests/test_fs_capability.cpp
     tests/test_client_presence.cpp
     tests/test_store_capability.cpp
     tests/test_obs_capability.cpp
@@ -159,6 +161,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/obs_capability.cpp
         src/midi_capability.cpp
         src/http_capability.cpp
+        src/fs_capability.cpp
         src/lan_addresses.cpp
         src/bridge_http.cpp
         src/bridge_routes.cpp
