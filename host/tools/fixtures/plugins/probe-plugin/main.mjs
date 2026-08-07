@@ -52,6 +52,49 @@ export function activate(ctx) {
   window.__probeCloseListener = async () => {
     await ctx.capability("midi").close({ ref: window.__probeCaps.ref });
   };
+  // --- Phase 5 capabilities. Additive: the phase 4 hooks above are what
+  // probe_capabilities.py measures and must keep behaving identically.
+  //
+  // ctx.local is read here rather than in the probe because the probe can only
+  // see what the plugin was given -- reading location.hostname from the page
+  // would measure the browser, not the context.
+  window.__probe5 = { local: ctx.local, udp: [], tcp: [], fs: [], proc: [],
+                      errors: [], refs: {} };
+  window.__probe5Udp = async () => {
+    const p5 = window.__probe5;
+    const { ref } = await ctx.capability("udp").listen({ port: 5568 },
+                                                       (d) => p5.udp.push(d));
+    p5.refs.udp = ref;
+  };
+  window.__probe5UdpBad = async () => {
+    try { await ctx.capability("udp").send({ host: "h", port: 1, data: "not a list" }); }
+    catch (e) { window.__probe5.errors.push(String(e.message || e)); }
+  };
+  window.__probe5UdpClose = async () => {
+    await ctx.capability("udp").close({ ref: window.__probe5.refs.udp });
+  };
+  window.__probe5Tcp = async () => {
+    const p5 = window.__probe5;
+    const { ref } = await ctx.capability("tcp").connect({ host: "127.0.0.1", port: 7000 },
+                                                        (d) => p5.tcp.push(d));
+    p5.refs.tcp = ref;
+  };
+  window.__probe5FsList = async () => {
+    window.__probe5.list = await ctx.capability("fs").list({ path: "/tmp" });
+  };
+  window.__probe5FsRead = async () => {
+    const p5 = window.__probe5;
+    // The call resolving with no data is half the point: a chunked read answers
+    // on the ref, so anything in the return value would be the wrong shape.
+    p5.readReturn = await ctx.capability("fs").read({ path: "/tmp/x" },
+                                                    (d) => p5.fs.push(d));
+  };
+  window.__probe5Spawn = async () => {
+    const p5 = window.__probe5;
+    const { ref } = await ctx.capability("process").spawn({ program: "echo", args: ["hi"] },
+                                                          (d) => p5.proc.push(d));
+    p5.refs.proc = ref;
+  };
   // Registered, so the host clears it: if deactivate left it running, the tick
   // count would keep rising after the plugin is off.
   ctx.registerInterval(setInterval(() => { window.__probeTicks++; }, 50));
