@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-05 (sesión 86)
+last_updated: 2026-08-07 (sesión 88)
 ---
 
 # plugin spectra v0 — State
@@ -38,7 +38,11 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
-- Baselines s87: host **1526 assertions en 376 test cases** (era 1521/374 en s86); core **916/246**.
+- Baselines s88: host **1731 assertions en 424 test cases** (era 1526/376 en s87); core **916/246**;
+  UI **220 tests en 29 archivos** (sin cambio: `plugin_api.js` no es importable en Node, ver abajo).
+- **`plugin_api.js` no se puede testear con `node --test`** (s88): importa `/vendor/preact.mjs` y
+  compañía por URL absoluta, que Node resuelve fuera del repo, a la raíz del disco. Lo cubre la
+  sonda CDP, no `node --test`.
 - **Una coma dentro del nombre de un `TEST_CASE` parte el filtro de Catch2** (s86): la lee como
   separador y contesta "No test cases matched" por cada mitad, el mismo falso verde que los tags.
   Escaparla (`spectra-host-tests.exe "a\, b"`) o correr la suite entera y leer el recuento.
@@ -255,10 +259,13 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   (`cab5cf7`…`17b3c52`), sonda 16/16 (12 de 16 caen en negativo) y smoke en vivo 20/20 con dos
   paneles, MIDI real por loopMIDI y receptor HTTP local (ver History s86). **La deuda de s84 queda
   saldada**: los recursos se etiquetan por (cliente, plugin, ref) desde el primer commit de la fase.
-  **Fase 5 AUDITADA s87 y partida en dos** (ver History s87): **5** = `udp`, `tcp`, `fs`, `process`;
-  **5b** = `serial`, separada por no tener base construible (no hay Qt6SerialPort en las obs-deps).
-  Quedan esas dos más **6 ejes declarativos + plugin de referencia + documentación**. Planes
-  just-in-time, uno por fase; el de la fase 5 aún sin escribir, con el spec ya revisado delante.
+  **Fase 5 AUDITADA s87, partida en dos y EJECUTADA s88**: **5** (`udp`, `tcp`, `fs`, `process`) HECHA —
+  plan `docs/superpowers/plans/2026-08-06-spectra-plugins-phase5.md`, 16 tasks, 12 commits
+  (`3e7b9b9`…`8b785a6`), sonda 19/19 (16 de 19 caen en negativo) y smoke en vivo 35/35 con endpoint
+  real por capacidad y dos paneles (ver History s88). **Los cuatro `[PENDIENTE]` del spec quedan
+  cerrados**: `ctx.local`, la política de tasa, qué hace `reload_plugin` con un hijo vivo, y los
+  huérfanos si OBS cae. Quedan **5b** = `serial`, separada por no tener base construible (no hay
+  Qt6SerialPort en las obs-deps), y **6 ejes declarativos + plugin de referencia + documentación**.
   **Dos restricciones que la fase 4 deja escritas para las siguientes** (decididas en su plan, que es
   gitignored, por eso constan aquí): (a) en la **fase 5**, `plugin_capability_needs_loopback`
   (`bridge_routes.cpp:127`) pasa a ser **lo único** entre la LAN y escribir ficheros o lanzar procesos
@@ -360,8 +367,8 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
-- [ ] **Mantenimiento de `state.md`: 1078 líneas, objetivo 300** (s87). Todo agosto (s78-s87) sigue en
-  History sin archivar; julio ya está en `.archive/state-history-2026-07.md`. Mover s78-s84 a
+- [ ] **Mantenimiento de `state.md`: 1134 líneas, objetivo 300** (s88). Todo agosto (s78-s88) sigue en
+  History sin archivar; julio ya está en `.archive/state-history-2026-07.md`. Mover s78-s85 a
   `.archive/state-history-2026-08.md` cuando estorbe
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
@@ -416,6 +423,55 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-07 — Sesión 88: FASE 5 del sistema de plugins EJECUTADA (16 tasks, 12 commits), sonda 19/19 y smoke en vivo 35/35
+
+Plan `docs/superpowers/plans/2026-08-06-spectra-plugins-phase5.md`, commits `3e7b9b9`…`8b785a6`.
+Capacidades `udp`, `tcp`, `fs`, `process`, más la cola de eventos y `ctx.local`.
+
+- **El gap-hunt del plan, antes de ejecutar nada, encontró 11 huecos.** Los tres que habrían costado
+  una sesión: (a) el aviso de descarte que yo había diseñado como tipo nuevo `plugin_dropped` habría
+  **inundado el Log con un repintado por evento**, porque `onEvent` (`app.js:975`) enruta al host de
+  plugins sólo `plugin_event` y hace `appendLog` con todo lo demás — la inundación que la cola existe
+  para evitar, por la puerta de atrás; (b) la comprobación en negativo de la sonda era **inganable**
+  tal como estaba escrita; (c) `set_broadcast` ponía `MulticastLoopbackOption`, que **no activa
+  broadcast**, así que el caso Art-Net habría fallado en el smoke. Los otros ocho: la regla `busy`
+  bloqueaba sACN, doble evento `closed` en TCP al resetear, `fs.read` de 4 MB como trama única de
+  ~16 MB en el hilo Qt, `still_wanted` truncando el fichero en silencio al trocear, job de `fs`
+  sobreviviendo a la capacidad al descargar el módulo, latch del flag de flush por orden de operandos,
+  mutex sostenido mientras se mata un hijo, y `bytes_from_json` copiado cuatro veces.
+- **La tasa de `plugin_event` está gobernada**: cola acotada por (cliente, ref) drenada en un tick de
+  20 ms, un invoke por ráfaga y **una escritura y un flush por cliente y tick**. Descartar es último
+  recurso, cae el más viejo y se le dice al plugin cuántos perdió. Medido en vivo: **500 datagramas de
+  golpe, 256 entregados y 244 descartados y reportados**, con el panel contestando durante la ráfaga.
+- **El smoke en vivo encontró un hueco del producto que el plan no tenía**: un `plugin_call` demasiado
+  grande **no se podía contestar legiblemente**. El buffer del bridge salta a mitad de la subida, el
+  host escribe 413 y cierra mientras el navegador aún envía, y `fetch` reporta conexión rota sin llegar
+  a leer el estado. El `400 bad request` → `413 too_large` de la task 1 es correcto y no suficiente: el
+  error con nombre lo da ahora el panel, midiendo el cuerpo antes de enviarlo. **`fs.write` topa cerca
+  de 250 KB de bytes reales** (un byte cuesta ~4 caracteres como entero JSON).
+- **Bloqueo real y pequeño**: el test node de `ctx.local` que el plan pedía no puede existir —
+  `plugin_api.js` no es importable fuera del navegador. Lo cubre la sonda, comprobación 1.
+- **La comprobación en negativo salió mejor de lo previsto y destapó una trampa mía.** El plan
+  predecía que sólo 2 de 19 podían fallar contra el código viejo (razonando que `ctx.capability` es un
+  Proxy genérico); cayeron **16**, porque con el `dev_server` viejo las llamadas se rechazan de verdad.
+  Y enseñó una comprobación que pasaba en vacío: "el ref es distinto del primero" es cierto también
+  cuando no se acuñó ninguno. Ahora afirma el ref exacto. También: retroceder `host/tools/fixtures`
+  **es la trampa de s81** — el fixture es instrumento de la sonda, no producto.
+- **Lo que sólo se ve en vivo, y se vio** (35/35): un datagrama real entrando y saliendo por sockets
+  reales; `busy` al segundo bind unicast y multicast compartido; TCP contra un servidor local con los
+  bytes afirmados **en el lado lejano**; un puerto cerrado dando `closed` con motivo; ficheros escritos
+  y releídos byte a byte, incluido uno de 200 KB que llega en 4 trozos numerados sin hueco y
+  **reensambla exacto**; `too_large` a los 5 MB; `cmd /c echo` con su vida entera y un programa
+  inexistente que aun así reporta salida; **un hijo `cmd /c pause` vivo y muerto al desactivar el
+  plugin**; la puerta de loopback (`udp` 200, `fs` y `process` 403 desde la LAN); y **dos paneles**, con
+  el de LAN sabiendo que no está en cabina y sin oír los datagramas del dock.
+- **Límite honesto anotado en el smoke**: el camino de la gracia de presencia comparte el mismo
+  `release` que desactivar, pero **no se ejercita por separado** — el dock no se puede cerrar desde CDP
+  y `process` es solo-cabina, así que el panel de LAN no puede lanzar nada.
+- **Nota de cierre**: OBS cerrado limpio, plugin de prueba archivado en
+  `.archive/deploy-backups/2026-08-07-plugins-phase5/` junto a los archivos que sustituyó el despliegue,
+  `enabled_plugins` en `[]`.
 
 ### 2026-08-06 — Sesión 87: auditoría de la fase 5 del sistema de plugins (10 huecos), spec revisado, y un crash vivo arreglado
 
