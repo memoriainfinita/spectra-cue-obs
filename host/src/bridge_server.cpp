@@ -98,6 +98,14 @@ bool BridgeServer::start(std::uint16_t desired_port) {
     });
     presence_timer_->start(5000);   // resolution, not deadline: the grace is 15 s
 
+    // Batching timer for plugin events. Single-shot and armed on demand: an
+    // idle panel must not cost a wakeup every 20 ms for the life of the session.
+    plugin_flush_timer_ = new QTimer(this);
+    plugin_flush_timer_->setSingleShot(true);
+    plugin_flush_timer_->setInterval(kPluginFlushMs);
+    QObject::connect(plugin_flush_timer_, &QTimer::timeout, this,
+                     &BridgeServer::flush_plugin_events);
+
     // EventBus fires on the engine thread (events.h:61-64): hop to the Qt
     // thread before touching any socket. Queued invoke on `this` does that.
     bus_subscription_ = bus_.subscribe([this](const spectra::Event& e) {
@@ -539,12 +547,37 @@ void BridgeServer::write_frame(const std::string& frame) {
 }
 
 void BridgeServer::push_plugin_event(const std::string& client_id, const nlohmann::json& payload) {
-    // Any thread in, Qt thread out. Queued invoke on `this` is the same hop the
-    // EventBus subscription already uses (see start()).
-    QMetaObject::invokeMethod(this, [this, client_id, payload] {
-        if (client_id.empty()) return;
-        write_to(client_id, sse_frame_json(dump_for_wire(payload), next_event_id_++));
+    if (client_id.empty()) return;
+    plugin_events_.push(client_id, payload);
+    // One hop per burst, not per event. exchange() means a thousand datagrams
+    // arriving inside a single tick post exactly one invoke between them.
+    if (plugin_flush_armed_.exchange(true)) return;
+    QMetaObject::invokeMethod(this, [this] {
+        if (plugin_flush_timer_) plugin_flush_timer_->start();
+        else flush_plugin_events();
     }, Qt::QueuedConnection);
+}
+
+// Qt thread only: called by the flush timer.
+void BridgeServer::flush_plugin_events() {
+    plugin_flush_armed_.store(false);
+    for (const auto& batch : plugin_events_.drain()) {
+        std::string frames;
+        for (const auto& ev : batch.events)
+            frames += sse_frame_json(dump_for_wire(ev), next_event_id_++);
+        // One write and one flush for the whole batch: the per-event pair was
+        // the cost that made a high-rate listener expensive on this thread.
+        write_to(batch.client, frames);
+    }
+    // Anything that arrived while draining rearms us; without this a burst that
+    // straddles the tick would sit until the next push woke the timer.
+    //
+    // The timer is checked BEFORE the exchange on purpose: with the operands the
+    // other way round, a null timer would leave the flag latched at true and
+    // every later push would short-circuit, so nothing would ever be delivered
+    // again.
+    if (plugin_flush_timer_ && !plugin_events_.empty() && !plugin_flush_armed_.exchange(true))
+        plugin_flush_timer_->start();
 }
 
 // An id nobody is listening on consumes an event id and writes nothing: the

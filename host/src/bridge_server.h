@@ -10,7 +10,9 @@
 #include <spectra_host/client_presence.h>
 #include <spectra_host/lan_addresses.h>
 #include <spectra_host/obs_backend.h>
+#include <spectra_host/plugin_event_queue.h>
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -95,6 +97,8 @@ private:
     void broadcast_json(const std::string& data);
     void write_to(const std::string& client_id, const std::string& frame);
     std::string client_id_of(QTcpSocket* sock) const;
+    // Drains the plugin event queue into one write per client. Qt thread only.
+    void flush_plugin_events();
 
     spectra::EngineThread& engine_;
     spectra::EventBus& bus_;
@@ -130,6 +134,13 @@ private:
     QTimer* presence_timer_{nullptr};
     QElapsedTimer uptime_;   // monotonic; a wall-clock jump would reap clients early
     ProgressThrottle throttle_;
+    // Plugin events are batched: see plugin_event_queue.h for why. The timer is
+    // single-shot and rearmed only while there is something waiting, so an idle
+    // panel costs no wakeups at all.
+    static constexpr int kPluginFlushMs = 20;
+    PluginEventQueue plugin_events_;
+    QTimer* plugin_flush_timer_{nullptr};
+    std::atomic<bool> plugin_flush_armed_{false};
     std::uint64_t next_event_id_{0};
     std::uint64_t bus_subscription_{0};
 };
