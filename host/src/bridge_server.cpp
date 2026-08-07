@@ -136,7 +136,16 @@ void BridgeServer::on_ready_read(QTcpSocket* sock) {
                                                static_cast<std::size_t>(chunk.size())));
     using S = HttpRequestBuffer::Status;
     if (st == S::need_more) return;
-    if (st == S::too_large || st == S::bad) {
+    if (st == S::too_large) {
+        // 400 "bad request" told a plugin its fs.write was malformed when it was
+        // merely over the 1 MB buffer ceiling (bridge_http.h). postCmd parses the
+        // body whatever the status, so the panel now sees a capability error.
+        sock->write(QByteArray::fromStdString(
+            http_response(413, "application/json", "{\"ok\":false,\"error\":\"too_large\"}")));
+        sock->disconnectFromHost();
+        return;
+    }
+    if (st == S::bad) {
         sock->write(QByteArray::fromStdString(
             http_response(400, "application/json", "{\"ok\":false,\"error\":\"bad request\"}")));
         sock->disconnectFromHost();

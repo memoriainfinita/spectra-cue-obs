@@ -119,3 +119,31 @@ TEST_CASE("release fans out to every capability with wildcards") {
     REQUIRE(ra->released[1] == std::make_pair(std::string(""), std::string("probe-plugin")));
     REQUIRE(reg.names() == std::vector<std::string>{"one", "two"});
 }
+
+TEST_CASE("the shared error vocabulary is one set of spellings and not per capability") {
+    // Four capabilities could each invent "busy"/"BUSY"/"in_use". A plugin
+    // switching on the string needs one spelling, decided once.
+    REQUIRE(std::string(kErrBusy) == "busy");
+    REQUIRE(std::string(kErrNotFound) == "not_found");
+    REQUIRE(std::string(kErrDenied) == "denied");
+    REQUIRE(std::string(kErrTimeout) == "timeout");
+    REQUIRE(std::string(kErrTooLarge) == "too_large");
+    REQUIRE(std::string(kErrClosed) == "closed");
+}
+
+TEST_CASE("bytes cross as integers and anything outside a byte is refused") {
+    // Masking 300 down to 44 would put a wrong byte on a wire the plugin
+    // believes it controls; naming it is the only honest answer.
+    std::vector<unsigned char> out;
+    REQUIRE(bytes_from_json(nlohmann::json::array({0, 65, 255}), out));
+    REQUIRE(out == std::vector<unsigned char>{0, 65, 255});
+
+    REQUIRE_FALSE(bytes_from_json(nlohmann::json::array({256}), out));
+    REQUIRE_FALSE(bytes_from_json(nlohmann::json::array({-1}), out));
+    REQUIRE_FALSE(bytes_from_json(nlohmann::json::array({"a"}), out));
+    REQUIRE_FALSE(bytes_from_json(nlohmann::json("not an array"), out));
+
+    const unsigned char raw[] = {1, 2, 250};
+    REQUIRE(bytes_to_json(raw, 3) == nlohmann::json::array({1, 2, 250}));
+    REQUIRE(bytes_to_json(raw, 0) == nlohmann::json::array());
+}
