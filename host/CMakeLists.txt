@@ -28,6 +28,7 @@ add_executable(spectra-host-tests
     src/http_capability.cpp
     src/fs_capability.cpp
     src/udp_capability.cpp
+    src/tcp_capability.cpp
     src/lan_addresses.cpp
     src/audio_params.cpp
     src/audio_cue.cpp
@@ -96,6 +97,7 @@ add_executable(spectra-host-tests
     tests/test_plugin_event_queue.cpp
     tests/test_fs_capability.cpp
     tests/test_udp_capability.cpp
+    tests/test_tcp_capability.cpp
     tests/test_client_presence.cpp
     tests/test_store_capability.cpp
     tests/test_obs_capability.cpp
@@ -133,6 +135,8 @@ if(BUILD_SPECTRA_PLUGIN)
         src/real_http_sender.cpp
         src/real_udp_socket.cpp
         src/real_udp_socket.h            # Q_OBJECT: needs AUTOMOC
+        src/real_tcp_connection.cpp
+        src/real_tcp_connection.h        # Q_OBJECT: needs AUTOMOC
         third_party/rtmidi/RtMidi.cpp
         src/channel_pool.cpp
         src/audio_params.cpp
@@ -167,6 +171,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/http_capability.cpp
         src/fs_capability.cpp
         src/udp_capability.cpp
+        src/tcp_capability.cpp
         src/lan_addresses.cpp
         src/bridge_http.cpp
         src/bridge_routes.cpp
