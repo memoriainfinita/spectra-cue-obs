@@ -38,6 +38,9 @@
 #include "real_udp_socket.h"
 #include <spectra_host/tcp_capability.h>
 #include "real_tcp_connection.h"
+#include <spectra_host/fs_capability.h>
+#include <spectra_host/process_capability.h>
+#include "real_child_process.h"
 #include "bridge_server.h"   // self-includes core first, then Qt
 
 // OBS + Qt afterwards (Qt now activates its emit/signals keyword macros).
@@ -46,6 +49,8 @@
 #include <plugin-support.h>
 #include <util/platform.h>
 
+#include <QRunnable>
+#include <QThreadPool>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -83,6 +88,19 @@ spectra::host::MidiCapability* g_midi_cap = nullptr;
 // themselves, so the registry's capabilities can outlive any single one.
 spectra::host::RealUdpSocketFactory g_udp_factory;
 spectra::host::RealTcpConnectionFactory g_tcp_factory;
+spectra::host::RealChildProcessFactory g_process_factory;
+
+// QThreadPool takes a QRunnable, not a std::function.
+class FunctionRunnable : public QRunnable {
+public:
+    explicit FunctionRunnable(std::function<void()> fn) : fn_(std::move(fn)) {
+        setAutoDelete(true);
+    }
+    void run() override { fn_(); }
+
+private:
+    std::function<void()> fn_;
+};
 std::unique_ptr<spectra::host::RealTriggerInput> g_triggers;
 std::unique_ptr<spectra::host::EventLogger> g_logger;
 obs_hotkey_id g_go_hotkey = OBS_INVALID_HOTKEY_ID;
@@ -299,6 +317,14 @@ void obs_module_post_load(void) {
         caps.add("http", std::make_unique<spectra::host::HttpCapability>(g_http.get(), sink));
         caps.add("udp", std::make_unique<spectra::host::UdpCapability>(&g_udp_factory, sink));
         caps.add("tcp", std::make_unique<spectra::host::TcpCapability>(&g_tcp_factory, sink));
+        // Blocking work goes to the global pool, never to the thread that just
+        // took the HTTP request: capability dispatch runs on the Qt thread.
+        auto async = [](std::function<void()> job) {
+            QThreadPool::globalInstance()->start(new FunctionRunnable(std::move(job)));
+        };
+        caps.add("fs", std::make_unique<spectra::host::FsCapability>(async, sink));
+        caps.add("process",
+                 std::make_unique<spectra::host::ProcessCapability>(&g_process_factory, sink));
     }
     g_bridge->set_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
@@ -395,6 +421,10 @@ void obs_module_unload(void) {
         g_triggers->set_raw_midi_tap(nullptr);
         g_triggers->stop();                      // stop posting triggers before the engine joins
     }
+    // An fs job still on the pool holds a pointer to a capability the registry
+    // is about to destroy. The capability's destructor drops its flights so a
+    // racing job delivers nothing; this makes the race not happen at all.
+    QThreadPool::globalInstance()->waitForDone();
     if (g_bridge) g_bridge->shutdown();          // sockets + bus subscription down
     if (g_logger) g_logger->shutdown();          // logger bus subscription down too
     g_feedback.reset();                          // unsubscribe from the bus before the engine joins
