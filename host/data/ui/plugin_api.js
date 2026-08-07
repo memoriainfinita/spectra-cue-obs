@@ -19,7 +19,7 @@ export function setStrings(s) { S = s; }
 export const VIEW_SLOTS = ["sidebar", "bottom", "settings"];
 
 export function createContext(pluginId, deps) {
-  const { registry, postCmd, getState, notice, onError } = deps;
+  const { registry, postCmd, getState, notice, onError, local } = deps;
   const intervals = [];
   const domEvents = [];
   let eventSeq = 0;
@@ -61,6 +61,13 @@ export function createContext(pluginId, deps) {
 
   const ctx = {
     id: pluginId,
+
+    // True when the panel is served from the booth machine. fs and process are
+    // loopback-only at the bridge, so from a tablet those calls answer "local
+    // only" -- a plugin that checks this can degrade on purpose instead of
+    // learning where it is by failing. Deliberately NOT the list of capability
+    // names: what exists is a question the manifest answers later.
+    local: local === true,
 
     // --- Contributions: all reverted by dispose() ---
     addCommand({ id, label, run }) {

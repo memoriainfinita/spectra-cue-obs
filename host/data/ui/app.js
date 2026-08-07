@@ -47,8 +47,14 @@ const pluginRegistry = createRegistry();
 // has to remember to clear it, and there is no persisted mark left behind if
 // the panel dies before it could.
 const SAFE_MODE = new URLSearchParams(location.search).has("safe");
+// The port is only editable from the local dock (the host gates the change to
+// loopback); LAN clients get a read-only list. Declared here rather than beside
+// its other use because createPluginHost below reads it at module evaluation,
+// and a const read before its declaration is a ReferenceError, not undefined.
+const IS_LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
 const pluginHost = createPluginHost({
   safeMode: SAFE_MODE,
+  local: IS_LOCAL,
   registry: pluginRegistry,
   postCmd,
   getState: () => store.getState(),
@@ -71,9 +77,6 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   waveformEnvMode: false, waveformEnvLane: "volume", envLive: null };
 // Injected by the bridge into index.html; the LAN URLs the panel is reachable at.
 const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URLS : [];
-// The port is only editable from the local dock (the host gates the change to
-// loopback); LAN clients get a read-only list.
-const IS_LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setSettingsOpen(v) {
