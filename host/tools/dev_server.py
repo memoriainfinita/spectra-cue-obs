@@ -92,7 +92,8 @@ def _plugin_call(cmd):
     # could never be closed.
     if not client or not plugin:
         return {"ok": False, "error": "bad_call"}
-    if capability not in ("store", "obs", "midi", "http"):
+    if capability not in ("store", "obs", "midi", "http",
+                          "udp", "tcp", "fs", "process"):
         return {"ok": False, "error": "unknown_capability"}
     if method == "close":
         if not ref:
@@ -162,6 +163,98 @@ def _plugin_call(cmd):
                             "error": ""})
         threading.Thread(target=reply, daemon=True).start()
         return {"ok": True, "result": None}
+
+    # Faked, not implemented: the probe measures the panel half -- that a ref is
+    # minted before the call, that events reach the handler that opened them and
+    # that close unregisters it. Real sockets and real processes are the live
+    # smoke's job, and a probe that opened them would be testing the OS.
+    if capability == "udp":
+        if method == "send":
+            if not isinstance(args.get("data"), list):
+                return {"ok": False, "error": "bad_args"}
+            return {"ok": True, "result": None}
+        if method == "listen":
+            port = args.get("port")
+            if not ref or not isinstance(port, int):
+                return {"ok": False, "error": "bad_args"}
+            # One datagram back, so the probe can assert the handler ran with
+            # the bytes it was given rather than merely that no error came out.
+            def datagram():
+                time.sleep(0.05)
+                with LOCK:
+                    _cap_event(client, plugin, "udp", ref,
+                               {"host": "127.0.0.1", "port": 55555, "data": [1, 2, 3]})
+            threading.Thread(target=datagram, daemon=True).start()
+            return {"ok": True, "result": {"port": port}}
+        if method in ("join", "leave"):
+            return {"ok": True, "result": None}
+        return {"ok": False, "error": "unknown_method"}
+
+    if capability == "tcp":
+        if method == "connect":
+            if not ref:
+                return {"ok": False, "error": "bad_args"}
+            def stream():
+                time.sleep(0.05)
+                with LOCK:
+                    _cap_event(client, plugin, "tcp", ref, {"event": "connected"})
+                    _cap_event(client, plugin, "tcp", ref,
+                               {"event": "data", "data": [79, 75]})
+            threading.Thread(target=stream, daemon=True).start()
+            return {"ok": True, "result": None}
+        if method == "write":
+            if not isinstance(args.get("data"), list):
+                return {"ok": False, "error": "bad_args"}
+            return {"ok": True, "result": None}
+        return {"ok": False, "error": "unknown_method"}
+
+    if capability == "fs":
+        if method == "list":
+            return {"ok": True,
+                    "result": {"entries": [{"name": "a.txt", "dir": False, "size": 2}]}}
+        if method == "read":
+            if not ref:
+                return {"ok": False, "error": "bad_args"}
+            def chunks():
+                time.sleep(0.05)
+                with LOCK:
+                    _cap_event(client, plugin, "fs", ref,
+                               {"path": args.get("path", ""), "seq": 0, "data": [104, 105]})
+                    _cap_event(client, plugin, "fs", ref,
+                               {"path": args.get("path", ""), "eof": True, "total": 2})
+            threading.Thread(target=chunks, daemon=True).start()
+            return {"ok": True, "result": None}
+        if method == "write":
+            data = args.get("data")
+            if not ref or not isinstance(data, list):
+                return {"ok": False, "error": "bad_args"}
+            def written():
+                time.sleep(0.05)
+                with LOCK:
+                    _cap_event(client, plugin, "fs", ref,
+                               {"path": args.get("path", ""), "written": len(data)})
+            threading.Thread(target=written, daemon=True).start()
+            return {"ok": True, "result": None}
+        return {"ok": False, "error": "unknown_method"}
+
+    if capability == "process":
+        if method == "spawn":
+            if not ref or not isinstance(args.get("program"), str) or not args.get("program"):
+                return {"ok": False, "error": "bad_args"}
+            def life():
+                time.sleep(0.05)
+                with LOCK:
+                    _cap_event(client, plugin, "process", ref,
+                               {"event": "started", "pid": 4242})
+                    _cap_event(client, plugin, "process", ref,
+                               {"event": "stdout", "data": [104, 105]})
+                    _cap_event(client, plugin, "process", ref,
+                               {"event": "exited", "code": 0})
+            threading.Thread(target=life, daemon=True).start()
+            return {"ok": True, "result": None}
+        if method in ("write", "kill"):
+            return {"ok": True, "result": None}
+        return {"ok": False, "error": "unknown_method"}
 
     return {"ok": False, "error": "unknown_capability"}
 # Cue ids the SSE ticker drives with cue_progress. Defaults to the historical
