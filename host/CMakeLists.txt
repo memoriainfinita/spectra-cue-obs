@@ -20,6 +20,7 @@ add_executable(spectra-host-tests
     src/plugin_manifest.cpp
     src/plugin_registry.cpp
     src/capability_registry.cpp
+    src/plugin_event_queue.cpp
     src/client_presence.cpp
     src/store_capability.cpp
     src/obs_capability.cpp
@@ -90,6 +91,7 @@ add_executable(spectra-host-tests
     tests/test_plugin_manifest.cpp
     tests/test_plugin_registry.cpp
     tests/test_capability_registry.cpp
+    tests/test_plugin_event_queue.cpp
     tests/test_client_presence.cpp
     tests/test_store_capability.cpp
     tests/test_obs_capability.cpp
@@ -151,6 +153,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/plugin_manifest.cpp
         src/plugin_registry.cpp
         src/capability_registry.cpp
+        src/plugin_event_queue.cpp
         src/client_presence.cpp
         src/store_capability.cpp
         src/obs_capability.cpp
