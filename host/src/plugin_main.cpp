@@ -40,6 +40,7 @@
 #include "real_tcp_connection.h"
 #include <spectra_host/fs_capability.h>
 #include <spectra_host/process_capability.h>
+#include <spectra_host/declare_capability.h>
 #include <spectra_host/serial_capability.h>
 #include "real_child_process.h"
 #include "real_serial_port.h"
@@ -92,6 +93,10 @@ spectra::host::RealUdpSocketFactory g_udp_factory;
 spectra::host::RealTcpConnectionFactory g_tcp_factory;
 spectra::host::RealChildProcessFactory g_process_factory;
 spectra::host::RealSerialPortFactory g_serial_factory;
+// Bindings plugins declared. Read on the engine thread (dispatch_trigger,
+// FeedbackDriver) and mutated only through posts from the Qt thread, so it needs
+// no lock. Outlives every panel: that is what a declaration is for.
+spectra::host::DeclarationTable g_declarations;
 
 // QThreadPool takes a QRunnable, not a std::function.
 class FunctionRunnable : public QRunnable {
@@ -214,6 +219,7 @@ void obs_module_post_load(void) {
     // Feedback: subscribe to the bus; relevant events post a reevaluate to the
     // engine thread and light control-surface LEDs via the MIDI sender.
     g_feedback = std::make_unique<spectra::host::FeedbackDriver>(*g_engine, g_bus, *g_midi);
+    g_feedback->set_declarations(&g_declarations);
     g_buses->set_poster([](std::function<void(Engine&)> fn) {
         if (g_engine) g_engine->post(std::move(fn));
     });
@@ -275,8 +281,12 @@ void obs_module_post_load(void) {
         char* pdir = obs_module_config_path("plugins");
         std::filesystem::path root = pdir ? pdir : "";
         if (pdir) bfree(pdir);
-        return spectra::host::plugins_json(
-            spectra::host::scan_plugins(root, g_settings.enabled_plugins, PLUGIN_VERSION));
+        // The registry is built further down, after this lambda is installed --
+        // which is fine, because the lambda runs per request, long after.
+        std::vector<std::string> known;
+        if (g_bridge) known = g_bridge->capabilities().names();
+        return spectra::host::plugins_json(spectra::host::scan_plugins(
+            root, g_settings.enabled_plugins, PLUGIN_VERSION, known));
     });
     g_bridge->set_plugin_enabler([](const std::string& cmd, const std::string& id) -> bool {
         if (id.empty() || g_settings_path.empty()) return false;
@@ -332,6 +342,13 @@ void obs_module_post_load(void) {
         // marshal its reader thread's events back with a queued invokeMethod.
         caps.add("serial",
                  std::make_unique<spectra::host::SerialCapability>(&g_serial_factory, sink));
+        // Not given the sink: a declaration produces no events. It is given the
+        // engine post instead, because the table it writes is read on that
+        // thread and validation must not follow it there.
+        caps.add("declare", std::make_unique<spectra::host::DeclareCapability>(
+                                &g_declarations, [](std::function<void()> fn) {
+                                    if (g_engine) g_engine->post([fn](spectra::Engine&) { fn(); });
+                                }));
     }
     g_bridge->set_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
@@ -359,7 +376,9 @@ void obs_module_post_load(void) {
     g_triggers->set_handler([](const spectra::host::InboundMessage& m) {
         if (!g_engine) return;
         g_engine->post([m](spectra::Engine& e) {
-            spectra::host::BridgeContext ctx{e, g_buses.get(), &g_session, g_osc.get()};
+            spectra::host::BridgeContext ctx{e,           g_buses.get(), &g_session,
+                                             g_osc.get(), nullptr,       nullptr,
+                                             &g_declarations};
             spectra::host::dispatch_trigger(ctx, m);
         });
     });
