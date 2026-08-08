@@ -2,8 +2,59 @@
 #include <spectra_host/serial_capability.h>
 
 #include <algorithm>
+#include <cctype>
+#include <initializer_list>
 
 namespace spectra::host {
+namespace {
+
+// Normalises as it validates: COM3 and com3 are one device to Windows, so
+// leaving the case alone would put two rows in the table for one port and the
+// exclusivity check would wave the second one through.
+//
+// The \\.\ namespace the real implementation prefixes also names physical
+// drives and pipes, and "serial" is not a licence to reach them by accident.
+bool valid_com_path(const std::string& in, std::string& out) {
+    if (in.size() < 4) return false;
+    std::string p = in;
+    for (auto& ch : p) ch = static_cast<char>(::toupper(static_cast<unsigned char>(ch)));
+    if (p.compare(0, 3, "COM") != 0) return false;
+    if (!std::all_of(p.begin() + 3, p.end(),
+                     [](unsigned char ch) { return ch >= '0' && ch <= '9'; }))
+        return false;
+    out = p;
+    return true;
+}
+
+bool read_int(const nlohmann::json& args, const char* key, int& out) {
+    if (!args.contains(key)) return true;
+    if (!args[key].is_number_integer()) return false;
+    out = args[key].get<int>();
+    return true;
+}
+
+bool read_enum(const nlohmann::json& args, const char* key,
+               std::initializer_list<const char*> allowed, std::string& out) {
+    if (!args.contains(key)) return true;
+    if (!args[key].is_string()) return false;
+    const std::string v = args[key].get<std::string>();
+    if (std::none_of(allowed.begin(), allowed.end(),
+                     [&](const char* a) { return v == a; }))
+        return false;
+    out = v;
+    return true;
+}
+
+const char* kind_name(SerialEvent::Kind k) {
+    switch (k) {
+        case SerialEvent::Kind::open: return "open";
+        case SerialEvent::Kind::data: return "data";
+        case SerialEvent::Kind::closed: return "closed";
+    }
+    return "closed";
+}
+
+}  // namespace
 
 CapabilityResult SerialCapability::call(const CapabilityCall& c) {
     if (c.method == "list") return do_list(c);
@@ -21,8 +72,89 @@ CapabilityResult SerialCapability::do_list(const CapabilityCall&) {
     return CapabilityResult::good(nlohmann::json{{"ports", std::move(arr)}});
 }
 
-CapabilityResult SerialCapability::do_open(const CapabilityCall&) {
-    return CapabilityResult::bad(kErrUnknownMethod);   // Task 2
+CapabilityResult SerialCapability::do_open(const CapabilityCall& c) {
+    if (c.ref.empty()) return CapabilityResult::bad(kErrBadArgs);
+    if (!c.args.contains("path") || !c.args["path"].is_string())
+        return CapabilityResult::bad(kErrBadArgs);
+    std::string path;
+    if (!valid_com_path(c.args["path"].get<std::string>(), path))
+        return CapabilityResult::bad(kErrBadArgs);
+
+    SerialConfig cfg;
+    if (!read_int(c.args, "baud", cfg.baud) || cfg.baud <= 0)
+        return CapabilityResult::bad(kErrBadArgs);
+    if (!read_int(c.args, "data_bits", cfg.data_bits) || cfg.data_bits < 5 ||
+        cfg.data_bits > 8)
+        return CapabilityResult::bad(kErrBadArgs);
+    if (!read_int(c.args, "stop_bits", cfg.stop_bits) ||
+        (cfg.stop_bits != 1 && cfg.stop_bits != 2))
+        return CapabilityResult::bad(kErrBadArgs);
+    if (!read_enum(c.args, "parity", {"none", "even", "odd"}, cfg.parity))
+        return CapabilityResult::bad(kErrBadArgs);
+    if (!read_enum(c.args, "flow", {"none", "hardware", "software"}, cfg.flow))
+        return CapabilityResult::bad(kErrBadArgs);
+
+    auto port = std::make_unique<Port>();
+    port->client = c.client;
+    port->plugin = c.plugin;
+    port->ref = c.ref;
+    port->path = path;
+    port->port = factory_->create();
+    if (!port->port) return CapabilityResult::bad(kErrDenied);
+
+    // Captured by value: the handler must stay valid even if the Port is
+    // destroyed between the device firing and this running, and the lookup below
+    // is what stops a departed panel being written to.
+    const std::string client = c.client;
+    const std::string plugin = c.plugin;
+    const std::string ref = c.ref;
+    port->port->on_event([this, client, plugin, ref](const SerialEvent& e) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            auto it = std::find_if(ports_.begin(), ports_.end(),
+                                   [&](const std::unique_ptr<Port>& x) {
+                                       return x->client == client && x->plugin == plugin &&
+                                              x->ref == ref;
+                                   });
+            if (it == ports_.end()) return;   // owner departed; nothing to tell
+            if (e.kind == SerialEvent::Kind::open) (*it)->opened = true;
+            if (e.kind == SerialEvent::Kind::closed) (*it)->opened = false;
+        }
+        if (!sink_) return;
+        nlohmann::json payload{{"event", kind_name(e.kind)}};
+        if (e.kind == SerialEvent::Kind::data)
+            payload["data"] = bytes_to_json(e.data.data(), e.data.size());
+        if (e.kind == SerialEvent::Kind::closed) payload["error"] = e.error;
+        sink_(client, nlohmann::json{{"type", "plugin_event"},
+                                     {"plugin", plugin},
+                                     {"capability", "serial"},
+                                     {"ref", ref},
+                                     {"payload", std::move(payload)}});
+    });
+
+    SerialPort* raw = port->port.get();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        // Exclusivity is per machine, not per owner: two panels, or two
+        // plugins, asking for one device is the normal case.
+        const bool taken = std::any_of(ports_.begin(), ports_.end(),
+                                       [&](const std::unique_ptr<Port>& x) {
+                                           return x->path == path;
+                                       });
+        if (taken) return CapabilityResult::bad(kErrBusy);
+        const bool dup = std::any_of(ports_.begin(), ports_.end(),
+                                     [&](const std::unique_ptr<Port>& x) {
+                                         return x->client == c.client &&
+                                                x->plugin == c.plugin && x->ref == c.ref;
+                                     });
+        if (dup) return CapabilityResult::bad(kErrBadArgs);
+        ports_.push_back(std::move(port));
+    }
+    // After registration, for the same reason TcpCapability::do_connect does it:
+    // a port that fails instantly would otherwise fire into a table that does not
+    // know it yet.
+    raw->open(path, cfg);
+    return CapabilityResult::good();
 }
 
 CapabilityResult SerialCapability::do_write(const CapabilityCall&) {
