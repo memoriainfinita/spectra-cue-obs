@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-08 (sesión 89)
+last_updated: 2026-08-08 (sesión 90)
 ---
 
 # plugin spectra v0 — State
@@ -38,8 +38,11 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
-- Baselines s89: host **1818 assertions en 447 test cases** (era 1731/424 en s88); core **916/246**;
+- Baselines s90: host **2228 assertions en 480 test cases** (era 1818/447 en s89); core **916/246**;
   UI **220 tests en 29 archivos** (sin cambio: `plugin_api.js` no es importable en Node, ver abajo).
+- **Plugin de referencia (s90)**: `cd examples/shot-log` + `node --test *.test.mjs`, **6 tests en 1
+  archivo**. Suite propia, fuera de `host/data/ui`: `main.mjs` recibe `ctx` e importa por URL absoluta,
+  así que la lógica testeable vive en un `.mjs` hermano sin imports.
 - **`plugin_api.js` no se puede testear con `node --test`** (s88): importa `/vendor/preact.mjs` y
   compañía por URL absoluta, que Node resuelve fuera del repo, a la raíz del disco. Lo cubre la
   sonda CDP, no `node --test`.
@@ -278,7 +281,16 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   (b) **Un plugin no puede descubrir qué capacidades existen**: `CapabilityRegistry::names()` existe y
   no se expone, a propósito, porque el catálogo no está completo hasta la fase 5 y una lista que crece
   entre versiones invita a consultarla en vez de declarar lo que se necesita. Se decide en la **fase 6**,
-  con el manifiesto delante
+  con el manifiesto delante.
+  **FASE 6 HECHA s90 — EL SISTEMA DE PLUGINS QUEDA COMPLETO.** Ejes declarativos
+  (`declareTrigger` + `declareFeedback`; `declareDestination` descartado, ver History), `capabilities`
+  en el manifiesto, `ctx.store`, plugin de referencia `examples/shot-log/` y documentación reescrita.
+  Plan `docs/superpowers/plans/2026-08-08-spectra-plugins-phase6.md`, 12 tasks, 11 commits
+  (`b80de14`…`c2fab35`), sonda 18/18 con **18 de 18 cayendo en negativo** y smoke en vivo 28/28 con
+  MIDI real por loopMIDI. **Las dos preguntas que la fase 4 dejó abiertas quedan resueltas**: el
+  catálogo se declara en el manifiesto y no se puede consultar en runtime, y `declare` **no** entra en
+  la allow-list de loopback, por consistencia con la edición de triggers del show. **Queda fuera el
+  nivel nativo (ABI), que tiene spec propia sin escribir**
 - [x] **Slice de UX — 7 planes, LOS 7 EJECUTADOS (s78-s81). CERRADO.** Spec único
   `docs/superpowers/specs/2026-08-01-spectra-ux-slice-design.md` (12 secciones, 8 fases). Planes
   just-in-time, uno por fase: **1 teclado y modales HECHO s78** (`docs/superpowers/plans/2026-08-01-spectra-ux-keyboard-modals.md`),
@@ -380,9 +392,19 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   SOL (COM3)`, presente y OK) para `list` y para provocar `busy` al segundo `open`. Comprobar también:
   el `timeout` de escritura con control de flujo, el cierre al desactivar el plugin, y el 403 de LAN
   (`serial` es solo-cabina por la allow-list de `bridge_routes.cpp:127`)
-- [ ] **Mantenimiento de `state.md`: 1134 líneas, objetivo 300** (s88). Todo agosto (s78-s88) sigue en
-  History sin archivar; julio ya está en `.archive/state-history-2026-07.md`. Mover s78-s85 a
+- [ ] **Mantenimiento de `state.md`: ~1270 líneas, objetivo 300** (s90). Todo agosto (s78-s90) sigue
+  en History sin archivar; julio ya está en `.archive/state-history-2026-07.md`. Mover s78-s86 a
   `.archive/state-history-2026-08.md` cuando estorbe
+- [ ] **El feedback declarado no se ha visto salir por un puerto real (s90)**:
+  `RealMidiSender::send_raw` movido por una declaración está construido y sin observar. Es el único
+  hueco de verificación que deja la fase 6. Bloqueado por lo siguiente
+- [ ] **`midi.listen` no entregó nada en el smoke de s90, y puede ser una regresión de la fase 4.**
+  Un plugin que escuchaba con filtro de puerto y **también sin filtro** no recibió ni una nota
+  externa, mientras el MIDI de entrada sí disparaba triggers en la misma sesión (comprobación 4 del
+  smoke). Son caminos distintos: el trigger va por `parse_midi`→`dispatch_trigger`, el listener por el
+  tap crudo → `MidiCapability::on_raw_midi` → `push_plugin_event`. Verificado OK en s86, así que o se
+  rompió después o depende de algo del entorno. Reproducir con el fixture `smoke6` archivado en
+  `.archive/deploy-backups/2026-08-08-plugins-phase6/plugins/smoke6/`
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -436,6 +458,70 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-08 — Sesión 90: FASE 6 EJECUTADA, SISTEMA DE PLUGINS COMPLETO (12 tasks, 11 commits), sonda 18/18 con 18 de 18 en negativo y smoke en vivo 28/28
+
+Spec revisado `docs/superpowers/specs/2026-08-03-spectra-plugin-system-design.md` (701→921 líneas,
+22 marcas `[s90]`), plan `docs/superpowers/plans/2026-08-08-spectra-plugins-phase6.md`,
+commits `b80de14`…`c2fab35`.
+
+- **Auditoría del spec en dos pasadas, 22 huecos.** El más caro de la segunda: "reutiliza
+  `FeedbackBinding`" no funciona. Su `output.destination` es un id de `MidiDestination` que resuelve el
+  mapa que el host sincroniza desde el show, y un feedback declarado direcciona **por nombre de
+  puerto**; ampliar el struct del core habría arrastrado `show_io` y `format_version` por un dato que
+  nunca se persiste. Sin verlo antes, el descubrimiento habría llegado con el esquema del show delante.
+- **`declareDestination` se cayó, y no por alcance.** `sync_osc`/`sync_http`/`sync_midi`
+  (`bridge_commands.cpp:91-101`) **reasignan** el mapa del sender desde el show en cada comando, así
+  que un destino declarado se borra solo; y la fase 4 ya había resuelto el problema real añadiendo
+  `MidiSender::send_raw`. Entró `declareFeedback` en su lugar (decisión del usuario).
+- **El contrato de la fase 4 ya sabía distinguir una declaración de un recurso, leído al revés.**
+  `Capability::release(client, plugin)` documenta que una cadena vacía en un eje significa todos, y los
+  dos únicos llamantes usan ejes opuestos: `release(cid,"")` al expirar un panel, `release("",id)` al
+  desactivar. `DeclareCapability` **ignora el eje de cliente**. Sin mecanismo nuevo.
+- **El tope no se puede cobrar contra la tabla** (apareció escribiendo los tests): `count_for` se lee
+  en el hilo Qt y la tabla se muta en el del motor, así que la cuenta va desfasada exactamente en las
+  llamadas en cola y un plugin que dispare su presupuesto en un turno pasaría entero. La capacidad
+  lleva su propio índice de ids, solo del hilo Qt, que además es lo que `undeclare` necesita para
+  contestar `not_found` sin ida y vuelta.
+- **Que el kind esté en el catálogo no basta.** `command` sin `params.command` renderiza un `cmd`
+  vacío que `dispatch_trigger` descarta en silencio. La validación **le pregunta a
+  `action_to_command`** si ese cuerpo concreto produce algo, y a `midi_message::encode` si el tipo
+  produce bytes, en vez de copiar sus reglas.
+- **`capabilities` en el manifiesto** responde la pregunta que el spec aplazó a esta fase, por el lado
+  de declarar y no el de consultar: un plugin sigue sin poder preguntar qué existe. No es un permiso —
+  el despacho no lo consulta— sino compatibilidad, como `api` y `min_spectra`. Lista vacía de nombres
+  conocidos = comprobación apagada, para no dejar sin cargar toda la máquina a un llamante sin registro.
+- **Cinco defectos del plan corregidos antes de ejecutarlo.** El grave: la comprobación 7 de la sonda
+  confundía dos comportamientos opuestos — el `dispose()` del panel debe **dejar** las declaraciones y
+  `disable_plugin` debe **borrarlas** — y habría fallado contra código correcto o pasado contra código
+  roto según la ruta. Su consecuencia: el `dev_server` no tiene `release`, así que la mitad del borrado
+  medía un sustituto que nunca borra.
+- **La sonda pasaba en vacío y lo vi prediciendo el negativo, no ejecutándolo.** Las tres
+  comprobaciones del punto 9 comparaban un recuento consigo mismo, o sea `0 == 0` contra un árbol sin
+  fase 6: la comprobación que da sentido a la fase habría salido verde. Emparejadas con "había
+  alguna", **caen 18 de 18** (predije 15 antes de blindarlas; el blindaje movió exactamente esas tres).
+- **El smoke en vivo pasó 21/21 sin demostrar nada, y lo rehíce.** Las comprobaciones 4, 5 y 6
+  afirmaban que **la nota salió**, no que el trigger disparara, con el log en 0. Rehechas con estado
+  observable: dos triggers declarados (`pause` en la 60, `resume` en la 62) y el flag leído de
+  `/api/snapshot` **por HTTP directo, sin panel**, que es la única forma honesta de medir la
+  afirmación central. Resultado 28/28, incluida **la declaración disparando con el panel cerrado**
+  (`Page.navigate` a `about:blank`, cero targets Spectra, nota real → `transport_paused: true`) y el
+  contrario: tras `disable_plugin`, la misma nota **no** hace nada.
+- **`/api/cmd` va con token y `/api/plugins` también**: el primer smoke daba `enable_plugin ok:false`
+  porque mi helper solo se lo ponía al segundo.
+- **Dos nombres para un puerto**: winmm lo llama `loopMIDI Port` y RtMidi `loopMIDI Port 1`. Una
+  declaración usa el de RtMidi, que es el que devuelve `/api/midi_ports`.
+- **Límite honesto, y es el único**: el **feedback declarado se declara y se acepta, pero nadie lo ha
+  visto salir por un puerto real**. `RealMidiSender::send_raw` movido por una declaración está
+  construido y sin observar. El instrumento elegido —`midi.listen` del propio plugin sobre el loopback—
+  no entregó nada, **ni una nota externa sin filtro**, mientras el MIDI de entrada sí llegaba al
+  dispatch tres comprobaciones más abajo. Son caminos distintos (`parse_midi` vs. tap crudo →
+  `push_plugin_event`) y el segundo es fase 4: TODO propio.
+- **Baselines**: host **2228 assertions en 480 test cases** (era 1818/447); core **916/246** sin
+  cambio; UI **220 tests en 29 archivos** sin cambio (`plugin_api.js` no es importable en Node);
+  **nuevo: `examples/shot-log` 6 tests en 1 archivo**, con `cd examples/shot-log && node --test *.test.mjs`.
+- **Cierre**: OBS cerrado limpio, plugins de prueba archivados en
+  `.archive/deploy-backups/2026-08-08-plugins-phase6/`, `enabled_plugins` en `[]`.
 
 ### 2026-08-08 — Sesión 89: FASE 5b (`serial`) EJECUTADA (7 tasks, 7 commits), sonda 8/8 y 7 de 8 en negativo; sin smoke en vivo
 
