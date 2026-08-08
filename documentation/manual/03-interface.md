@@ -101,12 +101,16 @@ different places:
 | Block | Sections | Saved in |
 |-------|----------|----------|
 | **Show** | **Buses**, **OSC**, **HTTP**, **MIDI**, **Feedback**, **Control** | The `.spectra` show file. |
-| **Application** | **Network** | This OBS installation, not the show. |
+| **Application** | **Network**, **Plugins** | This OBS installation, not the show. |
 
 The dividing line is **scope, not topic**: the dialog is where you *define* a
 global object (a bus, a named OSC/MIDI/HTTP destination, a trigger, a feedback
 binding), while the inspector is where a cue *uses* one (which buses it sends to,
 which destination it targets).
+
+**Plugins** lists what is installed with a switch for each; see
+[Plugins](11-plugins.md). Like Network, it belongs to the machine, so from a
+panel opened over the network its controls are drawn disabled.
 
 Escape closes the dialog and returns focus to the button that opened it. While a
 dialog is open the global keyboard shortcuts are inhibited, so Space will not

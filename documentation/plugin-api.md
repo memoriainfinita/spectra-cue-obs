@@ -6,10 +6,11 @@ that module and calls `activate(ctx)`; everything the plugin registers through
 
 This reference is verified against the source, not against design docs. Anchors:
 `host/src/plugin_manifest.cpp`, `host/src/plugin_registry.cpp`,
-`host/data/ui/plugin_host.js`, `host/data/ui/plugin_api.js`,
-`host/data/ui/plugin_manifest.mjs`, `host/data/ui/plugin_registry.mjs`.
+`host/src/capability_registry.cpp`, `host/src/declare_capability.cpp`,
+`host/data/ui/plugin_host.js`, `host/data/ui/plugin_api.js`.
 
-For the commands and routes a plugin can drive, see `control-api.md`.
+For the commands and routes a plugin can drive, see `control-api.md`. For a
+working plugin to read, see `examples/shot-log/`.
 
 ## Where a plugin lives
 
@@ -33,44 +34,52 @@ never turns software on.
 
 ```json
 {
-  "id": "artnet-out",
-  "name": "Art-Net output",
+  "id": "shot-log",
+  "name": "Shot log",
   "version": "1.0.0",
   "author": "someone",
-  "description": "Sends Art-Net from cue triggers",
+  "description": "Lists the cues fired this session",
   "entrypoint": "main.mjs",
   "api": 1,
-  "min_spectra": "0.1.0"
+  "min_spectra": "0.1.0",
+  "capabilities": ["store"]
 }
 ```
 
-| Field | Required | Rules |
+| Field | Required | Notes |
 |-------|----------|-------|
-| `id` | yes | Lowercase letters, digits and dashes only. It becomes a folder name and a URL segment, so nothing else is accepted. **It must equal the folder name.** |
-| `name` | yes | Shown in the plugins list. |
-| `version` | yes | Free-form string; also used to cache-bust the module URL. |
-| `entrypoint` | yes | Relative path inside the plugin folder. Forward slashes only; no leading `/`, no `..` segment, no backslash, no drive letter. Subfolders are fine (`src/main.mjs`). |
-| `api` | yes | Plugin contract version. This build implements **1**. Any other value is refused. |
-| `author` | no | Free-form. |
-| `description` | no | Free-form. |
-| `min_spectra` | no | Minimum app version, compared numerically per dotted component. Empty means no floor. |
+| `id` | yes | Lowercase letters, digits and dashes. It is a folder name and a URL segment, so it cannot carry a separator. Must match the folder. |
+| `name`, `version` | yes | Shown on the plugins screen. |
+| `entrypoint` | yes | A relative path inside your folder, forward slashes, no `..`, no leading slash, no drive letter. |
+| `api` | yes | The plugin contract version. This build implements **1**; anything else is refused with the number in the reason. |
+| `author`, `description` | no | Shown on the plugins screen. |
+| `min_spectra` | no | Dotted compare against the app version. Absent means no floor. |
+| `capabilities` | no | Host capabilities you use, by name. |
 
-A plugin whose manifest is unreadable, invalid, mismatched with its folder, or
-whose entrypoint is missing **still appears in the plugins list**, marked as not
-loadable and carrying the reason. It never disappears silently.
+**`capabilities` is not a permission.** Nothing consults it at call time: declare
+nothing and call `udp`, and `udp` still works. What it does is fail early and
+legibly — the scan checks each name against what this build actually registers,
+and an unknown one makes the plugin unloadable with the name in the reason. That
+turns "this Spectra does not have what I need" into a line on the plugins screen
+when you install, instead of an `unknown_capability` in the middle of a show. It
+is the same job `api` and `min_spectra` already do.
+
+There is deliberately no way to ask, at runtime, what capabilities exist. A list
+you can query invites branching on it, and it changes between versions; a field
+in the manifest is written once, is readable by whoever installs the plugin, and
+is checked by the machine.
 
 ## The entrypoint
 
-An ES module. No build step, no bundler, no CommonJS: write the `.mjs`, save it,
+An **ES module**, not a bundle. The panel is ESM throughout and the browser
+inside OBS supports it, so a plugin can be one hand-written `.mjs` file with no
+build step at all. That is what makes it editable: open the file, change it,
 reload the plugin.
 
 ```js
-export function activate(ctx) { … }
-export function deactivate() { … }   // optional
+export function activate(ctx) { … }   // may be async
+export function deactivate() { … }    // optional
 ```
-
-`activate` may be async; Spectra awaits it. A module without an exported
-`activate` is refused with that reason.
 
 ### Import Preact and htm from `/vendor/`
 
@@ -79,23 +88,31 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 ```
 
-Never bundle your own copy. The panel loads Preact from `/vendor/`, and a second
-copy means two Preact instances: hooks then fail in ways that point nowhere near
-the cause. `ctx.ui` hands you the same instances, which is the simpler route.
+Never bundle your own copy. Two Preact instances in one page make hooks fail in
+ways that do not point at the cause.
+
+### Keep your logic out of the entrypoint
+
+`main.mjs` receives `ctx` and imports by absolute URL, so Node cannot load it and
+nothing inside it can be unit tested. Put anything that is a decision rather than
+a rendering in a plain sibling module with no imports, and test that.
+`examples/shot-log/` is laid out this way for exactly this reason.
 
 ## The context object
 
 Everything registered through `ctx` is written to Spectra's ledger and reverted
-when the plugin is disabled or reloaded. You do not clean up what you registered
-through `ctx`; `deactivate()` is for whatever you built on your own.
+when the plugin is disabled or reloaded — **except the three declare methods**,
+which are the whole point of that exception and are described in their own
+section. You do not clean up what you registered through `ctx`; `deactivate()` is
+for whatever you built on your own.
 
 ### Contributions
 
 | Call | What it does |
 |------|--------------|
 | `ctx.addCommand({ id, label, run })` | Registers a named action. `run` must be a function. |
-| `ctx.addView({ id, label, slot, render })` | Registers a view. `slot` is one of `sidebar`, `bottom`, `settings`; anything else throws naming the slot. `render` must be a function. |
-| `ctx.onEvent(handler)` | Called with every event from the show, including the ones the panel itself only uses to resync. |
+| `ctx.addView({ id, label, slot, render })` | Registers a view. `slot` is one of `sidebar`, `bottom`, `settings`; anything else throws naming the slot. `render({ st })` must be a function. |
+| `ctx.onEvent(handler)` | Called with every event from the show. |
 | `ctx.registerInterval(handle)` | Hand it what `setInterval` returned; Spectra clears it on unload. Returns the handle. |
 | `ctx.registerDomEvent(target, type, fn, opts)` | Adds the listener and removes it on unload. |
 
@@ -103,23 +120,172 @@ Each contribution is addressed as `<pluginId>:<contributionId>`, so two plugins
 can both register a `clear` command without colliding. Registering the same id
 twice within one plugin throws, naming the key.
 
+A view that throws is replaced by a notice and the rest of the panel stays alive.
+
 ### The show
 
 | Call | What it does |
 |------|--------------|
-| `ctx.command(cmd, args)` | Sends a bridge command. The vocabulary is `control-api.md`. Returns the parsed reply. |
+| `ctx.command(cmd, args)` | Sends a bridge command. The vocabulary is `control-api.md`. |
 | `ctx.show()` | The current show snapshot the panel holds. |
 
 ### Panel surface
 
 | Call | What it does |
 |------|--------------|
+| `ctx.id` | Your plugin id. |
+| `ctx.local` | `true` when this panel is served from the booth machine. |
 | `ctx.notice(message, severity)` | A toast. `info` (default) clears itself after 3 s; `error` stays until dismissed. |
 | `ctx.report(message)` | Writes a line to the Log tab as an error, with your plugin id in front. |
 | `ctx.ui` | `{ h, html, icon, Dropdown, Modal, strings() }` — the panel's own Preact, its tagged-template `html`, its icon set, its dropdown and dialog components, and the current UI strings. |
-| `ctx.id` | Your plugin id. |
+| `ctx.store` | Your own `data.json`. `await ctx.store.get()` and `await ctx.store.set(obj)`. |
 
-## Errors
+`ctx.local` matters because `fs`, `process` and `serial` are refused from
+anywhere but the booth. A plugin that checks it can degrade on purpose instead of
+finding out by failing. It is a boolean and not a list of reachable names, on
+purpose — see `capabilities` above.
+
+## Capabilities
+
+Things the panel's JavaScript cannot do by itself: there is no Node in here, so a
+plugin cannot open a socket, run a program or read a file without the host.
+
+```js
+const udp = ctx.capability("udp");
+await udp.send({ host: "10.0.0.7", port: 6454, data: [65, 114] });
+```
+
+Two shapes. A **one-shot** call returns its result. A call that **opens
+something** takes a handler as its second argument, returns `{ ref }`, and
+delivers everything afterwards to that handler:
+
+```js
+const { ref } = await udp.listen({ port: 5568 }, (payload) => { … });
+await udp.close({ ref });
+```
+
+`close({ ref })` works on every capability — one verb to learn.
+
+| Capability | Methods | Reachable from the LAN |
+|------------|---------|------------------------|
+| `obs` | `enumerate`, `set_scene`, `set_source_visible`, `set_muted`, `set_filter_enabled`, `trigger_transition`, `set_recording`, `set_streaming`, `trigger_hotkey` | yes |
+| `midi` | `send`, `listen`, `ports` | yes |
+| `http` | `request` | yes |
+| `udp` | `send`, `listen`, `join`, `leave` | yes |
+| `tcp` | `connect`, `write` | yes |
+| `store` | `get`, `set` | yes |
+| `fs` | `read`, `write`, `list` | **no — booth only** |
+| `process` | `spawn`, `write`, `kill` | **no — booth only** |
+| `serial` | `list`, `open`, `write` | **no — booth only** |
+
+**Bytes always cross as arrays of integers 0-255**, never as strings. One
+encoding on the wire, everywhere.
+
+**There is no folder restriction on `fs` and `process`.** A plugin reads, writes
+and runs whatever it likes, with the privileges of OBS. Spectra trusts the
+plugins you installed; the controls are the switch and safe mode, not a sandbox.
+`store` is convenience for the common case, not a barrier.
+
+### Errors
+
+Failures come back as one of a fixed vocabulary, so you can branch on them:
+
+`bad_args`, `bad_call`, `unknown_capability`, `unknown_method`, `busy`,
+`not_found`, `denied`, `timeout`, `too_large`, `closed`.
+
+A failed call **both** throws in your code and writes a line to the Log. Throwing
+alone would leave an unhandled rejection nobody running the show can see;
+logging alone would let the plugin carry on as if it had worked.
+
+### Limits worth knowing before you hit them
+
+- **A `plugin_call` body is capped at 1 MB.** A byte costs about four characters
+  as a JSON integer, so `fs.write` bites at roughly **250 KB** of real payload.
+  The panel measures the body and refuses with `too_large` before sending,
+  because the server cannot answer legibly once the upload is already in flight.
+- **`fs.read` stops at 4 MB** and arrives in 64 KB chunks, numbered, with a final
+  `eof`. One event per file would be a frame four times the size of the file.
+- **Incoming events are rate-governed.** They are queued per `(client, ref)` and
+  drained on a 20 ms tick. If one ref backs up past 256 unwritten events the
+  oldest are dropped and you are told how many, as an ordinary event carrying
+  `payload.dropped`. Dropping is a last resort, not a mechanism.
+- **`declare` allows 64 declarations per plugin**, counting both kinds.
+
+### Ownership
+
+Everything a plugin opens is tagged with your plugin id **and the panel that
+asked for it**. It is closed when the plugin is disabled, and also when that
+panel goes away — which is what stops one panel's close from taking down a socket
+another panel is using. A spawned child process is killed by the same rule, and
+by a Windows Job Object if the host dies without unloading.
+
+## Declarations: the half that survives the panel
+
+A plugin runs in the panel. Close the panel and its JavaScript stops, while the
+show keeps playing. So anything that must keep working in performance cannot live
+in your `activate`.
+
+**The rule: if it has to work with the panel closed, declare it.**
+
+| | Lifetime |
+|---|---|
+| `ctx.capability(…)` | The panel. Authoring, monitoring, UI, preparation. |
+| `ctx.declareTrigger(…)`, `ctx.declareFeedback(…)` | The host. Survives the panel closing. |
+
+```js
+await ctx.declareTrigger({
+  id: "go-on-60",
+  source: { kind: "midi_note", channel: 1, number: 60 },
+  action: { kind: "transport", params: { op: "go" } },
+});
+
+await ctx.declareFeedback({
+  id: "pause-lamp",
+  state: { kind: "transport", params: { op: "pause" } },
+  port: "My Control Surface", type: "note_on", channel: 1, number: 40,
+});
+
+await ctx.undeclare("pause-lamp");
+```
+
+`source.kind` is `midi_note`, `midi_cc`, `midi_pc` or `osc` (which needs an
+`address`). `action.kind` is `transport`, `cue`, `action_button` or `command`,
+with the same `params` the Triggers screen writes. `state.kind` is `cue`,
+`transport` or `action_button`. Feedback names an **output port directly**, not
+one of the show's MIDI destinations: your MIDI is yours, and routing it through
+show configuration you did not write would break the moment someone renamed a
+destination.
+
+Anything the host cannot actually run is refused as `bad_args` when you declare
+it, not silently ignored when it fires.
+
+**Declarations are keyed by `(your plugin, id)` and the last write wins.** The
+`id` is yours to choose and is required. This is what makes two open panels
+harmless: both activate your plugin, both declare the same thing, and the result
+is one binding, so one note is one GO.
+
+Four limits, all of them real in performance:
+
+1. **A declaration does not exist until a panel has been opened once.** Your
+   JavaScript only runs in a panel. A machine that booted OBS and never opened
+   the dock has declared nothing. Opening it once is part of setting up an
+   unattended booth.
+2. **A declared trigger cannot call back into your plugin.** Its actions are show
+   commands only. That is what surviving the panel *means*: if the action needed
+   your JavaScript, closing the dock would kill it. Use `ctx.onEvent` for your own
+   logic, and accept that it is panel-lifetime.
+3. **Loading another show can leave a declaration pointing at nothing.** A `cue`
+   action names a cue id, and ids belong to the show. Declarations are not
+   cleared on load — the only thing that can restore them is a panel activating
+   your plugin, and there may never be another one this session. If you bind to
+   specific cues, re-declare when you see `show_loaded`.
+4. **They are not persisted.** They live in the host's memory and are gone when
+   OBS closes. Keep what you need in `ctx.store` and declare it again on activate.
+
+Disabling or reloading a plugin clears its declarations. Closing a panel does
+not.
+
+## Errors in plugin code
 
 Every call into plugin code is wrapped. When your code throws:
 
@@ -132,28 +298,33 @@ Every call into plugin code is wrapped. When your code throws:
 
 ## Reloading
 
-`reload_plugin` deactivates the plugin, bumps an internal revision and imports
-the entrypoint again with a changed URL. The changed URL matters twice over:
-without it the browser hands back the module it already imported, and the CEF
-inside OBS hands back the bytes it already cached. Editing the file and
-reloading the plugin is the whole development loop — no OBS restart.
+`reload_plugin` deactivates the plugin, bumps an internal revision and imports the
+entrypoint again with a changed URL. The changed URL matters twice over: without
+it the browser hands back the module it already imported, and the browser inside
+OBS hands back the bytes it already cached. Editing the file and reloading the
+plugin is the whole development loop — no OBS restart.
+
+It also closes everything the plugin had open and clears its declarations; the
+fresh instance opens its own.
 
 Enabling, disabling and reloading are **booth-only** (loopback). A panel opened
 from another machine lists plugins but cannot change what runs on the show
-machine.
+machine, and its controls are drawn disabled rather than failing when pressed.
+
+## Safe mode
+
+Adding `?safe=1` to the panel URL starts it with no plugins activated, for when
+one of them makes the panel unusable. The switches on the plugins screen still
+work — turning the offender off is the entire point.
+
+Safe mode is a property of one panel, not of the machine. A declaration another
+panel already made is still live in the host and its trigger still fires; what
+stops it is disabling the plugin.
 
 ## Not available yet
 
-These are designed but not built. They are named here so nothing is written
-against a surface that is not there:
-
-| Surface | Phase |
-|---------|-------|
-| `ctx.capability(name)` — UDP, TCP, serial, filesystem, process, and the existing OBS/MIDI/HTTP runtimes | 4 and 5 |
-| `ctx.store` — per-plugin `data.json` | 4 |
-| `ctx.declareTrigger(…)` / `ctx.declareDestination(…)` — host-side bindings that keep working with the panel closed | 6 |
-| Plugin views actually painted in the sidebar, bottom panel and settings dialog | 3 |
-| The plugins screen and safe mode | 3 |
-
-Until phase 3, contributions are registered and reverted correctly but no slot
-paints them yet.
+| Surface | Status |
+|---------|--------|
+| Native plugins with a stable ABI | Designed separately, not built. Everything above is the JavaScript level. |
+| Invoking a plugin command from an Action Button | Deliberately absent: a button is saved in the show, and a show must not depend on which software is installed. Invoke commands from your own view or settings section, or declare a trigger. |
+| A command palette | Absent. |

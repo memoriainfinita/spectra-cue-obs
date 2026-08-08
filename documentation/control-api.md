@@ -230,15 +230,17 @@ Handled directly in the transport layer, not on the engine thread:
 ### Plugins
 
 Also handled in the transport layer: what is installed and enabled belongs to
-this machine, not to the show, so none of it reaches the engine thread. All four
-are loopback-gated (see Connection and security).
+this machine, not to the show, so none of it reaches the engine thread. The
+three lifecycle commands are loopback-gated; `plugin_call` is gated by the
+capability it names instead of by the command name (see Connection and
+security).
 
 | cmd | Args | Notes |
 |-----|------|-------|
 | `enable_plugin` | `id` | Switches a plugin on and persists the id in app settings. `{"ok":false,"error":"unknown_plugin"}` for an empty id or a failed write. |
 | `disable_plugin` | `id` | Switches it off and persists. |
 | `reload_plugin` | `id` | Leaves the enabled list untouched; the panel re-imports the entrypoint. |
-| `plugin_call` | `plugin`, `capability`, `method`, `args` | Invokes a host capability. Dispatch is not implemented yet; the loopback gate is already in place. |
+| `plugin_call` | `client`, `plugin`, `capability`, `method`, `ref`, `args` | Invokes a host capability. Answers `{ok, result}` or `{ok:false, error}` rather than the plain `{ok, error}` every other command uses, because a capability has a value to hand back. `client` and `plugin` are both required and the call fails closed without them: a resource nobody owns could never be closed. `ref` is minted by the panel and names one open resource; `method: "close"` closes it, on any capability. |
 
 Plugins are folders under the module config dir (beside `settings.json` and
 `logs/`), each with a `manifest.json` and its entrypoint:

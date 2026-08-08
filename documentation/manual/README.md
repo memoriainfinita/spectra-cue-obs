@@ -20,3 +20,4 @@ surface (driving Spectra from an external tool or script), see
 8. [Action Buttons](08-action-buttons.md)
 9. [External control (MIDI / OSC / HTTP)](09-external-control.md)
 10. [Files and recovery](10-files-and-recovery.md)
+11. [Plugins](11-plugins.md)
