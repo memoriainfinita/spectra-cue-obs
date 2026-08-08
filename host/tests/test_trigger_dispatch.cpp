@@ -106,3 +106,93 @@ TEST_CASE("network command action is gated; local one runs", "[trigger]") {
     REQUIRE(std::filesystem::exists(tmp));         // local: saved
     std::filesystem::remove(tmp, ec);
 }
+
+TEST_CASE("dispatch runs what a plugin declared", "[trigger][declare]") {
+    TrigFixture f;
+    DeclarationTable table;
+    f.ctx.declarations = &table;
+
+    DeclaredTrigger d;
+    d.plugin = "plug-a";
+    d.id = "pause-on-60";
+    d.source = TriggerSource{"midi_note", 1, 60, ""};
+    d.action = TriggerAction{"transport", {{"op", "pause"}}};
+    REQUIRE(table.set_trigger(d));
+
+    InboundMessage m; m.source = TriggerSource{"midi_note", 1, 60, ""}; m.value = 100;
+    dispatch_trigger(f.ctx, m);
+    REQUIRE(f.engine.snapshot().transport_paused);
+}
+
+TEST_CASE("a show binding and a declared one on the same source both fire", "[trigger][declare]") {
+    TrigFixture f;
+    DeclarationTable table;
+    f.ctx.declarations = &table;
+
+    // pause from the show, then resume from the plugin: if only one ran, the
+    // transport would end up in the state that one left it in. Both running in
+    // order leaves it resumed, which no single binding could produce.
+    f.engine.show().triggers.push_back(
+        note_action(60, TriggerAction{"transport", {{"op", "pause"}}}));
+    DeclaredTrigger d;
+    d.plugin = "plug-a";
+    d.id = "resume";
+    d.source = TriggerSource{"midi_note", 1, 60, ""};
+    d.action = TriggerAction{"transport", {{"op", "resume"}}};
+    REQUIRE(table.set_trigger(d));
+
+    InboundMessage m; m.source = TriggerSource{"midi_note", 1, 60, ""}; m.value = 100;
+    dispatch_trigger(f.ctx, m);
+    REQUIRE_FALSE(f.engine.snapshot().transport_paused);
+}
+
+TEST_CASE("learn mode captures and dispatches nothing, declared included",
+          "[trigger][declare]") {
+    TrigFixture f;
+    DeclarationTable table;
+    f.ctx.declarations = &table;
+    f.session.learning = true;
+
+    DeclaredTrigger d;
+    d.plugin = "plug-a";
+    d.id = "pause";
+    d.source = TriggerSource{"midi_note", 1, 60, ""};
+    d.action = TriggerAction{"transport", {{"op", "pause"}}};
+    REQUIRE(table.set_trigger(d));
+
+    InboundMessage m; m.source = TriggerSource{"midi_note", 1, 60, ""}; m.value = 100;
+    dispatch_trigger(f.ctx, m);
+    REQUIRE_FALSE(f.engine.snapshot().transport_paused);
+    REQUIRE(f.session.last_captured.has_value());
+    REQUIRE(f.session.last_captured->source.number == 60);
+}
+
+TEST_CASE("the network gate applies to a declared command action too",
+          "[trigger][declare]") {
+    TrigFixture f;
+    f.engine.load_show(Show{});   // a loaded show so save_show has something to write
+    DeclarationTable table;
+    f.ctx.declarations = &table;
+
+    DeclaredTrigger d;
+    d.plugin = "plug-a";
+    d.id = "save";
+    d.source = TriggerSource{"osc", 0, 0, "/save"};
+    // save_show is booth-only; a declaration must not be a way around that.
+    std::error_code ec;
+    std::filesystem::path tmp =
+        std::filesystem::temp_directory_path(ec) / "spectra_declared_gate.spectra";
+    std::filesystem::remove(tmp, ec);
+    d.action = TriggerAction{
+        "command", {{"command", "save_show"}, {"args", {{"path", tmp.string()}}}}};
+    REQUIRE(table.set_trigger(d));
+
+    InboundMessage net; net.source = d.source; net.from_loopback = false;
+    dispatch_trigger(f.ctx, net);
+    REQUIRE_FALSE(std::filesystem::exists(tmp));   // gated: a LAN OSC packet cannot save
+
+    InboundMessage loc; loc.source = d.source; loc.from_loopback = true;
+    dispatch_trigger(f.ctx, loc);
+    REQUIRE(std::filesystem::exists(tmp));         // local: saved
+    std::filesystem::remove(tmp, ec);
+}

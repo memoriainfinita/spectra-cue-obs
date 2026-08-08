@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 #include <spectra/show_io.h>   // RelinkEntry
+#include <spectra_host/declarations.h>
 #include <spectra_host/inbound_message.h>
 #include <spectra_host/osc_sender.h>
 #include <spectra_host/midi_sender.h>
@@ -43,6 +44,12 @@ struct BridgeContext {
     OscSender* osc{nullptr};   // OSC output sender; kept synced with show.osc_destinations
     MidiSender* midi{nullptr}; // MIDI output sender; kept synced with show.midi_destinations
     HttpSender* http{nullptr}; // HTTP output sender; kept synced with show.http_destinations
+    // Bindings plugins declared. Not in the show and never persisted: the plugin
+    // is the source of truth for its own declaration, and writing them to the
+    // file would make opening the show on a machine without that plugin drag
+    // orphan bindings nobody could account for. Last member so the existing
+    // aggregate initialisations keep compiling.
+    DeclarationTable* declarations{nullptr};
 };
 
 // Runs ON THE ENGINE THREAD (the transport posts it). ok=true means accepted

@@ -55,15 +55,25 @@ void dispatch_trigger(BridgeContext& ctx, const InboundMessage& msg) {
         ctx.session->cc_last[k] = msg.value;
         if (!(prev < 64 && msg.value >= 64)) return;
     }
+    auto run = [&](const spectra::TriggerSource& src, const spectra::TriggerAction& action) {
+        if (!source_matches(src, msg.source)) return;
+        nlohmann::json body = action_to_command(action);
+        const std::string cmd = body.value("cmd", std::string());
+        if (cmd.empty()) return;
+        if (!msg.from_loopback && command_needs_loopback(cmd)) return;  // network gate
+        apply_command(ctx, body);
+    };
+
     for (const auto& b : ctx.engine.show().triggers) {
         if (!b.enabled) continue;
-        if (!source_matches(b.source, msg.source)) continue;
-        nlohmann::json body = action_to_command(b.action);
-        const std::string cmd = body.value("cmd", std::string());
-        if (cmd.empty()) continue;
-        if (!msg.from_loopback && command_needs_loopback(cmd)) continue;  // network gate
-        apply_command(ctx, body);
+        run(b.source, b.action);
     }
+    // What plugins declared, on the same terms as the show's own: same matching,
+    // same network gate, same learn-mode silence above. Sharing a source with a
+    // show binding is allowed and both fire -- that is already true between two
+    // show bindings.
+    if (ctx.declarations)
+        for (const auto& d : ctx.declarations->triggers()) run(d.source, d.action);
 }
 
 }  // namespace spectra::host
