@@ -49,6 +49,7 @@ add_executable(spectra-host-tests
     src/midi_message.cpp
     src/midi_cue.cpp
     src/midi_parse.cpp
+    src/declarations.cpp
     src/trigger_dispatch.cpp
     src/feedback.cpp
     src/bus_manager.cpp
@@ -91,6 +92,7 @@ add_executable(spectra-host-tests
     tests/test_midi_message.cpp
     tests/test_midi_cue.cpp
     tests/test_midi_parse.cpp
+    tests/test_declarations.cpp
     tests/test_trigger_dispatch.cpp
     tests/test_feedback_runtime.cpp
     tests/test_plugin_manifest.cpp
@@ -164,6 +166,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/midi_message.cpp
         src/midi_cue.cpp
         src/midi_parse.cpp
+        src/declarations.cpp
         src/trigger_dispatch.cpp
         src/feedback.cpp
         src/bus_manager.cpp
