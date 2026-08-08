@@ -100,6 +100,20 @@ ManifestResult parse_plugin_manifest(const nlohmann::json& j) {
     m.description = j.value("description", std::string());
     m.min_spectra = j.value("min_spectra", std::string());
 
+    if (j.contains("capabilities")) {
+        if (!j["capabilities"].is_array()) {
+            r.error = "field capabilities must be an array of strings";
+            return r;
+        }
+        for (const auto& c : j["capabilities"]) {
+            if (!c.is_string() || c.get<std::string>().empty()) {
+                r.error = "field capabilities must be an array of strings";
+                return r;
+            }
+            m.capabilities.push_back(c.get<std::string>());
+        }
+    }
+
     r.manifest = m;
     r.ok = true;
     return r;

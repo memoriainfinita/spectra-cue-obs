@@ -7,7 +7,8 @@
 namespace spectra::host {
 
 namespace {
-DiscoveredPlugin inspect(const std::filesystem::path& dir, const std::string& app_version) {
+DiscoveredPlugin inspect(const std::filesystem::path& dir, const std::string& app_version,
+                         const std::vector<std::string>& known_capabilities) {
     DiscoveredPlugin p;
     p.id = dir.filename().string();
     p.dir = dir;
@@ -30,6 +31,15 @@ DiscoveredPlugin inspect(const std::filesystem::path& dir, const std::string& ap
         p.error = "needs spectra " + r.manifest.min_spectra + ", this build is " + app_version;
         return p;
     }
+    if (!known_capabilities.empty()) {
+        for (const std::string& want : r.manifest.capabilities) {
+            if (std::find(known_capabilities.begin(), known_capabilities.end(), want) !=
+                known_capabilities.end())
+                continue;
+            p.error = "needs a capability this build does not have: " + want;
+            return p;
+        }
+    }
     std::error_code ec;
     if (!std::filesystem::is_regular_file(dir / r.manifest.entrypoint, ec) || ec) {
         p.error = "entrypoint not found: " + r.manifest.entrypoint;
@@ -44,7 +54,8 @@ DiscoveredPlugin inspect(const std::filesystem::path& dir, const std::string& ap
 
 std::vector<DiscoveredPlugin> scan_plugins(const std::filesystem::path& root,
                                            const std::vector<std::string>& enabled,
-                                           const std::string& app_version) {
+                                           const std::string& app_version,
+                                           const std::vector<std::string>& known_capabilities) {
     std::vector<DiscoveredPlugin> out;
     std::error_code ec;
     if (!std::filesystem::is_directory(root, ec) || ec) return out;
@@ -52,7 +63,7 @@ std::vector<DiscoveredPlugin> scan_plugins(const std::filesystem::path& root,
     for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
         if (ec) break;
         if (!entry.is_directory()) continue;
-        out.push_back(inspect(entry.path(), app_version));
+        out.push_back(inspect(entry.path(), app_version, known_capabilities));
     }
 
     for (auto& p : out)
@@ -73,6 +84,7 @@ nlohmann::json plugins_json(const std::vector<DiscoveredPlugin>& plugins) {
             {"author", p.manifest.author},
             {"description", p.manifest.description},
             {"entrypoint", p.manifest.entrypoint},
+            {"capabilities", p.manifest.capabilities},
             {"loadable", p.loadable},
             {"error", p.error},
             {"enabled", p.enabled},

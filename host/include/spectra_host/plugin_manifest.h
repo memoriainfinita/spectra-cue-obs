@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -19,6 +20,14 @@ struct PluginManifest {
     std::string entrypoint;
     int api{0};
     std::string min_spectra;   // empty = no floor declared
+    // Host capabilities the plugin uses. Optional, and NOT a permission: the
+    // dispatch never consults it, so declaring nothing and calling udp still
+    // works. It turns "this build of spectra does not have what I need" into a
+    // line on the plugins screen at install time instead of an
+    // unknown_capability in the middle of a show -- the same job api and
+    // min_spectra already do. Validated against the registry by the scan, which
+    // is the only place that knows the names; a plugin still cannot ask.
+    std::vector<std::string> capabilities;
 };
 
 struct ManifestResult {

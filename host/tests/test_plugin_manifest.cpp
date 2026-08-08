@@ -96,3 +96,34 @@ TEST_CASE("an escaping entrypoint fails the manifest") {
     REQUIRE_FALSE(r.ok);
     REQUIRE(r.error.find("entrypoint") != std::string::npos);
 }
+
+TEST_CASE("manifest: capabilities is optional and must be strings", "[manifest][caps]") {
+    nlohmann::json base = {{"id", "p"}, {"name", "P"}, {"version", "1.0.0"},
+                           {"entrypoint", "main.mjs"}, {"api", 1}};
+
+    SECTION("absent is fine") {
+        ManifestResult r = parse_plugin_manifest(base);
+        REQUIRE(r.ok);
+        REQUIRE(r.manifest.capabilities.empty());
+    }
+    SECTION("an array of strings is carried through") {
+        base["capabilities"] = {"udp", "store"};
+        ManifestResult r = parse_plugin_manifest(base);
+        REQUIRE(r.ok);
+        REQUIRE(r.manifest.capabilities == std::vector<std::string>{"udp", "store"});
+    }
+    SECTION("a bare string is refused, naming the field") {
+        base["capabilities"] = "udp";
+        ManifestResult r = parse_plugin_manifest(base);
+        REQUIRE_FALSE(r.ok);
+        REQUIRE(r.error.find("capabilities") != std::string::npos);
+    }
+    SECTION("a non-string element is refused") {
+        base["capabilities"] = {"udp", 3};
+        REQUIRE_FALSE(parse_plugin_manifest(base).ok);
+    }
+    SECTION("an empty name is refused") {
+        base["capabilities"] = {""};
+        REQUIRE_FALSE(parse_plugin_manifest(base).ok);
+    }
+}

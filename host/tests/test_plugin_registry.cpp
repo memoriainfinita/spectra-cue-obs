@@ -131,3 +131,38 @@ TEST_CASE("plugins_json carries what the plugins screen needs, failures included
     REQUIRE(j[1]["loadable"] == false);
     REQUIRE(j[1]["error"].get<std::string>().empty() == false);
 }
+
+TEST_CASE("scan: a capability this build lacks makes the plugin unloadable",
+          "[registry][caps]") {
+    auto root = fresh_root();
+    write_plugin(root, "wants-laser", R"({"id":"wants-laser","name":"W","version":"1.0.0",
+        "entrypoint":"main.mjs","api":1,"capabilities":["udp","laser"]})");
+
+    auto found = scan_plugins(root, {}, "0.1.0", {"udp", "store"});
+    REQUIRE(found.size() == 1);
+    REQUIRE_FALSE(found[0].loadable);
+    // The name has to be in the reason: "some capability is missing" sends the
+    // reader to the source, which is the failure mode the field exists to avoid.
+    REQUIRE(found[0].error.find("laser") != std::string::npos);
+}
+
+TEST_CASE("scan: capabilities this build has are fine", "[registry][caps]") {
+    auto root = fresh_root();
+    write_plugin(root, "ok-plugin", R"({"id":"ok-plugin","name":"O","version":"1.0.0",
+        "entrypoint":"main.mjs","api":1,"capabilities":["udp","store"]})");
+
+    auto found = scan_plugins(root, {}, "0.1.0", {"store", "udp", "fs"});
+    REQUIRE(found[0].loadable);
+    REQUIRE(plugins_json(found)[0]["capabilities"] == nlohmann::json({"udp", "store"}));
+}
+
+TEST_CASE("scan: no known list means the check is off, not that all fail",
+          "[registry][caps]") {
+    // A caller with no registry wired -- tooling, tests, an early boot path --
+    // must not brick every plugin on the machine.
+    auto root = fresh_root();
+    write_plugin(root, "wants-laser", R"({"id":"wants-laser","name":"W","version":"1.0.0",
+        "entrypoint":"main.mjs","api":1,"capabilities":["laser"]})");
+
+    REQUIRE(scan_plugins(root, {}, "0.1.0").at(0).loadable);
+}
