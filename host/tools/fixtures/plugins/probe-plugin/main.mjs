@@ -119,6 +119,67 @@ export function activate(ctx) {
     await ctx.capability("serial").close({ ref: window.__probeSerial.refs.serial });
   };
 
+  // --- Phase 6: declarations and the store sugar. Additive again.
+  //
+  // hasDeclare is product state: with no phase 6 in the panel ctx.declareTrigger
+  // is undefined and the probe reports that, instead of passing on a global the
+  // fixture itself set.
+  window.__probe6 = { hasDeclare: typeof ctx.declareTrigger === "function",
+                      errors: [], store: null };
+  window.__probe6Declare = async () => {
+    await ctx.declareTrigger({
+      id: "go-on-60",
+      source: { kind: "midi_note", channel: 1, number: 60 },
+      action: { kind: "transport", params: { op: "go" } },
+    });
+  };
+  // Same id, different note: the host must overwrite rather than append, or two
+  // panels running this plugin would fire twice per note.
+  window.__probe6Redeclare = async () => {
+    await ctx.declareTrigger({
+      id: "go-on-60",
+      source: { kind: "midi_note", channel: 1, number: 72 },
+      action: { kind: "transport", params: { op: "go" } },
+    });
+  };
+  window.__probe6DeclareBad = async () => {
+    try {
+      await ctx.declareTrigger({
+        id: "bad-kind",
+        source: { kind: "note", channel: 1, number: 60 },
+        action: { kind: "transport", params: { op: "go" } },
+      });
+    } catch (e) { window.__probe6.errors.push(String(e.message || e)); }
+  };
+  window.__probe6Feedback = async () => {
+    await ctx.declareFeedback({
+      id: "pause-lamp",
+      state: { kind: "transport", params: { op: "pause" } },
+      port: "Fixture Port", type: "note_on", channel: 2, number: 40,
+    });
+  };
+  window.__probe6Undeclare = async (id) => {
+    try { await ctx.undeclare(id); }
+    catch (e) { window.__probe6.errors.push(String(e.message || e)); }
+  };
+  window.__probe6Flood = async () => {
+    // One past the cap. Declared serially on purpose: the budget is charged at
+    // validation, so a burst has to be refused at the same point a trickle is.
+    for (let i = 0; i < 70; i++) {
+      try {
+        await ctx.declareTrigger({
+          id: "flood-" + i,
+          source: { kind: "midi_note", channel: 1, number: 1 },
+          action: { kind: "transport", params: { op: "go" } },
+        });
+      } catch (e) { window.__probe6.errors.push(String(e.message || e)); return; }
+    }
+  };
+  window.__probe6Store = async () => {
+    await ctx.store.set({ seen: 7 });
+    window.__probe6.store = await ctx.store.get();
+  };
+
   // Registered, so the host clears it: if deactivate left it running, the tick
   // count would keep rising after the plugin is off.
   ctx.registerInterval(setInterval(() => { window.__probeTicks++; }, 50));

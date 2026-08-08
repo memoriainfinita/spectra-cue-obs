@@ -62,6 +62,11 @@ PENDING_BY_CLIENT = {}
 # Capability state, mirroring the host: plugin data by id, and listeners keyed
 # by (client, plugin, ref) exactly like MidiCapability.
 CAP_STORE = {}
+# What plugins declared, keyed by (plugin, id). Deliberately NOT cleared when a
+# client goes: a declaration outliving its panel is the behaviour under test, and
+# a fixture that dropped them would make the probe pass on the fixture.
+CAP_DECLARED = {}
+MAX_DECLARATIONS_PER_PLUGIN = 64
 CAP_LISTENERS = []
 CAP_SENT_MIDI = []
 CAP_OBS_CALLS = []
@@ -80,6 +85,76 @@ def _cap_event(client, plugin, capability, ref, payload):
                              "capability": capability, "ref": ref, "payload": payload})
 
 
+_TRIGGER_SOURCE_KINDS = ("midi_note", "midi_cc", "midi_pc", "osc")
+_TRIGGER_ACTION_KINDS = ("transport", "cue", "action_button", "command")
+_FEEDBACK_STATE_KINDS = ("cue", "transport", "action_button")
+_MIDI_TYPES = ("note_on", "note_off", "cc", "program_change")
+
+
+def _declared_ids(plugin):
+    return [k[1] for k in CAP_DECLARED if k[0] == plugin]
+
+
+def _declare_reserve(plugin, decl_id):
+    if decl_id in _declared_ids(plugin):
+        return True   # replacing costs nothing, same as the host
+    return len(_declared_ids(plugin)) < MAX_DECLARATIONS_PER_PLUGIN
+
+
+def _declare_call(plugin, method, args):
+    # Mirrors DeclareCapability: the same refusals, so a probe that drives the
+    # panel offline exercises the same branches it would live.
+    if method == "undeclare":
+        key = (plugin, args.get("id") or "")
+        if key not in CAP_DECLARED:
+            return {"ok": False, "error": "not_found"}
+        del CAP_DECLARED[key]
+        return {"ok": True, "result": None}
+
+    decl_id = args.get("id") or ""
+    if not decl_id:
+        return {"ok": False, "error": "bad_args"}
+
+    if method == "trigger":
+        src = args.get("source") or {}
+        act = args.get("action") or {}
+        if src.get("kind") not in _TRIGGER_SOURCE_KINDS:
+            return {"ok": False, "error": "bad_args"}
+        if src.get("kind") == "osc" and not src.get("address"):
+            return {"ok": False, "error": "bad_args"}
+        if act.get("kind") not in _TRIGGER_ACTION_KINDS:
+            return {"ok": False, "error": "bad_args"}
+        # The host asks action_to_command whether this body renders a command;
+        # the only kind that can come back empty is "command" with no command.
+        if act.get("kind") == "command" and not (act.get("params") or {}).get("command"):
+            return {"ok": False, "error": "bad_args"}
+        entry = {"kind": "trigger", "source": src, "action": act}
+    elif method == "feedback":
+        st = args.get("state") or {}
+        if st.get("kind") not in _FEEDBACK_STATE_KINDS:
+            return {"ok": False, "error": "bad_args"}
+        if not args.get("port"):
+            return {"ok": False, "error": "bad_args"}
+        if args.get("type", "note_on") not in _MIDI_TYPES:
+            return {"ok": False, "error": "bad_args"}
+        entry = {"kind": "feedback", "state": st, "port": args.get("port")}
+    else:
+        return {"ok": False, "error": "unknown_method"}
+
+    if not _declare_reserve(plugin, decl_id):
+        return {"ok": False, "error": "too_large"}
+    CAP_DECLARED[(plugin, decl_id)] = entry
+    return {"ok": True, "result": None}
+
+
+def _drop_declarations(plugin_id):
+    # What caps_.release("", id) does in the host. Without it the probe's
+    # "disabling clears them" half would measure a stand-in that never clears,
+    # and would pass against any code at all.
+    for key in [k for k in CAP_DECLARED if k[0] == plugin_id]:
+        del CAP_DECLARED[key]
+
+
 def _plugin_call(cmd):
     """The bridge's plugin_call, faithfully enough to probe the panel half."""
     client = cmd.get("client", "")
@@ -93,7 +168,7 @@ def _plugin_call(cmd):
     if not client or not plugin:
         return {"ok": False, "error": "bad_call"}
     if capability not in ("store", "obs", "midi", "http",
-                          "udp", "tcp", "fs", "process", "serial"):
+                          "udp", "tcp", "fs", "process", "serial", "declare"):
         return {"ok": False, "error": "unknown_capability"}
     if method == "close":
         if not ref:
@@ -102,6 +177,9 @@ def _plugin_call(cmd):
                             if not (l["client"] == client and l["plugin"] == plugin
                                     and l["ref"] == ref)]
         return {"ok": True, "result": None}
+
+    if capability == "declare":
+        return _declare_call(plugin, method, args)
 
     if capability == "store":
         if method == "get":
@@ -727,12 +805,14 @@ class H(http.server.SimpleHTTPRequestHandler):
                         # for this plugin go.
                         CAP_LISTENERS[:] = [l for l in CAP_LISTENERS
                                             if l["plugin"] != cmd.get("id")]
+                        _drop_declarations(cmd.get("id"))
             elif cmd.get("cmd") == "reload_plugin":
                 resp = {"ok": any(p["id"] == cmd.get("id") for p in PLUGINS)}
                 if resp["ok"]:
                     PENDING_EVENTS.append({"type": "plugins_changed"})
                     CAP_LISTENERS[:] = [l for l in CAP_LISTENERS
                                         if l["plugin"] != cmd.get("id")]
+                    _drop_declarations(cmd.get("id"))
             elif cmd.get("cmd") == "select":
                 # Reflect the playhead like the bridge does, so probes can put
                 # any fixture cue in the inspector.
@@ -923,6 +1003,12 @@ class H(http.server.SimpleHTTPRequestHandler):
                                      "loops_total": e.get("loops_total", 1)} for e in entries]
                 TICK_IDS[:] = [e["cue_id"] for e in entries
                                if not e.get("paused") and e["cue_id"] in SNAPSHOT["durations"]]
+            elif cmd.get("cmd") == "_declarations":
+                # Dev-only: the probe needs to assert what the host kept, not
+                # just that a call returned ok.
+                resp = {"ok": True,
+                        "result": [{"plugin": k[0], "id": k[1], **v}
+                                   for k, v in sorted(CAP_DECLARED.items())]}
             elif cmd.get("cmd") == "_emit_event":
                 # Dev-only: put an arbitrary event on the SSE stream, so probes
                 # can exercise paths the fixture never produces (errors above
