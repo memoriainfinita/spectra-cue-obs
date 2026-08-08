@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <initializer_list>
 
 namespace spectra::host {
@@ -44,6 +45,12 @@ bool read_enum(const nlohmann::json& args, const char* key,
     out = v;
     return true;
 }
+
+// One write is one bounded act. 64 KB at 9600 baud is already about a minute on
+// the wire, which is why the write timeout below it is a normal ending and not a
+// rarity. It coexists with the 1 MB request ceiling the panel enforces: a byte
+// costs about four characters as a JSON integer, so this is ~250 KB on the wire.
+constexpr std::size_t kMaxWrite = 65536;
 
 const char* kind_name(SerialEvent::Kind k) {
     switch (k) {
@@ -157,8 +164,29 @@ CapabilityResult SerialCapability::do_open(const CapabilityCall& c) {
     return CapabilityResult::good();
 }
 
-CapabilityResult SerialCapability::do_write(const CapabilityCall&) {
-    return CapabilityResult::bad(kErrUnknownMethod);   // Task 2
+CapabilityResult SerialCapability::do_write(const CapabilityCall& c) {
+    const std::string ref = c.args.contains("ref") && c.args["ref"].is_string()
+                                ? c.args["ref"].get<std::string>()
+                                : c.ref;
+    if (ref.empty()) return CapabilityResult::bad(kErrBadArgs);
+    std::vector<unsigned char> data;
+    if (!c.args.contains("data") || !bytes_from_json(c.args["data"], data))
+        return CapabilityResult::bad(kErrBadArgs);
+    if (data.size() > kMaxWrite) return CapabilityResult::bad(kErrTooLarge);
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = std::find_if(ports_.begin(), ports_.end(), [&](const std::unique_ptr<Port>& x) {
+        return x->client == c.client && x->plugin == c.plugin && x->ref == ref;
+    });
+    if (it == ports_.end()) return CapabilityResult::bad(kErrNotFound);
+    // The ref is here and the port is not usable: either the open event has not
+    // arrived yet, or the device went away and the plugin has not closed it.
+    if (!(*it)->opened) return CapabilityResult::bad(kErrClosed);
+
+    std::string error;
+    if (!(*it)->port->write(data, error))
+        return CapabilityResult::bad(error == "timeout" ? kErrTimeout : kErrClosed);
+    return CapabilityResult::good();
 }
 
 void SerialCapability::release(const std::string& client, const std::string& plugin) {

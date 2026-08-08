@@ -249,3 +249,95 @@ TEST_CASE("a closed port frees its path for the next owner") {
     cap.close_ref("cli1", "p", "p#1");
     REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#2")).ok);
 }
+
+TEST_CASE("writing after the port announced itself reaches the seam") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+
+    REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1, 2, 3}}}, "")).ok);
+    REQUIRE(st.writes.size() == 1);
+    REQUIRE(st.writes[0] == std::vector<unsigned char>{1, 2, 3});
+}
+
+TEST_CASE("writing before the open event says closed rather than pretending") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+
+    // The ref exists; the port is not usable yet. A plugin waits for "open".
+    auto r = cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1}}}, ""));
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == std::string(kErrClosed));
+    REQUIRE(st.writes.empty());
+}
+
+TEST_CASE("writing to a ref nobody opened says not_found") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    auto r = cap.call(serial_call("write", {{"ref", "p#9"}, {"data", {1}}}, ""));
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == std::string(kErrNotFound));
+}
+
+TEST_CASE("a device that stopped accepting bytes says timeout and not closed") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+    st.write_error = "timeout";
+
+    // The two are different repairs: timeout means part of the bytes are on the
+    // wire and the stream needs resyncing; closed means the port is gone.
+    auto r = cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1}}}, ""));
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == std::string(kErrTimeout));
+}
+
+TEST_CASE("a port that went away while open says closed on the next write") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+    // A USB adapter unplugged mid-show: the entry stays until the plugin closes,
+    // so the answer is closed rather than not_found.
+    st.fire(0, SerialEvent{SerialEvent::Kind::closed, {}, "denied"});
+
+    auto r = cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1}}}, ""));
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == std::string(kErrClosed));
+}
+
+TEST_CASE("a write above the documented ceiling is refused whole") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+
+    nlohmann::json big = nlohmann::json::array();
+    for (int i = 0; i < 65537; ++i) big.push_back(0);
+    auto r = cap.call(serial_call("write", {{"ref", "p#1"}, {"data", big}}, ""));
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == std::string(kErrTooLarge));
+    REQUIRE(st.writes.empty());
+}
+
+TEST_CASE("serial write refuses data that is not a byte array") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+
+    REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", "hi"}}, "")).error ==
+            std::string(kErrBadArgs));
+    REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {300}}}, "")).error ==
+            std::string(kErrBadArgs));
+}
