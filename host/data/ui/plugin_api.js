@@ -130,9 +130,39 @@ export function createContext(pluginId, deps) {
       }));
     },
 
+    // --- Declarations: host-side, and the one thing here dispose() does NOT
+    // undo ---
+    // Everything else on this object is written to the ledger and reverted when
+    // the plugin is switched off or reloaded. These three are the exception, on
+    // purpose: a trigger that stopped working the moment the operator closed the
+    // dock would be useless for the only job it has. The host owns them, keyed
+    // by (plugin, id), and only disable_plugin / reload_plugin clear them.
+    //
+    // The price of surviving the panel is that the action cannot come back into
+    // it: a declared trigger runs show commands, never plugin JS. If you want to
+    // react with your own logic, that is ctx.onEvent, and it is panel-lifetime.
+    declareTrigger({ id, source, action }) {
+      return invoke("declare", "trigger", { id, source, action });
+    },
+    declareFeedback(spec) {
+      return invoke("declare", "feedback", spec || {});
+    },
+    undeclare(id) {
+      return invoke("declare", "undeclare", { id });
+    },
+
     // --- The show ---
     command(cmd, args) { return postCmd(cmd, args || {}); },
     show() { return getState().show; },
+
+    // --- Per-plugin data ---
+    // data.json inside the plugin's own folder. Sugar over the store capability
+    // rather than a second mechanism: one spelling, so the documentation has one
+    // thing to describe and there is one place to fix.
+    store: Object.freeze({
+      get() { return invoke("store", "get", {}); },
+      set(data) { return invoke("store", "set", { data }); },
+    }),
 
     // --- Panel surface ---
     notice(message, severity) { notice(message, severity || "info"); },
