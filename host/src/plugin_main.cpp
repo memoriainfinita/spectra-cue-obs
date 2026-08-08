@@ -40,7 +40,9 @@
 #include "real_tcp_connection.h"
 #include <spectra_host/fs_capability.h>
 #include <spectra_host/process_capability.h>
+#include <spectra_host/serial_capability.h>
 #include "real_child_process.h"
+#include "real_serial_port.h"
 #include "bridge_server.h"   // self-includes core first, then Qt
 
 // OBS + Qt afterwards (Qt now activates its emit/signals keyword macros).
@@ -89,6 +91,7 @@ spectra::host::MidiCapability* g_midi_cap = nullptr;
 spectra::host::RealUdpSocketFactory g_udp_factory;
 spectra::host::RealTcpConnectionFactory g_tcp_factory;
 spectra::host::RealChildProcessFactory g_process_factory;
+spectra::host::RealSerialPortFactory g_serial_factory;
 
 // QThreadPool takes a QRunnable, not a std::function.
 class FunctionRunnable : public QRunnable {
@@ -325,6 +328,10 @@ void obs_module_post_load(void) {
         caps.add("fs", std::make_unique<spectra::host::FsCapability>(async, sink));
         caps.add("process",
                  std::make_unique<spectra::host::ProcessCapability>(&g_process_factory, sink));
+        // Constructed here, on the Qt thread, which is what lets RealSerialPort
+        // marshal its reader thread's events back with a queued invokeMethod.
+        caps.add("serial",
+                 std::make_unique<spectra::host::SerialCapability>(&g_serial_factory, sink));
     }
     g_bridge->set_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;

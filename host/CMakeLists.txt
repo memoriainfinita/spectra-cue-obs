@@ -143,6 +143,8 @@ if(BUILD_SPECTRA_PLUGIN)
         src/real_tcp_connection.h        # Q_OBJECT: needs AUTOMOC
         src/real_child_process.cpp
         src/real_child_process.h         # Q_OBJECT: needs AUTOMOC
+        src/real_serial_port.cpp
+        src/real_serial_port.h           # Q_OBJECT: needs AUTOMOC
         third_party/rtmidi/RtMidi.cpp
         src/channel_pool.cpp
         src/audio_params.cpp
@@ -178,6 +180,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/fs_capability.cpp
         src/udp_capability.cpp
         src/tcp_capability.cpp
+        src/serial_capability.cpp
         src/process_capability.cpp
         src/lan_addresses.cpp
         src/bridge_http.cpp
@@ -196,7 +199,7 @@ if(BUILD_SPECTRA_PLUGIN)
 
     # spectra-core comes from the add_subdirectory at the top of this file.
     target_include_directories(spectra-obs PRIVATE include src ${FFMPEG_INCLUDE_DIR})
-    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${AVFORMAT_LIBRARY})
+    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${AVFORMAT_LIBRARY} setupapi)
     target_include_directories(spectra-obs PRIVATE third_party/rtmidi)
     if(WIN32)
         target_compile_definitions(spectra-obs PRIVATE __WINDOWS_MM__)
