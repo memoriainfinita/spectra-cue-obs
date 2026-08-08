@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-07 (sesión 88)
+last_updated: 2026-08-08 (sesión 89)
 ---
 
 # plugin spectra v0 — State
@@ -38,7 +38,7 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
-- Baselines s88: host **1731 assertions en 424 test cases** (era 1526/376 en s87); core **916/246**;
+- Baselines s89: host **1818 assertions en 447 test cases** (era 1731/424 en s88); core **916/246**;
   UI **220 tests en 29 archivos** (sin cambio: `plugin_api.js` no es importable en Node, ver abajo).
 - **`plugin_api.js` no se puede testear con `node --test`** (s88): importa `/vendor/preact.mjs` y
   compañía por URL absoluta, que Node resuelve fuera del repo, a la raíz del disco. Lo cubre la
@@ -264,8 +264,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   (`3e7b9b9`…`8b785a6`), sonda 19/19 (16 de 19 caen en negativo) y smoke en vivo 35/35 con endpoint
   real por capacidad y dos paneles (ver History s88). **Los cuatro `[PENDIENTE]` del spec quedan
   cerrados**: `ctx.local`, la política de tasa, qué hace `reload_plugin` con un hijo vivo, y los
-  huérfanos si OBS cae. Quedan **5b** = `serial`, separada por no tener base construible (no hay
-  Qt6SerialPort en las obs-deps), y **6 ejes declarativos + plugin de referencia + documentación**.
+  huérfanos si OBS cae. **Fase 5b (`serial`) HECHA s89** — spec propio
+  `docs/superpowers/specs/2026-08-08-spectra-serial-capability-design.md` (23 huecos en dos pasadas),
+  plan `docs/superpowers/plans/2026-08-08-spectra-plugins-phase5b.md` (9 defectos del plan corregidos
+  antes de ejecutar), 7 tasks, 7 commits (`c51b63c`…`ffa7dc6`), sonda 8/8 con 7 de 8 cayendo en
+  negativo. **Sin smoke en vivo: ver TODO propio.** Queda **6 ejes declarativos + plugin de referencia
+  + documentación**.
   **Dos restricciones que la fase 4 deja escritas para las siguientes** (decididas en su plan, que es
   gitignored, por eso constan aquí): (a) en la **fase 5**, `plugin_capability_needs_loopback`
   (`bridge_routes.cpp:127`) pasa a ser **lo único** entre la LAN y escribir ficheros o lanzar procesos
@@ -367,6 +371,15 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
+- [ ] **Smoke en vivo de `serial` (fase 5b) — PENDIENTE desde s89**, la única cobertura prevista de
+  `real_serial_port.cpp`, que hoy está **construido y sin ejecutar ni una vez** (~300 líneas de Win32:
+  `CreateFile` overlapped, DCB, `COMMTIMEOUTS`, hilo lector, enumeración por registro + SetupAPI).
+  El usuario estaba en remoto en s89 y no podía instalar drivers ni enchufar hardware. Plan:
+  **com0com** (par de puertos virtuales enlazados, el papel que hizo loopMIDI en s75) para datos reales
+  en las dos direcciones, y el **COM3 real de la máquina** (`Intel(R) Active Management Technology -
+  SOL (COM3)`, presente y OK) para `list` y para provocar `busy` al segundo `open`. Comprobar también:
+  el `timeout` de escritura con control de flujo, el cierre al desactivar el plugin, y el 403 de LAN
+  (`serial` es solo-cabina por la allow-list de `bridge_routes.cpp:127`)
 - [ ] **Mantenimiento de `state.md`: 1134 líneas, objetivo 300** (s88). Todo agosto (s78-s88) sigue en
   History sin archivar; julio ya está en `.archive/state-history-2026-07.md`. Mover s78-s85 a
   `.archive/state-history-2026-08.md` cuando estorbe
@@ -423,6 +436,47 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-08 — Sesión 89: FASE 5b (`serial`) EJECUTADA (7 tasks, 7 commits), sonda 8/8 y 7 de 8 en negativo; sin smoke en vivo
+
+Spec `docs/superpowers/specs/2026-08-08-spectra-serial-capability-design.md`, plan
+`docs/superpowers/plans/2026-08-08-spectra-plugins-phase5b.md`, commits `c51b63c`…`ffa7dc6`.
+
+- **El usuario estaba en remoto, así que la verificación en vivo se decidió como TODO desde el
+  principio**, no como un descubrimiento a mitad de camino. La consecuencia se afirmó antes de escribir
+  código: `real_serial_port.cpp` entero, unas 300 líneas, queda **construido y sin ejecutar ni una vez**.
+  Es más superficie a ciegas que ninguna fase anterior.
+- **Base elegida: Win32 crudo.** Las obs-deps de Qt6 no traen Qt6SerialPort (verificado en
+  `poc/.deps/obs-deps-qt6-2025-07-11-x64/lib/cmake/`) y el plugin enlaza solo `Widgets Core Gui
+  Network`. Añadir el módulo a las deps se descartó por cambiar la base sobre la que compila todo el
+  plugin **sin poder verificar el resultado hoy**, que es lo peor de las dos opciones.
+- **Dos pasadas de huecos sobre el spec, 23 en total.** Los que habrían costado una sesión: `list`
+  dentro de la capacidad **rompe el target de tests**, que no enlaza Win32; `open` asíncrono **no puede
+  devolver** lo que dice el driver, así que `busy` va por evento y no por retorno; `write` síncrono
+  **congela la UI de OBS** si el aparato baja RTS (s87 aprobó `tcp.write` síncrono y esto se le parece
+  solo en el nombre: `QTcpSocket::write` encola y vuelve, un `HANDLE` de COM no); y el hilo lector **al
+  `QThreadPool` global** —que está tres líneas más arriba, sirviendo a `fs`— habría dejado sin hilos al
+  pool con unos pocos puertos abiertos.
+- **Nueve defectos más en el plan, antes de ejecutarlo.** El grave: **la comprobación en negativo, tal
+  como estaba escrita, no podía fallar**. Retrocedía `host/data/ui`, y esta fase no cambia una sola
+  línea del panel. Offline el sustituto del producto es `host/tools/dev_server.py`; `host/tools/
+  fixtures/` es instrumento y no se retrocede (s81). El segundo: una comprobación afirmaba que
+  `deactivate()` borra los hooks del fixture, y **no los borra** (`main.mjs:103` solo cuenta la
+  llamada), así que habría fallado por el instrumento.
+- **`path` se normaliza a mayúsculas al validar.** Para Windows `com3` y `COM3` son un dispositivo; sin
+  normalizar eran dos filas en la tabla y el `busy` se escapaba, o sea dos plugins convencidos de tener
+  el mismo aparato en exclusiva. Hay test.
+- **Lo que la sonda no puede decir, dicho en su cabecera**: mide el envoltorio, el `ref` acuñado por el
+  panel, el enrutado al handler y el camino de error para el nombre `serial`. No mide
+  `serial_capability.cpp` —eso son los tests de host— ni toca un puerto COM.
+- **La sonda falló una comprobación en su primer intento y el producto tenía razón**: el panel acuña un
+  `ref` por invoke, así que el `open` rechazado de la comprobación 3 gastó uno y la segunda apertura
+  buena es la `#3`, no la `#2`. Corregida la sonda, no el producto.
+- **`negcheck` se negó a arrancar** con el cambio sin commitear, que es la salvaguarda de s85
+  funcionando. Tras commitear: **7 de 8 caen**. La que pasa en los dos árboles (plugin desactivado →
+  `capability called after deactivate`) mide el ciclo de vida de la fase 4, no esta fase.
+- **Baselines**: host **1818 assertions en 447 test cases** (era 1731/424). `spectra-obs.dll` compila
+  con el Win32 dentro.
 
 ### 2026-08-07 — Sesión 88: FASE 5 del sistema de plugins EJECUTADA (16 tasks, 12 commits), sonda 19/19 y smoke en vivo 35/35
 
