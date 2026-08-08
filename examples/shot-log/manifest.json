@@ -1,0 +1,11 @@
+{
+  "id": "shot-log",
+  "name": "Shot log",
+  "version": "1.0.0",
+  "author": "spectra",
+  "description": "Lists the cues fired this session in the sidebar.",
+  "entrypoint": "main.mjs",
+  "api": 1,
+  "min_spectra": "0.1.0",
+  "capabilities": ["store"]
+}
