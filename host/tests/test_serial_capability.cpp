@@ -171,3 +171,81 @@ TEST_CASE("the port is registered before it is opened so an instant failure is n
     st.fire(0, SerialEvent{SerialEvent::Kind::closed, {}, "denied"});
     REQUIRE(pushed.size() == 1);
 }
+
+TEST_CASE("the three things a port does all arrive on the ref that opened it") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    std::vector<nlohmann::json> pushed;
+    SerialCapability cap(&factory, [&pushed](const std::string&, const nlohmann::json& p) {
+        pushed.push_back(p);
+    });
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+
+    st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+    st.fire(0, SerialEvent{SerialEvent::Kind::data, {65, 66}, ""});
+    st.fire(0, SerialEvent{SerialEvent::Kind::closed, {}, "denied"});
+
+    REQUIRE(pushed.size() == 3);
+    REQUIRE(pushed[0]["capability"] == "serial");
+    REQUIRE(pushed[0]["ref"] == "p#1");
+    REQUIRE(pushed[0]["plugin"] == "p");
+    REQUIRE(pushed[0]["payload"]["event"] == "open");
+    REQUIRE(pushed[1]["payload"]["event"] == "data");
+    REQUIRE(pushed[1]["payload"]["data"] == nlohmann::json::array({65, 66}));
+    REQUIRE(pushed[2]["payload"]["event"] == "closed");
+    REQUIRE(pushed[2]["payload"]["error"] == "denied");
+}
+
+TEST_CASE("a panel leaving drops its ports and silences them") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    int pushes = 0;
+    SerialCapability cap(&factory,
+                         [&pushes](const std::string&, const nlohmann::json&) { ++pushes; });
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
+
+    cap.release("cli1", "");
+    st.fire(0, SerialEvent{SerialEvent::Kind::data, {1}, ""});
+    REQUIRE(pushes == 0);
+}
+
+TEST_CASE("disabling a plugin closes its ports on every panel at once") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    int pushes = 0;
+    SerialCapability cap(&factory,
+                         [&pushes](const std::string&, const nlohmann::json&) { ++pushes; });
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM4"}}, "p#2", "cli2")).ok);
+
+    // The empty client axis is what reload_plugin and disable_plugin use.
+    cap.release("", "p");
+    st.fire(0, SerialEvent{SerialEvent::Kind::data, {1}, ""});
+    st.fire(1, SerialEvent{SerialEvent::Kind::data, {2}, ""});
+    REQUIRE(pushes == 0);
+}
+
+TEST_CASE("closing one port leaves the other panel's port alive") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    std::vector<std::string> clients;
+    SerialCapability cap(&factory, [&clients](const std::string& c, const nlohmann::json&) {
+        clients.push_back(c);
+    });
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM4"}}, "p#1", "cli2")).ok);
+
+    cap.close_ref("cli1", "p", "p#1");
+    st.fire(0, SerialEvent{SerialEvent::Kind::data, {1}, ""});
+    st.fire(1, SerialEvent{SerialEvent::Kind::data, {2}, ""});
+    REQUIRE(clients == std::vector<std::string>{"cli2"});
+}
+
+TEST_CASE("a closed port frees its path for the next owner") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1")).ok);
+    cap.close_ref("cli1", "p", "p#1");
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#2")).ok);
+}
