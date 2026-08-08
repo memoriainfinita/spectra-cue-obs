@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 #include <spectra/show.h>
+#include <spectra_host/declarations.h>
 
 namespace spectra { class Engine; class EngineThread; class EventBus; }
 
@@ -38,12 +39,18 @@ public:
     // Post a reset reevaluate to the engine thread (used after a port rescan).
     void resync();
 
+    // What plugins declared. A setter and not a third constructor: there are
+    // already two, and every call site would have to choose between them for a
+    // pointer most of them do not have.
+    void set_declarations(DeclarationTable* d) { declarations_ = d; }
+
 private:
     static bool relevant(int event_type);
     spectra::EngineThread* eng_{nullptr};
     spectra::EventBus* bus_{nullptr};
     MidiSender& midi_;
     std::uint64_t sub_{0};
+    DeclarationTable* declarations_{nullptr};
     std::map<std::string, bool> last_;   // binding id -> last active
 };
 

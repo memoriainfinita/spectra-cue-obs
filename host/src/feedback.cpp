@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
+#include <functional>
 #include <spectra_host/feedback.h>
 #include <spectra/engine.h>
 #include <spectra/engine_thread.h>
@@ -67,19 +68,43 @@ bool FeedbackDriver::relevant(int t) {
 
 void FeedbackDriver::reevaluate(spectra::Engine& engine, bool reset) {
     if (reset) last_.clear();
+
+    // Shared by both lists so the diff-against-cache rule cannot drift between
+    // them. `emit` takes the bytes because that is the only real difference: a
+    // show binding names a destination the host keeps synced from the show, a
+    // declared one names an output port directly, because a plugin's MIDI is its
+    // own and must not depend on show configuration it did not write.
+    auto step = [&](const std::string& key, const spectra::FeedbackState& state,
+                    const std::string& type, int channel, int number, int on_value,
+                    int off_value, const std::function<void(const std::vector<std::byte>&)>& emit) {
+        bool active = feedback_active(engine, state);
+        auto it = last_.find(key);
+        if (it != last_.end() && it->second == active) return;   // no change
+        last_[key] = active;
+        MidiMsg m;
+        m.type = type;
+        m.channel = channel;
+        m.number = number;
+        m.value = active ? on_value : off_value;
+        std::vector<std::byte> bytes = midi_message::encode(m);
+        if (!bytes.empty()) emit(bytes);
+    };
+
     for (const spectra::FeedbackBinding& b : engine.show().feedback) {
         if (!b.enabled) continue;
-        bool active = feedback_active(engine, b.state);
-        auto it = last_.find(b.id);
-        if (it != last_.end() && it->second == active) continue;   // no change
-        last_[b.id] = active;
-        MidiMsg m;
-        m.type = b.output.type;
-        m.channel = b.output.channel;
-        m.number = b.output.number;
-        m.value = active ? b.output.on_value : b.output.off_value;
-        std::vector<std::byte> bytes = midi_message::encode(m);
-        if (!bytes.empty()) midi_.send(b.output.destination, bytes);
+        step(b.id, b.state, b.output.type, b.output.channel, b.output.number,
+             b.output.on_value, b.output.off_value,
+             [&](const std::vector<std::byte>& bytes) { midi_.send(b.output.destination, bytes); });
+    }
+
+    if (!declarations_) return;
+    for (const DeclaredFeedback& d : declarations_->feedback()) {
+        // Namespaced: the cache is shared with the show's bindings, so a plugin
+        // that picked a show binding's id would steal its entry and one of the
+        // two LEDs would stop tracking.
+        step(declaration_key(d.plugin, d.id), d.state, d.type, d.channel, d.number,
+             d.on_value, d.off_value,
+             [&](const std::vector<std::byte>& bytes) { midi_.send_raw(d.port, bytes); });
     }
 }
 

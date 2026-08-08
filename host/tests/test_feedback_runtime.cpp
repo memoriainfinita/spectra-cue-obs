@@ -86,3 +86,104 @@ TEST_CASE("FeedbackDriver: reevaluate sends on transition and dedupes", "[fb_rt]
     REQUIRE(midi.sent.size() == 2);
     REQUIRE(midi.sent.back()["bytes"][2] == 127);
 }
+
+TEST_CASE("FeedbackDriver: a declared binding goes out by port name", "[fb_rt][declare]") {
+    Fx f;
+    FakeMidiSender midi;
+    FeedbackDriver drv{midi};
+    DeclarationTable table;
+    drv.set_declarations(&table);
+
+    DeclaredFeedback d;
+    d.plugin = "plug-a";
+    d.id = "pause-lamp";
+    d.state = FeedbackState{"transport", {{"op", "pause"}}};
+    d.port = "loopMIDI Port";
+    d.type = "note_on"; d.channel = 2; d.number = 40; d.on_value = 127; d.off_value = 0;
+    REQUIRE(table.set_feedback(d));
+
+    drv.reevaluate(f.engine, true);
+    // send_raw, not send: no MidiDestination is involved, so `sent` stays empty
+    // even though the fake would happily have recorded a miss there.
+    REQUIRE(midi.sent.empty());
+    REQUIRE(midi.raw.size() == 1);
+    REQUIRE(midi.raw[0]["port"] == "loopMIDI Port");
+    REQUIRE(midi.raw[0]["bytes"][0] == 0x91);   // note_on, channel 2
+    REQUIRE(midi.raw[0]["bytes"][2] == 0);      // not paused yet -> off value
+
+    f.engine.pause_all();
+    drv.reevaluate(f.engine, false);
+    REQUIRE(midi.raw.size() == 2);
+    REQUIRE(midi.raw[1]["bytes"][2] == 127);
+
+    drv.reevaluate(f.engine, false);
+    REQUIRE(midi.raw.size() == 2);              // deduped, same as a show binding
+}
+
+TEST_CASE("FeedbackDriver: a declared id does not shadow a show binding's",
+          "[fb_rt][declare]") {
+    Fx f;
+    FakeMidiSender midi;
+    midi.set_destinations({{"m1", "Pad", "Port A"}});
+    FeedbackDriver drv{midi};
+    DeclarationTable table;
+    drv.set_declarations(&table);
+
+    // Same id on both sides. Un-namespaced they would share one cache entry and
+    // the second one evaluated would be deduped away on its very first pass.
+    FeedbackBinding b;
+    b.id = "same";
+    b.state = FeedbackState{"transport", {{"op", "pause"}}};
+    b.output = FeedbackOutput{"m1", "note_on", 1, 40, 127, 0};
+    f.engine.show().feedback.push_back(b);
+
+    DeclaredFeedback d;
+    d.plugin = "plug-a";
+    d.id = "same";
+    d.state = FeedbackState{"transport", {{"op", "pause"}}};
+    d.port = "Port B";
+    REQUIRE(table.set_feedback(d));
+
+    drv.reevaluate(f.engine, true);
+    REQUIRE(midi.sent.size() == 1);
+    REQUIRE(midi.raw.size() == 1);
+}
+
+TEST_CASE("FeedbackDriver: reset resends declared bindings too", "[fb_rt][declare]") {
+    // show_loaded clears the cache so every LED is resent; a declared binding
+    // left out of the reset would stay lit against the new show.
+    Fx f;
+    FakeMidiSender midi;
+    FeedbackDriver drv{midi};
+    DeclarationTable table;
+    drv.set_declarations(&table);
+
+    DeclaredFeedback d;
+    d.plugin = "plug-a";
+    d.id = "lamp";
+    d.state = FeedbackState{"transport", {{"op", "pause"}}};
+    d.port = "Port B";
+    REQUIRE(table.set_feedback(d));
+
+    drv.reevaluate(f.engine, true);
+    REQUIRE(midi.raw.size() == 1);
+    drv.reevaluate(f.engine, true);
+    REQUIRE(midi.raw.size() == 2);
+}
+
+TEST_CASE("FeedbackDriver: no table means exactly the old behaviour", "[fb_rt][declare]") {
+    Fx f;
+    FakeMidiSender midi;
+    midi.set_destinations({{"m1", "Pad", "Port A"}});
+    FeedbackDriver drv{midi};   // set_declarations never called
+
+    FeedbackBinding b;
+    b.id = "fb1";
+    b.state = FeedbackState{"transport", {{"op", "pause"}}};
+    b.output = FeedbackOutput{"m1", "note_on", 1, 40, 127, 0};
+    f.engine.show().feedback.push_back(b);
+
+    drv.reevaluate(f.engine, true);
+    REQUIRE(midi.sent.size() == 1);
+    REQUIRE(midi.raw.empty());
+}
