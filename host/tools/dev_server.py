@@ -42,6 +42,12 @@ PLUGINS = [
     {"id": "probe-plugin", "name": "Probe plugin", "version": "1.0.0",
      "author": "spectra", "description": "Fixture used by the offline probe.",
      "entrypoint": "main.mjs", "loadable": True, "error": "", "enabled": False},
+    # Mirrors what scan_plugins reports when a manifest names a capability the
+    # registry does not offer. No folder on disk: the point is the listing.
+    {"id": "wants-laser", "name": "wants-laser", "version": "1.0.0",
+     "author": "spectra", "description": "Declares a capability this build lacks.",
+     "entrypoint": "main.mjs", "loadable": False,
+     "error": "needs a capability this build does not have: laser", "enabled": False},
     {"id": "unloadable-plugin", "name": "unloadable-plugin", "version": "",
      "author": "", "description": "", "entrypoint": "",
      "loadable": False, "error": "manifest.json is not valid JSON", "enabled": False},
