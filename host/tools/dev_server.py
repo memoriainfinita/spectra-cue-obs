@@ -93,7 +93,7 @@ def _plugin_call(cmd):
     if not client or not plugin:
         return {"ok": False, "error": "bad_call"}
     if capability not in ("store", "obs", "midi", "http",
-                          "udp", "tcp", "fs", "process"):
+                          "udp", "tcp", "fs", "process", "serial"):
         return {"ok": False, "error": "unknown_capability"}
     if method == "close":
         if not ref:
@@ -253,6 +253,28 @@ def _plugin_call(cmd):
             threading.Thread(target=life, daemon=True).start()
             return {"ok": True, "result": None}
         if method in ("write", "kill"):
+            return {"ok": True, "result": None}
+        return {"ok": False, "error": "unknown_method"}
+
+    if capability == "serial":
+        if method == "list":
+            return {"ok": True,
+                    "result": {"ports": [{"path": "COM3", "name": "Fake port (COM3)"}]}}
+        if method == "open":
+            path = args.get("path")
+            if not ref or not isinstance(path, str) or not path.upper().startswith("COM"):
+                return {"ok": False, "error": "bad_args"}
+            def line():
+                time.sleep(0.05)
+                with LOCK:
+                    _cap_event(client, plugin, "serial", ref, {"event": "open"})
+                    _cap_event(client, plugin, "serial", ref,
+                               {"event": "data", "data": [79, 75, 13]})
+            threading.Thread(target=line, daemon=True).start()
+            return {"ok": True, "result": None}
+        if method == "write":
+            if not isinstance(args.get("data"), list):
+                return {"ok": False, "error": "bad_args"}
             return {"ok": True, "result": None}
         return {"ok": False, "error": "unknown_method"}
 

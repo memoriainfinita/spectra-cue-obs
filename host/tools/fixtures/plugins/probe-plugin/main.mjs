@@ -95,6 +95,30 @@ export function activate(ctx) {
                                                           (d) => p5.proc.push(d));
     p5.refs.proc = ref;
   };
+  // --- Phase 5b: serial. Additive, like the block above.
+  window.__probeSerial = { ports: null, events: [], refs: {}, errors: [] };
+  window.__probeSerialList = async () => {
+    window.__probeSerial.ports = await ctx.capability("serial").list({});
+  };
+  // Catches, because the probe calls this hook again after the plugin has been
+  // deactivated: an uncaught rejection there would leave the probe with nothing
+  // to read and the failure would look like silence.
+  window.__probeSerialOpen = async () => {
+    const ps = window.__probeSerial;
+    try {
+      const { ref } = await ctx.capability("serial").open(
+        { path: "COM3", baud: 115200 }, (d) => ps.events.push(d));
+      ps.refs.serial = ref;
+    } catch (e) { ps.errors.push(String(e.message || e)); }
+  };
+  window.__probeSerialBad = async () => {
+    try { await ctx.capability("serial").open({ path: "PhysicalDrive0" }, () => {}); }
+    catch (e) { window.__probeSerial.errors.push(String(e.message || e)); }
+  };
+  window.__probeSerialClose = async () => {
+    await ctx.capability("serial").close({ ref: window.__probeSerial.refs.serial });
+  };
+
   // Registered, so the host clears it: if deactivate left it running, the tick
   // count would keep rising after the plugin is off.
   ctx.registerInterval(setInterval(() => { window.__probeTicks++; }, 50));
