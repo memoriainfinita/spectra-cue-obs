@@ -29,6 +29,7 @@ add_executable(spectra-host-tests
     src/fs_capability.cpp
     src/udp_capability.cpp
     src/tcp_capability.cpp
+    src/serial_capability.cpp
     src/process_capability.cpp
     src/lan_addresses.cpp
     src/audio_params.cpp
@@ -99,6 +100,7 @@ add_executable(spectra-host-tests
     tests/test_fs_capability.cpp
     tests/test_udp_capability.cpp
     tests/test_tcp_capability.cpp
+    tests/test_serial_capability.cpp
     tests/test_process_capability.cpp
     tests/test_client_presence.cpp
     tests/test_store_capability.cpp

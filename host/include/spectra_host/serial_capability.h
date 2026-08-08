@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include <spectra_host/capability_registry.h>
+#include <spectra_host/serial_port.h>
+
+namespace spectra::host {
+
+// Serial for plugins: projectors, dongles, motor controllers -- the parked half
+// of show control that never moved to a network socket. Booth-only, because it
+// is a device on this machine and not a thing on the network.
+class SerialCapability : public Capability {
+public:
+    using EventSink =
+        std::function<void(const std::string& client, const nlohmann::json& payload)>;
+
+    SerialCapability(SerialPortFactory* factory, EventSink sink)
+        : factory_(factory), sink_(std::move(sink)) {}
+    CapabilityResult call(const CapabilityCall& c) override;
+    void release(const std::string& client, const std::string& plugin) override;
+    void close_ref(const std::string& client, const std::string& plugin,
+                   const std::string& ref) override;
+
+private:
+    struct Port {
+        std::string client;
+        std::string plugin;
+        std::string ref;
+        std::string path;
+        bool opened{false};   // set by the open event; write before it is closed
+        std::unique_ptr<SerialPort> port;
+    };
+
+    CapabilityResult do_list(const CapabilityCall& c);
+    CapabilityResult do_open(const CapabilityCall& c);
+    CapabilityResult do_write(const CapabilityCall& c);
+
+    SerialPortFactory* factory_;
+    EventSink sink_;
+    std::vector<std::unique_ptr<Port>> ports_;
+    std::mutex mutex_;
+};
+
+}  // namespace spectra::host
