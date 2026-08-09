@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-08 (sesión 90)
+last_updated: 2026-08-09 (sesión 91)
 ---
 
 # plugin spectra v0 — State
@@ -38,7 +38,7 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
-- Baselines s90: host **2228 assertions en 480 test cases** (era 1818/447 en s89); core **916/246**;
+- Baselines s91: host **2250 assertions en 484 test cases** (era 2228/480 en s90); core **916/246**;
   UI **220 tests en 29 archivos** (sin cambio: `plugin_api.js` no es importable en Node, ver abajo).
 - **Plugin de referencia (s90)**: `cd examples/shot-log` + `node --test *.test.mjs`, **6 tests en 1
   archivo**. Suite propia, fuera de `host/data/ui`: `main.mjs` recibe `ctx` e importa por URL absoluta,
@@ -395,22 +395,17 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [ ] **Mantenimiento de `state.md`: ~1270 líneas, objetivo 300** (s90). Todo agosto (s78-s90) sigue
   en History sin archivar; julio ya está en `.archive/state-history-2026-07.md`. Mover s78-s86 a
   `.archive/state-history-2026-08.md` cuando estorbe
-- [ ] **El feedback declarado no se ha visto salir por un puerto real (s90)**:
-  `RealMidiSender::send_raw` movido por una declaración está construido y sin observar. Es el único
-  hueco de verificación que deja la fase 6. Bloqueado por lo siguiente
-- [ ] **`send_raw` con un puerto inexistente falla en silencio (visto en s90)**:
-  `RealMidiSender::send_raw` (`real_midi_sender.cpp:66`) compara el nombre exacto y devuelve `false`
-  sin que nada llegue al plugin, así que un `declareFeedback` con el nombre mal puesto no enciende
-  nada nunca y no lo dice. Pasó en el smoke: winmm llama al puerto `loopMIDI Port` y RtMidi
-  `loopMIDI Port 1`, y costó dos ejecuciones verlo. Un error con nombre (`not_found`) en el camino de
-  la declaración, y a decidir qué hacer con el del show, que hoy tiene el mismo silencio
-- [ ] **`midi.listen` no entregó nada en el smoke de s90, y puede ser una regresión de la fase 4.**
-  Un plugin que escuchaba con filtro de puerto y **también sin filtro** no recibió ni una nota
-  externa, mientras el MIDI de entrada sí disparaba triggers en la misma sesión (comprobación 4 del
-  smoke). Son caminos distintos: el trigger va por `parse_midi`→`dispatch_trigger`, el listener por el
-  tap crudo → `MidiCapability::on_raw_midi` → `push_plugin_event`. Verificado OK en s86, así que o se
-  rompió después o depende de algo del entorno. Reproducir con el fixture `smoke6` archivado en
-  `.archive/deploy-backups/2026-08-08-plugins-phase6/plugins/smoke6/`
+- [x] **El feedback declarado no se ha visto salir por un puerto real (s90) — CERRADO s91**: oído
+  físicamente dando la vuelta por loopMIDI (`[144, 40, 127]`, lo declarado). Sonda permanente
+  `tools/debug/diag_declared_feedback.py`
+- [x] **`send_raw` con un puerto inexistente falla en silencio (s90) — ARREGLADO s91**: `midi.send`
+  contesta `not_found` antes de encolar, y el feedback (declarado **y** del show) reporta por
+  `report_error`, una vez por dispositivo y por racha. Ver History s91
+- [x] **`midi.listen` no entregó nada en el smoke de s90 — NO ERA REGRESIÓN, CERRADO s91**: entrega
+  hoy con el mismo dll y el mismo fixture, medido en dos aislamientos (sin panel y con panel). El
+  smoke commiteado nunca llamó a `__s6Listen`: aquel intento fue manual y midió un instrumento
+  (`window.__s6Heard` + un listener del cliente del panel) que no sobrevive a los `Page.navigate` de
+  sus comprobaciones 5 y 6. Ver History s91
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -464,6 +459,55 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
+
+### 2026-08-09 — Sesión 91: los tres huecos MIDI de la fase 6 cerrados; el silencio de `send_raw` arreglado con tests vistos fallar y verificación en OBS real
+
+- **`midi.listen` no era una regresión.** El código de las cuatro capas (tap → `MidiCapability` →
+  `push_plugin_event` → `write_to`) no ha cambiado desde la fase 4: `git log` de esos ficheros para
+  en `3d86267`. Dos aislamientos lo confirmaron en vivo con el dll de s90:
+  `diag_midi_listen.py` (cliente SSE propio por HTTP, **sin panel ni plugin**) y
+  `diag_midi_listen_panel.py` (panel y fixture reales). El instrumento que hace del segundo un
+  diagnóstico y no un reintento es un **SSE sombra abierto con el client id del propio panel**:
+  `write_to` reparte a todo socket con ese id, así que separa "el host no emitió" de "el panel no
+  enrutó". Ambos entregaron.
+- **La observación de s90 midió su instrumento, no el producto.** El smoke commiteado **nunca llama a
+  `__s6Listen`** (grep): fue un intento manual, y tanto `window.__s6Heard` como el listener (que
+  pertenece al cliente del panel) mueren en los `Page.navigate` a `about:blank` de sus comprobaciones
+  5 y 6, mientras que lo que se comparaba —el dispatch de triggers— vive en el host y sobrevive.
+  Instrumento de vida más corta que el sujeto.
+- **El feedback declarado sale por un puerto real.** `diag_declared_feedback.py` cierra el bucle
+  físicamente: la declaración escribe en el puerto de salida, loopMIDI lo devuelve al de entrada, el
+  tap lo recoge y un `midi.listen` lo reporta. Oído `[144, 40, 127]`, exactamente lo declarado. Era el
+  último hueco de verificación de la fase 6.
+- **Dos nombres, un cacharro**: RtMidiIn llama al dispositivo `loopMIDI Port 0` y RtMidiOut
+  `loopMIDI Port 1`. Enviar al nombre de entrada no llega a ninguna parte.
+- **`midi.send` contesta `not_found`** cuando el nombre no está en la enumeración de salida, **antes
+  de encolar**: `send_raw` corre en el hilo del motor con la respuesta ya escrita, así que allí el
+  `false` no tiene a quién contestar. `kErrNotFound` ya existía y su comentario decía "path, **port**
+  or ref"; el vocabulario estaba, la capacidad no lo usaba.
+- **El feedback que no llega se reporta por `Engine::report_error`** (→ `cue_error` → toast + Log,
+  la misma superficie que los errores HTTP async de s75), en los **dos** caminos: el declarado y el
+  del show, que callaban igual.
+- **La dedupe se corrigió a mitad, y por leer el mensaje que salía en real**: la primera versión
+  reportaba por binding y decía `feedback "cue-9175…-4": MIDI destination "cue-9175…-3"`, dos ids
+  internos sobre los que nadie puede actuar, y cinco lámparas en una superficie muerta habrían dado
+  cinco líneas idénticas. Ahora la clave es el **dispositivo** (`dest:<id>` / `port:<nombre>`) y el
+  mensaje lleva el nombre y el puerto que muestra Settings. Una racha = una línea; un envío que
+  funciona la rearma.
+- **Tres tests nuevos vistos fallar contra el código anterior** (`git stash push` solo de la
+  implementación, s81): `!true`, `0 == 1` y `0 == 1`. La del feedback declarado **lleva coma en el
+  nombre** y el filtro de Catch2 la partió en dos (trampa de s86): hubo que escaparla para verla
+  fallar de verdad.
+- **El riesgo de orden que crea el arreglo, comprobado en real y no solo razonado**: si el feedback se
+  reevaluara antes de `sync_midi`, cada binding sano lloraría al abrir la obra. `load_show` emite
+  `show_loaded`, cuyo listener **encola** el reevaluate, y `sync_midi` corre inline justo después.
+  `diag_show_feedback_error.py` guarda una copia en `%TEMP%`, la reabre y afirma **cero** errores.
+- **Verificación en vivo**: `diag_midi_not_found.py` 7/7 (incluido "no repite en las transiciones
+  siguientes") y `diag_show_feedback_error.py` 12/12, con el dll recompilado e instalado.
+- **Baselines**: host **2250 assertions en 484 test cases** (era 2228/480); core **916/246** y UI
+  **220/29** sin cambio.
+- **Cierre**: `smoke6` retirado de la carpeta de plugins (sigue en `.archive`), `enabled_plugins` en
+  `[]`, declaración fantasma retirada, copia temporal borrada, OBS cerrado limpio.
 
 ### 2026-08-08 — Sesión 90: FASE 6 EJECUTADA, SISTEMA DE PLUGINS COMPLETO (12 tasks, 11 commits), sonda 18/18 con 18 de 18 en negativo y smoke en vivo 28/28
 

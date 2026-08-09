@@ -55,6 +55,12 @@ LEDs track what Spectra is doing.
   **channel** (1–16), **number** (0–127), and the **on** / **off** values sent
   when the state is active or not (0–127).
 
+If the destination's device is not connected, the first time a lamp should have
+changed you get one error in the **Log**, naming the destination and its port —
+one per device, not per binding, so a surface you did not bring to the venue does
+not fill the Log during the show. Plug it in and the LEDs resync by themselves;
+if it disappears again, that is reported again.
+
 ## Ports
 
 - The panel's **network port** (for the UI and the HTTP control surface) is set in

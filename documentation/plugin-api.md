@@ -181,6 +181,13 @@ await udp.close({ ref });
 **Bytes always cross as arrays of integers 0-255**, never as strings. One
 encoding on the wire, everywhere.
 
+**`midi.send` takes an output port by name, and a name that is not there is
+`not_found`.** Take the name from `midi.ports`, which lists the output side.
+Input and output are two different lists and a device usually appears in both
+under **different names** — loopMIDI shows up as `loopMIDI Port 0` on the way in
+and `loopMIDI Port 1` on the way out. Sending to the input spelling reaches
+nothing, which is why it is refused rather than accepted and dropped.
+
 **There is no folder restriction on `fs` and `process`.** A plugin reads, writes
 and runs whatever it likes, with the privileges of OBS. Spectra trusts the
 plugins you installed; the controls are the switch and safe mode, not a sandbox.
@@ -258,6 +265,14 @@ destination.
 
 Anything the host cannot actually run is refused as `bad_args` when you declare
 it, not silently ignored when it fires.
+
+**The feedback port is not checked when you declare it**, on purpose: a control
+surface that is plugged in halfway through setup would otherwise be impossible to
+declare against. It is checked every time the lamp changes, and a port that is
+not reachable puts one error in the Log naming your plugin, the declaration and
+the port. One per port, not one per state change and not one per declaration — an
+absent surface must not narrate the show. If it comes back and works, a later
+disappearance is reported again.
 
 **Declarations are keyed by `(your plugin, id)` and the last write wins.** The
 `id` is yours to choose and is required. This is what makes two open panels
