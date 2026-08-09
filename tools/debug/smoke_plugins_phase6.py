@@ -7,16 +7,17 @@
 # output port lit by a declared feedback; and two panels producing one binding.
 # None of that exists offline -- the probe measures the envelope.
 #
-# NOT COVERED HERE, and said out loud rather than left to be assumed: the
-# declared FEEDBACK is declared and accepted, but nothing observes it reaching a
-# real port. RealMidiSender::send_raw driven by a declaration is built and has
-# never been seen to emit. The instrument tried was the plugin's own
-# midi.listen on the loopback port, and it delivered nothing -- not even an
-# external note, unfiltered -- while inbound MIDI demonstrably reached the
-# trigger dispatch three checks below. Those are different paths: the trigger
-# goes through parse_midi, the listener through the raw tap and
-# push_plugin_event, which is phase 4. Diagnosing that belongs to phase 4 and is
-# tracked as its own TODO.
+# NOT COVERED HERE, and covered elsewhere rather than left to be assumed: the
+# declared FEEDBACK reaching a real port. diag_declared_feedback.py does it, by
+# closing the loop through loopMIDI and listening to what came back.
+#
+# The note this header used to carry -- that midi.listen delivered nothing -- was
+# wrong, and s91 says why: this smoke never calls __s6Listen. That reading came
+# from a manual attempt whose instrument (window.__s6Heard, plus a listener owned
+# by the panel's client id) does not survive the Page.navigate in checks 5 and 6,
+# while the trigger dispatch it was compared against lives in the host and does.
+# midi.listen was never broken; see diag_midi_listen.py and
+# diag_midi_listen_panel.py, which measure it without and with a panel.
 #
 # Prerequisites, all verified before the run: OBS launched with
 # --remote-debugging-port=9222, loopMIDI running with a port named "loopMIDI
