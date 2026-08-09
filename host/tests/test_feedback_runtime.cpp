@@ -120,6 +120,120 @@ TEST_CASE("FeedbackDriver: a declared binding goes out by port name", "[fb_rt][d
     REQUIRE(midi.raw.size() == 2);              // deduped, same as a show binding
 }
 
+namespace {
+// Collects the errors a reevaluate reported. cue_error is the project's async
+// error surface (the panel turns it into a sticky toast and a Log row), and it
+// carries no cue here because a lamp that will not light belongs to no cue.
+struct Errors {
+    std::vector<std::string> seen;
+    explicit Errors(spectra::EventBus& bus) {
+        bus.subscribe([this](const spectra::Event& e) {
+            if (e.type == spectra::EventType::cue_error) seen.push_back(e.message);
+        });
+    }
+};
+}  // namespace
+
+TEST_CASE("FeedbackDriver: a declared port that is not there is reported, once per streak",
+          "[fb_rt][declare]") {
+    Fx f;
+    Errors errs{f.bus};
+    FakeMidiSender midi;
+    midi.absent_ports.insert("Ghost Port");
+    FeedbackDriver drv{midi};
+    DeclarationTable table;
+    drv.set_declarations(&table);
+
+    DeclaredFeedback d;
+    d.plugin = "plug-a";
+    d.id = "pause-lamp";
+    d.state = FeedbackState{"transport", {{"op", "pause"}}};
+    d.port = "Ghost Port";
+    d.type = "note_on"; d.channel = 1; d.number = 40; d.on_value = 127; d.off_value = 0;
+    REQUIRE(table.set_feedback(d));
+
+    drv.reevaluate(f.engine, true);
+    REQUIRE(midi.raw.empty());
+    REQUIRE(errs.seen.size() == 1);
+    // Named, all three of them: without the port name the operator cannot tell a
+    // typo from an unplugged device, and without the plugin cannot tell whose.
+    REQUIRE(errs.seen[0].find("plug-a") != std::string::npos);
+    REQUIRE(errs.seen[0].find("pause-lamp") != std::string::npos);
+    REQUIRE(errs.seen[0].find("Ghost Port") != std::string::npos);
+
+    // A second failing transition says nothing new: a controller that is simply
+    // not plugged in must not narrate every state change of the show.
+    f.engine.pause_all();
+    drv.reevaluate(f.engine, false);
+    REQUIRE(errs.seen.size() == 1);
+
+    // The device appears and the lamp works: the streak is over.
+    midi.absent_ports.clear();
+    f.engine.resume_all();
+    drv.reevaluate(f.engine, false);
+    REQUIRE(midi.raw.size() == 1);
+    REQUIRE(errs.seen.size() == 1);
+
+    // It goes away again: that is news, and it is reported again.
+    midi.absent_ports.insert("Ghost Port");
+    f.engine.pause_all();
+    drv.reevaluate(f.engine, false);
+    REQUIRE(errs.seen.size() == 2);
+}
+
+TEST_CASE("FeedbackDriver: an unreachable show destination is reported by name and port",
+          "[fb_rt]") {
+    Fx f;
+    Errors errs{f.bus};
+    // The destination is in the show but was never handed to the sender, which
+    // is what an unplugged device looks like from here.
+    FakeMidiSender midi;
+    f.engine.show().midi_destinations.push_back({"m1", "Stage Surface", "Port A"});
+    FeedbackDriver drv{midi};
+
+    FeedbackBinding b;
+    b.id = "fb1";
+    b.enabled = true;
+    b.state = FeedbackState{"transport", {{"op", "pause"}}};
+    b.output = FeedbackOutput{"m1", "note_on", 1, 40, 127, 0};
+    f.engine.show().feedback.push_back(b);
+    // A second lamp on the SAME device. One surface left at home is one line.
+    FeedbackBinding b2 = b;
+    b2.id = "fb2";
+    b2.output.number = 41;
+    f.engine.show().feedback.push_back(b2);
+
+    drv.reevaluate(f.engine, true);
+    REQUIRE(errs.seen.size() == 1);
+    // The ids are internal and unusable; what the operator can act on is the
+    // destination as the Settings screen names it.
+    REQUIRE(errs.seen[0].find("Stage Surface") != std::string::npos);
+    REQUIRE(errs.seen[0].find("Port A") != std::string::npos);
+    REQUIRE(errs.seen[0].find("fb1") == std::string::npos);
+
+    f.engine.pause_all();
+    drv.reevaluate(f.engine, false);
+    REQUIRE(errs.seen.size() == 1);    // same streak
+}
+
+TEST_CASE("FeedbackDriver: a binding whose destination was deleted says so", "[fb_rt]") {
+    Fx f;
+    Errors errs{f.bus};
+    FakeMidiSender midi;               // and no such destination in the show either
+    FeedbackDriver drv{midi};
+
+    FeedbackBinding b;
+    b.id = "fb1";
+    b.enabled = true;
+    b.state = FeedbackState{"transport", {{"op", "pause"}}};
+    b.output = FeedbackOutput{"gone", "note_on", 1, 40, 127, 0};
+    f.engine.show().feedback.push_back(b);
+
+    drv.reevaluate(f.engine, true);
+    REQUIRE(errs.seen.size() == 1);
+    REQUIRE(errs.seen[0].find("no longer exists") != std::string::npos);
+}
+
 TEST_CASE("FeedbackDriver: a declared id does not shadow a show binding's",
           "[fb_rt][declare]") {
     Fx f;

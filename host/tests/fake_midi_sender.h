@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <map>
+#include <set>
 #include <nlohmann/json.hpp>
 #include <spectra_host/midi_sender.h>
 
@@ -15,8 +16,12 @@ struct FakeMidiSender : MidiSender {
         for (const auto& d : dests) map[d.id] = d;
     }
     std::vector<nlohmann::json> raw;
+    // Ports the machine does not have. The real sender answers false for these
+    // and writes nothing, which is the case nobody could see before.
+    std::set<std::string> absent_ports;
 
     bool send_raw(const std::string& port_name, const std::vector<std::byte>& bytes) override {
+        if (absent_ports.count(port_name)) return false;
         nlohmann::json jb = nlohmann::json::array();
         for (std::byte b : bytes) jb.push_back(static_cast<int>(static_cast<unsigned char>(b)));
         raw.push_back({{"port", port_name}, {"bytes", jb}});

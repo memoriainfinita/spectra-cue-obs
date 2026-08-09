@@ -76,7 +76,8 @@ void FeedbackDriver::reevaluate(spectra::Engine& engine, bool reset) {
     // own and must not depend on show configuration it did not write.
     auto step = [&](const std::string& key, const spectra::FeedbackState& state,
                     const std::string& type, int channel, int number, int on_value,
-                    int off_value, const std::function<void(const std::vector<std::byte>&)>& emit) {
+                    int off_value, const std::function<bool(const std::vector<std::byte>&)>& emit,
+                    const std::string& target, const std::function<std::string()>& describe) {
         bool active = feedback_active(engine, state);
         auto it = last_.find(key);
         if (it != last_.end() && it->second == active) return;   // no change
@@ -87,14 +88,40 @@ void FeedbackDriver::reevaluate(spectra::Engine& engine, bool reset) {
         m.number = number;
         m.value = active ? on_value : off_value;
         std::vector<std::byte> bytes = midi_message::encode(m);
-        if (!bytes.empty()) emit(bytes);
+        if (bytes.empty()) return;
+        // A send that goes nowhere used to be indistinguishable from one that
+        // worked, so a mistyped port name meant a lamp that never lit and never
+        // said why. Reported ONCE per streak, and keyed by the DEVICE rather
+        // than by the binding: one surface left at home is one line, not one per
+        // lamp wired to it, and the device is also the only thing anyone can go
+        // and fix. A send that succeeds rearms it, so the device leaving again
+        // is news again.
+        if (emit(bytes)) {
+            failing_.erase(target);
+        } else if (failing_.insert(target).second) {
+            engine.report_error("", describe());
+        }
     };
 
     for (const spectra::FeedbackBinding& b : engine.show().feedback) {
         if (!b.enabled) continue;
+        // The destination id is internal and means nothing to whoever has to act
+        // on this, so the message carries the name and port the Settings screen
+        // shows. A binding pointing at a destination that no longer exists says
+        // so rather than quoting an id back.
+        const spectra::MidiDestination* dest =
+            engine.show().find_midi_destination(b.output.destination);
         step(b.id, b.state, b.output.type, b.output.channel, b.output.number,
              b.output.on_value, b.output.off_value,
-             [&](const std::vector<std::byte>& bytes) { midi_.send(b.output.destination, bytes); });
+             [&](const std::vector<std::byte>& bytes) {
+                 return midi_.send(b.output.destination, bytes);
+             },
+             "dest:" + b.output.destination,
+             [&] {
+                 if (!dest) return std::string("feedback: its MIDI destination no longer exists");
+                 return "feedback: MIDI destination \"" + dest->name + "\" (port \"" +
+                        dest->port_name + "\") is not reachable";
+             });
     }
 
     if (!declarations_) return;
@@ -104,7 +131,16 @@ void FeedbackDriver::reevaluate(spectra::Engine& engine, bool reset) {
         // two LEDs would stop tracking.
         step(declaration_key(d.plugin, d.id), d.state, d.type, d.channel, d.number,
              d.on_value, d.off_value,
-             [&](const std::vector<std::byte>& bytes) { midi_.send_raw(d.port, bytes); });
+             [&](const std::vector<std::byte>& bytes) { return midi_.send_raw(d.port, bytes); },
+             // Keyed by port and not by plugin: two plugins lighting the same
+             // absent surface is still one absent surface.
+             "port:" + d.port,
+             [&] {
+                 // The port name is the likely culprit and the operator cannot
+                 // edit it: it lives in the plugin, so the plugin is named too.
+                 return "plugin \"" + d.plugin + "\" feedback \"" + d.id +
+                        "\": MIDI port \"" + d.port + "\" is not reachable";
+             });
     }
 }
 

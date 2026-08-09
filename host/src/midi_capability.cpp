@@ -32,6 +32,17 @@ CapabilityResult MidiCapability::call(const CapabilityCall& c) {
         if (!byte_array(c.args, bytes)) return CapabilityResult::bad(kErrBadArgs);
         if (!sender_ || !post_) return CapabilityResult::bad("no_midi");
         const std::string port = c.args["port"].get<std::string>();
+        // Answered here rather than left to send_raw, which runs on the engine
+        // thread with the reply already written: a name the machine does not
+        // have would come back ok and emit nothing. The enumeration is the same
+        // one `ports` serves, so a plugin can only fail this by not looking.
+        // Output spellings only -- an input port ("loopMIDI Port 0") is not
+        // somewhere bytes can be sent, and naming it is the mistake this catches.
+        if (ports_) {
+            const std::vector<std::string> known = ports_();
+            if (std::find(known.begin(), known.end(), port) == known.end())
+                return CapabilityResult::bad(kErrNotFound);
+        }
         MidiSender* sender = sender_;
         post_([sender, port, bytes] { sender->send_raw(port, bytes); });
         return CapabilityResult::good();

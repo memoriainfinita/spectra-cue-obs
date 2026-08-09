@@ -74,6 +74,28 @@ TEST_CASE("midi send refuses bytes that are not bytes") {
     REQUIRE(sender.raw.empty());
 }
 
+TEST_CASE("midi send names a port the machine does not have") {
+    FakeMidiSender sender;
+    std::vector<std::function<void()>> queued;
+    MidiCapability cap(&sender, []() { return std::vector<std::string>{"loopMIDI Port 1"}; },
+                       [&queued](std::function<void()> fn) { queued.push_back(std::move(fn)); },
+                       [](const std::string&, const nlohmann::json&) {});
+
+    nlohmann::json bytes = nlohmann::json::array({0x90, 0x3C, 0x40});
+    // The spelling trap this exists for: the input side of the same device is
+    // "loopMIDI Port 0" and sending to that name reaches nothing.
+    CapabilityResult r = cap.call(midi_call("send", {{"port", "loopMIDI Port 0"},
+                                                     {"bytes", bytes}}));
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == std::string(kErrNotFound));
+    // Refused before it was queued: an accepted call that quietly does nothing
+    // is the whole defect.
+    REQUIRE(queued.empty());
+
+    REQUIRE(cap.call(midi_call("send", {{"port", "loopMIDI Port 1"}, {"bytes", bytes}})).ok);
+    REQUIRE(queued.size() == 1);
+}
+
 TEST_CASE("midi listen delivers only to the client that opened it") {
     FakeMidiSender sender;
     std::vector<std::pair<std::string, nlohmann::json>> pushed;

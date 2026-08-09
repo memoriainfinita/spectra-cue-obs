@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <spectra/show.h>
 #include <spectra_host/declarations.h>
@@ -52,6 +53,9 @@ private:
     std::uint64_t sub_{0};
     DeclarationTable* declarations_{nullptr};
     std::map<std::string, bool> last_;   // binding id -> last active
+    // Bindings whose last send went nowhere. Kept so the failure is reported
+    // once and not on every transition; a successful send removes the key.
+    std::set<std::string> failing_;
 };
 
 }  // namespace spectra::host
