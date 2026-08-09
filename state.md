@@ -398,6 +398,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [ ] **El feedback declarado no se ha visto salir por un puerto real (s90)**:
   `RealMidiSender::send_raw` movido por una declaración está construido y sin observar. Es el único
   hueco de verificación que deja la fase 6. Bloqueado por lo siguiente
+- [ ] **`send_raw` con un puerto inexistente falla en silencio (visto en s90)**:
+  `RealMidiSender::send_raw` (`real_midi_sender.cpp:66`) compara el nombre exacto y devuelve `false`
+  sin que nada llegue al plugin, así que un `declareFeedback` con el nombre mal puesto no enciende
+  nada nunca y no lo dice. Pasó en el smoke: winmm llama al puerto `loopMIDI Port` y RtMidi
+  `loopMIDI Port 1`, y costó dos ejecuciones verlo. Un error con nombre (`not_found`) en el camino de
+  la declaración, y a decidir qué hacer con el del show, que hoy tiene el mismo silencio
 - [ ] **`midi.listen` no entregó nada en el smoke de s90, y puede ser una regresión de la fase 4.**
   Un plugin que escuchaba con filtro de puerto y **también sin filtro** no recibió ni una nota
   externa, mientras el MIDI de entrada sí disparaba triggers en la misma sesión (comprobación 4 del
