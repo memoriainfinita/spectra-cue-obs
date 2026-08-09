@@ -511,6 +511,13 @@ Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2
   **220/29** sin cambio.
 - **Cierre**: `smoke6` retirado de la carpeta de plugins (sigue en `.archive`), `enabled_plugins` en
   `[]`, declaración fantasma retirada, copia temporal borrada, OBS cerrado limpio.
+- **Mantenimiento de `state.md` (1324 → 716)**: s78-s86 movidas a `.archive/state-history-2026-08.md`
+  por concatenación de ficheros, nunca reescribiendo el texto a mano. Tres comprobaciones, las tres
+  con `diff` vacío: la partición reconstruye el original, el cuerpo archivado es idéntico al bloque
+  retirado, y la mitad conservada no cambió. La cabecera del smoke de la fase 6 se corrigió aparte
+  (`2e827d4`): seguía acusando a la fase 4 de un fallo que no existía.
+- **Preferencia del usuario confirmada**: `state.md` largo antes que corto a costa de la fidelidad —
+  no inventar ni resumir para acortar.
 
 ### 2026-08-08 — Sesión 90: FASE 6 EJECUTADA, SISTEMA DE PLUGINS COMPLETO (12 tasks, 11 commits), sonda 18/18 con 18 de 18 en negativo y smoke en vivo 28/28
 
