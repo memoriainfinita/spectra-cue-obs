@@ -133,6 +133,56 @@ private:
     Cue before_, after_;
 };
 
+// N cues, one undo entry. A cue that vanished between capture and apply is
+// skipped rather than resurrected: find_cue returning null is the guard.
+class EditCuesCommand : public Command {
+public:
+    explicit EditCuesCommand(std::vector<std::pair<Cue, Cue>> pairs)
+        : pairs_(std::move(pairs)) {}
+    void apply(Show& show) override {
+        for (auto& [before, after] : pairs_)
+            if (Cue* c = show.find_cue(after.id)) *c = after;
+    }
+    void revert(Show& show) override {
+        for (auto& [before, after] : pairs_)
+            if (Cue* c = show.find_cue(before.id)) *c = before;
+    }
+    std::string label() const override {
+        return "Edit " + std::to_string(pairs_.size()) + " cues";
+    }
+
+private:
+    std::vector<std::pair<Cue, Cue>> pairs_;
+};
+
+// Paste and duplicate. Unlike AddCueCommand the cues can be groups with
+// children, so the revert hook reports the whole subtree or the engine leaves
+// their instances playing.
+class AddCuesCommand : public Command {
+public:
+    AddCuesCommand(CueLocation at, std::vector<Cue> cues)
+        : at_(std::move(at)), cues_(std::move(cues)) {}
+    void apply(Show& show) override {
+        CueLocation at = at_;
+        for (const Cue& c : cues_) { show.insert_cue(at, c); ++at.index; }
+    }
+    void revert(Show& show) override {
+        for (const Cue& c : cues_) show.take_cue(c.id);
+    }
+    std::string label() const override {
+        return "Add " + std::to_string(cues_.size()) + " cues";
+    }
+    std::vector<std::string> cues_removed_on_revert() const override {
+        std::vector<std::string> out;
+        for (const Cue& c : cues_) collect_subtree_ids(c, out);
+        return out;
+    }
+
+private:
+    CueLocation at_;
+    std::vector<Cue> cues_;
+};
+
 // to.index is the insertion index AFTER the cue is removed from its
 // source (take-then-insert): moving [a,b,c]'s a to index 2 -> [b,c,a].
 class MoveCueCommand : public Command {
@@ -153,6 +203,44 @@ private:
     std::string cue_id_;
     CueLocation to_;
     std::optional<CueLocation> from_;
+};
+
+// Moves N cues as one undo step. to.index is read against the tree WITHOUT the
+// moved cues -- the panel computes it that way -- so take-then-insert needs no
+// off-by-one correction here. Revert walks backwards for the same reason as
+// RemoveCuesCommand: each recorded location belongs to the tree as it stood at
+// that point of the removal.
+class MoveCuesCommand : public Command {
+public:
+    MoveCuesCommand(std::vector<std::string> ids, CueLocation to)
+        : ids_(std::move(ids)), to_(std::move(to)) {}
+    void apply(Show& show) override {
+        from_.clear();
+        std::vector<Cue> block;
+        for (const auto& id : ids_) {
+            auto loc = show.locate(id);
+            auto cue = show.take_cue(id);
+            if (loc && cue) {
+                from_.emplace_back(*loc, cue->id);
+                block.push_back(std::move(*cue));
+            }
+        }
+        CueLocation at = to_;
+        for (auto& cue : block) { show.insert_cue(at, cue); ++at.index; }
+    }
+    void revert(Show& show) override {
+        for (auto it = from_.rbegin(); it != from_.rend(); ++it)
+            if (auto cue = show.take_cue(it->second))
+                show.insert_cue(it->first, std::move(*cue));
+    }
+    std::string label() const override {
+        return "Move " + std::to_string(ids_.size()) + " cues";
+    }
+
+private:
+    std::vector<std::string> ids_;
+    CueLocation to_;
+    std::vector<std::pair<CueLocation, std::string>> from_;
 };
 
 // Renumbers a list hierarchically: top level start, start+step, ...;
@@ -178,13 +266,18 @@ private:
 class ColorCuesCommand : public Command {
 public:
     ColorCuesCommand(std::string cue_id, std::uint32_t color)
-        : cue_id_(std::move(cue_id)), color_(color) {}
+        : ids_{std::move(cue_id)}, color_(color) {}
+    ColorCuesCommand(std::vector<std::string> ids, std::uint32_t color)
+        : ids_(std::move(ids)), color_(color) {}
     void apply(Show& show) override;
     void revert(Show& show) override;
-    std::string label() const override { return "Color cue"; }
+    std::string label() const override {
+        return ids_.size() == 1 ? "Color cue"
+                                : "Color " + std::to_string(ids_.size()) + " cues";
+    }
 
 private:
-    std::string cue_id_;
+    std::vector<std::string> ids_;
     std::uint32_t color_;
     std::vector<std::pair<std::string, std::uint32_t>> old_colors_;  // cue id -> color
 };

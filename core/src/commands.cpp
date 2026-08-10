@@ -228,7 +228,8 @@ void RenumberCommand::revert(Show& show) {
 
 void ColorCuesCommand::apply(Show& show) {
     old_colors_.clear();
-    if (Cue* c = show.find_cue(cue_id_)) color_subtree(*c, color_, old_colors_);
+    for (const auto& id : ids_)
+        if (Cue* c = show.find_cue(id)) color_subtree(*c, color_, old_colors_);
 }
 
 void ColorCuesCommand::revert(Show& show) {

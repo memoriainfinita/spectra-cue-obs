@@ -61,3 +61,65 @@ TEST_CASE("the playhead survives a plural removal given in reverse order") {
         f.engine.show(), std::vector<std::string>{ids[2], ids[1]}));
     REQUIRE(f.engine.show().active_list()->playhead_cue_id == ids[3]);
 }
+
+TEST_CASE("moving several cues lands them contiguous and in visible order") {
+    Fixture f;
+    auto ids = f.build_flat(5);          // 1 2 3 4 5
+    // Index 3 is read against the tree WITHOUT the moved cues, which is what
+    // the panel computes and sends.
+    f.engine.execute_command(std::make_unique<MoveCuesCommand>(
+        std::vector<std::string>{ids[0], ids[1]},
+        CueLocation{f.engine.show().active_list()->id, "", 3}));
+    REQUIRE(f.current_ids()
+            == std::vector<std::string>{ids[2], ids[3], ids[4], ids[0], ids[1]});
+
+    REQUIRE(f.engine.undo());
+    REQUIRE(f.current_ids() == ids);
+}
+
+TEST_CASE("editing several cues is one undo step") {
+    Fixture f;
+    f.build_flat(3);
+    std::vector<std::pair<Cue, Cue>> pairs;
+    for (auto& c : f.engine.show().active_list()->cues) {
+        Cue after = c;
+        after.pre_wait = Ms{500};
+        pairs.emplace_back(c, after);
+    }
+
+    f.engine.execute_command(std::make_unique<EditCuesCommand>(pairs));
+    for (auto& c : f.engine.show().active_list()->cues) REQUIRE(c.pre_wait == Ms{500});
+
+    REQUIRE(f.engine.undo());
+    for (auto& c : f.engine.show().active_list()->cues) REQUIRE(c.pre_wait == Ms{0});
+}
+
+TEST_CASE("undoing a paste stops the children it brought in") {
+    Fixture f;
+    Cue g = Cue::make("9", "group");
+    g.group_mode = GroupMode::timeline;
+    g.children.push_back(Cue::make("9.1", "fake"));
+    std::string child_id = g.children[0].id;
+
+    f.engine.execute_command(std::make_unique<AddCuesCommand>(
+        CueLocation{f.engine.show().active_list()->id, "", 0}, std::vector<Cue>{g}));
+    f.engine.trigger(child_id);
+    REQUIRE(f.engine.live_count(child_id) == 1);
+
+    REQUIRE(f.engine.undo());
+    REQUIRE(f.fake->created[0]->stops == 1);
+}
+
+TEST_CASE("colouring several cues is one undo step") {
+    Fixture f;
+    auto ids = f.build_flat(3);
+    f.engine.execute_command(std::make_unique<ColorCuesCommand>(
+        std::vector<std::string>{ids[0], ids[2]}, 0x336699u));
+    auto& cues = f.engine.show().active_list()->cues;
+    REQUIRE(cues[0].color == 0x336699u);
+    REQUIRE(cues[1].color == 0u);
+    REQUIRE(cues[2].color == 0x336699u);
+
+    REQUIRE(f.engine.undo());
+    for (auto& c : f.engine.show().active_list()->cues) REQUIRE(c.color == 0u);
+}
