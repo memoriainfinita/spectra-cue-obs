@@ -570,6 +570,77 @@ def _replace_cue(cues, cue):
     return False
 
 
+# --- plural cue commands -----------------------------------------------------
+# The panel's only offline counterpart. These have to behave like the bridge or
+# a probe passes while measuring this file instead of the product.
+
+def _active_cues():
+    show = SNAPSHOT["show"]
+    for lst in show["lists"]:
+        if lst["id"] == show.get("active_list_id", lst["id"]):
+            return lst["cues"]
+    return show["lists"][0]["cues"]
+
+
+def _find_cue(cues, cue_id):
+    for c in cues:
+        if c.get("id") == cue_id:
+            return c
+        hit = _find_cue(c.get("children", []), cue_id)
+        if hit:
+            return hit
+    return None
+
+
+def _take_cue(cues, cue_id):
+    for i, c in enumerate(cues):
+        if c.get("id") == cue_id:
+            return cues.pop(i)
+        got = _take_cue(c.get("children", []), cue_id)
+        if got:
+            return got
+    return None
+
+
+def _subtree_ids(cue):
+    out = [cue.get("id")]
+    for ch in cue.get("children", []):
+        out += _subtree_ids(ch)
+    return out
+
+
+def _normalize_ids(ids):
+    """Drop ids that already travel inside another one, like need_cue_ids."""
+    owned = set()
+    for i in ids:
+        c = _find_cue(_active_cues(), i)
+        if c:
+            owned |= set(_subtree_ids(c)[1:])
+    return [i for i in ids if i not in owned]
+
+
+def _insert_cue(loc, cue):
+    cues = _active_cues()
+    parent_id = loc.get("parent_id") or ""
+    target = cues
+    if parent_id:
+        p = _find_cue(cues, parent_id)
+        if p is None:
+            return False
+        target = p.setdefault("children", [])
+    idx = int(loc.get("index", len(target)))
+    target.insert(max(0, min(idx, len(target))), cue)
+    return True
+
+
+def _emit_playhead(cue_id, cause):
+    # Called from do_POST, which already holds LOCK. threading.Lock is not
+    # reentrant, so taking it again here deadlocks the request.
+    SNAPSHOT["playheads"]["L"] = cue_id
+    PENDING_EVENTS.append({"type": "playhead_moved", "list_id": "L",
+                           "cue_id": cue_id, "cause": cause})
+
+
 def _same(s, p, r, c):
     return s.get("page") == p and s.get("row") == r and s.get("col") == c
 
@@ -821,12 +892,66 @@ class H(http.server.SimpleHTTPRequestHandler):
                     _drop_declarations(cmd.get("id"))
             elif cmd.get("cmd") == "select":
                 # Reflect the playhead like the bridge does, so probes can put
-                # any fixture cue in the inspector.
-                SNAPSHOT["playheads"]["L"] = cmd.get("cue_id", "")
+                # any fixture cue in the inspector. cause distinguishes this
+                # from the show advancing; a panel must not collapse another
+                # panel's selection just because someone clicked a row.
+                _emit_playhead(cmd.get("cue_id", ""), "select")
                 armed = SNAPSHOT.get("armed")
                 if armed and armed.get("cue_id") != cmd.get("cue_id", ""):
                     SNAPSHOT["armed"] = None    # moving the playhead clears the arm
                 GENERATION += 1
+            elif cmd.get("cmd") == "go":
+                # Advance one step down the active list's top level and say so.
+                cues = _active_cues()
+                cur = SNAPSHOT["playheads"].get("L", "")
+                ids = [c["id"] for c in cues]
+                nxt = ""
+                if cur in ids and ids.index(cur) + 1 < len(ids):
+                    nxt = ids[ids.index(cur) + 1]
+                _emit_playhead(nxt, "advance")
+            elif cmd.get("cmd") == "remove_cues":
+                for cid in _normalize_ids(cmd.get("cue_ids", [])):
+                    _take_cue(_active_cues(), cid)
+                GENERATION += 1
+            elif cmd.get("cmd") == "move_cues":
+                loc = dict(cmd.get("location", {}))
+                block = []
+                for cid in _normalize_ids(cmd.get("cue_ids", [])):
+                    got = _take_cue(_active_cues(), cid)
+                    if got:
+                        block.append(got)
+                idx = int(loc.get("index", 0))
+                for cue in block:
+                    _insert_cue({**loc, "index": idx}, cue)
+                    idx += 1
+                GENERATION += 1
+            elif cmd.get("cmd") == "edit_cues":
+                patch = cmd.get("patch") or {}
+                unset = cmd.get("unset") or []
+                for cid in _normalize_ids(cmd.get("cue_ids", [])):
+                    c = _find_cue(_active_cues(), cid)
+                    if c is None:
+                        continue
+                    c.update(patch)
+                    for k in unset:
+                        c.pop(k, None)
+                GENERATION += 1
+            elif cmd.get("cmd") == "add_cues":
+                loc = dict(cmd.get("location", {}))
+                idx = int(loc.get("index", 0))
+                made = []
+                for cue in cmd.get("cues", []):
+                    if not cue.get("id") or _find_cue(_active_cues(), cue["id"]):
+                        resp["ok"] = False
+                        resp["error"] = "cue id missing or already in the show"
+                        made = []
+                        break
+                    _insert_cue({**loc, "index": idx}, cue)
+                    made.append(cue["id"])
+                    idx += 1
+                if made:
+                    resp["data"] = {"cue_ids": made}
+                    GENERATION += 1
             elif cmd.get("cmd") == "edit_cue":
                 # Reflect edits so conditional UI (show_when) re-renders offline.
                 for lst in SNAPSHOT["show"]["lists"]:
@@ -850,9 +975,13 @@ class H(http.server.SimpleHTTPRequestHandler):
                             return True
                     return False
 
-                for lst in SNAPSHOT["show"]["lists"]:
-                    if _paint(lst["cues"], cmd.get("cue_id", ""), cmd.get("color", 0)):
-                        break
+                targets = (_normalize_ids(cmd.get("cue_ids", []))
+                           if cmd.get("cue_ids") is not None
+                           else [cmd.get("cue_id", "")])
+                for cid in targets:
+                    for lst in SNAPSHOT["show"]["lists"]:
+                        if _paint(lst["cues"], cid, cmd.get("color", 0)):
+                            break
                 GENERATION += 1
             elif cmd.get("cmd") == "add_osc_destination":
                 dests = SNAPSHOT["show"].setdefault("osc_destinations", [])
