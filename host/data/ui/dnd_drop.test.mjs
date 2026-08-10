@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findCue, isSelfOrDescendant, computeMove, resolveDropTarget } from "./dnd_drop.mjs";
+import { findCue, isSelfOrDescendant, computeMove, computeMultiMove,
+         resolveDropTarget } from "./dnd_drop.mjs";
 
 // Top level: c1, c2, g1(timeline: c3, c4), c5
 const show = { lists: [{ id: "L", cues: [
@@ -63,4 +64,33 @@ test("resolveDropTarget: into a non-group is null", () => {
 });
 test("resolveDropTarget: nested child keeps its parent", () => {
   assert.deepEqual(resolveDropTarget(show, "c3", "before"), { list_id: "L", parent_id: "g1", index: 0 });
+});
+
+test("a multi move counts the target index without the moved cues", () => {
+  // c1 c2 g1(c3 c4) c5 ; moving c1 and c2 after g1 leaves g1 c1 c2 c5
+  assert.deepEqual(computeMultiMove(show, ["c1", "c2"], "g1", "after"),
+                   { list_id: "L", parent_id: "", index: 1 });
+});
+
+test("a multi move that reproduces the current order is a no-op", () => {
+  assert.equal(computeMultiMove(show, ["c1", "c2"], "g1", "before"), null);
+});
+
+test("a non-contiguous block moving to the front is not a no-op", () => {
+  // The trap: c1 already sits at 0, so comparing indices would call this a
+  // no-op, but c1 c2 g1 c5 becoming c1 g1 c2 c5 is a real change.
+  assert.deepEqual(computeMultiMove(show, ["c1", "g1"], "c2", "before"),
+                   { list_id: "L", parent_id: "", index: 0 });
+});
+
+test("a multi move into one of the moved groups is refused", () => {
+  assert.equal(computeMultiMove(show, ["g1", "c1"], "g1", "into"), null);
+});
+
+test("a multi move is refused when the target is inside a moved group", () => {
+  assert.equal(computeMultiMove(show, ["g1"], "c3", "after"), null);
+});
+
+test("an empty selection has nothing to move", () => {
+  assert.equal(computeMultiMove(show, [], "c2", "after"), null);
 });

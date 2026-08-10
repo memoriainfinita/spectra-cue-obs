@@ -55,6 +55,57 @@ export function resolveDropTarget(show, overId, zone) {
            index: zone === "after" ? over.index + 1 : over.index };
 }
 
+// Ids of the sibling array a location points at, or null if it does not exist.
+function siblingIds(show, listId, parentId) {
+  const list = show.lists.find((l) => l.id === listId);
+  if (!list) return null;
+  if (!parentId) return list.cues.map((c) => c.id);
+  const parent = findCue(show, parentId);
+  return parent ? (parent.children || []).map((c) => c.id) : null;
+}
+
+// Multi-cue sibling of computeMove. The index is expressed against the tree
+// WITHOUT the moved cues, because that is what MoveCuesCommand inserts into:
+// counting against the current tree would shift the block by however many of
+// the moved cues sat before the target.
+export function computeMultiMove(show, ids, overId, zone) {
+  if (!ids || ids.length === 0) return null;
+  if (ids.includes(overId)) return null;   // dropping the block onto itself
+  const target = resolveDropTarget(show, overId, zone);
+  if (!target) return null;
+
+  // The destination must not live inside any of the moved cues.
+  for (const id of ids) {
+    const cue = findCue(show, id);
+    if (!cue) return null;
+    if (isSelfOrDescendant(cue, target.parent_id)) return null;
+    if (isSelfOrDescendant(cue, overId)) return null;
+  }
+
+  // Count how many moved cues sit before the target among its siblings.
+  let index = target.index;
+  for (const id of ids) {
+    const loc = locate(show, id);
+    if (!loc) continue;
+    if (loc.listId === target.list_id && loc.parentId === target.parent_id
+        && loc.index < target.index) index -= 1;
+  }
+
+  // No-op detection has to compare the resulting order, not indices. Comparing
+  // the insert index against the first cue's old index gets a non-contiguous
+  // selection wrong: moving c1 and g1 to before c2 computes index 0 and c1 sat
+  // at 0, yet the result is a real change.
+  const siblings = siblingIds(show, target.list_id, target.parent_id);
+  if (siblings) {
+    const without = siblings.filter((x) => !ids.includes(x));
+    const after = [...without.slice(0, index), ...ids, ...without.slice(index)];
+    const same = after.length === siblings.length
+      && after.every((x, k) => x === siblings[k]);
+    if (same) return null;
+  }
+  return { list_id: target.list_id, parent_id: target.parent_id, index };
+}
+
 // Resolve a move: the shared insert location, plus move-only guards (take-then-
 // insert off-by-one, self/descendant, no-op).
 export function computeMove(show, dragId, overId, zone) {
