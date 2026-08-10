@@ -65,7 +65,7 @@ TEST_CASE("remove stops live instances and undo restores position", "[undo]") {
         std::make_unique<AddCueCommand>(CueLocation{f.list_id(), "", 1}, b));
     f.engine.trigger(a.id);
 
-    f.engine.execute_command(std::make_unique<RemoveCueCommand>(a.id));
+    f.engine.execute_command(std::make_unique<RemoveCueCommand>(f.engine.show(), a.id));
     REQUIRE(f.fake->created[0]->stops == 1);
     REQUIRE(f.engine.show().find_cue(a.id) == nullptr);
 

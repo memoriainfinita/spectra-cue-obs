@@ -40,10 +40,12 @@ TEST_CASE("removing a group stops its live children") {
     REQUIRE(f.engine.live_count(child_id) == 1);
 
     std::string group_id = f.engine.show().active_list()->cues[0].id;
-    f.engine.execute_command(std::make_unique<RemoveCueCommand>(group_id));
+    f.engine.execute_command(
+        std::make_unique<RemoveCueCommand>(f.engine.show(), group_id));
 
     // stops counts the engine actually telling the instance to stop, not merely
     // the cue disappearing from the show.
     REQUIRE(f.fake->created[0]->stops == 1);
+    f.engine.tick();   // stopped instances leave live_ on the next reap
     REQUIRE(f.engine.live_count(child_id) == 0);
 }

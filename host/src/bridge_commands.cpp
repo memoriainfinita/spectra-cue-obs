@@ -263,7 +263,8 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             std::string id = need_cue();
             if (id.empty()) return {false, "missing cue_id"};
             if (!engine.show().find_cue(id)) return {false, "no such cue"};
-            engine.execute_command(std::make_unique<spectra::RemoveCueCommand>(id));
+            engine.execute_command(
+                std::make_unique<spectra::RemoveCueCommand>(engine.show(), id));
             return {true, {}};
         }
         if (cmd == "edit_cue") {

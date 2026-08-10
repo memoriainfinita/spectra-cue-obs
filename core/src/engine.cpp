@@ -929,8 +929,11 @@ void Engine::update_cue(const Cue& edited) {
 }
 
 void Engine::remove_cue(const std::string& cue_id) {
-    if (!show_.find_cue(cue_id)) return;
-    stop(cue_id);  // deleting a cue stops its instances first (spec §1)
+    const Cue* doomed = show_.find_cue(cue_id);
+    if (!doomed) return;
+    // Deleting a cue stops its instances first (spec §1); a group takes its
+    // children with it, so every one of them has to be stopped too.
+    for (const auto& id : collect_subtree_ids(*doomed)) stop(id);
     if (CueList* list = show_.list_of(cue_id)) {
         if (list->playhead_cue_id == cue_id)
             list->playhead_cue_id = next_in_sequence(*list, cue_id);

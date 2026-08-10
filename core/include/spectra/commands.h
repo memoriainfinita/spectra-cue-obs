@@ -25,13 +25,28 @@ public:
     virtual std::vector<std::string> cues_removed_on_revert() const { return {}; }
 };
 
+// A group carries its children: take_cue() removes the whole subtree, so the
+// Engine has to be told about every id that disappears, not just the root, or
+// a child's instance keeps playing with no cue behind it.
+inline void collect_subtree_ids(const Cue& c, std::vector<std::string>& out) {
+    out.push_back(c.id);
+    for (const Cue& child : c.children) collect_subtree_ids(child, out);
+}
+inline std::vector<std::string> collect_subtree_ids(const Cue& c) {
+    std::vector<std::string> out;
+    collect_subtree_ids(c, out);
+    return out;
+}
+
 class AddCueCommand : public Command {
 public:
     AddCueCommand(CueLocation loc, Cue cue) : loc_(std::move(loc)), cue_(std::move(cue)) {}
     void apply(Show& show) override { show.insert_cue(loc_, cue_); }
     void revert(Show& show) override { show.take_cue(cue_.id); }
     std::string label() const override { return "Add cue " + cue_.number.str(); }
-    std::vector<std::string> cues_removed_on_revert() const override { return {cue_.id}; }
+    std::vector<std::string> cues_removed_on_revert() const override {
+        return collect_subtree_ids(cue_);
+    }
 
 private:
     CueLocation loc_;
@@ -40,7 +55,14 @@ private:
 
 class RemoveCueCommand : public Command {
 public:
-    explicit RemoveCueCommand(std::string cue_id) : cue_id_(std::move(cue_id)) {}
+    // Takes the show because cues_removed_on_apply() is asked BEFORE apply()
+    // runs: the subtree has to be resolved up front. There is deliberately no
+    // id-only constructor -- it could only report the root, and under-reporting
+    // leaves a removed group's children playing with no cue behind them.
+    RemoveCueCommand(const Show& show, std::string cue_id) : cue_id_(std::move(cue_id)) {
+        if (const Cue* c = show.find_cue(cue_id_)) doomed_ = collect_subtree_ids(*c);
+        else doomed_ = {cue_id_};
+    }
     void apply(Show& show) override {
         loc_ = show.locate(cue_id_);
         removed_ = show.take_cue(cue_id_);
@@ -49,10 +71,11 @@ public:
         if (loc_ && removed_) show.insert_cue(*loc_, *removed_);
     }
     std::string label() const override { return "Remove cue"; }
-    std::vector<std::string> cues_removed_on_apply() const override { return {cue_id_}; }
+    std::vector<std::string> cues_removed_on_apply() const override { return doomed_; }
 
 private:
     std::string cue_id_;
+    std::vector<std::string> doomed_;
     std::optional<CueLocation> loc_;
     std::optional<Cue> removed_;
 };
