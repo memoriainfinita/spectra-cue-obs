@@ -36,3 +36,35 @@ export function selectRange(sel, visibleIds, id) {
 export function isSelected(sel, id) {
   return sel.ids.includes(id);
 }
+
+// A group carries its children, so a list holding both is incoherent. The panel
+// never builds one, but the same rule runs in the bridge for callers that can.
+// descendantsOf(id) returns the ids hanging off id, not including it.
+export function normalize(sel, descendantsOf) {
+  const owned = new Set();
+  for (const id of sel.ids) for (const d of descendantsOf(id)) owned.add(d);
+  const ids = sel.ids.filter((id) => !owned.has(id));
+  if (ids.length === 0) return emptySelection();
+  return { anchor: ids.includes(sel.anchor) ? sel.anchor : ids[0], ids };
+}
+
+// show_edited arrives with no id and the panel answers with a full resync, so
+// there is no delta to apply: the set is intersected with what the new snapshot
+// actually holds. Without this, a cue deleted from the other panel stays in the
+// set and the next command sends a ghost id to the host.
+//
+// existingIds must be EVERY id in the list, collapsed groups included. Passing
+// only the visible ones would drop a selected cue the moment its group folds.
+export function reconcile(sel, existingIds) {
+  const alive = new Set(existingIds);
+  const ids = sel.ids.filter((id) => alive.has(id));
+  if (ids.length === 0) return emptySelection();
+  return { anchor: ids.includes(sel.anchor) ? sel.anchor : ids[0], ids };
+}
+
+// Only an advance collapses. A select is someone moving the standby cue --
+// possibly on another panel -- and must not touch this panel's working set.
+export function onPlayheadMoved(sel, cueId, cause) {
+  if (cause !== "advance") return sel;
+  return selectOne(sel, cueId);
+}

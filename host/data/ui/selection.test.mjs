@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptySelection, selectOne, toggleOne, selectRange, isSelected } from "./selection.mjs";
+import { emptySelection, selectOne, toggleOne, selectRange, isSelected,
+         normalize, reconcile, onPlayheadMoved } from "./selection.mjs";
 
 const VIS = ["a", "b", "c", "d", "e"];
 
@@ -50,4 +51,58 @@ test("isSelected answers for members and non-members", () => {
   const sel = selectRange(selectOne(emptySelection(), "b"), VIS, "c");
   assert.equal(isSelected(sel, "c"), true);
   assert.equal(isSelected(sel, "e"), false);
+});
+
+// group "g" holds "g1" and "g2"; everything else is a leaf
+const KIDS = { g: ["g1", "g2"] };
+const descendantsOf = (id) => KIDS[id] || [];
+
+test("normalize drops children of a selected group", () => {
+  const sel = { anchor: "g1", ids: ["g", "g1", "x"] };
+  assert.deepEqual(normalize(sel, descendantsOf).ids, ["g", "x"]);
+});
+
+test("normalize moves the anchor when it was the pruned child", () => {
+  const sel = { anchor: "g1", ids: ["g", "g1"] };
+  assert.equal(normalize(sel, descendantsOf).anchor, "g");
+});
+
+test("normalize leaves a child selected without its group alone", () => {
+  const sel = { anchor: "g1", ids: ["g1", "x"] };
+  assert.deepEqual(normalize(sel, descendantsOf).ids, ["g1", "x"]);
+});
+
+test("reconcile drops ids the show no longer has", () => {
+  const sel = { anchor: "a", ids: ["a", "b", "c"] };
+  assert.deepEqual(reconcile(sel, ["a", "c"]).ids, ["a", "c"]);
+});
+
+test("reconcile rehomes the anchor when it was deleted elsewhere", () => {
+  const sel = { anchor: "b", ids: ["a", "b"] };
+  const out = reconcile(sel, ["a"]);
+  assert.equal(out.anchor, "a");
+  assert.deepEqual(out.ids, ["a"]);
+});
+
+test("reconcile empties when nothing survives", () => {
+  assert.deepEqual(reconcile({ anchor: "b", ids: ["b"] }, ["z"]), emptySelection());
+});
+
+test("reconcile keeps a cue that is merely hidden inside a collapsed group", () => {
+  // The caller must pass every id in the list, collapsed or not. Feeding it the
+  // visible ones would evaporate the selection the moment a group is folded.
+  const sel = { anchor: "g1", ids: ["g1", "g2"] };
+  assert.deepEqual(reconcile(sel, ["g", "g1", "g2", "x"]).ids, ["g1", "g2"]);
+});
+
+test("an advance collapses the selection to the new playhead", () => {
+  const sel = { anchor: "a", ids: ["a", "b", "c"] };
+  assert.deepEqual(onPlayheadMoved(sel, "d", "advance"), { anchor: "d", ids: ["d"] });
+});
+
+test("a select from another panel leaves this panel's selection alone", () => {
+  // The whole point of the cause field: an operator clicking a row in the booth
+  // must not wipe the work of whoever is editing on the LAN panel.
+  const sel = { anchor: "a", ids: ["a", "b", "c"] };
+  assert.deepEqual(onPlayheadMoved(sel, "d", "select"), sel);
 });
