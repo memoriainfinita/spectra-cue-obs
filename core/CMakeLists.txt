@@ -35,6 +35,7 @@ add_executable(spectra-core-tests
   tests/test_sequencer.cpp
   tests/test_groups.cpp
   tests/test_remove_descendants.cpp
+  tests/test_plural_commands.cpp
   tests/test_fades.cpp
   tests/test_transport.cpp
   tests/test_seek.cpp

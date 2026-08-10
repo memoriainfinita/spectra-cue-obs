@@ -215,6 +215,9 @@ private:
     void emit(EventType type, const std::string& cue_id, const std::string& msg = "");
     void emit_modified_if_changed(bool was_dirty);
     void mark_broken(const std::string& cue_id, const std::string& reason);
+    // Steps the playhead off every cue that is about to disappear, skipping
+    // candidates that are themselves in the doomed set.
+    void move_playhead_off(const std::vector<std::string>& doomed);
     void reap();
 
     Clock& clock_;

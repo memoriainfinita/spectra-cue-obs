@@ -80,6 +80,43 @@ private:
     std::optional<Cue> removed_;
 };
 
+// Removes N cues as one undo step. Each location is recorded as its cue is
+// taken, so it indexes a tree the earlier takes have already shrunk; revert
+// therefore walks the takes BACKWARDS, which is what makes every saved index
+// valid again. Sorting by index instead interleaves them: [a,b,c,d,e] minus a
+// and c would come back as [a,c,b,d,e].
+class RemoveCuesCommand : public Command {
+public:
+    RemoveCuesCommand(const Show& show, std::vector<std::string> ids)
+        : ids_(std::move(ids)) {
+        for (const auto& id : ids_) {
+            if (const Cue* c = show.find_cue(id)) collect_subtree_ids(*c, doomed_);
+            else doomed_.push_back(id);
+        }
+    }
+    void apply(Show& show) override {
+        taken_.clear();
+        for (const auto& id : ids_) {
+            auto loc = show.locate(id);
+            auto cue = show.take_cue(id);
+            if (loc && cue) taken_.emplace_back(*loc, std::move(*cue));
+        }
+    }
+    void revert(Show& show) override {
+        for (auto it = taken_.rbegin(); it != taken_.rend(); ++it)
+            show.insert_cue(it->first, it->second);
+    }
+    std::string label() const override {
+        return "Remove " + std::to_string(ids_.size()) + " cues";
+    }
+    std::vector<std::string> cues_removed_on_apply() const override { return doomed_; }
+
+private:
+    std::vector<std::string> ids_;
+    std::vector<std::string> doomed_;
+    std::vector<std::pair<CueLocation, Cue>> taken_;
+};
+
 class EditCueCommand : public Command {
 public:
     EditCueCommand(Cue before, Cue after)

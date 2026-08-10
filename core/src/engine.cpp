@@ -947,14 +947,29 @@ void Engine::remove_cue(const std::string& cue_id) {
     emit_modified_if_changed(before);
 }
 
+// The doomed ids go as a block, so stepping one place can land on another cue
+// that is also about to disappear. Keep stepping until the candidate survives.
+// The order of the id list is not ours to choose: it comes from the bridge.
+void Engine::move_playhead_off(const std::vector<std::string>& doomed) {
+    std::set<std::string> gone(doomed.begin(), doomed.end());
+    for (const auto& id : doomed) {
+        CueList* list = show_.list_of(id);
+        if (!list || list->playhead_cue_id != id) continue;
+        std::string next = next_in_sequence(*list, id);
+        std::set<std::string> seen;   // a malformed list must not loop forever
+        while (!next.empty() && gone.count(next) && seen.insert(next).second)
+            next = next_in_sequence(*list, next);
+        list->playhead_cue_id = gone.count(next) ? std::string{} : next;
+    }
+}
+
 void Engine::execute_command(std::unique_ptr<Command> cmd) {
     if (!cmd) return;
     bool before = undo_stack_.is_dirty();
-    for (const auto& id : cmd->cues_removed_on_apply()) {
-        stop(id);
-        if (CueList* list = show_.list_of(id))
-            if (list->playhead_cue_id == id)
-                list->playhead_cue_id = next_in_sequence(*list, id);
+    {
+        auto doomed = cmd->cues_removed_on_apply();
+        for (const auto& id : doomed) stop(id);
+        move_playhead_off(doomed);
     }
     undo_stack_.execute(std::move(cmd), show_);
     emit(EventType::show_edited, "");
@@ -963,13 +978,11 @@ void Engine::execute_command(std::unique_ptr<Command> cmd) {
 
 bool Engine::undo() {
     bool before = undo_stack_.is_dirty();
-    if (Command* cmd = undo_stack_.next_undo())
-        for (const auto& id : cmd->cues_removed_on_revert()) {
-            stop(id);
-            if (CueList* list = show_.list_of(id))
-                if (list->playhead_cue_id == id)
-                    list->playhead_cue_id = next_in_sequence(*list, id);
-        }
+    if (Command* cmd = undo_stack_.next_undo()) {
+        auto doomed = cmd->cues_removed_on_revert();
+        for (const auto& id : doomed) stop(id);
+        move_playhead_off(doomed);
+    }
     bool ok = undo_stack_.undo(show_);
     if (ok) {
         emit(EventType::show_edited, "");
@@ -980,13 +993,11 @@ bool Engine::undo() {
 
 bool Engine::redo() {
     bool before = undo_stack_.is_dirty();
-    if (Command* cmd = undo_stack_.next_redo())
-        for (const auto& id : cmd->cues_removed_on_apply()) {
-            stop(id);
-            if (CueList* list = show_.list_of(id))
-                if (list->playhead_cue_id == id)
-                    list->playhead_cue_id = next_in_sequence(*list, id);
-        }
+    if (Command* cmd = undo_stack_.next_redo()) {
+        auto doomed = cmd->cues_removed_on_apply();
+        for (const auto& id : doomed) stop(id);
+        move_playhead_off(doomed);
+    }
     bool ok = undo_stack_.redo(show_);
     if (ok) {
         emit(EventType::show_edited, "");
