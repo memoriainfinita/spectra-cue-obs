@@ -298,12 +298,70 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 std::make_unique<spectra::RemoveCueCommand>(engine.show(), id));
             return {true, {}};
         }
+        if (cmd == "add_cues") {
+            if (!body.contains("cues") || !body["cues"].is_array())
+                return {false, "missing cues"};
+            spectra::CueLocation loc = location_from(body, engine);
+            if (!engine.show().find_list(loc.list_id)) return {false, "no such list"};
+            std::vector<spectra::Cue> cues;
+            std::vector<std::string> ids;
+            for (const auto& j : body["cues"]) {
+                spectra::Cue c = spectra::cue_from_json(j);
+                // Rejecting a clash here is what forces paste to re-mint its
+                // ids before calling, instead of quietly making two cues one.
+                if (c.id.empty() || engine.show().find_cue(c.id))
+                    return {false, "cue id missing or already in the show"};
+                ids.push_back(c.id);
+                cues.push_back(std::move(c));
+            }
+            if (cues.empty()) return {false, "empty cues"};
+            engine.execute_command(
+                std::make_unique<spectra::AddCuesCommand>(loc, std::move(cues)));
+            CommandResult r{true, {}};
+            r.data = {{"cue_ids", ids}};
+            return r;
+        }
         if (cmd == "remove_cues") {
             std::string err;
             auto ids = need_cue_ids(body, engine.show(), err);
             if (!ids) return {false, err};
             engine.execute_command(
                 std::make_unique<spectra::RemoveCuesCommand>(engine.show(), *ids));
+            return {true, {}};
+        }
+        if (cmd == "edit_cues") {
+            std::string err;
+            auto ids = need_cue_ids(body, engine.show(), err);
+            if (!ids) return {false, err};
+            const nlohmann::json patch = body.value("patch", nlohmann::json::object());
+            if (!patch.is_object()) return {false, "patch must be an object"};
+
+            // params is an opaque per-type section: one body applied across
+            // mixed types leaves cues no cue-type knows how to read.
+            if (patch.contains("params")) {
+                const std::string t = engine.show().find_cue((*ids)[0])->type;
+                for (const auto& id : *ids)
+                    if (engine.show().find_cue(id)->type != t)
+                        return {false, "params patch across mixed cue types"};
+            }
+
+            std::vector<std::pair<spectra::Cue, spectra::Cue>> pairs;
+            for (const auto& id : *ids) {
+                const spectra::Cue* current = engine.show().find_cue(id);
+                nlohmann::json j = spectra::cue_to_json(*current);
+                for (auto it = patch.begin(); it != patch.end(); ++it) j[it.key()] = it.value();
+                if (body.contains("unset") && body["unset"].is_array())
+                    for (const auto& k : body["unset"]) j.erase(k.get<std::string>());
+                spectra::Cue after = spectra::cue_from_json(j);
+                after.id = current->id;   // a patch may not move a cue elsewhere
+                if (after.type != current->type) return {false, "cue type is immutable"};
+                // Numbers are unique per show, so they stay a one-cue edit:
+                // edit_cue is where the duplicate check lives.
+                if (after.number != current->number) return {false, "cue number is per-cue"};
+                pairs.emplace_back(*current, std::move(after));
+            }
+            engine.execute_command(std::make_unique<spectra::EditCuesCommand>(std::move(pairs)));
+            for (const auto& id : *ids) engine.revalidate_cue(id);
             return {true, {}};
         }
         if (cmd == "move_cues") {

@@ -985,3 +985,93 @@ TEST_CASE("colouring a group together with its own child still undoes cleanly") 
     REQUIRE(f.engine.undo());
     REQUIRE(f.engine.show().find_cue("c3")->color == 0u);
 }
+
+TEST_CASE("edit_cues applies the same patch to every cue") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"patch", {{"pre_wait_ms", 500}}}});
+    REQUIRE(r.ok);
+    for (auto& c : f.engine.show().active_list()->cues) REQUIRE(c.pre_wait == Ms{500});
+
+    REQUIRE(f.engine.undo());   // one entry, not two
+    for (auto& c : f.engine.show().active_list()->cues) REQUIRE(c.pre_wait == Ms{0});
+}
+
+TEST_CASE("edit_cues unset clears the duration override") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    f.engine.show().find_cue("c1")->duration_override = Ms{4000};
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1"}},
+                                            {"patch", nlohmann::json::object()},
+                                            {"unset", {"duration_ms"}}});
+    REQUIRE(r.ok);
+    REQUIRE_FALSE(f.engine.show().find_cue("c1")->duration_override.has_value());
+}
+
+TEST_CASE("edit_cues refuses a params patch across different cue types") {
+    EngineFixture f;
+    Show s = two_cue_show();
+    s.lists[0].cues[1].type = "group";
+    s.lists[0].cues[1].group_mode = GroupMode::timeline;
+    f.engine.load_show(s);
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"patch", {{"params", {{"whatever", 1}}}}}});
+    REQUIRE_FALSE(r.ok);
+    // Not just "rejected": rejected for this reason. An unknown command would
+    // also come back ok == false.
+    REQUIRE(r.error == "params patch across mixed cue types");
+}
+
+TEST_CASE("edit_cues refuses to change the cue number") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"patch", {{"number", "7"}}}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "cue number is per-cue");
+    REQUIRE(f.engine.show().find_cue("c1")->number.str() == "1");
+}
+
+TEST_CASE("add_cues inserts the block and returns its ids") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    nlohmann::json cues = nlohmann::json::array();
+    Cue a = Cue::make("7", "audio"); a.id = "n1";
+    Cue b = Cue::make("8", "audio"); b.id = "n2";
+    cues.push_back(cue_to_json(a));
+    cues.push_back(cue_to_json(b));
+
+    CommandResult r = apply_command(f.ctx, {
+        {"cmd", "add_cues"},
+        {"location", {{"list_id", "L"}, {"parent_id", ""}, {"index", 0}}},
+        {"cues", cues}});
+    REQUIRE(r.ok);
+    REQUIRE(r.data["cue_ids"] == nlohmann::json::array({"n1", "n2"}));
+    auto& list = f.engine.show().active_list()->cues;
+    REQUIRE(list.size() == 4);
+    REQUIRE(list[0].id == "n1");
+    REQUIRE(list[1].id == "n2");
+}
+
+TEST_CASE("add_cues refuses an id the show already has") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    nlohmann::json cues = nlohmann::json::array();
+    Cue clash = Cue::make("7", "audio"); clash.id = "c1";
+    cues.push_back(cue_to_json(clash));
+
+    CommandResult r = apply_command(f.ctx, {
+        {"cmd", "add_cues"},
+        {"location", {{"list_id", "L"}, {"parent_id", ""}, {"index", 0}}},
+        {"cues", cues}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "cue id missing or already in the show");
+    REQUIRE(f.engine.show().active_list()->cues.size() == 2);
+}
