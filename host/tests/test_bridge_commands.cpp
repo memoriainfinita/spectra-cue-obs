@@ -901,3 +901,87 @@ TEST_CASE("color_cue on an unknown cue reports an error") {
     REQUIRE_FALSE(r.ok);
     REQUIRE(r.error == "no such cue");
 }
+
+TEST_CASE("remove_cues removes every id it is given") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult r = apply_command(f.ctx, {{"cmd", "remove_cues"},
+                                            {"cue_ids", {"c1", "c2"}}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().active_list()->cues.empty());
+}
+
+TEST_CASE("remove_cues rejects an unknown id without touching the show") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult r = apply_command(f.ctx, {{"cmd", "remove_cues"},
+                                            {"cue_ids", {"c1", "nope"}}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(f.engine.show().active_list()->cues.size() == 2);
+}
+
+TEST_CASE("remove_cues copes with a child listed next to its own group") {
+    EngineFixture f;
+    Show s = two_cue_show();
+    Cue g = Cue::make("3", "group");
+    g.id = "g1";
+    g.group_mode = GroupMode::timeline;
+    Cue child = Cue::make("3.1", "audio");
+    child.id = "c3";
+    g.children.push_back(child);
+    s.lists[0].cues.push_back(g);
+    f.engine.load_show(s);
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "remove_cues"},
+                                            {"cue_ids", {"g1", "c3"}}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().active_list()->cues.size() == 2);   // c1 and c2 left
+    REQUIRE(f.engine.show().find_cue("c3") == nullptr);
+}
+
+TEST_CASE("move_cues lands the block contiguous at the target") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult r = apply_command(f.ctx, {{"cmd", "move_cues"},
+        {"cue_ids", {"c1"}},
+        {"location", {{"list_id", "L"}, {"parent_id", ""}, {"index", 1}}}});
+    REQUIRE(r.ok);
+    auto& cues = f.engine.show().active_list()->cues;
+    REQUIRE(cues[0].id == "c2");
+    REQUIRE(cues[1].id == "c1");
+}
+
+TEST_CASE("color_cue accepts a list of cues") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult r = apply_command(f.ctx, {{"cmd", "color_cue"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"color", 0x336699}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().find_cue("c1")->color == 0x336699u);
+    REQUIRE(f.engine.show().find_cue("c2")->color == 0x336699u);
+}
+
+TEST_CASE("colouring a group together with its own child still undoes cleanly") {
+    EngineFixture f;
+    Show s = two_cue_show();
+    Cue g = Cue::make("3", "group");
+    g.id = "g1";
+    g.group_mode = GroupMode::timeline;
+    Cue child = Cue::make("3.1", "audio");
+    child.id = "c3";
+    g.children.push_back(child);
+    s.lists[0].cues.push_back(g);
+    f.engine.load_show(s);
+
+    // Without pruning, the child is recorded twice: the second capture stores
+    // the colour the first pass had already written, so undo restores that.
+    CommandResult r = apply_command(f.ctx, {{"cmd", "color_cue"},
+                                            {"cue_ids", {"g1", "c3"}},
+                                            {"color", 0x336699}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().find_cue("c3")->color == 0x336699u);
+
+    REQUIRE(f.engine.undo());
+    REQUIRE(f.engine.show().find_cue("c3")->color == 0u);
+}

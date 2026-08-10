@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <set>
 
 #include <spectra/commands.h>
 #include <spectra/engine.h>
@@ -14,6 +15,36 @@
 namespace spectra::host {
 
 namespace {
+
+// Reads cue_ids[], fails if any id is unknown, and drops any id that already
+// travels inside another one. Every plural command is all-or-nothing, and a
+// group listed next to one of its own children is an incoherent request the
+// panel never sends -- but the bridge is public and must not trust its caller.
+std::optional<std::vector<std::string>> need_cue_ids(
+        const nlohmann::json& body, const spectra::Show& show, std::string& err) {
+    if (!body.contains("cue_ids") || !body["cue_ids"].is_array()) {
+        err = "missing cue_ids";
+        return std::nullopt;
+    }
+    std::vector<std::string> ids;
+    for (const auto& j : body["cue_ids"]) {
+        if (!j.is_string()) { err = "cue_ids must be strings"; return std::nullopt; }
+        std::string id = j.get<std::string>();
+        if (!show.find_cue(id)) { err = "no such cue: " + id; return std::nullopt; }
+        ids.push_back(id);
+    }
+    if (ids.empty()) { err = "empty cue_ids"; return std::nullopt; }
+
+    std::set<std::string> owned;   // descendants of any selected id
+    for (const auto& id : ids) {
+        std::vector<std::string> sub = spectra::collect_subtree_ids(*show.find_cue(id));
+        for (std::size_t i = 1; i < sub.size(); ++i) owned.insert(sub[i]);
+    }
+    std::vector<std::string> out;
+    for (const auto& id : ids)
+        if (!owned.count(id)) out.push_back(id);
+    return out;
+}
 
 spectra::CueLocation location_from(const nlohmann::json& body, spectra::Engine& engine) {
     spectra::CueLocation loc;
@@ -267,6 +298,23 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 std::make_unique<spectra::RemoveCueCommand>(engine.show(), id));
             return {true, {}};
         }
+        if (cmd == "remove_cues") {
+            std::string err;
+            auto ids = need_cue_ids(body, engine.show(), err);
+            if (!ids) return {false, err};
+            engine.execute_command(
+                std::make_unique<spectra::RemoveCuesCommand>(engine.show(), *ids));
+            return {true, {}};
+        }
+        if (cmd == "move_cues") {
+            std::string err;
+            auto ids = need_cue_ids(body, engine.show(), err);
+            if (!ids) return {false, err};
+            if (!body.contains("location")) return {false, "missing location"};
+            engine.execute_command(
+                std::make_unique<spectra::MoveCuesCommand>(*ids, location_from(body, engine)));
+            return {true, {}};
+        }
         if (cmd == "edit_cue") {
             if (!body.contains("cue") || !body["cue"].is_object())
                 return {false, "missing cue"};
@@ -297,9 +345,16 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             return {true, {}};
         }
         if (cmd == "color_cue") {
+            const auto color = static_cast<std::uint32_t>(body.value("color", 0)) & 0xFFFFFFu;
+            if (body.contains("cue_ids")) {
+                std::string err;
+                auto ids = need_cue_ids(body, engine.show(), err);
+                if (!ids) return {false, err};
+                engine.execute_command(std::make_unique<spectra::ColorCuesCommand>(*ids, color));
+                return {true, {}};
+            }
             std::string id = need_cue();
             if (id.empty() || !engine.show().find_cue(id)) return {false, "no such cue"};
-            const auto color = static_cast<std::uint32_t>(body.value("color", 0)) & 0xFFFFFFu;
             engine.execute_command(std::make_unique<spectra::ColorCuesCommand>(id, color));
             return {true, {}};
         }
