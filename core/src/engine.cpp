@@ -73,6 +73,7 @@ void Engine::go() {
         e.type = EventType::playhead_moved;
         e.cue_id = list->playhead_cue_id;
         e.list_id = list->id;
+        e.cause = PlayheadCause::advance;
         e.time = timeline_.now();
         bus_.emit(e);
     }
@@ -92,6 +93,7 @@ void Engine::select(const std::string& cue_id) {
     e.type = EventType::playhead_moved;
     e.cue_id = cue_id;
     e.list_id = list->id;
+    e.cause = PlayheadCause::select;
     e.time = timeline_.now();
     bus_.emit(e);
 }

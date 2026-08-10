@@ -20,6 +20,18 @@ struct Fixture {
         engine.show().active_list()->cues.reserve(64);
     }
 
+    // Appends cues "1" and "2"; returns their ids.
+    std::vector<std::string> build_two() {
+        std::vector<std::string> ids;
+        auto* list = engine.show().active_list();
+        for (int i = 1; i <= 2; ++i) {
+            Cue c = Cue::make(std::to_string(i), "fake");
+            ids.push_back(c.id);
+            list->cues.push_back(c);
+        }
+        return ids;
+    }
+
     // Group "1" holding child "1.1"; returns the child id.
     std::string build_group_with_child() {
         Cue g = Cue::make("1", "group");
@@ -75,4 +87,20 @@ TEST_CASE("the playhead lands on a surviving cue after a group is removed") {
     REQUIRE(f.engine.show().active_list()->playhead_cue_id == survivor);
     REQUIRE(f.engine.show().find_cue(
         f.engine.show().active_list()->playhead_cue_id) != nullptr);
+}
+
+TEST_CASE("select and advance report different playhead causes") {
+    Fixture f;
+    std::vector<Event> seen;
+    f.bus.subscribe([&](const Event& e) {
+        if (e.type == EventType::playhead_moved) seen.push_back(e);
+    });
+    auto ids = f.build_two();
+
+    f.engine.select(ids[0]);
+    REQUIRE_FALSE(seen.empty());
+    REQUIRE(seen.back().cause == PlayheadCause::select);
+
+    f.engine.go();
+    REQUIRE(seen.back().cause == PlayheadCause::advance);
 }

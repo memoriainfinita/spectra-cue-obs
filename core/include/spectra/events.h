@@ -60,6 +60,11 @@ inline const char* event_type_name(EventType t) {
     return "unknown";
 }
 
+// Why the playhead moved. Every connected panel receives the same event, so
+// without this a client cannot tell an operator's click (which must leave other
+// panels' work alone) from the show advancing (which every panel should follow).
+enum class PlayheadCause { select, advance };
+
 struct Event {
     EventType type{EventType::cue_started};
     std::string cue_id;
@@ -75,6 +80,7 @@ struct Event {
     double volume{1.0};      // bus_level
     bool mute{false};        // bus_level
     bool modified{false};    // show_modified_changed
+    PlayheadCause cause{PlayheadCause::select};   // playhead_moved
     Ms time{0};
 };
 

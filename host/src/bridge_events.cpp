@@ -29,6 +29,7 @@ std::string sse_frame(const spectra::Event& e, std::uint64_t id) {
         {"volume", e.volume},
         {"mute", e.mute},
         {"modified", e.modified},
+        {"cause", e.cause == spectra::PlayheadCause::advance ? "advance" : "select"},
         {"time", e.time.count()},
     };
     return sse_frame_json(dump_for_wire(j), id);

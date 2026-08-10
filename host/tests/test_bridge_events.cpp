@@ -122,3 +122,18 @@ TEST_CASE("bus_level throttles per bus like cue progress") {
     e.time = Ms{150};
     REQUIRE(t.allow(e));
 }
+
+TEST_CASE("playhead frames say whether the move was a select or an advance") {
+    Event e;
+    e.type = EventType::playhead_moved;
+    e.cue_id = "c2"; e.list_id = "L";
+
+    auto body = [](const Event& ev) {
+        std::string f = sse_frame(ev, 1);
+        return nlohmann::json::parse(f.substr(f.find("data: ") + 6));
+    };
+
+    REQUIRE(body(e)["cause"] == "select");   // the struct default
+    e.cause = PlayheadCause::advance;
+    REQUIRE(body(e)["cause"] == "advance");
+}
