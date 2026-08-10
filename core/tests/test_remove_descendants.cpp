@@ -49,3 +49,30 @@ TEST_CASE("removing a group stops its live children") {
     f.engine.tick();   // stopped instances leave live_ on the next reap
     REQUIRE(f.engine.live_count(child_id) == 0);
 }
+
+TEST_CASE("the playhead lands on a surviving cue after a group is removed") {
+    Fixture f;
+    Cue g = Cue::make("1", "group");
+    g.group_mode = GroupMode::timeline;
+    g.children.push_back(Cue::make("1.1", "fake"));
+    g.children.push_back(Cue::make("1.2", "fake"));
+    auto* list = f.engine.show().active_list();
+    list->cues.push_back(g);
+    list->cues.push_back(Cue::make("2", "fake"));
+
+    std::string first_child = list->cues[0].children[0].id;
+    std::string survivor = list->cues[1].id;
+    f.engine.select(first_child);
+
+    f.engine.execute_command(
+        std::make_unique<RemoveCueCommand>(f.engine.show(), list->cues[0].id));
+
+    // Stepping one place lands on 1.2, which is being removed as well; the
+    // engine only recovers because collect_subtree_ids yields document order,
+    // so 1.2 comes later in the same loop and gets stepped over in turn. This
+    // test does NOT cover an out-of-order id list -- nothing can produce one
+    // yet. It guards the document-order assumption the recovery leans on.
+    REQUIRE(f.engine.show().active_list()->playhead_cue_id == survivor);
+    REQUIRE(f.engine.show().find_cue(
+        f.engine.show().active_list()->playhead_cue_id) != nullptr);
+}
