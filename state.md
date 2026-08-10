@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-09 (sesión 91)
+last_updated: 2026-08-10 (sesión 92)
 ---
 
 # plugin spectra v0 — State
@@ -38,8 +38,9 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
-- Baselines s91: host **2250 assertions en 484 test cases** (era 2228/480 en s90); core **916/246**;
-  UI **220 tests en 29 archivos** (sin cambio: `plugin_api.js` no es importable en Node, ver abajo).
+- Baselines s92: host **2290 assertions en 497 test cases** (era 2250/484 en s91); core **949/255**
+  (era 916/246); UI **220 tests en 29 archivos** (sin cambio: `plugin_api.js` no es importable en
+  Node, ver abajo).
 - **Plugin de referencia (s90)**: `cd examples/shot-log` + `node --test *.test.mjs`, **6 tests en 1
   archivo**. Suite propia, fuera de `host/data/ui`: `main.mjs` recibe `ctx` e importa por URL absoluta,
   así que la lógica testeable vive en un `.mjs` hermano sin imports.
@@ -371,11 +372,17 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   de s82 buscaba solo los hexes ya listados, así que cerrar esto exige auditar `styles.css` entero, no
   ampliar el grep. No se miden contra `--panel`/`--row` ni siguen al tema. Cosmético mientras el tema
   sea único; bloquearía cualquier trabajo de tematización
-- [ ] **Selección múltiple en la lista de cues** (dejado fuera del slice de UX en s78; el spec decía
-  "queda como TODO propio" y nunca llegó aquí, detectado al auditar el spec en s81). Hoy la selección
-  *es* el playhead, una sola cue (`app.js:581`). Shift/ctrl-click toca el modelo de selección entero y
-  todo lo que lee el playhead; su valor va más allá del color y merece diseñarse por sí misma. Sin plan
-  ni código: abrir con brainstorming
+- [ ] **Selección múltiple en la lista de cues — EN CURSO desde s92; FASE 1 DE 4 HECHA.** Petición
+  dejada fuera del slice de UX en s78. Spec
+  `docs/superpowers/specs/2026-08-09-spectra-multi-selection-design.md` (v3, dos gap-hunts: 12 huecos
+  el primero y 8 el segundo, 3 de ellos afirmaciones falsas de la propia v2; versiones previas en
+  `.backups/`). Decisión del usuario: **sin recortes de alcance**, entran también copiar, cortar,
+  pegar y duplicar, así que son **8 verbos** y **5 comandos plurales** en el core. Reparto: el
+  conjunto seleccionado y el portapapeles viven en el **panel** (dos paneles simultáneos es caso
+  soportado); el playhead sigue siendo del motor y es el ancla. Cuatro fases: **1 backend plural
+  HECHA s92** — plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase1.md`, 14 tasks,
+  9 commits (`a607823`…`eab496b`); **2 selección en el panel**, **3 inspector multi-cue**,
+  **4 portapapeles**, las tres sin plan escrito (just-in-time, como el slice de UX)
 - [ ] **El `Dropdown` no tiene búsqueda por escritura** (teclear "n" para saltar a la primera opción que
   empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
   todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
@@ -462,6 +469,46 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-09/10 — Sesión 92: multi-selección diseñada (spec v3 tras dos gap-hunts) y FASE 1 EJECUTADA (14 tasks, 9 commits), con dos bugs preexistentes encontrados leyendo y confirmados en ejecución
+
+Spec `docs/superpowers/specs/2026-08-09-spectra-multi-selection-design.md`, plan
+`docs/superpowers/plans/2026-08-10-spectra-multiselect-phase1.md`, commits `a607823`…`eab496b`.
+
+- **Borrar un grupo dejaba sonando a sus hijos.** `cues_removed_on_apply()` devolvía solo la raíz
+  (`commands.h:52`) mientras `take_cue` se lleva el subárbol, así que `Engine::stop` nunca llegaba a
+  los hijos. Preexistente, encontrado leyendo el código para diseñar otra cosa. Visto fallar
+  (`stops == 0`) antes de arreglarlo. Mismo agujero por el otro lado en
+  `AddCueCommand::cues_removed_on_revert`, inofensivo hoy porque una cue nueva no tiene hijos, fatal
+  en cuanto pegar exista.
+- **El constructor `RemoveCueCommand(id)` se eliminó en vez de conservarse.** El plan decía dejarlo
+  delegando; al ejecutarlo se vio que es justo el que subnotifica, porque sin el show no puede
+  conocer el subárbol. Tres llamantes, así que exigir el show salió gratis.
+- **La Task 3 no tenía nada que arreglar, y se descubrió porque el test pasó.** El plan afirmaba que
+  arreglar la descendencia hacía alcanzable el fallo de orden del playhead. Falso:
+  `collect_subtree_ids` devuelve orden de documento y el bucle se cura solo. El arreglo se trasladó a
+  la Task 5, donde `RemoveCuesCommand` con los ids **al revés** sí lo provoca — y allí se vio fallar.
+  El test que pasó en vacío se conserva con su límite escrito en el propio test.
+- **El `revert` de los comandos plurales va hacia atrás, no ordenando por índice.** Cada localización
+  se anota mientras se toma, o sea contra un árbol ya encogido. Detectado revisando el plan antes de
+  ejecutarlo y **comprobado rompiéndolo**: en orden hacia delante, `[a,b,c,d,e]` menos `a` y `c`
+  vuelve como `[a,c,b,d,e]`.
+- **Un test mío pasaba sin la característica que decía probar.** La poda de descendientes en
+  `need_cue_ids` no tiene efecto observable al borrar (el comando se salta los ids que ya no
+  encuentra). Donde sí se ve es en el **color**: colorear un grupo junto a su propio hijo registra el
+  color viejo del hijo dos veces, la segunda ya pisada, y **deshacer dejaba el hijo coloreado**. Ese
+  es el test que ahora pina la poda; al débil se le cambió el nombre para que no afirme lo que no mide.
+- **Dos tests de rechazo pasaban en vacío**: `ok == false` es también lo que contesta un comando
+  desconocido. Ahora afirman el motivo exacto.
+- **`cause` en `Event`** (`select` / `advance`), puesto en `Engine::go` y `Engine::select`, y en el
+  `sse_frame`, que construye un objeto plano sin rama por tipo. Es lo que permite que el click de un
+  operador **no** colapse la selección del otro panel mientras un GO sí lo hace.
+- **El `dev_server` deadlockeaba en cada POST** al añadirle los eventos de playhead: `do_POST` ya
+  tiene `LOCK` tomado y `threading.Lock` no es reentrante. Encontrado ejecutándolo, no leyéndolo.
+  Verificado en vivo contra el SSE real: `select` → `select`, `go` → `advance`.
+- **Baselines**: core **949 assertions en 255 test cases** (era 916/246); host **2290 en 497**
+  (era 2250/484); UI **220/29** sin cambio, porque esta fase no toca el panel. `spectra-obs.dll`
+  compila con el campo nuevo.
 
 ### 2026-08-09 — Sesión 91: los tres huecos MIDI de la fase 6 cerrados; el silencio de `send_raw` arreglado con tests vistos fallar y verificación en OBS real
 
