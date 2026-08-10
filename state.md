@@ -39,8 +39,8 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
 - Baselines s92: host **2290 assertions en 497 test cases** (era 2250/484 en s91); core **949/255**
-  (era 916/246); UI **220 tests en 29 archivos** (sin cambio: `plugin_api.js` no es importable en
-  Node, ver abajo).
+  (era 916/246); UI **243 tests en 30 archivos** (era 220/29; `plugin_api.js` sigue sin ser
+  importable en Node, ver abajo).
 - **Plugin de referencia (s90)**: `cd examples/shot-log` + `node --test *.test.mjs`, **6 tests en 1
   archivo**. Suite propia, fuera de `host/data/ui`: `main.mjs` recibe `ctx` e importa por URL absoluta,
   así que la lógica testeable vive en un `.mjs` hermano sin imports.
@@ -381,8 +381,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   conjunto seleccionado y el portapapeles viven en el **panel** (dos paneles simultáneos es caso
   soportado); el playhead sigue siendo del motor y es el ancla. Cuatro fases: **1 backend plural
   HECHA s92** — plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase1.md`, 14 tasks,
-  9 commits (`a607823`…`eab496b`); **2 selección en el panel**, **3 inspector multi-cue**,
-  **4 portapapeles**, las tres sin plan escrito (just-in-time, como el slice de UX)
+  9 commits (`a607823`…`eab496b`); **2 selección en el panel EN CURSO s92** — plan
+  `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, 10 tasks, **3 hechas**
+  (`selection.mjs` y `computeMultiMove`, puros; queda el cableado de `app.js`, la sonda y el smoke);
+  **3 inspector multi-cue** y **4 portapapeles**, sin plan escrito (just-in-time, como el slice de UX)
 - [ ] **El `Dropdown` no tiene búsqueda por escritura** (teclear "n" para saltar a la primera opción que
   empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
   todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
@@ -506,9 +508,33 @@ Spec `docs/superpowers/specs/2026-08-09-spectra-multi-selection-design.md`, plan
 - **El `dev_server` deadlockeaba en cada POST** al añadirle los eventos de playhead: `do_POST` ya
   tiene `LOCK` tomado y `threading.Lock` no es reentrante. Encontrado ejecutándolo, no leyéndolo.
   Verificado en vivo contra el SSE real: `select` → `select`, `go` → `advance`.
-- **Baselines**: core **949 assertions en 255 test cases** (era 916/246); host **2290 en 497**
-  (era 2250/484); UI **220/29** sin cambio, porque esta fase no toca el panel. `spectra-obs.dll`
-  compila con el campo nuevo.
+- **Baselines tras la fase 1**: core **949 assertions en 255 test cases** (era 916/246); host
+  **2290 en 497** (era 2250/484); UI **220/29** sin cambio, porque esa fase no toca el panel.
+  `spectra-obs.dll` compila con el campo nuevo.
+
+**Fase 2 (selección en el panel): plan escrito y tasks 1-3 de 10 ejecutadas.** Plan
+`docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, gap-hunt propio de 5 huecos antes
+de ejecutar, commits `6d36802` y `7538f90` más el del modelo.
+
+- **Cinco huecos en el plan de la fase 2, dos de lógica.** (a) La detección de no-op de
+  `computeMultiMove` comparaba el índice de inserción con el índice actual de la primera cue, y eso
+  miente con una selección **no contigua**: mover `c1` y `g1` a la cabeza da índice 0 y `c1` ya
+  estaba en 0, pero el resultado es otro orden. Arrastrar una selección así no habría hecho nada, sin
+  error. (b) La reconciliación iba a alimentarse con `visibleIds`, y `currentFlatCues` no baja a los
+  hijos de un grupo **plegado**: seleccionar dos hijos y plegar el grupo habría evaporado la selección
+  en el siguiente resync. Se añadió `allCueIds` y una comprobación 13 a la sonda para ese escenario.
+- **Tres hechos inventados en el plan, corregidos contra el código**: `dnd_drop.test.mjs` no tiene
+  constructores de show sino un `const show` a nivel de módulo; la prop del color cruza
+  `IdentityFields` entre `Inspector` y `ColorField`; y una edición mía había metido dos bytes NUL en
+  el archivo del plan, que git veía como binario.
+- **Las dos correcciones de lógica se verificaron rompiéndolas**, no razonándolas: con la detección de
+  no-op ingenua cae exactamente un test, el del bloque no contiguo. Los índices esperados de los tests
+  se calcularon a mano sobre el fixture real antes de escribir las aserciones.
+- **Hecho**: `selection.mjs` (gestos, normalización, reconciliación, colapso por `advance`) y
+  `computeMultiMove`. Ambos puros, sin navegador. **UI 243 tests en 30 archivos** (era 220/29).
+- **Pendiente de la fase 2**: cableado en `app.js` (tasks 4-8), sonda de 13 comprobaciones (9), y
+  cierre con comprobación en negativo y smoke de **dos paneles** (10). **Nada de la fase 2 se ha visto
+  en la UI real todavía**: hasta la sonda, la selección no existe fuera de los módulos puros.
 
 ### 2026-08-09 — Sesión 91: los tres huecos MIDI de la fase 6 cerrados; el silencio de `send_raw` arreglado con tests vistos fallar y verificación en OBS real
 
