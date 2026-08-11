@@ -21,6 +21,8 @@ import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth } from "/layout.mjs";
 import { bottomTabIds, resolveBottomTab, sidebarTabIds, resolveSidebarTab } from "/panel_tabs.mjs";
 import { findCue, computeMove, resolveDropTarget } from "/dnd_drop.mjs";
+import { emptySelection, selectOne, toggleOne, selectRange, isSelected,
+         normalize, reconcile, onPlayheadMoved } from "/selection.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 import { iconForCue, ICONS } from "/cue_icons.mjs";
 import { icon } from "/ui_icons.mjs";
@@ -74,7 +76,10 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   waveformView: null, wfSelId: null, warpPreview: null,
                   previewState: null, previewPoll: null,
                   settingsOpen: false, settingsSection: "buses", netCopied: null,
-                  waveformEnvMode: false, waveformEnvLane: "volume", envLive: null };
+                  waveformEnvMode: false, waveformEnvLane: "volume", envLive: null,
+                  // The selected set lives here and not in the store: it is the
+                  // operator's working set on this panel, not news from the host.
+                  selection: emptySelection() };
 // Injected by the bridge into index.html; the LAN URLs the panel is reachable at.
 const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URLS : [];
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
@@ -605,8 +610,9 @@ function CueRow({ cue, st, depth }) {
   const paint = rowColors(cue.color);
   const rowStyle = paint
     ? `--cue-bg:${paint.bg};--cue-fg:${paint.fg};--cue-fg-dim:${paint.dim}` : "";
+  const selected = isSelected(uiState.selection, cue.id);
   const cls = ["cue", isPlayhead ? "playhead" : "", live ? "running" : "",
-               paint ? "colored" : ""].join(" ");
+               paint ? "colored" : "", selected ? "selected" : ""].join(" ");
   const iconKey = iconForCue(cue, st.descriptors);
   const commitCue = (patch) => postCmd("edit_cue", { cue: { ...cue, ...patch } });
   const commitTime = (field) => (v) => {
@@ -909,6 +915,36 @@ function currentFlatCues(st) {
   return out;
 }
 
+// Ids of the active list in visible order: what the range gesture walks.
+// Collapsed groups hide their children here, on purpose: a range follows what
+// the operator can see.
+function visibleIds(st) { return currentFlatCues(st).map((c) => c.id); }
+
+// Every id in the active list, collapsed or not. reconcile() must use THIS and
+// never visibleIds: a cue selected and then hidden by collapsing its group is
+// still in the show, and intersecting against the visible ones would drop it
+// from the set on the next resync, silently.
+function allCueIds(st) {
+  const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
+  const out = [];
+  const walk = (cues) => cues.forEach((c) => { out.push(c.id); walk(c.children || []); });
+  if (list) walk(list.cues);
+  return out;
+}
+
+// The set the plural commands are given: normalised, so a group never travels
+// next to its own children.
+function selectedIds(st) {
+  const kids = (id) => {
+    const cue = st.show ? findCue(st.show, id) : null;
+    const out = [];
+    const walk = (cs) => cs.forEach((c) => { out.push(c.id); walk(c.children || []); });
+    if (cue) walk(cue.children || []);
+    return out;
+  };
+  return normalize(uiState.selection, kids).ids;
+}
+
 document.addEventListener("keydown", (e) => {
   // "ignore" covers text fields and any open dialog; "activate" leaves Space
   // and Enter to the focused control instead of firing the global action.
@@ -966,6 +1002,14 @@ async function resync() {
     const snap = await fetchSnapshot();
     store.applySnapshot(snap);
     for (const ev of pendingEvents) store.applyEvent(ev);   // spec step (3)
+    // The snapshot is the only news of what still exists: show_edited carries
+    // no id, so there is no delta to apply.
+    const st = store.getState();
+    uiState.selection = reconcile(uiState.selection, allCueIds(st));
+    if (uiState.selection.ids.length === 0) {
+      const ph = st.playheads[st.activeListId];
+      if (ph) uiState.selection = selectOne(uiState.selection, ph);
+    }
     store.setConnected(true);
   } catch (e) {
     console.error("snapshot failed", e);
@@ -981,6 +1025,12 @@ function onEvent(ev) {
   }
   store.appendLog(ev);   // before the early returns below: those two types are
                          // exactly what applyEvent never gets to see.
+  if (ev.type === "playhead_moved") {
+    uiState.selection = onPlayheadMoved(uiState.selection, ev.cue_id, ev.cause);
+  }
+  if (ev.type === "active_list_changed" || ev.type === "show_loaded") {
+    uiState.selection = emptySelection();
+  }
   if (ev.type === "plugins_changed") {
     // The enabled list belongs to the machine, so this can come from another
     // panel -- or from this one, which then re-syncs over a state that is

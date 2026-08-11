@@ -45,6 +45,12 @@ tr.cue { background: var(--cue-bg, var(--row)); color: var(--cue-fg, var(--text)
    colour would misreport it */
 tr.cue:not(.colored):nth-child(odd) { background: var(--row-alt); }
 body.dragging { user-select: none; }
+/* Selection is the background lift; the playhead keeps the accent outline, so
+   the two read apart: the outline says what GO fires, the lift says what an
+   edit will touch. Same colour-mix trick, so a coloured cue keeps its colour.
+   It sits BEFORE the playhead rule on purpose: same specificity, so a row that
+   is both takes the stronger playhead lift from the later rule. */
+tr.cue.selected { background: color-mix(in srgb, var(--cue-bg, var(--row)) 88%, #ffffff); }
 /* One treatment whether the cue has a colour or not: the background lifts from
    whatever base the row already has, so a coloured row keeps its colour. */
 tr.cue.playhead { background: color-mix(in srgb, var(--cue-bg, var(--row)) 84%, #ffffff); }
