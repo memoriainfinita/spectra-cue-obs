@@ -383,7 +383,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   HECHA s92** — plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase1.md`, 14 tasks,
   9 commits (`a607823`…`eab496b`); **2 selección en el panel HECHA s92-s93** — plan
   `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, 10 tasks, 10 commits
-  (`4612017`…`c367459`), sonda 19/19 con 18 de 19 cayendo en negativo y smoke en vivo del usuario OK
+  (`4612017`…`a7030c6`), sonda 21/21 con 20 de 21 cayendo en negativo y smoke en vivo del usuario OK
   con dos paneles (ver History s93); **3 inspector multi-cue** y **4 portapapeles**, sin plan escrito
   (just-in-time, como el slice de UX)
 - [ ] **Settings → Network lista todas las IPv4 de la máquina, sin decir cuál sirve** (visto en el
@@ -493,7 +493,7 @@ Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2
 
 ### 2026-08-11 — Sesión 93: fase 2 de multi-selección terminada (tasks 4-10, 7 commits), con tres correcciones al plan y un defecto de CSS que solo destapó el smoke
 
-Plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, commits `c6a9ee5`…`c367459`.
+Plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, commits `c6a9ee5`…`a7030c6`.
 
 - **Tres correcciones al plan, las tres comprobadas rompiéndolas.** (a) El reset de `pointerdown`
   que evita arrastrar una fila no seleccionada disparaba también con Ctrl o Shift pulsados: Ctrl+click
@@ -516,8 +516,14 @@ Plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, commits 
   comparando la fecha del dll instalado con la de los commits de la fase 1, después de que el usuario
   reportara que el color no funcionaba. Desplegar los archivos del panel y dar por hecho que el dll
   está al día es el fallo de método: la fase 1 tocó el bridge.
-- **Sonda `tools/debug/probe_multiselect.py`**, 13 comprobaciones en 19 aserciones, 19/19. En negativo
-  contra `63dab12` caen **18 de 19**; la que no es la guarda de paridad de la propia sonda, que no
+- **Shift+click arrastraba también una selección de texto**, reportado por el usuario tras el smoke:
+  es a la vez el gesto de rango y el gesto nativo del navegador para extender la selección de texto, y
+  competían. La lista pasa a `user-select: none` con los `input` volviendo a activarlo, para que editar
+  una celda siga dejando seleccionar dentro. La comprobación afirma la **propiedad computada** y no
+  `document.getSelection()`: un click sintético nunca crea una selección real, así que esa lectura
+  habría dado vacío con y sin la regla. Vista fallar contra el CSS anterior (`auto` en las dos mitades).
+- **Sonda `tools/debug/probe_multiselect.py`**, 15 comprobaciones en 21 aserciones, 21/21. En negativo
+  contra `63dab12` caen **20 de 21**; la que no es la guarda de paridad de la propia sonda, que no
   afirma nada del producto y está documentada como tal en su cabecera.
 - **Dos trampas del fixture**, ninguna del producto: `dev_server` no implementa `remove_cue` singular
   (solo el plural), así que el POST que simulaba al otro panel no borraba nada y la comprobación 12
