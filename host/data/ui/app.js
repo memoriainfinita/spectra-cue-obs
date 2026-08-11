@@ -297,7 +297,13 @@ function onRowPointerDown(e, cue) {
 // the list end when nothing is selected. Mirrors the old Toolbar add().
 function addCueOfType(type, mode) {
   const st = store.getState();
-  const selId = st.playheads[st.activeListId];
+  const ids = selectedIds(st);
+  const order = visibleIds(st);
+  // After the last of the block, not after the anchor: adding in the middle of
+  // what you just selected reads as a mistake.
+  const selId = ids.length
+    ? ids.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)).pop()
+    : st.playheads[st.activeListId];
   const sel = selId && st.show ? locate(st.show, selId) : null;
   const location = sel
     ? { list_id: sel.listId, parent_id: sel.parentId, index: sel.index + 1 }
@@ -848,6 +854,7 @@ function BottomPanel({ st }) {
         ? html`<${WarpPanel} st=${st} preview=${uiState.warpPreview} setPreview=${setWarpPreview}
             previewState=${uiState.previewState} />`
         : html`<${Inspector} st=${st} store=${store} abSelected=${abSel}
+            selectedIds=${selectedIds(st)}
             sections=${uiState.layout.inspectorSections}
             onToggleSection=${(id, isOpen) => setLayout(
               { inspectorSections: { ...uiState.layout.inspectorSections, [id]: isOpen } }, true)} />`}

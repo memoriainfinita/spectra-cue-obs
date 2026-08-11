@@ -83,8 +83,11 @@ function Section({ id, title, open, onToggle, children }) {
 
 // Colour goes through color_cue, not edit_cue: on a group the command carries
 // the whole descendance, so clearing a twelve-cue group is one undo press.
-function ColorField({ cue }) {
-  const set = (color) => postCmd("color_cue", { cue_id: cue.id, color });
+function ColorField({ cue, selectedIds }) {
+  // Colouring one cue is the same command with a one-element list, so there is
+  // no second code path to keep in step.
+  const ids = selectedIds && selectedIds.length ? selectedIds : [cue.id];
+  const set = (color) => postCmd("color_cue", { cue_ids: ids, color });
   return html`<div class="color-field">
     <button type="button" class=${"color-swatch none" + (cue.color ? "" : " on")}
       title=${S.f_color_none} onClick=${() => set(0)}></button>
@@ -98,7 +101,7 @@ function ColorField({ cue }) {
   </div>`;
 }
 
-function IdentityFields({ cue }) {
+function IdentityFields({ cue, selectedIds }) {
   return html`<div class="insp-fields">
     <label>${S.f_number}<${Field} id=${cue.id + ":number"} value=${cue.number}
       onCommit=${(v) => commit(cue, { number: v })} /></label>
@@ -106,7 +109,7 @@ function IdentityFields({ cue }) {
       onCommit=${(v) => commit(cue, { name: v })} /></label>
     <label>${S.f_notes}<${Field} id=${cue.id + ":notes"} value=${cue.notes}
       onCommit=${(v) => commit(cue, { notes: v })} /></label>
-    <label>${S.f_color}<${ColorField} cue=${cue} /></label>
+    <label>${S.f_color}<${ColorField} cue=${cue} selectedIds=${selectedIds} /></label>
   </div>`;
 }
 
@@ -496,7 +499,7 @@ function MediaOutField({ cue, st }) {
     }} /></label>`;
 }
 
-export function Inspector({ st, store, abSelected, sections, onToggleSection }) {
+export function Inspector({ st, store, abSelected, sections, onToggleSection, selectedIds }) {
   let cue = null, slot = null;
   if (abSelected && st.show) {
     const set = activeSet(st.show, st.activeSetId);
@@ -526,7 +529,7 @@ export function Inspector({ st, store, abSelected, sections, onToggleSection }) 
     <div class="insp-header">${cue.number} · ${cue.name || cue.type}</div>
     <${Section} id="identity" title=${S.insp_identity}
       open=${open.identity} onToggle=${onToggleSection}>
-      <${IdentityFields} cue=${cue} /><//>
+      <${IdentityFields} cue=${cue} selectedIds=${selectedIds} /><//>
     ${!isGroup && desc ? html`<${Section} id="type" title=${cue.type}
       open=${open.type} onToggle=${onToggleSection}>
       <div class="insp-fields">
