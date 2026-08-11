@@ -108,6 +108,7 @@
   "buses": "Buses",
   "add_bus": "Add bus",
   "confirm_delete_playing": "The cue is playing. Delete it?",
+  "confirm_delete_playing_n": "{n} of the cues are playing. Delete them?",
   "confirm_save_before_import": "Save the show before importing media.",
   "notice_copied": "Copied to media:",
   "notice_linked": "Linked:",

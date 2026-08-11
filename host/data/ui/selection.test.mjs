@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptySelection, selectOne, toggleOne, selectRange, isSelected,
-         normalize, reconcile, onPlayheadMoved } from "./selection.mjs";
+         normalize, reconcile, onPlayheadMoved, movingEnd } from "./selection.mjs";
 
 const VIS = ["a", "b", "c", "d", "e"];
 
@@ -105,4 +105,28 @@ test("a select from another panel leaves this panel's selection alone", () => {
   // must not wipe the work of whoever is editing on the LAN panel.
   const sel = { anchor: "a", ids: ["a", "b", "c"] };
   assert.deepEqual(onPlayheadMoved(sel, "d", "select"), sel);
+});
+
+test("the moving end of a downward range is its last cue", () => {
+  const sel = selectRange(selectOne(emptySelection(), "b"), VIS, "d");
+  assert.equal(movingEnd(sel), "d");
+});
+
+test("the moving end of an upward range is its first cue", () => {
+  const sel = selectRange(selectOne(emptySelection(), "d"), VIS, "b");
+  assert.equal(movingEnd(sel), "b");
+});
+
+test("a single cue is its own moving end", () => {
+  assert.equal(movingEnd(selectOne(emptySelection(), "c")), "c");
+});
+
+test("an anchor in the middle falls back to the last cue", () => {
+  // toggleOne can leave the anchor between the ends; either end is defensible
+  // and the last one keeps shift-arrow stepping downward.
+  assert.equal(movingEnd({ anchor: "c", ids: ["b", "c", "d"] }), "d");
+});
+
+test("an empty selection has no moving end", () => {
+  assert.equal(movingEnd(emptySelection()), null);
 });

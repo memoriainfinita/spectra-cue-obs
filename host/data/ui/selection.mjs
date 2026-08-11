@@ -62,6 +62,15 @@ export function reconcile(sel, existingIds) {
   return { anchor: ids.includes(sel.anchor) ? sel.anchor : ids[0], ids };
 }
 
+// The end of the range a shift-arrow step walks from. The anchor stays put by
+// design, so stepping from it would redraw the same two-cue range on every
+// press; the free end is whichever one the anchor is not.
+export function movingEnd(sel) {
+  if (sel.ids.length === 0) return null;
+  const last = sel.ids[sel.ids.length - 1];
+  return sel.anchor === last ? sel.ids[0] : last;
+}
+
 // Only an advance collapses. A select is someone moving the standby cue --
 // possibly on another panel -- and must not touch this panel's working set.
 export function onPlayheadMoved(sel, cueId, cause) {

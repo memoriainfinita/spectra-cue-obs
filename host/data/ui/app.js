@@ -22,7 +22,7 @@ import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomH
 import { bottomTabIds, resolveBottomTab, sidebarTabIds, resolveSidebarTab } from "/panel_tabs.mjs";
 import { findCue, computeMove, computeMultiMove, resolveDropTarget } from "/dnd_drop.mjs";
 import { emptySelection, selectOne, toggleOne, selectRange, isSelected,
-         normalize, reconcile, onPlayheadMoved } from "/selection.mjs";
+         normalize, reconcile, onPlayheadMoved, movingEnd } from "/selection.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
 import { iconForCue, ICONS } from "/cue_icons.mjs";
 import { icon } from "/ui_icons.mjs";
@@ -374,13 +374,21 @@ function moveTo(id, listId, parentId, index) {
   postCmd("move_cue", { cue_id: id, location: { list_id: listId, parent_id: parentId, index } });
 }
 
-// Shared by the toolbar button and the Delete key: a playing cue asks first.
-function deleteCue(st, id) {
-  if (st.live[id]) {
-    store.setConfirm({ message: S.confirm_delete_playing, saveButton: false,
-                       action: () => postCmd("remove_cue", { cue_id: id }) });
+// Shared by the toolbar and the Delete key. A playing cue asks first; with a
+// block, "playing" means any of them, and the question says how many.
+function deleteCues(st, ids) {
+  if (!ids || ids.length === 0) return;
+  const live = ids.filter((id) => st.live[id]);
+  const send = () => (ids.length === 1
+    ? postCmd("remove_cue", { cue_id: ids[0] })
+    : postCmd("remove_cues", { cue_ids: ids }));
+  if (live.length) {
+    const message = live.length === 1
+      ? S.confirm_delete_playing
+      : (S.confirm_delete_playing_n || "").replace("{n}", String(live.length));
+    store.setConfirm({ message, saveButton: false, action: send });
   } else {
-    postCmd("remove_cue", { cue_id: id });
+    send();
   }
 }
 
@@ -389,7 +397,7 @@ function Toolbar({ st }) {
   const loc = cueId && st.show ? locate(st.show, cueId) : null;
   const cue = loc ? loc.siblings[loc.index] : null;
   const types = Object.keys(st.descriptors);
-  const del = () => cue && deleteCue(st, cue.id);
+  const del = () => cue && deleteCues(st, [cue.id]);
   const up = () => loc && loc.index > 0 &&
       moveTo(cue.id, loc.listId, loc.parentId, loc.index - 1);
   const down = () => loc && loc.index < loc.siblings.length - 1 &&
@@ -985,10 +993,23 @@ document.addEventListener("keydown", (e) => {
     postCmd(e.shiftKey ? "redo" : "undo");
     return;
   }
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyA") {
+    // Without preventDefault the browser also selects the page text.
+    e.preventDefault();
+    const st = store.getState();
+    const ids = visibleIds(st);
+    if (ids.length) {
+      const keep = ids.includes(uiState.selection.anchor);
+      uiState.selection = { anchor: keep ? uiState.selection.anchor : ids[0], ids };
+      postCmd("select", { cue_id: uiState.selection.anchor });
+      draw(st);
+    }
+    return;
+  }
   if (e.code === "Delete") {
     const st = store.getState();
-    const id = st.playheads[st.activeListId];
-    if (id) deleteCue(st, id);   // same confirm-if-playing path as the toolbar
+    const ids = selectedIds(st);
+    if (ids.length) deleteCues(st, ids);   // same confirm-if-playing path as the toolbar
     return;
   }
   // Action Buttons local keys: fire on the active page whenever the app is
@@ -1014,10 +1035,25 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     const st = store.getState();
     const flat = currentFlatCues(st);
-    const cur = flat.findIndex((c) => c.id === st.playheads[st.activeListId]);
+    // Without shift the step walks from the playhead. With shift it walks from
+    // the moving end of the range instead: the anchor stays put by design, so
+    // stepping from it would redraw the same two-cue range on every press.
+    const from = (e.shiftKey && movingEnd(uiState.selection))
+      || st.playheads[st.activeListId];
+    const cur = flat.findIndex((c) => c.id === from);
     const next = e.code === "ArrowDown" ? Math.min(cur + 1, flat.length - 1)
                                         : Math.max(cur - 1, 0);
-    if (flat[next] && next !== cur) postCmd("select", { cue_id: flat[next].id });
+    if (flat[next] && next !== cur) {
+      if (e.shiftKey) {
+        // With shift the anchor stays put, so the select that goes to the host
+        // repeats it: the playhead holds the fixed end of the range.
+        uiState.selection = selectRange(uiState.selection, visibleIds(st), flat[next].id);
+        draw(st);
+      } else {
+        uiState.selection = selectOne(uiState.selection, flat[next].id);
+      }
+      postCmd("select", { cue_id: e.shiftKey ? uiState.selection.anchor : flat[next].id });
+    }
   }
 });
 
