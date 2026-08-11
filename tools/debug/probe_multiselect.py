@@ -183,13 +183,13 @@ def main():
         ev(ws, "window.__ms.click('o1', {ctrlKey: true})")
         time.sleep(0.4)
         ev(ws, "window.__ms.post({cmd: '_emit_event', event: "
-                "{type: 'playhead_moved', list_id: 'L', cue_id: 'i1x', cause: 'advance'}})")
+                "{type: 'playhead_moved', list_id: 'L', cue_id: 'g1a', cause: 'advance'}})")
         time.sleep(0.8)
-        check("10 an advance collapses the set", sel(ws), [])
+        # Asserting the cue it collapsed TO, not merely that the old members
+        # left: an empty expectation is also what a panel with no selection at
+        # all answers, so it would pass against code that has none of this.
+        check("10 an advance collapses the set to the new playhead", sel(ws), ["g1a"])
 
-        # The collapse targets a cue that does not exist, on purpose: what the
-        # check measures is that the old members left the set, and a real id
-        # would leave one row marked either way.
         ev(ws, "window.__ms.click('f1')")
         time.sleep(0.3)
         ev(ws, "window.__ms.click('o1', {ctrlKey: true})")
