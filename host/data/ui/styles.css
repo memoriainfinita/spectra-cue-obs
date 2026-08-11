@@ -42,8 +42,12 @@ td { padding: 4px 8px; border-bottom: 1px solid var(--border); }
 tr.cue { background: var(--cue-bg, var(--row)); color: var(--cue-fg, var(--text));
   cursor: default; position: relative; }
 /* zebra only where the user has not chosen a colour: alternating a chosen
-   colour would misreport it */
-tr.cue:not(.colored):nth-child(odd) { background: var(--row-alt); }
+   colour would misreport it. The two state rules below are excluded by name
+   rather than left to source order: :nth-child() makes this selector more
+   specific than either of them, so on odd rows the zebra won and the lift
+   showed on every other row only. */
+tr.cue:not(.colored):not(.selected):not(.playhead):nth-child(odd) {
+  background: var(--row-alt); }
 body.dragging { user-select: none; }
 /* Selection is the background lift; the playhead keeps the accent outline, so
    the two read apart: the outline says what GO fires, the lift says what an

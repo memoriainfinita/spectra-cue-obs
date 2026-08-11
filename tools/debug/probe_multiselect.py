@@ -31,6 +31,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # Chrome serialises a color-mix as color(srgb ...), not rgb(); those three
 # numbers are #23272f mixed 88% with white (0.240784 * 255 = 61.4, and so on).
 SELECTED_BG = "color(srgb 0.240784 0.254588 0.282196)"
+PLAYHEAD_BG = "color(srgb 0.275294 0.288471 0.314824)"
 ACCENT = "rgb(216, 165, 49)"
 
 # Helpers installed in the page. Everything reads the DOM, which is the only
@@ -137,11 +138,26 @@ def main():
         # 6. The highlight is the exact mix, and the playhead keeps its accent
         # outline so the two states read apart. c2 is selected and is not the
         # anchor, so it carries the selection colour and nothing else.
-        bg = ev(ws, "getComputedStyle(window.__ms.row('c2')).backgroundColor")
-        check("6 the selected row wears the exact mix", bg, SELECTED_BG)
+        # Both parities, on purpose: the zebra rule carries an :nth-child(),
+        # which makes it more specific than the state rules, and with it in the
+        # way the lift showed on every other row only. Measuring one row passes
+        # over that -- it is how the defect reached a live smoke.
+        parity = ev(ws, "['c2','g1'].map(id => [...window.__ms.row(id).parentNode.children]"
+                        ".indexOf(window.__ms.row(id)) % 2)")
+        check("6 the two rows measured are one odd and one even",
+              sorted(parity or []), [0, 1])
+        bgs = ev(ws, "['c2','g1'].map(id => getComputedStyle(window.__ms.row(id))"
+                     ".backgroundColor)")
+        check("6 both selected rows wear the exact mix", bgs, [SELECTED_BG, SELECTED_BG])
         shadow = ev(ws, "getComputedStyle(window.__ms.row('c1').querySelector('td'))"
                         ".boxShadow || ''")
         check("6 the playhead keeps its accent outline", ACCENT in (shadow or ""), True)
+        # And the playhead's own lift survives the zebra on an odd row.
+        ev(ws, "window.__ms.click('g1')")
+        time.sleep(0.5)
+        check("6 the playhead lift survives on an odd row",
+              ev(ws, "getComputedStyle(window.__ms.row('g1')).backgroundColor"),
+              PLAYHEAD_BG)
 
         # 7. Ctrl+A marks every cue of the active list.
         ev(ws, "window.__ms.key('KeyA', {ctrlKey: true})")
