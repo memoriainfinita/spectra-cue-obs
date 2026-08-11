@@ -15,6 +15,13 @@
 #
 # It starts its own dev_server: a probe that expects one already running reports
 # everything false, which reads exactly like a regression (s85).
+#
+# 18 of its 19 assertions fall against the pre-phase-2 code. The one that does
+# not -- "the two rows measured are one odd and one even" -- is a guard on this
+# file's own choice of fixture rows, not a claim about the panel, and passing in
+# both trees is what it is supposed to do: it exists so that the colour check
+# below cannot quietly measure a single parity, which is how the zebra defect
+# reached a live smoke in the first place.
 import os
 import subprocess
 import sys

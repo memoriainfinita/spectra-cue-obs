@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-10 (sesión 92)
+last_updated: 2026-08-11 (sesión 93)
 ---
 
 # plugin spectra v0 — State
@@ -372,7 +372,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   de s82 buscaba solo los hexes ya listados, así que cerrar esto exige auditar `styles.css` entero, no
   ampliar el grep. No se miden contra `--panel`/`--row` ni siguen al tema. Cosmético mientras el tema
   sea único; bloquearía cualquier trabajo de tematización
-- [ ] **Selección múltiple en la lista de cues — EN CURSO desde s92; FASE 1 DE 4 HECHA.** Petición
+- [ ] **Selección múltiple en la lista de cues — EN CURSO desde s92; FASES 1 Y 2 DE 4 HECHAS.** Petición
   dejada fuera del slice de UX en s78. Spec
   `docs/superpowers/specs/2026-08-09-spectra-multi-selection-design.md` (v3, dos gap-hunts: 12 huecos
   el primero y 8 el segundo, 3 de ellos afirmaciones falsas de la propia v2; versiones previas en
@@ -381,10 +381,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   conjunto seleccionado y el portapapeles viven en el **panel** (dos paneles simultáneos es caso
   soportado); el playhead sigue siendo del motor y es el ancla. Cuatro fases: **1 backend plural
   HECHA s92** — plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase1.md`, 14 tasks,
-  9 commits (`a607823`…`eab496b`); **2 selección en el panel EN CURSO s92** — plan
-  `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, 10 tasks, **3 hechas**
-  (`selection.mjs` y `computeMultiMove`, puros; queda el cableado de `app.js`, la sonda y el smoke);
-  **3 inspector multi-cue** y **4 portapapeles**, sin plan escrito (just-in-time, como el slice de UX)
+  9 commits (`a607823`…`eab496b`); **2 selección en el panel HECHA s92-s93** — plan
+  `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, 10 tasks, 10 commits
+  (`4612017`…`c367459`), sonda 19/19 con 18 de 19 cayendo en negativo y smoke en vivo del usuario OK
+  con dos paneles (ver History s93); **3 inspector multi-cue** y **4 portapapeles**, sin plan escrito
+  (just-in-time, como el slice de UX)
 - [ ] **Settings → Network lista todas las IPv4 de la máquina, sin decir cuál sirve** (visto en el
   smoke de s93). `usable_ipv4` (`lan_addresses.cpp:7`) devuelve toda IPv4 no-loopback, up y fuera de
   169.254/16, y `make_lan_urls` hace una URL de cada una; `NetworkSection` (`settings.js:28`) las
@@ -489,6 +490,46 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-11 — Sesión 93: fase 2 de multi-selección terminada (tasks 4-10, 7 commits), con tres correcciones al plan y un defecto de CSS que solo destapó el smoke
+
+Plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, commits `c6a9ee5`…`c367459`.
+
+- **Tres correcciones al plan, las tres comprobadas rompiéndolas.** (a) El reset de `pointerdown`
+  que evita arrastrar una fila no seleccionada disparaba también con Ctrl o Shift pulsados: Ctrl+click
+  sobre una fila no marcada la habría dejado sola (el reset la selecciona y el `toggleOne` posterior
+  la quita, salvo por la guarda de "nunca vaciar"), y Shift habría tirado el ancla desde la que el
+  rango se dibuja. Guardado por modificadores. (b) Shift+flecha no crecía más de un paso: `cur` salía
+  del playhead, que con Shift no se mueve por diseño, así que redibujaba el mismo rango de dos cues en
+  cada pulsación. El paso arranca ahora del extremo libre, `movingEnd(sel)`, puro y con 5 tests vistos
+  fallar. (c) La regla `tr.cue.selected` va **antes** que `tr.cue.playhead`, no junto a ella: misma
+  especificidad, y detrás le habría robado a una fila que es las dos cosas el realce fuerte.
+- **La regla de cebra ganaba a los dos realces, y lo encontró el smoke, no la sonda.**
+  `tr.cue:not(.colored):nth-child(odd)` lleva una pseudo-clase, o sea especificidad 0,3,1 contra los
+  0,2,1 de `tr.cue.selected` y `tr.cue.playhead`: en las filas impares ganaba la cebra y la selección
+  se veía **una fila sí y otra no**. El realce del playhead perdía igual, y eso desde s79. Arreglado
+  excluyendo los dos estados por nombre en vez de fiarlo al orden del archivo. **Mi comprobación 6
+  midió una sola fila, `c2`, que es par, y pasó por encima**; ahora mide las dos paridades y se niega
+  a correr si las dos filas que elige no son una par y una impar.
+- **El dll instalado era del 9 de agosto, anterior a toda la fase 1.** No entendía `cue_ids`, así que
+  colorear no hacía nada y el borrado y el arrastre de bloques habrían fallado igual. Detectado
+  comparando la fecha del dll instalado con la de los commits de la fase 1, después de que el usuario
+  reportara que el color no funcionaba. Desplegar los archivos del panel y dar por hecho que el dll
+  está al día es el fallo de método: la fase 1 tocó el bridge.
+- **Sonda `tools/debug/probe_multiselect.py`**, 13 comprobaciones en 19 aserciones, 19/19. En negativo
+  contra `63dab12` caen **18 de 19**; la que no es la guarda de paridad de la propia sonda, que no
+  afirma nada del producto y está documentada como tal en su cabecera.
+- **Dos trampas del fixture**, ninguna del producto: `dev_server` no implementa `remove_cue` singular
+  (solo el plural), así que el POST que simulaba al otro panel no borraba nada y la comprobación 12
+  fallaba; y Chrome serializa un `color-mix` como `color(srgb ...)`, no como `rgb()`.
+- **Límites conocidos de la fase**: subir/bajar/indentar/sacar de la toolbar siguen operando sobre el
+  ancla (solo el arrastre mueve el bloque), y el inspector sigue editando una sola cue — eso es la
+  fase 3.
+- **Baselines**: UI **248 tests en 31 archivos** (era 243/30); core 949/255 y host 2290/497 sin
+  cambio, porque la fase no toca C++.
+- **Smoke en vivo del usuario OK** ("todo perfecto"): color de una y de cinco, borrado de bloque con
+  un solo Ctrl+Z, arrastre de bloque, borrado con una cue sonando, y los dos casos de dos paneles.
+- Dos TODO nuevos salidos del smoke, ambos de red: ver la sección TODO.
 
 ### 2026-08-09/10 — Sesión 92: multi-selección diseñada (spec v3 tras dos gap-hunts) y FASE 1 EJECUTADA (14 tasks, 9 commits), con dos bugs preexistentes encontrados leyendo y confirmados en ejecución
 
