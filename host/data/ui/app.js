@@ -397,7 +397,9 @@ function Toolbar({ st }) {
   const loc = cueId && st.show ? locate(st.show, cueId) : null;
   const cue = loc ? loc.siblings[loc.index] : null;
   const types = Object.keys(st.descriptors);
-  const del = () => cue && deleteCues(st, [cue.id]);
+  // Delete takes the whole set; up/down/indent/outdent stay on the anchor for
+  // now, since moving a block with them is a move_cues with a computed target.
+  const del = () => deleteCues(st, selectedIds(st));
   const up = () => loc && loc.index > 0 &&
       moveTo(cue.id, loc.listId, loc.parentId, loc.index - 1);
   const down = () => loc && loc.index < loc.siblings.length - 1 &&
