@@ -251,6 +251,20 @@ def main():
         time.sleep(0.6)
         check("13 a folded group does not evaporate the set", sel(ws), ["g1a", "g1b"])
 
+        # 14. The range gesture does not also drag a text selection across the
+        # list. Asserting the computed property, not document.getSelection():
+        # a synthetic click never creates one, so that reading would be empty
+        # with and without the rule and would pass over the defect.
+        check("14 rows do not take a text selection",
+              ev(ws, "getComputedStyle(window.__ms.row('g1a')).userSelect"), "none")
+        # And a cell being edited still does: the rule must not reach inside.
+        ev(ws, "window.__ms.row('g1a').querySelector('td.editable')"
+                ".dispatchEvent(new MouseEvent('dblclick', {bubbles: true})); true")
+        time.sleep(0.5)
+        check("14 but an editing cell still does",
+              ev(ws, "(() => { const i = document.querySelector('tr.cue input.cell-edit');"
+                     "  return i ? getComputedStyle(i).userSelect : 'no input'; })()"), "text")
+
     finally:
         for p in (chrome, server):
             try:

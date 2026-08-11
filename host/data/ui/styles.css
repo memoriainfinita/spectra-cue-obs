@@ -49,6 +49,12 @@ tr.cue { background: var(--cue-bg, var(--row)); color: var(--cue-fg, var(--text)
 tr.cue:not(.colored):not(.selected):not(.playhead):nth-child(odd) {
   background: var(--row-alt); }
 body.dragging { user-select: none; }
+/* Shift-click is both the range gesture and the browser's own text-selection
+   extend, so the two fight: taking a range left half the list highlighted as
+   text. The cue list is a control, not prose. Inputs opt back in -- editing a
+   cell must still let you select inside it. */
+tr.cue { user-select: none; }
+tr.cue input { user-select: text; }
 /* Selection is the background lift; the playhead keeps the accent outline, so
    the two read apart: the outline says what GO fires, the lift says what an
    edit will touch. Same colour-mix trick, so a coloured cue keeps its colour.
