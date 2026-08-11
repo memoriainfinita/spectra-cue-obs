@@ -20,7 +20,7 @@ import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth } from "/layout.mjs";
 import { bottomTabIds, resolveBottomTab, sidebarTabIds, resolveSidebarTab } from "/panel_tabs.mjs";
-import { findCue, computeMove, resolveDropTarget } from "/dnd_drop.mjs";
+import { findCue, computeMove, computeMultiMove, resolveDropTarget } from "/dnd_drop.mjs";
 import { emptySelection, selectOne, toggleOne, selectRange, isSelected,
          normalize, reconcile, onPlayheadMoved } from "/selection.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
@@ -213,6 +213,15 @@ function dropZoneFor(rect, clientY, isGroup) {
 function onRowPointerDown(e, cue) {
   if (e.button !== 0) return;
   if (e.target.closest(".actions, .group-toggle, input, select, .cell-edit")) return;
+  // Dragging a row that is not in the set resets the set to it: believing you
+  // are dragging one cue and taking twelve is the worst accident here.
+  // Modifier-held presses are exempt: they are the add and range gestures, and
+  // resetting here would undo the ctrl-click before its own click handler ran
+  // and would throw away the anchor a shift-click is about to reach from.
+  if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !isSelected(uiState.selection, cue.id)) {
+    uiState.selection = selectOne(uiState.selection, cue.id);
+    postCmd("select", { cue_id: cue.id });
+  }
   const startX = e.clientX, startY = e.clientY;
   let dragging = false;
   const move = (ev) => {
@@ -258,11 +267,16 @@ function onRowPointerDown(e, cue) {
       }
     }
     if (dragging && d && d.overId) {
-      const target = computeMove(store.getState().show, d.id, d.overId, d.zone);
+      const st = store.getState();
+      const ids = selectedIds(st);
+      const target = ids.length > 1
+        ? computeMultiMove(st.show, ids, d.overId, d.zone)
+        : computeMove(st.show, d.id, d.overId, d.zone);
       if (target) {
         suppressClick = true;
         setTimeout(() => (suppressClick = false), 0);   // don't let the flag stick
-        postCmd("move_cue", { cue_id: d.id, location: target });
+        if (ids.length > 1) postCmd("move_cues", { cue_ids: ids, location: target });
+        else postCmd("move_cue", { cue_id: d.id, location: target });
       }
     }
     draw(store.getState());
@@ -645,7 +659,23 @@ function CueRow({ cue, st, depth }) {
     <tr class=${cls + (uiState.drag && uiState.drag.overId === cue.id ? " drop-" + uiState.drag.zone : "")}
       style=${rowStyle} data-cue-id=${cue.id}
       onPointerDown=${(e) => onRowPointerDown(e, cue)}
-      onClick=${() => { if (suppressClick) return; if (uiState.abSelected) setUi({ abSelected: null }); postCmd("select", { cue_id: cue.id }); if (cue.type === "obs") store.refreshObsEnv(); }}>
+      onClick=${(e) => {
+        if (suppressClick) return;
+        if (uiState.abSelected) setUi({ abSelected: null });
+        const cst = store.getState();
+        if (e.shiftKey) {
+          uiState.selection = selectRange(uiState.selection, visibleIds(cst), cue.id);
+        } else if (e.ctrlKey || e.metaKey) {
+          uiState.selection = toggleOne(uiState.selection, cue.id);
+        } else {
+          uiState.selection = selectOne(uiState.selection, cue.id);
+        }
+        // The anchor is the playhead: the host still owns it, and the inspector,
+        // waveform and warp keep reading it exactly as before.
+        postCmd("select", { cue_id: uiState.selection.anchor });
+        if (cue.type === "obs") store.refreshObsEnv();
+        draw(store.getState());
+      }}>
       <td class="cue-status">${rowMarkers(
         { playhead: isPlayhead, live, broken: st.broken.has(cue.id), armed: cue.armed })
         .map((m) => html`<span key=${m} class=${"st st-" + m}
