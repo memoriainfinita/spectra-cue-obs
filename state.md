@@ -385,6 +385,24 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, 10 tasks, **3 hechas**
   (`selection.mjs` y `computeMultiMove`, puros; queda el cableado de `app.js`, la sonda y el smoke);
   **3 inspector multi-cue** y **4 portapapeles**, sin plan escrito (just-in-time, como el slice de UX)
+- [ ] **Settings → Network lista todas las IPv4 de la máquina, sin decir cuál sirve** (visto en el
+  smoke de s93). `usable_ipv4` (`lan_addresses.cpp:7`) devuelve toda IPv4 no-loopback, up y fuera de
+  169.254/16, y `make_lan_urls` hace una URL de cada una; `NetworkSection` (`settings.js:28`) las
+  pinta todas con su botón de copiar. En esta máquina salen cuatro y solo una es la de la red local:
+  `192.168.1.34` (LAN), `100.92.207.56` (Tailscale), `192.168.56.1` (VirtualBox) y `172.20.176.1`
+  (WSL) — leídas del log de OBS de s93. La de Tailscale sale la primera, que es la trampa fácil si se
+  va por orden. **Decisión del usuario (s93): enseñar UNA sola, la IP de la máquina que ven los demás
+  dispositivos de la red**, porque no todo el mundo tiene redes múltiples ni Tailscale. Las cuatro
+  están bien mientras se desarrolla; para el usuario final, una
+- [ ] **Un token caducado se presenta como "Reconnecting…", que oculta la causa** (visto en el smoke
+  de s93). El token se regenera en cada construcción del bridge (`bridge_server.cpp:48`,
+  `token_(random_token())`), o sea en cada arranque de OBS, y va inyectado dentro del `index.html`.
+  Una pestaña abierta antes de un reinicio sigue mandando el token viejo: el HTML ya está en pantalla
+  desde la caché del navegador y cada `/api/snapshot` y `/api/events` se rechazan, así que el panel
+  dice "No show loaded" y "Reconnecting…" sin nombrar el motivo. Verificado en s93 que el panel de red
+  funciona (Chrome limpio contra `192.168.1.34:4470`: 28 filas, snapshot 200, SSE 200, cero
+  excepciones), así que el síntoma era exactamente eso. El panel debería distinguir el rechazo por
+  token del corte de red y decir que la pestaña es de una sesión anterior
 - [ ] **El `Dropdown` no tiene búsqueda por escritura** (teclear "n" para saltar a la primera opción que
   empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
   todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
