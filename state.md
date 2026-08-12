@@ -372,7 +372,9 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   de s82 buscaba solo los hexes ya listados, así que cerrar esto exige auditar `styles.css` entero, no
   ampliar el grep. No se miden contra `--panel`/`--row` ni siguen al tema. Cosmético mientras el tema
   sea único; bloquearía cualquier trabajo de tematización
-- [ ] **Selección múltiple en la lista de cues — EN CURSO desde s92; FASES 1 Y 2 DE 4 HECHAS.** Petición
+- [x] **Selección múltiple en la lista de cues — COMPLETA s95**: las 4 fases y **los dos smokes en
+  vivo**, con dos defectos del panel encontrados por el smoke y arreglados (`37c2646`, `2084833`).
+  Petición
   dejada fuera del slice de UX en s78. Spec
   `docs/superpowers/specs/2026-08-09-spectra-multi-selection-design.md` (v3, dos gap-hunts: 12 huecos
   el primero y 8 el segundo, 3 de ellos afirmaciones falsas de la propia v2; versiones previas en
@@ -417,21 +419,22 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
-- [ ] **Smoke en vivo de la fase 4 (portapapeles) — EN CURSO desde s95, parcial**. Hechos en s95:
-  copiar, pegar y duplicar una cue, verificados por el usuario tras los arreglos `37c2646`/`2084833`;
-  y `navigator.clipboard` **no existe** en el panel de LAN, medido (ver History s95). Quedan:
-  pegar un **bloque** y que se numere sin repetir; copiar un **grupo** y que vengan los hijos
-  renumerados desde el número nuevo del padre; **cortar una cue sonando** (pregunta, y cancelar deja
-  el portapapeles cargado); y **pegar en otra obra** con un bus del mismo nombre y otro id, lo único
-  que prueba el emparejamiento por nombre. Fixtures listos en el scratchpad de s95
-  (`clip-smoke-A.spectra` con bus FX `bus-fx-a`, `clip-smoke-B.spectra` con FX de otro id)
-- [ ] **Smoke en vivo de la fase 3 de multi-selección — EN CURSO desde s95, parcial**. Hechos en s95 y
-  OK: editar un campo con N cues marcadas con el cambio visible en el otro panel; el undo **único**
-  (lo que la sonda no puede medir, porque el `undo` de `dev_server` está enlatado); y el inspector con
-  un Action Button seleccionado, que es donde estaba el bug preexistente. Quedan: un **campo mixto**
-  que no escribe hasta tocarlo, y que editar un **parámetro de tipo** en bloque **no** pise el archivo
-  de cada cue — los dos exigen una selección **homogénea**, que es donde s95 se equivocó de guion (con
-  tipos mixtos no hay sección de tipo, por la decisión 7 del spec)
+- [x] **Smoke en vivo de la fase 4 (portapapeles) — HECHO s95, OK**. Copiar, pegar y duplicar una cue
+  (tras los arreglos `37c2646`/`2084833`), pegar un bloque, copiar un grupo con sus hijos, y cortar
+  una cue sonando: verificados por el usuario. **Pegar en otra obra verificado por sonda**
+  (`verify_cross_show_paste.py`): la cue de A que manda a `bus-fx-a` aterriza en B mandando a
+  `bus-fx-b-different-id`, o sea el envío **se reengancha por nombre**, que es el paso intermedio de
+  la decisión 20 y lo único que este caso prueba; entra además renumerada como 2 y no repitiendo el 1.
+  El procedimiento es **el mismo OBS y el mismo panel** (copiar, Open de la obra B, pegar): dos OBS
+  serían dos paneles con dos portapapeles, y **recargar la página entre copiar y pegar lo vacía**,
+  porque es estado del panel. `navigator.clipboard` **no existe** en el panel de LAN y no hace falta.
+  Fixtures en el scratchpad de s95
+- [x] **Smoke en vivo de la fase 3 de multi-selección — HECHO s95, OK**. Editar un campo con N cues
+  marcadas con el cambio visible en el otro panel; el undo **único** (lo que la sonda no puede medir,
+  porque el `undo` de `dev_server` está enlatado); el inspector con un Action Button seleccionado, que
+  es donde estaba el bug preexistente; el campo mixto que no escribe hasta tocarlo; y el parámetro de
+  tipo en bloque sin pisar el archivo de cada cue. Los dos últimos exigen selección **homogénea**: con
+  tipos mixtos no hay sección de tipo, por la decisión 7 del spec
 - [ ] **Smoke en vivo de `serial` (fase 5b) — PENDIENTE desde s89**, la única cobertura prevista de
   `real_serial_port.cpp`, que hoy está **construido y sin ejecutar ni una vez** (~300 líneas de Win32:
   `CreateFile` overlapped, DCB, `COMMTIMEOUTS`, hilo lector, enumeración por registro + SetupAPI).
