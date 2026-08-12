@@ -484,6 +484,13 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `sends` y `media_in_ms`, y "bajar el volumen a estas cinco cues" es operación de cabina normal.
   Propuesta: ofrecer la intersección por clave **y** por tipo de campo, y levantar el rechazo del host
   solo para claves presentes en el descriptor de todos los tipos seleccionados. Toca C++ y UI
+- [ ] **El media de una cue *owned* de Action Button no se relativiza ni se resuelve** (s95,
+  encontrado escribiendo el spec de los shows de ejemplo). Los tres bucles de media recorren solo
+  `show.lists`: `save_show` (`show_io.cpp:490`), `load_show` (`:517-519`) y `autosave_show` (`:529`).
+  Una cue *owned* con audio o vídeo se guarda con **ruta absoluta** y no se resuelve al cargar, así
+  que la obra deja de ser portable en cuanto un botón tenga media propio: se mueve la carpeta a otra
+  máquina y ese botón queda mudo, mientras las cues de la lista siguen bien. Los botones por
+  `cue_ref` no lo sufren. Sin verificar en vivo todavía; leído en el código
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
