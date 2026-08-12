@@ -71,6 +71,7 @@
   "clip_copied_one": "1 cue copied",
   "clip_empty": "Nothing to paste",
   "clip_too_big": "That is too much to paste at once.",
+  "clip_failed": "Paste failed: {reason}",
   "clip_relinked": "{n} references could not be kept and were cleared.",
   "insp_multi": "{n} cues selected",
   "insp_mixed": "—",

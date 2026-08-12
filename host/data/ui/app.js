@@ -378,7 +378,14 @@ async function insertClone(block, location) {
     return;
   }
   const r = await postCmd("add_cues", body);
-  if (!r.ok) { store.setNotice(S.clip_too_big, "error"); return; }
+  // The bridge's own reason, verbatim. This used to report the size error for
+  // every rejection, so a numbering clash read as "too much to paste at once"
+  // and the real cause never reached the operator.
+  if (!r.ok) {
+    store.setNotice((S.clip_failed || "Paste failed: {reason}")
+                      .replace("{reason}", r.error || "unknown"), "error");
+    return;
+  }
   // "error" severity, so it waits to be dismissed: a plain notice clears itself
   // after 3 s, and a reference dropped on the way in must not scroll past.
   if (out.notes.length)
