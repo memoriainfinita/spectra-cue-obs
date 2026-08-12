@@ -11,6 +11,29 @@
 - **Undo** / **Redo** cover every edit (add, delete, edit, move, renumber, and
   the bus/button/destination edits).
 
+## Selecting several cues
+
+| Gesture | Effect |
+|---------|--------|
+| **Click** | Selects one cue and moves the playhead to it. |
+| **Ctrl+click** | Adds a cue to the selection, or removes it. The selection is never left empty. |
+| **Shift+click** | Selects the range between the anchor and the cue you click, in the order the list shows them. |
+| **Shift+↑ / ↓** | Grows or shrinks the range one row at a time. |
+| **Ctrl+A** | Selects every cue in the active list. |
+
+The **anchor** is the cue the playhead sits on. It stays put while a range is
+drawn, so shift-clicking again redraws the range from the same end.
+
+**Delete** and dragging act on the whole selection: dragging any selected row
+moves the block, and dragging a row that is *not* selected reduces the selection
+to that row and moves only it. Deleting asks first if any of them is playing.
+
+Firing a cue with **GO** collapses the selection to the cue that fired. Someone
+selecting a cue on another panel does not: your working set is yours.
+
+The selection lasts as long as the panel is open. Reloading the panel loses it,
+as it loses the zoom level and the open tab.
+
 ## Editing in the list
 
 **#**, **Name**, **Pre**, **Duration**, **Post** and **Next** are editable in
@@ -39,6 +62,41 @@ collapsible sections, in this order:
 | **Buttons** | Only when you inspect an **Action Button**: whether it is a **Reference** or **Owned** button, its bound **Key**, and a Remove control. |
 
 Each section remembers whether you left it open or collapsed, between sessions.
+
+## Editing several cues at once
+
+With more than one cue selected, the inspector header counts them instead of
+naming one, and editing a field applies it to **all of them as a single undo
+step**.
+
+A field the selected cues do not agree on shows a dash (**—**) instead of a
+value: a checkbox goes to its indeterminate state, a drop-down shows the dash in
+place of a choice, and the structure editors (Sends, OSC arguments, HTTP headers,
+MIDI messages) carry the dash on their label. Setting any of them writes your
+value to every selected cue.
+
+Two fields stay on the anchor on purpose:
+
+- **Number**, because a number is unique within the show.
+- **Name**, because naming a block of cues the same thing is rarely what anyone
+  means.
+
+The **type section** appears only when every selected cue is of the same type,
+since its fields belong to that type. With a mixed selection the inspector says
+so rather than showing the fields of one of them.
+
+Editing one setting of a type does **not** disturb the others: setting the same
+volume across five audio cues leaves each one its own file and in-point.
+
+### Two limits worth knowing
+
+- **A field showing a dash cannot be emptied across the selection.** Leaving it
+  untouched writes nothing — which is what stops a stray click from wiping the
+  value on every selected cue — and that also means there is no way to type
+  "nothing" into it. To clear a value, do it one cue at a time.
+- **A fader showing mixed values sits at the anchor's position**, because a
+  slider cannot be blank. The dash appears in its dB readout instead. Moving it
+  applies that level to the whole selection.
 
 ## Identity fields
 

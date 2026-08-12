@@ -120,8 +120,51 @@ Unless noted, `cue_id`, `bus_id`, etc. are required and refer to existing object
 | `edit_cue` | `cue` (full cue object) | Type is immutable (delete + recreate to change it); a changed number must be unique. |
 | `move_cue` | `cue_id`, `location` | |
 | `renumber` | `list_id?` (default: active), `start?` (1), `step?` (1) | |
-| `color_cue` | `cue_id`, `color` (integer `0xRRGGBB`, `0` = none) | Applies the colour to the cue and, for a group, to its whole descendance, as a single undoable step. |
+| `color_cue` | `cue_id` **or** `cue_ids`, `color` (integer `0xRRGGBB`, `0` = none) | Applies the colour to the cue and, for a group, to its whole descendance, as a single undoable step. |
 | `undo` / `redo` | — | `{undo_label, redo_label}` |
+
+#### Plural forms
+
+Each of these edits N cues as **one** undoable step, so a twelve-cue change costs
+one press of undo rather than twelve. The singular commands above are kept and
+unchanged.
+
+`cue_ids` is validated as a whole before anything is applied: an id that names no
+cue rejects the entire call (`no such cue: <id>`). A cue listed next to one of its
+own ancestors is dropped from the list, since a group already carries its
+descendance.
+
+| cmd | Args | Returns / notes |
+|-----|------|-----------------|
+| `add_cues` | `cues` (array of full cue objects), `location?` | `{cue_ids}`. Every cue needs an `id` that is not already in the show; a clash rejects the call, which is what forces a paste to mint fresh ids rather than quietly merging two cues into one. |
+| `remove_cues` | `cue_ids` | |
+| `move_cues` | `cue_ids`, `location` | The cues land together and contiguous, in visible order, wherever they came from. `location.index` is read against the tree **without** the moved cues. |
+| `edit_cues` | `cue_ids`, `patch?`, `unset?`, `params_patch?`, `params_unset?` | See below. All or nothing: if any cue fails validation, none are changed. |
+
+**`edit_cues` sections.** `patch` is a shallow merge into the top level of each
+cue, in the JSON vocabulary of a cue object. `unset` is a list of top-level keys
+to remove, which is how you express "no duration of its own" — a merge cannot
+say "delete this", and `null` would be ambiguous.
+
+The two ways to write the opaque per-type `params` section differ, and the
+difference matters:
+
+- `patch.params` **replaces the whole section**. Across several cues this copies
+  the same file path, in-point and everything else onto all of them.
+- `params_patch` **merges by key**, leaving every key it does not name alone, and
+  `params_unset` removes named keys. This is what lets one shared value be set
+  across a block while each cue keeps what is its own.
+
+They are mutually exclusive in one call (`params and params_patch are
+exclusive`): both write the same section with no defined order between them.
+
+Any call that touches `params` in either form requires the cues to be of the
+**same type** (`params patch across mixed cue types`), because `params` is only
+meaningful to the cue-type that owns it.
+
+A cue's `number` cannot be changed here (`cue number is per-cue`): numbers are
+unique per show, so they stay a one-cue edit through `edit_cue`. The cue type is
+immutable in both forms (`cue type is immutable`).
 
 ### Show
 
