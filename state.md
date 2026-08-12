@@ -388,7 +388,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   `docs/superpowers/plans/2026-08-12-spectra-multiselect-phase3.md` (gap-hunt de 8 huecos antes de
   ejecutar), 9 tasks, 9 commits (`979e713`…`d499f8c`), sonda 23/23 con 15 de 23 cayendo en negativo y
   **predicción del negativo acertada aserción por aserción**; **smoke en vivo PENDIENTE** (ver TODO);
-  **4 portapapeles**, sin plan escrito (just-in-time, como el slice de UX)
+  **4 portapapeles HECHA s94** — plan `docs/superpowers/plans/2026-08-12-spectra-multiselect-phase4.md`
+  (gap-hunt en dos pasadas, 14 huecos, tres de ellos hechos falsos del propio plan), 7 tasks, 7 commits
+  (`ab41fb9`…`6578949`), sonda 25/25 con 15 de 25 cayendo en negativo; **smoke en vivo PENDIENTE**.
+  **LA MULTI-SELECCIÓN QUEDA COMPLETA** salvo los dos smokes
 - [ ] **Settings → Network lista todas las IPv4 de la máquina, sin decir cuál sirve** (visto en el
   smoke de s93). `usable_ipv4` (`lan_addresses.cpp:7`) devuelve toda IPv4 no-loopback, up y fuera de
   169.254/16, y `make_lan_urls` hace una URL de cada una; `NetworkSection` (`settings.js:28`) las
@@ -414,6 +417,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
+- [ ] **Smoke en vivo de la fase 4 (portapapeles) — PENDIENTE desde s94**. Comprobar: copiar y pegar
+  una cue y un bloque; que lo pegado se numere sin repetir; duplicar con Ctrl+D sin tocar el
+  portapapeles; copiar un grupo y que vengan los hijos; cortar una cue sonando (pregunta, y cancelar
+  deja el portapapeles cargado); **pegar en otra obra** con un bus del mismo nombre y otro id, que es
+  lo único que prueba el emparejamiento por nombre; y **si `navigator.clipboard` existe en el panel de
+  LAN**, que la sonda no puede responder porque `127.0.0.1` es origen confiable por definición
 - [ ] **Smoke en vivo de la fase 3 de multi-selección — PENDIENTE desde s94**, lo único que le falta a
   la fase. El dll y el panel están desplegados y de la misma tanda. Comprobar con **dos paneles**:
   editar un campo con N cues marcadas y ver el cambio en el otro panel; que el undo sea **uno solo**
@@ -499,6 +508,58 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-12 — Sesión 94 (cont.): FASE 4 (portapapeles) EJECUTADA (7 tasks, 7 commits), sonda 25/25 con 15 de 25 en negativo. MULTI-SELECCIÓN COMPLETA salvo smokes
+
+Plan `docs/superpowers/plans/2026-08-12-spectra-multiselect-phase4.md`, commits `ab41fb9`…`6578949`.
+
+- **Gap-hunt en dos pasadas, 14 huecos; tres eran hechos falsos del propio plan** (`for_each_cue` es
+  método de `Show` y no función libre; `EngineSnapshot::broken` es un `vector` y no un set, así que
+  `.count()` no existe; `collect_cue_ids` está en otra línea con otra firma). Encontrarlos leyendo
+  costó minutos; encontrarlos compilando habría costado tres ciclos.
+- **`add_cues` no validaba números.** Validaba ids desde la fase 1, pero no que `number` fuera único,
+  mientras `edit_cue` y `edit_cues` sí lo exigen: **pegar era la única puerta que dejaba entrar un
+  duplicado, en silencio**. La comprobación recorre los hijos que trae el cuerpo y hace crecer su
+  conjunto sobre la marcha, con lo que también caza dos cues del mismo envío pidiendo el mismo número.
+- **Nada revalidaba lo insertado**, así que una cue pegada cuyo target no viajó con ella no se marcaba
+  rota hasta la siguiente edición. `add_cues` revalida ahora, descendencia incluida.
+- **La decisión 20 del spec no era entregable como estaba escrita.** Decía conservar el id muerto de un
+  destino y marcar la cue rota, pero `revalidate_cue` solo consulta el show para el tipo `control`; para
+  osc/midi/http llama a `type->validate(cue)`, que **no ve el show** y solo exige destino **no vacío**
+  (`osc_cue.cpp:59`, `midi_cue.cpp:64`): un id muerto habría pasado por bueno y la cue nunca se habría
+  marcado. **Corrección: el destino irresoluble se vacía**, con lo que `validate` falla solo y la cue
+  queda rota con el icono y el Log que ya existen — y un destino vacío no puede alcanzar el aparato
+  equivocado, que es lo que la decisión protege.
+- **Me había saltado el paso central de la decisión 20: emparejar por nombre.** La regla es id → nombre
+  → roto, y es **pegar en otra obra** lo que ese paso resuelve, porque allí el bus "FX" existe con otro
+  id. Obligó a cambiar el formato del portapapeles: la cue solo guarda ids, así que los **nombres** de
+  lo referenciado se capturan **al copiar** (`collectRefNames`). Las cues **no** se emparejan por
+  nombre: los nombres de cue no son únicos y acertar por casualidad es peor que quedar roto.
+- **`crypto.randomUUID` no existe en el panel de LAN** (API de contexto seguro, y la LAN va por HTTP
+  plano). Los ids se acuñan con `getRandomValues`, que no lo está y que `api.js:11` ya usa en
+  producción. El test del acuñador es el único que lo ejercita de verdad: los demás inyectan `newId`.
+- **Los hijos de un grupo pegado se renumeran desde el número nuevo del padre**, con el esquema de
+  `child_suffix` (`cue_number.cpp:96`) espejado en JS y con los strings exactos fijados en un test. Sin
+  eso, pegar un grupo junto al original repetía `3.1` y `3.2`.
+- **Ordenar la copia por `visibleIds` perdía las cues de un grupo plegado**: `indexOf` devuelve −1. Se
+  usa `allCueIds`, que recorre en orden de documento. Hay comprobación propia en la sonda.
+- **`"warning"` no es una severidad**: `setNotice` solo distingue `error` —que espera a ser
+  descartada— del resto, que se borra a los 3 s. El aviso de referencia perdida es `error`, o se
+  evaporaba (trampa de s84).
+- **`dev_server` no implementaba `remove_cue` singular**, que el bridge tiene desde siempre. Una sonda
+  que borrara una sola cue medía que no pasaba nada, y eso **ya costó un diagnóstico en s93**. Cerrado
+  en el sustituto en vez de esquivarlo en la sonda.
+- **Mi sonda repitió el defecto de s84**: la comprobación en negativo murió con `IndexError` en la
+  comprobación 5 y no llegó a listar los FAIL. Toda lectura lleva ahora valor por defecto.
+- **Y dos comprobaciones pasaban en vacío en el negativo** (comparaban vacío contra vacío). Endurecidas:
+  exigen que exista primero lo que dicen comprobar. Tras endurecerlas, **caen 15 de 25**.
+- **Lo que la sonda no puede medir, y está en su cabecera**: el portapapeles del sistema (decisión 18)
+  es **inalcanzable offline**, porque `127.0.0.1` es un origen confiable por definición y allí
+  `navigator.clipboard` existe; medirlo daría un verde que no dice nada del panel de LAN. Va al smoke.
+- **Baselines**: host **2314 assertions en 505 test cases** (era 2304/501); core **951/256** sin
+  cambio; UI **275 tests en 33 archivos** (era 260/32).
+- **Desplegado dll + panel de la misma tanda**; lo sustituido en
+  `.archive/deploy-backups/2026-08-12-clipboard-phase4/`.
 
 ### 2026-08-12 — Sesión 94: FASE 3 de multi-selección (inspector multi-cue) EJECUTADA (9 tasks, 9 commits), sonda 23/23 con 15 de 23 en negativo, y un bug preexistente de la fase 2 encontrado y arreglado
 
