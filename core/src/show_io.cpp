@@ -205,31 +205,36 @@ bool is_path_like(const std::string& target) {
            target.find(':') != std::string::npos;
 }
 
-void relativize_media(std::vector<Cue>& cues, const fs::path& dir) {
-    for (Cue& c : cues) {
-        if (is_path_like(c.target)) {
-            fs::path t(c.target);
-            std::error_code ec;
-            if (t.is_absolute()) {
-                fs::path rel = fs::relative(t, dir, ec);
-                if (!ec && !rel.empty() && rel.native()[0] != '.')
-                    c.target = rel.generic_string();
-            }
-        }
-        relativize_media(c.children, dir);
+// Every cue that carries media, wherever it lives: list cues with their groups,
+// and the cues an Action Button owns. A button's own cue is not in any list, so
+// walking show.lists alone leaves its media absolute and the show unportable.
+void for_each_cue_deep(Show& show, const std::function<void(Cue&)>& fn) {
+    std::function<void(std::vector<Cue>&)> walk = [&](std::vector<Cue>& cues) {
+        for (Cue& c : cues) { fn(c); walk(c.children); }
+    };
+    for (CueList& l : show.lists) walk(l.cues);
+    for (ButtonSet& set : show.button_sets)
+        for (ButtonSlot& s : set.layout)
+            if (s.cue) { fn(*s.cue); walk(s.cue->children); }
+}
+
+void relativize_media(Cue& c, const fs::path& dir) {
+    if (!is_path_like(c.target)) return;
+    fs::path t(c.target);
+    std::error_code ec;
+    if (t.is_absolute()) {
+        fs::path rel = fs::relative(t, dir, ec);
+        if (!ec && !rel.empty() && rel.native()[0] != '.')
+            c.target = rel.generic_string();
     }
 }
 
-void resolve_media(std::vector<Cue>& cues, const fs::path& dir) {
-    for (Cue& c : cues) {
-        if (is_path_like(c.target)) {
-            fs::path t(c.target);
-            std::error_code ec;
-            if (t.is_relative() && fs::exists(dir / t, ec))
-                c.target = (dir / t).lexically_normal().string();
-        }
-        resolve_media(c.children, dir);
-    }
+void resolve_media(Cue& c, const fs::path& dir) {
+    if (!is_path_like(c.target)) return;
+    fs::path t(c.target);
+    std::error_code ec;
+    if (t.is_relative() && fs::exists(dir / t, ec))
+        c.target = (dir / t).lexically_normal().string();
 }
 
 namespace {
@@ -252,21 +257,15 @@ std::optional<fs::path> find_by_filename(const fs::path& root, const fs::path& f
     return best;
 }
 
-void relink_missing_media(std::vector<Cue>& cues, const fs::path& dir,
-                          std::vector<RelinkEntry>& out) {
-    for (Cue& c : cues) {
-        if (is_path_like(c.target)) {
-            fs::path t(c.target);
-            std::error_code ec;
-            if (!fs::exists(t.is_absolute() ? t : dir / t, ec) && t.has_filename()) {
-                if (auto found = find_by_filename(dir, t.filename())) {
-                    std::string fixed = found->lexically_normal().string();
-                    out.push_back({c.id, c.target, fixed});
-                    c.target = std::move(fixed);
-                }
-            }
-        }
-        relink_missing_media(c.children, dir, out);
+void relink_missing_media(Cue& c, const fs::path& dir, std::vector<RelinkEntry>& out) {
+    if (!is_path_like(c.target)) return;
+    fs::path t(c.target);
+    std::error_code ec;
+    if (fs::exists(t.is_absolute() ? t : dir / t, ec) || !t.has_filename()) return;
+    if (auto found = find_by_filename(dir, t.filename())) {
+        std::string fixed = found->lexically_normal().string();
+        out.push_back({c.id, c.target, fixed});
+        c.target = std::move(fixed);
     }
 }
 
@@ -488,7 +487,7 @@ ShowParseResult show_from_json(nlohmann::json j) {
 
 bool save_show(const Show& show, const fs::path& path) {
     Show copy = show;
-    for (auto& l : copy.lists) relativize_media(l.cues, path.parent_path());
+    for_each_cue_deep(copy, [&](Cue& c) { relativize_media(c, path.parent_path()); });
     if (!write_atomic(show_to_json(copy), path)) return false;
     std::error_code ec;
     fs::remove(autosave_path(path), ec);  // saved state supersedes the autosave
@@ -514,10 +513,10 @@ LoadResult load_show(const fs::path& path) {
         return result;
     }
     result.show = std::move(parsed.show);
-    for (auto& l : result.show.lists) {
-        resolve_media(l.cues, path.parent_path());
-        relink_missing_media(l.cues, path.parent_path(), result.relinked);
-    }
+    for_each_cue_deep(result.show, [&](Cue& c) {
+        resolve_media(c, path.parent_path());
+        relink_missing_media(c, path.parent_path(), result.relinked);
+    });
     result.ok = true;
     return result;
 }
@@ -528,7 +527,7 @@ fs::path autosave_path(const fs::path& show_path) {
 
 bool autosave_show(const Show& show, const fs::path& show_path) {
     Show copy = show;
-    for (auto& l : copy.lists) relativize_media(l.cues, show_path.parent_path());
+    for_each_cue_deep(copy, [&](Cue& c) { relativize_media(c, show_path.parent_path()); });
     fs::path ap = autosave_path(show_path);
     fs::path tmp(ap.string() + ".tmp");
     {

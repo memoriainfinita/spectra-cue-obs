@@ -204,6 +204,88 @@ TEST_CASE("relink reaches cues nested inside groups", "[show_files]") {
     REQUIRE(r.relinked.size() == 1);
 }
 
+TEST_CASE("media of a cue owned by an Action Button is stored relative and resolved", "[show_files]") {
+    TempDir t;
+    fs::path p = t.dir / "demo.spectra";
+    fs::create_directories(t.dir / "media");
+    std::ofstream(t.dir / "media" / "blip.wav") << "x";
+
+    Show s = one_cue_show();
+    ButtonSet bs;
+    bs.id = "S1";
+    bs.name = "Set 1";
+    ButtonSlot slot;
+    Cue owned = Cue::make("9", "audio");
+    owned.target = (t.dir / "media" / "blip.wav").string();
+    slot.cue = owned;
+    bs.layout.push_back(slot);
+    s.button_sets = {bs};
+    s.active_set_id = "S1";
+    save_show(s, p);
+
+    auto stored = nlohmann::json::parse(std::ifstream(p));
+    REQUIRE(stored["button_sets"][0]["layout"][0]["cue"]["target"].get<std::string>() ==
+            "media/blip.wav");
+
+    auto r = load_show(p);
+    REQUIRE(r.ok);
+    REQUIRE(r.show.button_sets[0].layout[0].cue.has_value());
+    REQUIRE(fs::path(r.show.button_sets[0].layout[0].cue->target).is_absolute());
+    REQUIRE(fs::exists(r.show.button_sets[0].layout[0].cue->target));
+}
+
+TEST_CASE("a moved media file is relinked for a cue owned by an Action Button", "[show_files]") {
+    TempDir t;
+    fs::path p = t.dir / "demo.spectra";
+    fs::create_directories(t.dir / "media");
+    std::ofstream(t.dir / "media" / "blip.wav") << "x";
+
+    Show s = one_cue_show();
+    ButtonSet bs;
+    bs.id = "S1";
+    ButtonSlot slot;
+    Cue owned = Cue::make("9", "audio");
+    owned.target = (t.dir / "media" / "blip.wav").string();
+    slot.cue = owned;
+    bs.layout.push_back(slot);
+    s.button_sets = {bs};
+    s.active_set_id = "S1";
+    save_show(s, p);
+
+    fs::create_directories(t.dir / "moved");
+    fs::rename(t.dir / "media" / "blip.wav", t.dir / "moved" / "blip.wav");
+
+    auto r = load_show(p);
+    REQUIRE(r.ok);
+    REQUIRE(fs::path(r.show.button_sets[0].layout[0].cue->target).lexically_normal() ==
+            (t.dir / "moved" / "blip.wav").lexically_normal());
+    REQUIRE(r.relinked.size() == 1);
+    REQUIRE(r.relinked[0].cue_id == r.show.button_sets[0].layout[0].cue->id);
+}
+
+TEST_CASE("the autosave stores owned-button media relative too", "[show_files]") {
+    TempDir t;
+    fs::path p = t.dir / "demo.spectra";
+    fs::create_directories(t.dir / "media");
+    std::ofstream(t.dir / "media" / "blip.wav") << "x";
+
+    Show s = one_cue_show();
+    ButtonSet bs;
+    bs.id = "S1";
+    ButtonSlot slot;
+    Cue owned = Cue::make("9", "audio");
+    owned.target = (t.dir / "media" / "blip.wav").string();
+    slot.cue = owned;
+    bs.layout.push_back(slot);
+    s.button_sets = {bs};
+    s.active_set_id = "S1";
+    REQUIRE(autosave_show(s, p));
+
+    auto stored = nlohmann::json::parse(std::ifstream(autosave_path(p)));
+    REQUIRE(stored["button_sets"][0]["layout"][0]["cue"]["target"].get<std::string>() ==
+            "media/blip.wav");
+}
+
 TEST_CASE("targets that are cue ids are never touched by path logic", "[show_files]") {
     TempDir t;
     fs::path p = t.dir / "demo.spectra";
