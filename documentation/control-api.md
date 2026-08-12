@@ -136,7 +136,7 @@ descendance.
 
 | cmd | Args | Returns / notes |
 |-----|------|-----------------|
-| `add_cues` | `cues` (array of full cue objects), `location?` | `{cue_ids}`. Every cue needs an `id` that is not already in the show; a clash rejects the call, which is what forces a paste to mint fresh ids rather than quietly merging two cues into one. |
+| `add_cues` | `cues` (array of full cue objects), `location?` | `{cue_ids}`. Every cue needs an `id` that is not already in the show and a `number` that is neither empty nor already taken — descendants included, and counting the cues in the same call against each other (`cue id missing or already in the show`, `cue number missing or already in the show`). Both rejections leave the show untouched, which is what forces a paste to mint fresh ids and numbers rather than quietly merging two cues into one or leaving two cues sharing a number. Inserted cues are revalidated, so one whose target did not travel with it reads as broken immediately. |
 | `remove_cues` | `cue_ids` | |
 | `move_cues` | `cue_ids`, `location` | The cues land together and contiguous, in visible order, wherever they came from. `location.index` is read against the tree **without** the moved cues. |
 | `edit_cues` | `cue_ids`, `patch?`, `unset?`, `params_patch?`, `params_unset?` | See below. All or nothing: if any cue fails validation, none are changed. |

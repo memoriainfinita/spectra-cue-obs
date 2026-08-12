@@ -98,6 +98,49 @@ volume across five audio cues leaves each one its own file and in-point.
   slider cannot be blank. The dash appears in its dB readout instead. Moving it
   applies that level to the whole selection.
 
+## Copying cues
+
+| Key | Does |
+|-----|------|
+| **Ctrl+C** | Copies the selection to the panel's clipboard. |
+| **Ctrl+X** | Copies it and deletes the originals. |
+| **Ctrl+V** | Pastes after the selection, at its level; at the end of the list when nothing is selected. |
+| **Ctrl+D** | Duplicates the selection in place. Does **not** touch the clipboard. |
+
+Each of these is a single undo step, however many cues it moved.
+
+**The clipboard belongs to this panel**, not to the show: two panels are two
+operators, and one shared clipboard would have you overwriting each other
+mid-show. It survives opening another show, so a block can be carried across.
+It does not survive reloading the panel.
+
+Copying a **group** takes its children with it. Pasted cues are given new
+numbers, counting on from the highest number in the show; the children of a
+pasted group are numbered off their new parent. Use **Renumber** afterwards if
+you want the block to sit in a particular numbering.
+
+### What happens to references
+
+A cue can point at things: a fade points at another cue, an audio cue sends to
+buses, an OSC or MIDI or HTTP cue names a destination. When you paste:
+
+- If the reference points at something **inside the block you copied**, it
+  follows the copy. A fade copied together with the cue it fades will fade the
+  new copy, not the original.
+- If it points **outside**, and that thing is still there, it is kept.
+- Buses and destinations are also matched **by name**, which is what makes
+  pasting into another show work: the bus called *FX* over there is a different
+  bus, but it is the one you meant.
+- If nothing matches: a send falls back to the **default bus**, and a target or
+  a destination is **cleared** and the cue is marked broken, so you can see it
+  and fix it. The panel says how many references it could not keep.
+
+Triggers, feedback and Action Button assignments do not travel with a copied
+cue: what is copied is the cue, not its wiring to the outside.
+
+If you cut a cue that is playing, Spectra asks first. Cancelling that leaves the
+clipboard loaded — the copy happened, only the delete did not.
+
 ## Identity fields
 
 | Field | Notes |
