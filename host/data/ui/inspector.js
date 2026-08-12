@@ -34,11 +34,16 @@ function findCue(cues, id) {
   return null;
 }
 
-function commit(cue, patch) {
-  postCmd("edit_cue", { cue: { ...cue, ...patch } });
+// The single funnel every field edit goes through. unset names top-level keys
+// to remove: an absent key is how the model says "no duration of its own", and
+// a merge cannot express a deletion.
+function commit(cue, patch, unset = []) {
+  const next = { ...cue, ...patch };
+  for (const k of unset) delete next[k];
+  postCmd("edit_cue", { cue: next });
 }
-function commitParam(cue, key, value) {
-  commit(cue, { params: { ...cue.params, [key]: value } });
+function commitParams(cue, obj) {
+  commit(cue, { params: { ...cue.params, ...obj } });
 }
 
 // Uncontrolled input that survives repaints while typing but remounts when
@@ -121,45 +126,34 @@ function TimingFields({ cue }) {
       onCommit=${(ms) => commit(cue, { pre_wait_ms: ms == null ? 0 : ms })} /></label>
     <label>${S.f_duration}<${TimeField} id=${cue.id + ":dur"}
       valueMs=${cue.duration_ms}
-      onCommit=${(ms) => {
-        const patch = { ...cue };
-        if (ms != null) patch.duration_ms = ms; else delete patch.duration_ms;
-        postCmd("edit_cue", { cue: patch });
-      }} /></label>
+      onCommit=${(ms) => ms == null ? commit(cue, {}, ["duration_ms"])
+                                    : commit(cue, { duration_ms: ms })} /></label>
     <label>${S.f_postwait}<${TimeField} id=${cue.id + ":post"}
       valueMs=${cue.post_wait_ms}
       onCommit=${(ms) => commit(cue, { post_wait_ms: ms == null ? 0 : ms })} /></label>
     ${showFades ? html`
       <label>${S.f_fade_in}<${TimeField} id=${cue.id + ":fin"}
         valueMs=${cue.fade_in ? cue.fade_in.duration_ms : null}
-        onCommit=${(ms) => {
-          const patch = { ...cue };
-          if (ms != null && ms > 0)
-            patch.fade_in = { duration_ms: ms,
-              ...(cue.fade_in?.curve ? { curve: cue.fade_in.curve } : {}) };
-          else delete patch.fade_in;   // absent key = no fade (cue_from_json)
-          postCmd("edit_cue", { cue: patch });
-        }} /></label>
+        onCommit=${(ms) => (ms != null && ms > 0)
+          ? commit(cue, { fade_in: { duration_ms: ms,
+              ...(cue.fade_in?.curve ? { curve: cue.fade_in.curve } : {}) } })
+          : commit(cue, {}, ["fade_in"])} /></label>
       ${cue.fade_in && cue.fade_in.duration_ms > 0 ? html`
         <label>${S.f_fade_in_curve}<${Dropdown} id=${cue.id + ":fincurve"}
           value=${cue.fade_in.curve?.shape || "linear"} options=${curveOptions()}
-          onChange=${(shape) => postCmd("edit_cue", { cue: { ...cue,
-            fade_in: { duration_ms: cue.fade_in.duration_ms, curve: shape } } })} /></label>` : null}
+          onChange=${(shape) => commit(cue, {
+            fade_in: { duration_ms: cue.fade_in.duration_ms, curve: shape } })} /></label>` : null}
       <label>${S.f_fade_out}<${TimeField} id=${cue.id + ":fout"}
         valueMs=${cue.fade_out ? cue.fade_out.duration_ms : null}
-        onCommit=${(ms) => {
-          const patch = { ...cue };
-          if (ms != null && ms > 0)
-            patch.fade_out = { duration_ms: ms,
-              ...(cue.fade_out?.curve ? { curve: cue.fade_out.curve } : {}) };
-          else delete patch.fade_out;
-          postCmd("edit_cue", { cue: patch });
-        }} /></label>
+        onCommit=${(ms) => (ms != null && ms > 0)
+          ? commit(cue, { fade_out: { duration_ms: ms,
+              ...(cue.fade_out?.curve ? { curve: cue.fade_out.curve } : {}) } })
+          : commit(cue, {}, ["fade_out"])} /></label>
       ${cue.fade_out && cue.fade_out.duration_ms > 0 ? html`
         <label>${S.f_fade_out_curve}<${Dropdown} id=${cue.id + ":foutcurve"}
           value=${cue.fade_out.curve?.shape || "linear"} options=${curveOptions()}
-          onChange=${(shape) => postCmd("edit_cue", { cue: { ...cue,
-            fade_out: { duration_ms: cue.fade_out.duration_ms, curve: shape } } })} /></label>` : null}` : null}
+          onChange=${(shape) => commit(cue, {
+            fade_out: { duration_ms: cue.fade_out.duration_ms, curve: shape } })} /></label>` : null}` : null}
   </div>`;
 }
 
@@ -238,7 +232,8 @@ function TypeField({ cue, prop, buses, st, store }) {
   // Conventions: kind "file" on key "file" and kind "cue" both edit cue.target.
   const isTarget = prop.key === "file" || prop.kind === "cue";
   const value = isTarget ? cue.target : (cue.params || {})[prop.key];
-  const set = (v) => isTarget ? commit(cue, { target: v }) : commitParam(cue, prop.key, v);
+  const set = (v) => isTarget ? commit(cue, { target: v })
+                              : commitParams(cue, { [prop.key]: v });
   switch (prop.kind) {
     case "number": {
       const ex = prop.extra || {};
@@ -314,11 +309,8 @@ function TypeField({ cue, prop, buses, st, store }) {
       // surfaced in the type section (e.g. control's fade/ramp time).
       return html`<label>${prop.label}<${TimeField} id=${cue.id + ":" + prop.key}
         valueMs=${cue.duration_ms != null ? cue.duration_ms : null}
-        onCommit=${(ms) => {
-          const patch = { ...cue };
-          if (ms != null) patch.duration_ms = ms; else delete patch.duration_ms;
-          postCmd("edit_cue", { cue: patch });
-        }} /></label>`;
+        onCommit=${(ms) => ms == null ? commit(cue, {}, ["duration_ms"])
+                                      : commit(cue, { duration_ms: ms })} /></label>`;
     case "cue":
       // Custom dropdown, never a native <select> (CEF corrupts its commit).
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
@@ -495,7 +487,7 @@ function MediaOutField({ cue, st }) {
     valueMs=${out} onCommit=${(ms) => {
       if (ms == null) return;
       const dur = Math.max(100, Math.round((ms - mediaIn) / rate));
-      postCmd("edit_cue", { cue: { ...cue, duration_ms: dur } });
+      commit(cue, { duration_ms: dur });
     }} /></label>`;
 }
 
