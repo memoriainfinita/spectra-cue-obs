@@ -1039,6 +1039,65 @@ TEST_CASE("edit_cues refuses to change the cue number") {
     REQUIRE(f.engine.show().find_cue("c1")->number.str() == "1");
 }
 
+TEST_CASE("edit_cues params_patch keeps the keys it does not name") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    f.engine.show().find_cue("c1")->params = {{"file", "a.wav"}, {"volume", 0.5}};
+    f.engine.show().find_cue("c2")->params = {{"file", "b.wav"}, {"volume", 0.9}};
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"params_patch", {{"volume", 0.25}}}});
+    REQUIRE(r.ok);
+    // The point of the whole change: the per-cue key survives a shared edit.
+    REQUIRE(f.engine.show().find_cue("c1")->params["file"] == "a.wav");
+    REQUIRE(f.engine.show().find_cue("c2")->params["file"] == "b.wav");
+    REQUIRE(f.engine.show().find_cue("c1")->params["volume"] == 0.25);
+    REQUIRE(f.engine.show().find_cue("c2")->params["volume"] == 0.25);
+
+    REQUIRE(f.engine.undo());   // one entry for the pair
+    REQUIRE(f.engine.show().find_cue("c2")->params["volume"] == 0.9);
+}
+
+TEST_CASE("edit_cues params_unset removes one key and leaves the rest") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    f.engine.show().find_cue("c1")->params = {{"file", "a.wav"}, {"rate", 2.0}};
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1"}},
+                                            {"params_unset", {"rate"}}});
+    REQUIRE(r.ok);
+    REQUIRE_FALSE(f.engine.show().find_cue("c1")->params.contains("rate"));
+    REQUIRE(f.engine.show().find_cue("c1")->params["file"] == "a.wav");
+}
+
+TEST_CASE("edit_cues refuses params and params_patch in the same body") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1"}},
+                                            {"patch", {{"params", {{"file", "x.wav"}}}}},
+                                            {"params_patch", {{"volume", 0.1}}}});
+    REQUIRE_FALSE(r.ok);
+    // Rejected for this reason: an unknown command also answers ok == false.
+    REQUIRE(r.error == "params and params_patch are exclusive");
+}
+
+TEST_CASE("edit_cues refuses a params_patch across different cue types") {
+    EngineFixture f;
+    Show s = two_cue_show();
+    s.lists[0].cues[1].type = "group";
+    s.lists[0].cues[1].group_mode = GroupMode::timeline;
+    f.engine.load_show(s);
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"params_patch", {{"volume", 0.1}}}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "params patch across mixed cue types");
+}
+
 TEST_CASE("add_cues inserts the block and returns its ids") {
     EngineFixture f;
     f.engine.load_show(two_cue_show());

@@ -928,14 +928,28 @@ class H(http.server.SimpleHTTPRequestHandler):
             elif cmd.get("cmd") == "edit_cues":
                 patch = cmd.get("patch") or {}
                 unset = cmd.get("unset") or []
-                for cid in _normalize_ids(cmd.get("cue_ids", [])):
-                    c = _find_cue(_active_cues(), cid)
-                    if c is None:
-                        continue
-                    c.update(patch)
-                    for k in unset:
-                        c.pop(k, None)
-                GENERATION += 1
+                params_patch = cmd.get("params_patch") or {}
+                params_unset = cmd.get("params_unset") or []
+                if "params" in patch and (params_patch or params_unset):
+                    resp["ok"] = False
+                    resp["error"] = "params and params_patch are exclusive"
+                else:
+                    for cid in _normalize_ids(cmd.get("cue_ids", [])):
+                        c = _find_cue(_active_cues(), cid)
+                        if c is None:
+                            continue
+                        c.update(patch)
+                        for k in unset:
+                            c.pop(k, None)
+                        # Per-key merge inside params, mirroring the bridge: a
+                        # shared edit must not copy the anchor's file to the rest.
+                        if params_patch or params_unset:
+                            p = dict(c.get("params") or {})
+                            p.update(params_patch)
+                            for k in params_unset:
+                                p.pop(k, None)
+                            c["params"] = p
+                    GENERATION += 1
             elif cmd.get("cmd") == "add_cues":
                 loc = dict(cmd.get("location", {}))
                 idx = int(loc.get("index", 0))

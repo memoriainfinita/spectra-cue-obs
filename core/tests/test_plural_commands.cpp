@@ -123,3 +123,18 @@ TEST_CASE("colouring several cues is one undo step") {
     REQUIRE(f.engine.undo());
     for (auto& c : f.engine.show().active_list()->cues) REQUIRE(c.color == 0u);
 }
+
+// Every inspector edit goes through the plural command from phase 3 on, so a
+// one-cue edit must not announce itself in the plural: this label is the title
+// of the Undo button (bridge_snapshot.cpp -> app.js).
+TEST_CASE("EditCuesCommand labels one cue in the singular") {
+    Cue a = Cue::make("1", "fake"); a.id = "c1";
+    Cue b = a; b.pre_wait = Ms{500};
+    EditCuesCommand one({{a, b}});
+    REQUIRE(one.label() == "Edit cue 1");
+
+    Cue c = Cue::make("2", "fake"); c.id = "c2";
+    Cue d = c; d.pre_wait = Ms{500};
+    EditCuesCommand two({{a, b}, {c, d}});
+    REQUIRE(two.label() == "Edit 2 cues");
+}

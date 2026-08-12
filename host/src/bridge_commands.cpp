@@ -336,9 +336,20 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             const nlohmann::json patch = body.value("patch", nlohmann::json::object());
             if (!patch.is_object()) return {false, "patch must be an object"};
 
+            const nlohmann::json params_patch =
+                body.value("params_patch", nlohmann::json::object());
+            if (!params_patch.is_object()) return {false, "params_patch must be an object"};
+            const bool has_params_unset =
+                body.contains("params_unset") && body["params_unset"].is_array();
+
+            // Whole-params and per-key params in one body would both write the
+            // same section with no defined order between them.
+            if (patch.contains("params") && (!params_patch.empty() || has_params_unset))
+                return {false, "params and params_patch are exclusive"};
+
             // params is an opaque per-type section: one body applied across
             // mixed types leaves cues no cue-type knows how to read.
-            if (patch.contains("params")) {
+            if (patch.contains("params") || !params_patch.empty() || has_params_unset) {
                 const std::string t = engine.show().find_cue((*ids)[0])->type;
                 for (const auto& id : *ids)
                     if (engine.show().find_cue(id)->type != t)
@@ -352,6 +363,19 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 for (auto it = patch.begin(); it != patch.end(); ++it) j[it.key()] = it.value();
                 if (body.contains("unset") && body["unset"].is_array())
                     for (const auto& k : body["unset"]) j.erase(k.get<std::string>());
+                // Per-key merge inside params: what the panel does for one cue,
+                // so a shared edit cannot copy the anchor's file path over every
+                // other cue in the block.
+                if (!params_patch.empty() || has_params_unset) {
+                    nlohmann::json p = j.value("params", nlohmann::json::object());
+                    if (!p.is_object()) p = nlohmann::json::object();
+                    for (auto it = params_patch.begin(); it != params_patch.end(); ++it)
+                        p[it.key()] = it.value();
+                    if (has_params_unset)
+                        for (const auto& k : body["params_unset"])
+                            p.erase(k.get<std::string>());
+                    j["params"] = std::move(p);
+                }
                 spectra::Cue after = spectra::cue_from_json(j);
                 after.id = current->id;   // a patch may not move a cue elsewhere
                 if (after.type != current->type) return {false, "cue type is immutable"};

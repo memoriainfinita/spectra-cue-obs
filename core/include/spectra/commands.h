@@ -148,6 +148,8 @@ public:
             if (Cue* c = show.find_cue(before.id)) *c = before;
     }
     std::string label() const override {
+        // Every inspector edit goes through this command now, one cue included.
+        if (pairs_.size() == 1) return "Edit cue " + pairs_[0].second.number.str();
         return "Edit " + std::to_string(pairs_.size()) + " cues";
     }
 
