@@ -208,7 +208,7 @@ def main():
         grp = [c for c in made if (c.get("children") or [])]
         kids = (grp[0].get("children") or []) if grp else []
         check("8 whose numbers hang off the new parent",
-              [k["number"] for k in kids],
+              [k["number"] for k in kids] if grp else "<no group copied>",
               [grp[0]["number"] + ".1", grp[0]["number"] + ".2"] if grp else [])
         nums = [c["number"] for c in all_cues()]
         check("8 and still nothing is repeated", len(nums) - len(set(nums)), 0)
@@ -247,7 +247,10 @@ def main():
         time.sleep(0.4)
         ev(ws, "window.__cb.key('KeyX', {ctrlKey: true})")
         time.sleep(1.2)
-        check("11 cut removed the cue", cue_of(target), None)
+        # Folding the guard in, so this cannot pass by there being nothing to
+        # cut: with no clipboard at all the earlier paste made nothing and an
+        # unguarded "is it gone" would be trivially true.
+        check("11 cut removed the cue", bool(target) and cue_of(target) is None, True)
         seen = [c["id"] for c in all_cues()]
         ev(ws, "window.__cb.key('KeyV', {ctrlKey: true})")
         time.sleep(1.3)
