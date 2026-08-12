@@ -22,6 +22,7 @@ import { formatMs, parseTime } from "/timefmt.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth } from "/layout.mjs";
 import { bottomTabIds, resolveBottomTab, sidebarTabIds, resolveSidebarTab } from "/panel_tabs.mjs";
 import { findCue, computeMove, computeMultiMove, resolveDropTarget } from "/dnd_drop.mjs";
+import { cloneBlock, collectRefNames, makeIdMinter, maxCueNumber } from "/cue_clone.mjs";
 import { emptySelection, selectOne, toggleOne, selectRange, isSelected,
          normalize, reconcile, onPlayheadMoved, movingEnd } from "/selection.mjs";
 import { Dropdown, setDropdownRedraw } from "/dropdown.js";
@@ -80,7 +81,10 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   waveformEnvMode: false, waveformEnvLane: "volume", envLive: null,
                   // The selected set lives here and not in the store: it is the
                   // operator's working set on this panel, not news from the host.
-                  selection: emptySelection() };
+                  selection: emptySelection(),
+                  // The clipboard is this panel's too, and deliberately survives
+                  // show_loaded: carrying a block into another show is the point.
+                  clipboard: null };
 // Injected by the bridge into index.html; the LAN URLs the panel is reachable at.
 const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URLS : [];
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
@@ -294,22 +298,104 @@ function onRowPointerDown(e, cue) {
   document.addEventListener("keydown", onKey);
 }
 
-// Add a cue of `type` (group carries a mode) after the current selection, or at
-// the list end when nothing is selected. Mirrors the old Toolbar add().
-function addCueOfType(type, mode) {
-  const st = store.getState();
+// Where a new or pasted block lands: after the last cue of the selection, at
+// its own level, or the end of the active list when nothing is selected. After
+// the LAST of the block and not after the anchor, because landing in the middle
+// of what you just selected reads as a mistake.
+function insertLocation(st) {
   const ids = selectedIds(st);
-  const order = visibleIds(st);
-  // After the last of the block, not after the anchor: adding in the middle of
-  // what you just selected reads as a mistake.
+  // Document order, not visible order: a cue inside a collapsed group is absent
+  // from visibleIds, so indexOf answers -1 and the wrong cue is picked as last.
+  const order = allCueIds(st);
   const selId = ids.length
     ? ids.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)).pop()
     : st.playheads[st.activeListId];
   const sel = selId && st.show ? locate(st.show, selId) : null;
-  const location = sel
-    ? { list_id: sel.listId, parent_id: sel.parentId, index: sel.index + 1 }
-    : undefined;
+  return sel ? { list_id: sel.listId, parent_id: sel.parentId, index: sel.index + 1 }
+             : undefined;
+}
+
+// Add a cue of `type` (group carries a mode) after the current selection, or at
+// the list end when nothing is selected. Mirrors the old Toolbar add().
+function addCueOfType(type, mode) {
+  const location = insertLocation(store.getState());
   postCmd("add_cue", { type, ...(mode ? { mode } : {}), ...(location ? { location } : {}) });
+}
+
+// --- Clipboard -------------------------------------------------------------
+// It lives in the panel, not the show: two panels are two operators, and one
+// shared clipboard would have them overwriting each other mid-show.
+
+// Ids to select once the resync has landed. Applied there and not here: the
+// reconciliation intersects against the snapshot it already holds, so a
+// selection set now would be wiped by the very refresh that reveals the cues.
+let pendingSelect = null;
+
+function blockFromSelection(st) {
+  const ids = selectedIds(st);
+  if (!ids.length) return null;
+  const order = allCueIds(st);
+  const sorted = ids.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const cues = sorted.map((id) => findCue(st.show, id)).filter(Boolean);
+  if (!cues.length) return null;
+  // The names the referenced ids stand for, captured while this show is still
+  // in hand: a cue carries only ids, and the name is what survives the trip.
+  return { cues, refNames: collectRefNames(cues, st.show, st.descriptors) };
+}
+
+function copyCues() {
+  const st = store.getState();
+  const block = blockFromSelection(st);
+  if (!block) return;
+  uiState.clipboard = block;
+  store.setNotice(block.cues.length === 1
+    ? (S.clip_copied_one || "1 cue copied")
+    : (S.clip_copied || "{n} cues copied").replace("{n}", String(block.cues.length)));
+}
+
+function cutCues() {
+  const st = store.getState();
+  const block = blockFromSelection(st);
+  if (!block) return;
+  uiState.clipboard = block;
+  // deleteCues asks first if any of them is playing. Cancelling that leaves the
+  // clipboard loaded, which is right: the copy happened, only the delete did not.
+  deleteCues(st, selectedIds(st));
+}
+
+async function insertClone(block, location) {
+  const st = store.getState();
+  const out = cloneBlock(block.cues, { newId: makeIdMinter(),
+                                       startNumber: maxCueNumber(st.show) + 1,
+                                       show: st.show, descriptors: st.descriptors,
+                                       refNames: block.refNames });
+  const body = { cues: out.cues, ...(location ? { location } : {}) };
+  // Measured before sending: past the bridge's cap the connection is cut
+  // mid-upload and fetch reports a broken socket without ever reading the
+  // status, so the named error has to come from this side (s88).
+  if (JSON.stringify(body).length > 900000) {
+    store.setNotice(S.clip_too_big, "error");
+    return;
+  }
+  const r = await postCmd("add_cues", body);
+  if (!r.ok) { store.setNotice(S.clip_too_big, "error"); return; }
+  // "error" severity, so it waits to be dismissed: a plain notice clears itself
+  // after 3 s, and a reference dropped on the way in must not scroll past.
+  if (out.notes.length)
+    store.setNotice((S.clip_relinked || "").replace("{n}", String(out.notes.length)), "error");
+  pendingSelect = (r.data && r.data.cue_ids) || null;
+}
+
+function pasteCues() {
+  if (!uiState.clipboard) { store.setNotice(S.clip_empty); return; }
+  insertClone(uiState.clipboard, insertLocation(store.getState()));
+}
+
+function duplicateCues() {
+  const st = store.getState();
+  const block = blockFromSelection(st);
+  if (!block) return;
+  insertClone(block, insertLocation(st));   // deliberately does not touch the clipboard
 }
 
 // Palette gesture: click (no drag) adds after the selection; a drag past the
@@ -1003,6 +1089,13 @@ document.addEventListener("keydown", (e) => {
     postCmd(e.shiftKey ? "redo" : "undo");
     return;
   }
+  // Behind the classifyKey gate above on purpose: inside a text field these
+  // must stay the browser's own copy and paste. Ctrl+D needs preventDefault or
+  // the browser opens its bookmark dialog over the panel.
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyC") { e.preventDefault(); copyCues(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyX") { e.preventDefault(); cutCues(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") { e.preventDefault(); pasteCues(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyD") { e.preventDefault(); duplicateCues(); return; }
   if ((e.ctrlKey || e.metaKey) && e.code === "KeyA") {
     // Without preventDefault the browser also selects the page text.
     e.preventDefault();
@@ -1085,6 +1178,16 @@ async function resync() {
     if (uiState.selection.ids.length === 0) {
       const ph = st.playheads[st.activeListId];
       if (ph) uiState.selection = selectOne(uiState.selection, ph);
+    }
+    // A paste selects what it just made, but only now: doing it before this
+    // resync would hand the ids to a reconciliation that cannot see them yet.
+    if (pendingSelect) {
+      const alive = pendingSelect.filter((id) => allCueIds(st).includes(id));
+      if (alive.length) {
+        uiState.selection = { anchor: alive[0], ids: alive };
+        postCmd("select", { cue_id: alive[0] });
+      }
+      pendingSelect = null;
     }
     store.setConnected(true);
   } catch (e) {
