@@ -212,9 +212,11 @@ Show build_tour() {
     choke_b.color = 0xE0533A;
     list.cues.push_back(std::move(choke_b));
 
+    // loop.wav and not beep.wav: beep lasts 400 ms, and two of them stacked are
+    // over before anyone can hear that there were two.
     Cue stacked = audio_cue("tour-retrigger-new", "12",
-                            "GO twice: stacks a second voice (new_instance)",
-                            "beep.wav");
+                            "GO twice quickly: stacks a second voice (new_instance)",
+                            "loop.wav");
     stacked.retrigger = RetriggerPolicy::new_instance;
     list.cues.push_back(std::move(stacked));
 

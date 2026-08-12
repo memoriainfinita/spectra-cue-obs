@@ -604,6 +604,46 @@ Commits `37c2646` (numeración) y `2084833` (mensaje de error). Solo panel, sin 
 - **Baselines**: UI **277 tests en 32 archivos** (medido; s94 anotó 275/33); host **2320 assertions
   en 506 test cases** (era 2314/505) tras el test del preámbulo SSE. Core sin tocar.
 
+### 2026-08-12 — Sesión 95 (cont.): shows de ejemplo en el repo, generados y no escritos a mano
+
+Spec `docs/superpowers/specs/2026-08-12-spectra-example-shows-design.md` (v3, dos pasadas de
+huecos: 12 y 10, tres de la segunda afirmaciones falsas de la propia v2). Plan
+`docs/superpowers/plans/2026-08-12-spectra-example-shows.md`, 7 tasks, commits
+`f2a963e`…`a5752cc`.
+
+- **Entregable**: `examples/shows/` con `01-tour.spectra` (26 cues, el nombre de cada una dice
+  qué hace), `02-integrations.spectra`, `media/` con su copia de los cuatro archivos, y README.
+- **Los shows se generan**, no se escriben: `host/tools/make_example_shows.cpp` construye los
+  `Show` con las structs tipadas y llama a `save_show`. El motivo es del mismo día: escribiendo
+  un fixture a mano puse `group_mode: "all_together"`, que no existe, el parser lo degradó a
+  `none` en silencio y la cue apareció como `unknown cue-type: group`. Con structs eso no compila.
+- **Guardas**: `host/tests/test_example_shows.cpp`, 5 tests. La de cobertura de tipos **se vio
+  fallar** metiéndole un tipo inventado antes de darla por buena, y su límite está escrito en el
+  propio test: el registro se construye con el backend de OBS, así que la lista va a mano y un
+  tipo nuevo que no toque ninguno de los dos sitios se le escapa.
+- **El generador producía rutas dependientes del cwd.** Con el directorio en relativo, los
+  targets salían `examples/shows/media/…` y `relativize_media` no los toca, porque solo reescribe
+  absolutas: el show habría resuelto **solo** abriéndolo desde la raíz del repo, y el test habría
+  dado verde por accidente. Canoniza el directorio; comprobado ejecutándolo desde `/tmp` con
+  salida byte a byte idéntica.
+- **Tres trampas de `params` que ningún test podía cazar**, encontradas leyendo el consumidor
+  antes de ejecutar: los puntos de automatización son `[ms, valor]` en milisegundos absolutos y no
+  objetos (`audio_params.cpp:70-72`); la duración del fade de una cue `control` es
+  `duration_override` y **no** un param `fade_time` (`engine.cpp:431`), con `stop_target` por
+  defecto en `false` (`:435`); y trigger y feedback de transporte se llaman `op`, no `command` ni
+  `what` (`trigger_dispatch.cpp:21`, `feedback.cpp:28`). Escritas del modo obvio, la cue 15 habría
+  cortado en seco mientras su nombre prometía tres segundos.
+- **Recorrido medible automatizado**: `tools/debug/walk_tour.py`, **6/6**. Mide lo que el motor
+  puede afirmar: el fade tarda **2,6 s** (era el riesgo principal), el choke corta, `new_instance`
+  apila dos voces, `ignore` descarta la segunda, la desarmada no suena y el Action Button *owned*
+  para su objetivo. Dos comprobaciones fallaron primero **por la sonda**: medían al segundo, con
+  `beep.wav` (400 ms) y `loop.wav` (1000 ms) ya terminados.
+- **Un defecto real del fixture salió de ahí**: la cue 12 prometía "apila una segunda voz" con un
+  audio de 400 ms, imposible de percibir. Pasa a `loop.wav`.
+- **Pendiente**: el recorrido sensorial (fades, barrido de pan, geometría del warp y las
+  diferencias entre los cuatro modos de grupo). Eso no lo puede afirmar ninguna máquina.
+- Ambos shows cargan en OBS con **cero cues rotas**.
+
 ### 2026-08-12 — Sesión 94 (cont.): FASE 4 (portapapeles) EJECUTADA (7 tasks, 7 commits), sonda 25/25 con 15 de 25 en negativo. MULTI-SELECCIÓN COMPLETA salvo smokes
 
 Plan `docs/superpowers/plans/2026-08-12-spectra-multiselect-phase4.md`, commits `ab41fb9`…`6578949`.

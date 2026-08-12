@@ -649,7 +649,7 @@
           "color": 0,
           "group_mode": "none",
           "id": "tour-retrigger-new",
-          "name": "GO twice: stacks a second voice (new_instance)",
+          "name": "GO twice quickly: stacks a second voice (new_instance)",
           "next_action": "do_nothing",
           "notes": "",
           "number": "12",
@@ -668,7 +668,7 @@
           "post_wait_ms": 0,
           "pre_wait_ms": 0,
           "retrigger": "new_instance",
-          "target": "media/beep.wav",
+          "target": "media/loop.wav",
           "type": "audio"
         },
         {
