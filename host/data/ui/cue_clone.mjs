@@ -47,6 +47,12 @@ export function maxCueNumber(show) {
     walk(c.children);
   });
   ((show && show.lists) || []).forEach((l) => walk(l.cues));
+  // Numbers are unique across the whole show, and an Action Button owns its cue
+  // outright: it belongs to the show without being in any list. The core counts
+  // it (Show::for_each_cue), so a number minted without it lands on one the
+  // bridge already holds and add_cues rejects the paste.
+  ((show && show.button_sets) || []).forEach((s) =>
+    (s.layout || []).forEach((slot) => { if (slot.cue) walk([slot.cue]); }));
   return max;
 }
 

@@ -33,6 +33,33 @@ test("the batch starts after the highest number in the show", () => {
   assert.equal(maxCueNumber(SHOW), 9);
 });
 
+// An Action Button owns its cue outright: it is in the show but in no list, and
+// the core counts it (Show::for_each_cue). Missing it here mints a number the
+// bridge already considers taken, and add_cues rejects every paste.
+test("an Action Button's owned cue counts toward the highest number", () => {
+  const show = {
+    lists: [{ id: "L", cues: [{ id: "c4", number: "4", type: "audio", children: [] }] }],
+    button_sets: [{ id: "S", layout: [
+      { page: 0, row: 0, col: 0, key: "q",
+        cue: { id: "owned", number: "5", type: "audio", children: [] } },
+      { page: 0, row: 0, col: 1, key: "w", cue_ref: "c4" },
+    ] }],
+  };
+  assert.equal(maxCueNumber(show), 5);
+});
+
+test("an owned cue's own children count too", () => {
+  const show = {
+    lists: [{ id: "L", cues: [{ id: "c1", number: "1", type: "audio", children: [] }] }],
+    button_sets: [{ id: "S", layout: [
+      { cue: { id: "g", number: "6", type: "group", children: [
+        { id: "g1", number: "7", type: "audio", children: [] },
+      ] } },
+    ] }],
+  };
+  assert.equal(maxCueNumber(show), 7);
+});
+
 test("every cue in the block gets a fresh id including children", () => {
   const block = [{ id: "g", number: "3", type: "group", group_mode: "timeline",
                    children: [{ id: "g1", number: "3.1", type: "audio", children: [] }] }];
