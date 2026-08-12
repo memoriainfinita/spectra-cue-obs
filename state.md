@@ -457,11 +457,15 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   smoke commiteado nunca llamó a `__s6Listen`: aquel intento fue manual y midió un instrumento
   (`window.__s6Heard` + un listener del cliente del panel) que no sobrevive a los `Page.navigate` de
   sus comprobaciones 5 y 6. Ver History s91
-- [ ] **`open_show` bloquea el bridge entero con un modal de Qt** (s95). `begin_open_show`
-  (`bridge_server.cpp:434`) abre un `QMessageBox` en el hilo Qt cuando hay un autosave más reciente,
-  y el comando no contesta hasta que alguien pulsa: mientras tanto **ningún** panel recibe respuesta,
-  no solo el que pidió abrir. Si quien pulsa Open está en un panel de LAN, la pregunta sale en un
-  monitor que esa persona no mira, y desde la tablet es un cuelgue sin explicación. **Decisión: no
+- [ ] **`open_show` se queda colgado tras un modal de Qt que el operador puede no ver** (s95).
+  `begin_open_show` (`bridge_server.cpp:434`) abre un `QMessageBox` en el hilo Qt cuando hay un
+  autosave más reciente, y el comando no contesta hasta que alguien pulsa. **Medido: 36,9 s colgado,
+  exactamente lo que el diálogo estuvo en pantalla, y `200 ok` al pulsar No.** El resto del bridge
+  **sí** sigue atendiendo mientras tanto —`QMessageBox::exec` corre un bucle de eventos anidado, y
+  tres snapshots seguidos con el diálogo abierto contestaron en 0,01 s—; una versión anterior de esta
+  entrada afirmaba lo contrario y era falsa. Si quien pulsa Open está en un panel de LAN, la pregunta
+  sale en un monitor que esa persona no mira, y desde la tablet es un cuelgue sin explicación.
+  **Decisión: no
   desactivar el autosave** (es lo que salva una función caída, y una casilla para apagarlo es un pie
   de bala); mover la decisión a quien preguntó — que `open_show` conteste al momento que hay un
   autosave más reciente, que el panel enseñe su propio diálogo (ya lo hace con `guarded(S.confirm_open,
@@ -570,7 +574,25 @@ Commits `37c2646` (numeración) y `2084833` (mensaje de error). Solo panel, sin 
   medido contra `192.168.1.34:4470`. El portapapeles de cues no lo usa —vive en `uiState.clipboard`—
   así que copiar y pegar funcionan igual por LAN. Cierra el punto que la sonda de s94 no podía
   responder.
-- **Baselines**: UI **277 tests en 32 archivos** (medido; s94 anotó 275/33). Core y host sin tocar.
+- **El panel de LAN no mostraba la obra en Firefox, y la causa era del bridge** (commit aparte, ver
+  abajo). Reportado por el usuario: con una obra ya abierta en OBS, el panel en Firefox decía
+  "No show loaded"; recargar no cambiaba nada; en ventana privada tampoco; y **solo** aparecía si la
+  obra se cargaba con la página ya abierta. En Chrome funcionaba.
+  **Cadena completa**: `bridge_server.cpp:181` escribía las cabeceras del SSE y **ni un byte más**
+  hasta el primer evento real; Firefox no dispara `EventSource.open` hasta que el cuerpo empieza a
+  producir datos, mientras Chrome lo dispara con las cabeceras; y el panel pide su primer snapshot
+  **desde `onOpen`** (`app.js:1279`). Resultado: `/api/snapshot` **no se pedía nunca**.
+  **Probado, no deducido**: dos servidores SSE mínimos idénticos salvo por una línea de comentario
+  tras las cabeceras — el mudo dejó a Firefox en `readyState=0` sin `open` (y solo lo disparó a los
+  60 s, al cerrar el servidor), el cebado lo disparó en **20 ms**. Y un proxy registrador delante del
+  bridge enseñó que Firefox pedía `descriptors`, `obs_environment`, `plugins`, `midi_ports` y
+  `events`, y ningún `snapshot`.
+  **Arreglo**: `sse_open_preamble()` en `bridge_events.cpp`, junto a `sse_frame`, con las cabeceras
+  más `": ok\\n\\n"`. Verificado en vivo: Firefox pide ahora el snapshot **57 ms** después de abrir el
+  SSE y lo recibe con 200. **Muy probablemente afectaba igual a Safari en iPad**, que es el caso de
+  uso real del panel de LAN.
+- **Baselines**: UI **277 tests en 32 archivos** (medido; s94 anotó 275/33); host **2320 assertions
+  en 506 test cases** (era 2314/505) tras el test del preámbulo SSE. Core sin tocar.
 
 ### 2026-08-12 — Sesión 94 (cont.): FASE 4 (portapapeles) EJECUTADA (7 tasks, 7 commits), sonda 25/25 con 15 de 25 en negativo. MULTI-SELECCIÓN COMPLETA salvo smokes
 
