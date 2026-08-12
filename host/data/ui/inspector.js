@@ -83,11 +83,11 @@ function Section({ id, title, open, onToggle, children }) {
 
 // Colour goes through color_cue, not edit_cue: on a group the command carries
 // the whole descendance, so clearing a twelve-cue group is one undo press.
-function ColorField({ cue, selectedIds }) {
+function ColorField({ cue, colorIds }) {
   // Colouring one cue is the same command with a one-element list, so there is
-  // no second code path to keep in step.
-  const ids = selectedIds && selectedIds.length ? selectedIds : [cue.id];
-  const set = (color) => postCmd("color_cue", { cue_ids: ids, color });
+  // no second code path to keep in step. The caller decides which ids those
+  // are: with an Action Button selected they are not the list selection.
+  const set = (color) => postCmd("color_cue", { cue_ids: colorIds, color });
   return html`<div class="color-field">
     <button type="button" class=${"color-swatch none" + (cue.color ? "" : " on")}
       title=${S.f_color_none} onClick=${() => set(0)}></button>
@@ -101,7 +101,7 @@ function ColorField({ cue, selectedIds }) {
   </div>`;
 }
 
-function IdentityFields({ cue, selectedIds }) {
+function IdentityFields({ cue, colorIds }) {
   return html`<div class="insp-fields">
     <label>${S.f_number}<${Field} id=${cue.id + ":number"} value=${cue.number}
       onCommit=${(v) => commit(cue, { number: v })} /></label>
@@ -109,7 +109,7 @@ function IdentityFields({ cue, selectedIds }) {
       onCommit=${(v) => commit(cue, { name: v })} /></label>
     <label>${S.f_notes}<${Field} id=${cue.id + ":notes"} value=${cue.notes}
       onCommit=${(v) => commit(cue, { notes: v })} /></label>
-    <label>${S.f_color}<${ColorField} cue=${cue} selectedIds=${selectedIds} /></label>
+    <label>${S.f_color}<${ColorField} cue=${cue} colorIds=${colorIds} /></label>
   </div>`;
 }
 
@@ -512,6 +512,10 @@ export function Inspector({ st, store, abSelected, sections, onToggleSection, se
     cue = list && findCue(list.cues, st.playheads[st.activeListId]);
   }
   if (!cue) return html`<div class="inspector empty">${S.no_selection}</div>`;
+  // With an Action Button selected the inspector shows that button's cue, which
+  // is not the list selection: colouring must follow what is on screen.
+  const colorIds = slot ? [cue.id]
+    : (selectedIds && selectedIds.length ? selectedIds : [cue.id]);
   const desc = st.descriptors[cue.type];
   const isGroup = cue.group_mode && cue.group_mode !== "none";
   const abSection = slot ? html`<div class="insp-fields insp-ab">
@@ -529,7 +533,7 @@ export function Inspector({ st, store, abSelected, sections, onToggleSection, se
     <div class="insp-header">${cue.number} · ${cue.name || cue.type}</div>
     <${Section} id="identity" title=${S.insp_identity}
       open=${open.identity} onToggle=${onToggleSection}>
-      <${IdentityFields} cue=${cue} selectedIds=${selectedIds} /><//>
+      <${IdentityFields} cue=${cue} colorIds=${colorIds} /><//>
     ${!isGroup && desc ? html`<${Section} id="type" title=${cue.type}
       open=${open.type} onToggle=${onToggleSection}>
       <div class="insp-fields">
