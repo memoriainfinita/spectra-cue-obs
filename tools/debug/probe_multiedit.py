@@ -83,8 +83,8 @@ window.__me = {
     const opt = [...l.querySelectorAll('.dd-item')].find(x => (x.textContent || '').trim() === text);
     if (!opt) return 'no option ' + text;
     opt.click(); return true; },
-  typeSection: () => !!([...document.querySelectorAll('.inspector summary')]
-      .find(x => (x.textContent || '').trim() === 'audio')),
+  sections: () => [...document.querySelectorAll('.inspector summary')]
+      .map(x => (x.textContent || '').trim()),
   typeNotice: () => !!document.querySelector('.insp-type-mixed'),
   // Every POST body this page sends, so a check can count them and read them.
   watch: () => { if (window.__posts) return true;
@@ -301,8 +301,12 @@ def main():
         time.sleep(0.3)
         ev(ws, "window.__me.click('c2', {ctrlKey: true})")   # audio + video
         time.sleep(0.6)
+        # Asserting the whole list of sections, not the absence of one named
+        # "audio": with the previous code the anchor is the video cue, so a
+        # section would be there under another name and "no audio section"
+        # would pass without measuring anything.
         check("13 a heterogeneous set has no type section",
-              ev(ws, "window.__me.typeSection()"), False)
+              ev(ws, "window.__me.sections()"), ["Identity", "Timing", "Behavior"])
         check("13 and says why", ev(ws, "window.__me.typeNotice()"), True)
 
         # 14. The cue number stays a one-cue edit even with a set selected:
