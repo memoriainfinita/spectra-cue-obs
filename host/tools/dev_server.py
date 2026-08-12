@@ -909,6 +909,13 @@ class H(http.server.SimpleHTTPRequestHandler):
                 if cur in ids and ids.index(cur) + 1 < len(ids):
                     nxt = ids[ids.index(cur) + 1]
                 _emit_playhead(nxt, "advance")
+            elif cmd.get("cmd") == "remove_cue":
+                # The singular command the bridge has always had. Its absence
+                # here is a gap in the substitute, not in the product, and it
+                # has now cost two sessions (s93, s94): a probe driving a
+                # one-cue delete measured nothing happening and read like a bug.
+                if _take_cue(_active_cues(), cmd.get("cue_id", "")):
+                    GENERATION += 1
             elif cmd.get("cmd") == "remove_cues":
                 for cid in _normalize_ids(cmd.get("cue_ids", [])):
                     _take_cue(_active_cues(), cid)
