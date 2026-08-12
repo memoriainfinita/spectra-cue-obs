@@ -3,7 +3,8 @@ import { h, render } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts, getPlugins } from "/api.js";
 import { createStore } from "/store.js";
-import { Inspector, setStrings as setInspectorStrings } from "/inspector.js";
+import { Inspector, setStrings as setInspectorStrings,
+         setNotifier as setInspectorNotifier } from "/inspector.js";
 import { setStrings as setBusStrings } from "/buses.js";
 import { setStrings as setOscStrings } from "/osc_destinations.js";
 import { setStrings as setHttpStrings } from "/http_destinations.js";
@@ -1131,6 +1132,9 @@ function onEvent(ev) {
 async function boot() {
   S = await loadStrings();
   setInspectorStrings(S);
+  // edit_cues is all-or-nothing: a stale id from the other panel would
+  // otherwise drop the whole edit without a word.
+  setInspectorNotifier((msg, sev) => store.setNotice(msg, sev));
   setBusStrings(S);
   setOscStrings(S);
   setHttpStrings(S);

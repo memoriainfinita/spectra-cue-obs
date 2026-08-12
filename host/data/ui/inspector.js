@@ -14,6 +14,7 @@ import { parseMessages, addMessage, removeMessage, setField, TYPES as MIDI_TYPES
 import { chokeOptions } from "/choke_groups.mjs";
 import { PALETTE, hex } from "/cue_color.mjs";
 import { icon } from "/ui_icons.mjs";
+import { isMixed, commonOf, commonParam, homogeneousType, editBody } from "/multi_edit.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -34,16 +35,37 @@ function findCue(cues, id) {
   return null;
 }
 
+// Ids the funnel writes to: the whole selected set, or just the anchor when the
+// field is per-cue. Module state and not a prop, because commit is called from
+// ten field components that only ever hold the anchor cue.
+let TARGETS = [];
+function setTargets(ids) { TARGETS = ids; }
+
+// edit_cues is all-or-nothing and refuses the whole batch if one id is already
+// gone (need_cue_ids), which is exactly what the other panel deleting a cue
+// looks like. Without this the edit would fail in total silence.
+let NOTIFY = () => {};
+export function setNotifier(fn) { NOTIFY = fn; }
+
+async function send(ids, sections) {
+  const r = await postCmd("edit_cues", editBody(ids, sections));
+  if (!r.ok) NOTIFY(S.edit_failed || "Edit failed", "error");
+  return r;
+}
+
 // The single funnel every field edit goes through. unset names top-level keys
 // to remove: an absent key is how the model says "no duration of its own", and
 // a merge cannot express a deletion.
 function commit(cue, patch, unset = []) {
-  const next = { ...cue, ...patch };
-  for (const k of unset) delete next[k];
-  postCmd("edit_cue", { cue: next });
+  send(TARGETS.length ? TARGETS : [cue.id], { patch, unset });
 }
 function commitParams(cue, obj) {
-  commit(cue, { params: { ...cue.params, ...obj } });
+  send(TARGETS.length ? TARGETS : [cue.id], { paramsPatch: obj });
+}
+// Number is unique per show, so it stays a one-cue edit: edit_cues rejects it
+// outright and edit_cue is where the duplicate check lives.
+function commitNumber(cue, number) {
+  postCmd("edit_cue", { cue: { ...cue, number } });
 }
 
 // Uncontrolled input that survives repaints while typing but remounts when
@@ -109,9 +131,9 @@ function ColorField({ cue, colorIds }) {
 function IdentityFields({ cue, colorIds }) {
   return html`<div class="insp-fields">
     <label>${S.f_number}<${Field} id=${cue.id + ":number"} value=${cue.number}
-      onCommit=${(v) => commit(cue, { number: v })} /></label>
+      onCommit=${(v) => commitNumber(cue, v)} /></label>
     <label>${S.f_name}<${Field} id=${cue.id + ":name"} value=${cue.name}
-      onCommit=${(v) => commit(cue, { name: v })} /></label>
+      onCommit=${(v) => send([cue.id], { patch: { name: v } })} /></label>
     <label>${S.f_notes}<${Field} id=${cue.id + ":notes"} value=${cue.notes}
       onCommit=${(v) => commit(cue, { notes: v })} /></label>
     <label>${S.f_color}<${ColorField} cue=${cue} colorIds=${colorIds} /></label>
@@ -499,15 +521,23 @@ export function Inspector({ st, store, abSelected, sections, onToggleSection, se
       (s) => s.page === abSelected.page && s.row === abSelected.row && s.col === abSelected.col);
     cue = slot ? resolveButtonCue(st.show, slot) : null;
   }
+  const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
   if (!cue) {
-    const list = st.show && st.show.lists.find((l) => l.id === st.activeListId);
     cue = list && findCue(list.cues, st.playheads[st.activeListId]);
   }
   if (!cue) return html`<div class="inspector empty">${S.no_selection}</div>`;
   // With an Action Button selected the inspector shows that button's cue, which
-  // is not the list selection: colouring must follow what is on screen.
-  const colorIds = slot ? [cue.id]
-    : (selectedIds && selectedIds.length ? selectedIds : [cue.id]);
+  // is not the list selection: everything below must follow what is on screen.
+  const ids = (!slot && selectedIds && selectedIds.length > 1) ? selectedIds : [cue.id];
+  // Fall back to the cue in hand: a button's owned cue lives in no list at all,
+  // so a lookup restricted to the active list would come back empty and blank
+  // out every field on screen.
+  const found = ids.map((id) => (list ? findCue(list.cues, id) : null)).filter(Boolean);
+  const cues = found.length ? found : [cue];
+  setTargets(cues.map((c) => c.id));
+  const multi = cues.length > 1;
+  const commonType = homogeneousType(cues);
+  const colorIds = cues.map((c) => c.id);
   const desc = st.descriptors[cue.type];
   const isGroup = cue.group_mode && cue.group_mode !== "none";
   const abSection = slot ? html`<div class="insp-fields insp-ab">
@@ -522,27 +552,30 @@ export function Inspector({ st, store, abSelected, sections, onToggleSection, se
     </div>` : null;
   const open = sections || {};
   return html`<div class="inspector">
-    <div class="insp-header">${cue.number} · ${cue.name || cue.type}</div>
+    <div class="insp-header">${multi
+      ? (S.insp_multi || "{n} cues selected").replace("{n}", cues.length)
+      : cue.number + " · " + (cue.name || cue.type)}</div>
     <${Section} id="identity" title=${S.insp_identity}
       open=${open.identity} onToggle=${onToggleSection}>
-      <${IdentityFields} cue=${cue} colorIds=${colorIds} /><//>
-    ${!isGroup && desc ? html`<${Section} id="type" title=${cue.type}
+      <${IdentityFields} cue=${cue} cues=${cues} colorIds=${colorIds} /><//>
+    ${multi && !commonType ? html`<div class="insp-type-mixed">${S.insp_type_mixed}</div>` : null}
+    ${!isGroup && desc && commonType ? html`<${Section} id="type" title=${cue.type}
       open=${open.type} onToggle=${onToggleSection}>
       <div class="insp-fields">
         ${desc.properties.filter((p) => propVisible(cue, p)).map((p) =>
-          html`<${TypeField} cue=${cue} prop=${p} buses=${st.show.buses || []}
+          html`<${TypeField} cue=${cue} cues=${cues} prop=${p} buses=${st.show.buses || []}
                              st=${st} store=${store} />`)}
         ${desc.properties.some((p) => p.key === "media_in_ms")
-          ? html`<${MediaOutField} cue=${cue} st=${st} />` : null}
+          ? html`<${MediaOutField} cue=${cue} cues=${cues} st=${st} />` : null}
         ${cue.type === "obs" ? html`<button class="obs-refresh"
           onClick=${() => store.refreshObsEnv && store.refreshObsEnv()}>${S.obs_refresh || "Refresh OBS"}</button>` : null}
       </div><//>` : null}
     <${Section} id="timing" title=${S.insp_timing}
       open=${open.timing} onToggle=${onToggleSection}>
-      <${TimingFields} cue=${cue} /><//>
+      <${TimingFields} cue=${cue} cues=${cues} /><//>
     <${Section} id="behavior" title=${S.insp_behavior}
       open=${open.behavior} onToggle=${onToggleSection}>
-      <${BehaviorFields} cue=${cue} st=${st} /><//>
+      <${BehaviorFields} cue=${cue} cues=${cues} st=${st} /><//>
     ${slot ? html`<${Section} id="buttons" title=${S.panel_buttons}
       open=${open.buttons} onToggle=${onToggleSection}>${abSection}<//>` : null}
   </div>`;
