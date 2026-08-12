@@ -10,6 +10,7 @@
 #include "fake_http_sender.h"
 #include <spectra_host/inbound_message.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -1096,6 +1097,55 @@ TEST_CASE("edit_cues refuses a params_patch across different cue types") {
                                             {"params_patch", {{"volume", 0.1}}}});
     REQUIRE_FALSE(r.ok);
     REQUIRE(r.error == "params patch across mixed cue types");
+}
+
+TEST_CASE("add_cues refuses a number already in the show") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    Cue a = Cue::make("1", "audio"); a.id = "new1";   // "1" is c1's number
+    CommandResult r = apply_command(f.ctx, {{"cmd", "add_cues"},
+                                            {"cues", {cue_to_json(a)}}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "cue number missing or already in the show");
+    REQUIRE(f.engine.show().active_list()->cues.size() == 2);   // nothing inserted
+}
+
+TEST_CASE("add_cues refuses a duplicate number among the children it carries") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    Cue child = Cue::make("2", "audio"); child.id = "k1";   // clashes with c2
+    Cue grp = Cue::make("9", "group"); grp.id = "gnew";
+    grp.group_mode = GroupMode::timeline;
+    grp.children.push_back(child);
+    CommandResult r = apply_command(f.ctx, {{"cmd", "add_cues"},
+                                            {"cues", {cue_to_json(grp)}}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "cue number missing or already in the show");
+    REQUIRE(f.engine.show().active_list()->cues.size() == 2);
+}
+
+TEST_CASE("add_cues refuses two cues in the same body sharing a number") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    Cue a = Cue::make("7", "audio"); a.id = "n1";
+    Cue b = Cue::make("7", "audio"); b.id = "n2";
+    CommandResult r = apply_command(f.ctx, {{"cmd", "add_cues"},
+                                            {"cues", {cue_to_json(a), cue_to_json(b)}}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "cue number missing or already in the show");
+}
+
+TEST_CASE("add_cues marks a pasted control cue broken when its target is gone") {
+    EngineFixture f;
+    f.engine.load_show(two_cue_show());
+    Cue c = Cue::make("9", "control"); c.id = "ctl"; c.target = "nothing-here";
+    CommandResult r = apply_command(f.ctx, {{"cmd", "add_cues"},
+                                            {"cues", {cue_to_json(c)}}});
+    REQUIRE(r.ok);
+    // Without the revalidate call this stays unflagged until the next edit.
+    // broken is a vector, not a set: there is no count().
+    const auto broken = f.engine.snapshot().broken;
+    REQUIRE(std::find(broken.begin(), broken.end(), "ctl") != broken.end());
 }
 
 TEST_CASE("add_cues inserts the block and returns its ids") {

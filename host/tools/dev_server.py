@@ -954,10 +954,34 @@ class H(http.server.SimpleHTTPRequestHandler):
                 loc = dict(cmd.get("location", {}))
                 idx = int(loc.get("index", 0))
                 made = []
+                # Numbers are unique per show, so paste must not be the one door
+                # that lets a duplicate in. Mirrors the bridge.
+                taken = set()
+
+                def _collect_numbers(cues):
+                    for c in cues:
+                        taken.add(str(c.get("number", "")))
+                        _collect_numbers(c.get("children") or [])
+
+                for lst in SNAPSHOT["show"]["lists"]:
+                    _collect_numbers(lst["cues"])
+
+                def _numbers_free(cue):
+                    n = str(cue.get("number", ""))
+                    if not n or n in taken:
+                        return False
+                    taken.add(n)
+                    return all(_numbers_free(ch) for ch in (cue.get("children") or []))
+
                 for cue in cmd.get("cues", []):
                     if not cue.get("id") or _find_cue(_active_cues(), cue["id"]):
                         resp["ok"] = False
                         resp["error"] = "cue id missing or already in the show"
+                        made = []
+                        break
+                    if not _numbers_free(cue):
+                        resp["ok"] = False
+                        resp["error"] = "cue number missing or already in the show"
                         made = []
                         break
                     _insert_cue({**loc, "index": idx}, cue)

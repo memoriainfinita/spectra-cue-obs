@@ -303,6 +303,22 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 return {false, "missing cues"};
             spectra::CueLocation loc = location_from(body, engine);
             if (!engine.show().find_list(loc.list_id)) return {false, "no such list"};
+            // Numbers are unique per show and edit_cue enforces that, so paste
+            // must not be the one door that lets a duplicate in. The set grows
+            // as the body is walked, which also catches two cues in one call
+            // claiming the same number.
+            std::set<std::string> taken;
+            engine.show().for_each_cue(
+                [&](const spectra::Cue& c) { taken.insert(c.number.str()); });
+            std::function<bool(const spectra::Cue&)> numbers_free =
+                [&](const spectra::Cue& c) -> bool {
+                    if (c.number.str().empty() || !taken.insert(c.number.str()).second)
+                        return false;
+                    for (const spectra::Cue& ch : c.children)
+                        if (!numbers_free(ch)) return false;
+                    return true;
+                };
+
             std::vector<spectra::Cue> cues;
             std::vector<std::string> ids;
             for (const auto& j : body["cues"]) {
@@ -311,12 +327,21 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 // ids before calling, instead of quietly making two cues one.
                 if (c.id.empty() || engine.show().find_cue(c.id))
                     return {false, "cue id missing or already in the show"};
+                if (!numbers_free(c))
+                    return {false, "cue number missing or already in the show"};
                 ids.push_back(c.id);
                 cues.push_back(std::move(c));
             }
             if (cues.empty()) return {false, "empty cues"};
+            // Every id that is about to exist, descendants included: the
+            // revalidate below has to reach a pasted group's children too.
+            std::vector<std::string> inserted;
+            collect_cue_ids(cues, inserted);
             engine.execute_command(
                 std::make_unique<spectra::AddCuesCommand>(loc, std::move(cues)));
+            // Same courtesy edit_cues does (see below): a cue whose target did
+            // not travel with it has to read as broken now, not at the next edit.
+            for (const auto& id : inserted) engine.revalidate_cue(id);
             CommandResult r{true, {}};
             r.data = {{"cue_ids", ids}};
             return r;
