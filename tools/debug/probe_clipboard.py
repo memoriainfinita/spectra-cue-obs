@@ -174,8 +174,11 @@ def main():
         check("4 and no number is repeated anywhere in the show",
               len(numbers) - len(set(numbers)), 0)
         order = [c["id"] for c in after]
+        # Every read below survives the product being absent: without that this
+        # check dies on an IndexError and the negative run stops here instead of
+        # listing the rest of the FAILs (s84).
         check("5 it lands right after the cue it was copied from",
-              order.index(new_ids[0]) - order.index("c1"), 1)
+              (order.index(new_ids[0]) - order.index("c1")) if new_ids else None, 1)
         check("6 and it is what stays selected", ev(ws, "window.__cb.sel()"), new_ids)
 
         # 7. Duplicate does not touch the clipboard: pasting again still yields
@@ -203,7 +206,7 @@ def main():
         made = [c for c in all_cues() if c["id"] not in seen]
         check("8 the group brought its children", len(made), 3)
         grp = [c for c in made if (c.get("children") or [])]
-        kids = grp[0]["children"] if grp else []
+        kids = (grp[0].get("children") or []) if grp else []
         check("8 whose numbers hang off the new parent",
               [k["number"] for k in kids],
               [grp[0]["number"] + ".1", grp[0]["number"] + ".2"] if grp else [])
@@ -224,7 +227,7 @@ def main():
         ctl = [c for c in made if c["type"] == "control"]
         aud = [c for c in made if c["type"] == "audio"]
         check("9 the copied control cue points at the copied audio cue",
-              ctl[0]["target"] if ctl else None, aud[0]["id"] if aud else None)
+              ctl[0]["target"] if ctl else None, aud[0]["id"] if aud else "<no copy made>")
 
         # 10. A reference pointing outside the block is kept as it was.
         ev(ws, "window.__cb.click('f1')")
@@ -317,8 +320,9 @@ def main():
         ev(ws, "window.__cb.key('KeyV', {ctrlKey: true})")
         time.sleep(1.3)
         made = [c for c in all_cues() if c["id"] not in seen]
+        sends = (made[0].get("params") or {}).get("sends") if made else None
         check("15 the pasted send fell back to the default bus",
-              made[0]["params"]["sends"][0]["bus"] if made else None, "main")
+              sends[0]["bus"] if sends else None, "main")
         check("15 and the panel said so instead of staying quiet",
               "reference" in (ev(ws, "window.__cb.notice()") or "").lower(), True)
 
