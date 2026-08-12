@@ -316,6 +316,100 @@ Show build_tour() {
     return s;
 }
 
+// The cues here are all valid: nothing in validate() checks that the other end
+// exists (osc_cue.cpp:56-61, midi_cue.cpp:62-64, http_cue.cpp:68-73,
+// obs_cue.cpp:105-111). Without a receiver they simply fire into silence, which
+// is precisely why they are not in the tour: there you must be able to tell a
+// working product from a missing one by looking and listening.
+Show build_integrations() {
+    Show s;
+    s.name = "Spectra integrations";
+    s.buses.push_back(Bus::main());
+
+    OscDestination osc;
+    osc.id = "int-osc-local";
+    osc.name = "Local OSC receiver";
+    osc.host = "127.0.0.1";
+    osc.port = 9000;
+    s.osc_destinations.push_back(osc);
+
+    HttpDestination http;
+    http.id = "int-http-local";
+    http.name = "Local HTTP receiver";
+    http.base_url = "http://127.0.0.1:8080";
+    http.headers.push_back(HttpHeader{"X-Spectra-Example", "1"});
+    s.http_destinations.push_back(http);
+
+    MidiDestination midi;
+    midi.id = "int-midi-loop";
+    midi.name = "loopMIDI";
+    midi.port_name = "loopMIDI Port";
+    s.midi_destinations.push_back(midi);
+
+    CueList list;
+    list.id = "int-list-main";
+    list.name = "Integrations";
+
+    Cue osc_cue = make_cue("int-osc-cue", "1",
+                           "GO: sends /spectra/example 1 to 127.0.0.1:9000", "osc");
+    osc_cue.params = {{"destination", "int-osc-local"},
+                      {"address", "/spectra/example"},
+                      {"args", nlohmann::json::array({{{"type", "i"}, {"value", 1}}})}};
+    list.cues.push_back(std::move(osc_cue));
+
+    Cue http_cue = make_cue("int-http-cue", "2",
+                            "GO: POSTs to 127.0.0.1:8080/example", "http");
+    http_cue.params = {{"destination", "int-http-local"},
+                       {"method", "POST"},
+                       {"path", "/example"},
+                       {"body", "{\"from\":\"spectra\"}"}};
+    list.cues.push_back(std::move(http_cue));
+
+    Cue midi_cue = make_cue("int-midi-cue", "3",
+                            "GO: note on, channel 1, note 60", "midi");
+    midi_cue.params = {{"destination", "int-midi-loop"},
+                       {"messages", nlohmann::json::array({
+                           {{"type", "note_on"}, {"channel", 1},
+                            {"number", 60}, {"value", 127}}})}};
+    list.cues.push_back(std::move(midi_cue));
+
+    Cue obs_cue = make_cue("int-obs-cue", "4",
+                           "GO: switches to a scene called Spectra Example", "obs");
+    obs_cue.params = {{"action", "set_scene"}, {"scene", "Spectra Example"}};
+    list.cues.push_back(std::move(obs_cue));
+
+    s.lists.push_back(std::move(list));
+    s.active_list_id = "int-list-main";
+
+    // The key is "op", not "command" (host/src/trigger_dispatch.cpp:21). A wrong
+    // key falls back to the default in silence, so the binding would appear to
+    // work for the wrong reason.
+    TriggerBinding trig;
+    trig.id = "int-trigger-note";
+    trig.source.kind = "midi_note";
+    trig.source.channel = 1;
+    trig.source.number = 36;
+    trig.action.kind = "transport";
+    trig.action.params = {{"op", "go"}};
+    s.triggers.push_back(std::move(trig));
+
+    // Also "op" here (host/src/feedback.cpp:28): "pause" lights the LED while
+    // the transport is paused.
+    FeedbackBinding fb;
+    fb.id = "int-feedback-paused";
+    fb.state.kind = "transport";
+    fb.state.params = {{"op", "pause"}};
+    fb.output.destination = "int-midi-loop";
+    fb.output.type = "note_on";
+    fb.output.channel = 1;
+    fb.output.number = 40;
+    fb.output.on_value = 127;
+    fb.output.off_value = 0;
+    s.feedback.push_back(std::move(fb));
+
+    return s;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -339,5 +433,11 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::cout << "wrote 01-tour.spectra\n";
+
+    if (!save_show(build_integrations(), g_dir / "02-integrations.spectra")) {
+        std::cerr << "failed to write 02-integrations.spectra\n";
+        return 1;
+    }
+    std::cout << "wrote 02-integrations.spectra\n";
     return 0;
 }

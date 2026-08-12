@@ -217,3 +217,61 @@ TEST_CASE("the tour covers buses sends buttons and a second list") {
     REQUIRE_FALSE(owned->cue->target.empty());
     REQUIRE(res.show.find_cue(ref->cue_ref) != nullptr);
 }
+
+TEST_CASE("the integrations show names destinations that exist in it") {
+    const auto path = shows_dir() / "02-integrations.spectra";
+    REQUIRE(std::filesystem::exists(path));
+
+    auto res = load_show(path);
+    REQUIRE(res.ok);
+    REQUIRE(res.show.format_version == kShowFormatVersion);
+
+    int osc = 0, midi = 0, http = 0, obs = 0;
+    res.show.for_each_cue([&](const Cue& c) {
+        const std::string dest = c.params.value("destination", std::string());
+        if (c.type == "osc") {
+            ++osc;
+            REQUIRE(res.show.find_osc_destination(dest) != nullptr);
+        } else if (c.type == "midi") {
+            ++midi;
+            REQUIRE(res.show.find_midi_destination(dest) != nullptr);
+        } else if (c.type == "http") {
+            ++http;
+            REQUIRE(res.show.find_http_destination(dest) != nullptr);
+        } else if (c.type == "obs") {
+            ++obs;
+            REQUIRE(c.params.contains("action"));
+        }
+    });
+    REQUIRE(osc >= 1);
+    REQUIRE(midi >= 1);
+    REQUIRE(http >= 1);
+    REQUIRE(obs >= 1);
+
+    REQUIRE_FALSE(res.show.triggers.empty());
+    REQUIRE_FALSE(res.show.feedback.empty());
+    // Feedback drives a MIDI destination that has to exist.
+    for (const FeedbackBinding& f : res.show.feedback)
+        REQUIRE(res.show.find_midi_destination(f.output.destination) != nullptr);
+}
+
+TEST_CASE("every cue type registered by the plugin appears in an example show") {
+    // A reminder, not a proof: the registry is built in plugin_main.cpp with the
+    // OBS backend, and this test does not link OBS, so the list is by hand.
+    // Keep it in step with host/src/plugin_main.cpp:199-216. A type added there
+    // and nowhere else slips past this.
+    const std::vector<std::string> expected = {
+        "audio", "video", "image", "control", "obs", "osc", "midi", "http"};
+
+    std::set<std::string> seen;
+    for (const char* file : {"01-tour.spectra", "02-integrations.spectra"}) {
+        auto res = load_show(shows_dir() / file);
+        REQUIRE(res.ok);
+        res.show.for_each_cue([&](const Cue& c) { seen.insert(c.type); });
+    }
+
+    for (const std::string& t : expected) {
+        INFO("cue type missing from both example shows: " << t);
+        REQUIRE(seen.count(t) == 1);
+    }
+}
