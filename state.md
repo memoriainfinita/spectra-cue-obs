@@ -53,6 +53,22 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - La nota "los `TEST_CASE` del proyecto no llevan tags" es cierta en general pero **no universal**:
   `test_midi_parse.cpp` los lleva (`"[trigger][osc]"`, s86).
 
+### Shows de ejemplo (`examples/shows/`)
+
+Se **generan**, no se editan a mano (ver History s95). Tras tocar
+`host/tools/make_example_shows.cpp`:
+
+```
+cmake --build host/build --config Debug --target spectra-make-example-shows
+./host/build/Debug/spectra-make-example-shows.exe examples/shows
+```
+
+Se le pasa la **carpeta**, no un archivo, y conviene darla absoluta o desde la raíz del repo: con
+una ruta relativa a otro cwd, los targets salen relativos a ese cwd y `relativize_media` no los
+corrige, porque solo reescribe absolutas. Regenerar sin cambiar contenido da un archivo byte a
+byte idéntico, así que `git diff --exit-code examples/shows` es la comprobación de que lo
+commiteado sigue coincidiendo con el generador. Recorrido medible: `tools/debug/walk_tour.py`.
+
 ### Sondas CDP (UI offline contra dev_server)
 
 Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
@@ -435,6 +451,13 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   es donde estaba el bug preexistente; el campo mixto que no escribe hasta tocarlo; y el parámetro de
   tipo en bloque sin pisar el archivo de cada cue. Los dos últimos exigen selección **homogénea**: con
   tipos mixtos no hay sección de tipo, por la decisión 7 del spec
+- [ ] **Recorrido sensorial del tour de ejemplo — PENDIENTE desde s95**, lo único que le falta al
+  entregable. Lo medible ya está automatizado y en verde (`tools/debug/walk_tour.py`, 6/6: duración
+  real del fade, choke, los dos retriggers, la desarmada y el Action Button). Queda lo que exige
+  ojos y oídos: los fades de la cue 2, el barrido de pan de la 3, la geometría deformada de la 4, y
+  que los cuatro modos de grupo (6-9) se comporten distinto entre sí. **Si una cue no hace lo que
+  promete su nombre, se corrige el nombre o la cue y se regenera**: un tour que miente es peor que
+  no tenerlo
 - [ ] **Smoke en vivo de `serial` (fase 5b) — PENDIENTE desde s89**, la única cobertura prevista de
   `real_serial_port.cpp`, que hoy está **construido y sin ejecutar ni una vez** (~300 líneas de Win32:
   `CreateFile` overlapped, DCB, `COMMTIMEOUTS`, hilo lector, enumeración por registro + SetupAPI).
