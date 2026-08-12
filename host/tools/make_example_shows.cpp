@@ -75,6 +75,22 @@ Show build_tour() {
     s.name = "Spectra tour";
     s.buses.push_back(Bus::main());
 
+    Bus fx;
+    fx.id = "tour-bus-fx";
+    fx.name = "FX";
+    fx.volume = 0.8;
+    s.buses.push_back(fx);
+
+    Bus monitor;
+    monitor.id = "tour-bus-monitor";
+    monitor.name = "Monitor";
+    monitor.balance = -0.5;                       // audibly off-centre
+    // Without routing a bus is decorative: apply_routing reads these two keys
+    // (host/src/bus_manager.cpp:50-55), and monitor_only is one of the three
+    // values mon_parse accepts (:16-20).
+    monitor.routing = {{"monitoring", "monitor_only"}, {"tracks", 2}};
+    s.buses.push_back(monitor);
+
     CueList list;
     list.id = "tour-list-main";
     list.name = "Tour";
@@ -245,8 +261,58 @@ Show build_tour() {
                                 "GO: cue 3 leaves its loop and plays out",
                                 "tour-audio-loop", "devamp", nlohmann::json::object()));
 
+    Cue sends = audio_cue("tour-sends", "18",
+                          "GO: to Main at unity, FX at -6 dB, Monitor at -12 dB",
+                          "loop.wav");
+    sends.params["sends"] = nlohmann::json::array({
+        {{"bus", kMainBusId}, {"level", 1.0}},
+        {{"bus", "tour-bus-fx"}, {"level", 0.5}},
+        {{"bus", "tour-bus-monitor"}, {"level", 0.25}},
+    });
+    list.cues.push_back(std::move(sends));
+
     s.lists.push_back(std::move(list));
     s.active_list_id = "tour-list-main";
+
+    CueList spare;
+    spare.id = "tour-list-spare";
+    spare.name = "Second list";
+    spare.cues.push_back(
+        audio_cue("tour-spare-audio", "20", "a cue in the other list", "beep.wav"));
+    s.lists.push_back(std::move(spare));
+
+    ButtonSet set;
+    set.id = "tour-set";
+    set.name = "Tour buttons";
+    set.rows = 4;
+    set.cols = 6;
+    set.pages = 1;
+
+    ButtonSlot owned;
+    owned.page = 0;
+    owned.row = 0;
+    owned.col = 0;
+    owned.key = "q";
+    // A control cue, so the button owns no media: an owned cue's media is never
+    // relativised on save nor resolved on load (core/src/show_io.cpp:490, :517),
+    // so it would keep this machine's absolute path.
+    Cue button_stop = make_cue("tour-button-owned", "19", "Button: stop cue 3",
+                               "control");
+    button_stop.target = "tour-audio-loop";
+    button_stop.params = {{"target_cue", "tour-audio-loop"}, {"action", "stop"}};
+    owned.cue = std::move(button_stop);
+    set.layout.push_back(std::move(owned));
+
+    ButtonSlot ref;
+    ref.page = 0;
+    ref.row = 0;
+    ref.col = 1;
+    ref.key = "w";
+    ref.cue_ref = "tour-control-stop";
+    set.layout.push_back(std::move(ref));
+
+    s.button_sets.push_back(std::move(set));
+    s.active_set_id = "tour-set";
     return s;
 }
 

@@ -1,6 +1,6 @@
 {
   "active_list_id": "tour-list-main",
-  "active_set_id": "",
+  "active_set_id": "tour-set",
   "buses": [
     {
       "balance": 0.0,
@@ -9,9 +9,71 @@
       "name": "Main",
       "routing": {},
       "volume": 1.0
+    },
+    {
+      "balance": 0.0,
+      "id": "tour-bus-fx",
+      "mute": false,
+      "name": "FX",
+      "routing": {},
+      "volume": 0.8
+    },
+    {
+      "balance": -0.5,
+      "id": "tour-bus-monitor",
+      "mute": false,
+      "name": "Monitor",
+      "routing": {
+        "monitoring": "monitor_only",
+        "tracks": 2
+      },
+      "volume": 1.0
     }
   ],
-  "button_sets": [],
+  "button_sets": [
+    {
+      "cols": 6,
+      "id": "tour-set",
+      "layout": [
+        {
+          "col": 0,
+          "cue": {
+            "armed": true,
+            "children": [],
+            "color": 0,
+            "group_mode": "none",
+            "id": "tour-button-owned",
+            "name": "Button: stop cue 3",
+            "next_action": "do_nothing",
+            "notes": "",
+            "number": "19",
+            "params": {
+              "action": "stop",
+              "target_cue": "tour-audio-loop"
+            },
+            "post_wait_ms": 0,
+            "pre_wait_ms": 0,
+            "retrigger": "restart",
+            "target": "tour-audio-loop",
+            "type": "control"
+          },
+          "key": "q",
+          "page": 0,
+          "row": 0
+        },
+        {
+          "col": 1,
+          "cue_ref": "tour-control-stop",
+          "key": "w",
+          "page": 0,
+          "row": 0
+        }
+      ],
+      "name": "Tour buttons",
+      "pages": 1,
+      "rows": 4
+    }
+  ],
   "feedback": [],
   "format_version": 3,
   "http_destinations": [],
@@ -729,10 +791,80 @@
           "retrigger": "restart",
           "target": "tour-audio-loop",
           "type": "control"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-sends",
+          "name": "GO: to Main at unity, FX at -6 dB, Monitor at -12 dB",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "18",
+          "params": {
+            "loop": false,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              },
+              {
+                "bus": "tour-bus-fx",
+                "level": 0.5
+              },
+              {
+                "bus": "tour-bus-monitor",
+                "level": 0.25
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "media/loop.wav",
+          "type": "audio"
         }
       ],
       "id": "tour-list-main",
       "name": "Tour"
+    },
+    {
+      "cues": [
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-spare-audio",
+          "name": "a cue in the other list",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "20",
+          "params": {
+            "loop": false,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "media/beep.wav",
+          "type": "audio"
+        }
+      ],
+      "id": "tour-list-spare",
+      "name": "Second list"
     }
   ],
   "midi_destinations": [],

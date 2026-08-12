@@ -165,3 +165,55 @@ TEST_CASE("the tour covers groups control cues and per-cue policies") {
     REQUIRE(has_colour);
     REQUIRE(has_choke);
 }
+
+TEST_CASE("the tour covers buses sends buttons and a second list") {
+    auto res = load_show(shows_dir() / "01-tour.spectra");
+    REQUIRE(res.ok);
+
+    // Three buses, and the monitor one carries routing or it does nothing
+    // (host/src/bus_manager.cpp:50-55).
+    REQUIRE(res.show.buses.size() == 3);
+    const Bus* monitor = nullptr;
+    for (const Bus& b : res.show.buses)
+        if (b.name == "Monitor") monitor = &b;
+    REQUIRE(monitor != nullptr);
+    REQUIRE(monitor->routing.contains("monitoring"));
+
+    // Every send names a bus that exists.
+    bool multi_send = false;
+    res.show.for_each_cue([&](const Cue& c) {
+        auto it = c.params.find("sends");
+        if (it == c.params.end() || !it->is_array()) return;
+        if (it->size() > 1) multi_send = true;
+        for (const auto& snd : *it) {
+            const std::string bus = snd.value("bus", std::string());
+            REQUIRE(res.show.find_bus(bus) != nullptr);
+        }
+    });
+    REQUIRE(multi_send);
+
+    REQUIRE(res.show.lists.size() == 2);
+    REQUIRE_FALSE(res.show.active_list_id.empty());
+
+    REQUIRE(res.show.button_sets.size() == 1);
+    const ButtonSet& set = res.show.button_sets[0];
+    REQUIRE(res.show.active_set_id == set.id);
+    REQUIRE(set.layout.size() == 2);
+
+    const ButtonSlot* owned = nullptr;
+    const ButtonSlot* ref = nullptr;
+    for (const ButtonSlot& slot : set.layout) {
+        if (slot.cue.has_value()) owned = &slot;
+        if (!slot.cue_ref.empty()) ref = &slot;
+    }
+    REQUIRE(owned != nullptr);
+    REQUIRE(ref != nullptr);
+    REQUIRE_FALSE(owned->key.empty());
+    REQUIRE_FALSE(ref->key.empty());
+    // The owned cue carries no media on purpose: save_show and load_show walk
+    // show.lists only, so an owned media path would stay absolute and would
+    // not resolve on another machine.
+    REQUIRE(owned->cue->type == "control");
+    REQUIRE_FALSE(owned->cue->target.empty());
+    REQUIRE(res.show.find_cue(ref->cue_ref) != nullptr);
+}
