@@ -55,6 +55,21 @@ Cue audio_cue(std::string id, const std::string& number, std::string name,
     return c;
 }
 
+FadeSpec fade(long long ms, Curve::Shape shape) {
+    FadeSpec f;
+    f.duration = Ms{ms};
+    f.curve.shape = shape;
+    return f;
+}
+
+// An automation point is [milliseconds, value] — an array, and absolute time,
+// not a normalised position (host/src/audio_params.cpp:70-72). An object here
+// is skipped without a word, leaving a lane that exists in the file and does
+// nothing.
+nlohmann::json point(long long ms, double v) {
+    return nlohmann::json::array({ms, v});
+}
+
 Show build_tour() {
     Show s;
     s.name = "Spectra tour";
@@ -65,6 +80,62 @@ Show build_tour() {
     list.name = "Tour";
     list.cues.push_back(
         audio_cue("tour-audio-plain", "1", "GO: plain audio, no fades", "beep.wav"));
+
+    Cue fades = audio_cue("tour-audio-fade", "2",
+                          "GO: waits 0.5 s, fades in over 2 s, fades out over 1 s",
+                          "loop.wav");
+    fades.fade_in = fade(2000, Curve::Shape::s_curve);
+    fades.fade_out = fade(1000, Curve::Shape::ease_out);
+    fades.pre_wait = Ms{500};
+    list.cues.push_back(std::move(fades));
+
+    Cue loop = audio_cue("tour-audio-loop", "3",
+                         "GO: loops its middle 3 times then plays out. Volume rises "
+                         "and it pans left to right over the first 3 s",
+                         "loop.wav");
+    loop.params["loop"] = true;
+    loop.params["loop_count"] = 3;
+    loop.params["loop_start_ms"] = 500;
+    loop.params["loop_end_ms"] = 2000;
+    loop.params["media_in_ms"] = 100;
+    loop.params["media_out_ms"] = 3000;
+    // volume and pan are the only live automation targets
+    // (host/src/audio_params.cpp:101-107).
+    loop.params["automation"] = nlohmann::json::array({
+        {{"target", "volume"},
+         {"points", nlohmann::json::array({point(0, 0.4), point(3000, 1.0)})}},
+        {{"target", "pan"},
+         {"points", nlohmann::json::array({point(0, -1.0), point(3000, 1.0)})}},
+    });
+    list.cues.push_back(std::move(loop));
+
+    Cue vid = make_cue("tour-video-geom", "4",
+                       "GO: video at half size off-centre with its bottom edge "
+                       "pulled in. Follows straight on to cue 5",
+                       "video");
+    vid.target = media("clip.mp4");
+    vid.params = {
+        {"volume", 1.0}, {"loop", false}, {"play_count", 1}, {"rate", 1.0},
+        {"sends", nlohmann::json::array({{{"bus", kMainBusId}, {"level", 1.0}}})},
+        {"x", 120}, {"y", 80}, {"scale", 0.5}, {"rotation", 0.0},
+        {"opacity", 0.9}, {"anchor", "center"}, {"fill", "fit"},
+        // Corner-pin: bottom edge pulled in, so the warp is obvious on screen.
+        {"corners", nlohmann::json::array({
+            nlohmann::json::array({0.0, 0.0}), nlohmann::json::array({1.0, 0.0}),
+            nlohmann::json::array({0.85, 1.0}), nlohmann::json::array({0.15, 1.0})})},
+    };
+    vid.next_action = NextAction::trigger_after_end;
+    list.cues.push_back(std::move(vid));
+
+    Cue img = make_cue("tour-image-hold", "5",
+                       "follows cue 4 by itself: still image held for 5 s", "image");
+    img.target = media("still.png");
+    img.duration_override = Ms{5000};
+    img.post_wait = Ms{500};
+    img.params = {{"scale", 0.5}, {"opacity", 1.0},
+                  {"anchor", "center"}, {"fill", "fit"}};
+    list.cues.push_back(std::move(img));
+
     s.lists.push_back(std::move(list));
     s.active_list_id = "tour-list-main";
     return s;

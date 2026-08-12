@@ -45,6 +45,185 @@
           "retrigger": "restart",
           "target": "media/beep.wav",
           "type": "audio"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "fade_in": {
+            "curve": {
+              "points": [],
+              "shape": "s_curve"
+            },
+            "duration_ms": 2000
+          },
+          "fade_out": {
+            "curve": {
+              "points": [],
+              "shape": "ease_out"
+            },
+            "duration_ms": 1000
+          },
+          "group_mode": "none",
+          "id": "tour-audio-fade",
+          "name": "GO: waits 0.5 s, fades in over 2 s, fades out over 1 s",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "2",
+          "params": {
+            "loop": false,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 500,
+          "retrigger": "restart",
+          "target": "media/loop.wav",
+          "type": "audio"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-audio-loop",
+          "name": "GO: loops its middle 3 times then plays out. Volume rises and it pans left to right over the first 3 s",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "3",
+          "params": {
+            "automation": [
+              {
+                "points": [
+                  [
+                    0,
+                    0.4
+                  ],
+                  [
+                    3000,
+                    1.0
+                  ]
+                ],
+                "target": "volume"
+              },
+              {
+                "points": [
+                  [
+                    0,
+                    -1.0
+                  ],
+                  [
+                    3000,
+                    1.0
+                  ]
+                ],
+                "target": "pan"
+              }
+            ],
+            "loop": true,
+            "loop_count": 3,
+            "loop_end_ms": 2000,
+            "loop_start_ms": 500,
+            "media_in_ms": 100,
+            "media_out_ms": 3000,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "media/loop.wav",
+          "type": "audio"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-video-geom",
+          "name": "GO: video at half size off-centre with its bottom edge pulled in. Follows straight on to cue 5",
+          "next_action": "trigger_after_end",
+          "notes": "",
+          "number": "4",
+          "params": {
+            "anchor": "center",
+            "corners": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                1.0,
+                0.0
+              ],
+              [
+                0.85,
+                1.0
+              ],
+              [
+                0.15,
+                1.0
+              ]
+            ],
+            "fill": "fit",
+            "loop": false,
+            "opacity": 0.9,
+            "play_count": 1,
+            "rate": 1.0,
+            "rotation": 0.0,
+            "scale": 0.5,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0,
+            "x": 120,
+            "y": 80
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "media/clip.mp4",
+          "type": "video"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "duration_ms": 5000,
+          "group_mode": "none",
+          "id": "tour-image-hold",
+          "name": "follows cue 4 by itself: still image held for 5 s",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "5",
+          "params": {
+            "anchor": "center",
+            "fill": "fit",
+            "opacity": 1.0,
+            "scale": 0.5
+          },
+          "post_wait_ms": 500,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "media/still.png",
+          "type": "image"
         }
       ],
       "id": "tour-list-main",
