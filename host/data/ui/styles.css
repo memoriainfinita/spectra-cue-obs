@@ -556,3 +556,9 @@ button svg { display: block; }
     var(--broken) 56%, transparent 56%); }
 .color-custom { width: 26px; height: 20px; padding: 0; background: none;
   border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
+
+/* Mixed marker: --dim is the variable the inspector already uses for secondary
+   text, so this adds no hex outside the variable system. */
+.insp-fields input.mixed::placeholder { color: var(--dim); }
+.mixed-tag { color: var(--dim); margin-left: 6px; }
+.insp-type-mixed { color: var(--dim); margin: 6px 0; }

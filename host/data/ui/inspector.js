@@ -70,12 +70,20 @@ function commitNumber(cue, number) {
 
 // Uncontrolled input that survives repaints while typing but remounts when
 // the store value changes underneath (undo, external edit).
-function Field({ id, value, onCommit, type = "text", extra }) {
+function Field({ id, value, onCommit, type = "text", extra, mixed }) {
   const ex = extra || {};   // a null extra (descriptor with no constraints) must not throw
-  return html`<input key=${id + ":" + String(value)} type=${type}
-    defaultValue=${value == null ? "" : value}
+  return html`<input key=${id + ":" + (mixed ? "~" : String(value))} type=${type}
+    class=${mixed ? "mixed" : null}
+    placeholder=${mixed ? (S.insp_mixed || "—") : null}
+    title=${mixed ? S.insp_mixed_title : null}
+    defaultValue=${mixed || value == null ? "" : value}
     min=${ex.min} max=${ex.max} step="any"
-    onBlur=${(e) => onCommit(e.target.value)}
+    onBlur=${(e) => {
+      // An untouched mixed field must write nothing: blurring it would
+      // otherwise clear the value on every cue in the set.
+      if (mixed && e.target.value === "") return;
+      onCommit(e.target.value);
+    }}
     onKeyDown=${(e) => { if (e.key === "Enter") e.target.blur(); }} />`;
 }
 
@@ -86,9 +94,17 @@ function num(v, fallback) {
 
 // Time entry: shows "1:23.5" / "5.25s", accepts those plus plain ms (timefmt).
 // onCommit receives ms or null (empty/invalid input).
-function TimeField({ id, valueMs, onCommit }) {
-  return html`<${Field} id=${id} value=${formatMs(valueMs)}
+function TimeField({ id, valueMs, onCommit, mixed }) {
+  return html`<${Field} id=${id} value=${formatMs(valueMs)} mixed=${mixed}
     onCommit=${(v) => onCommit(parseTime(v))} />`;
+}
+
+// A field whose label carries the mixed marker rather than its value: the
+// structure editors (sends, osc args, headers, midi messages) edit a shape, not
+// a value, and editing any row replaces the whole shape on every cue.
+function MixedTag({ on }) {
+  return on ? html`<span class="mixed-tag"
+    title=${S.insp_mixed_title}>${S.insp_mixed || "—"}</span>` : null;
 }
 
 // Module scope on purpose: a component defined inside a render function gets a
@@ -128,62 +144,76 @@ function ColorField({ cue, colorIds }) {
   </div>`;
 }
 
-function IdentityFields({ cue, colorIds }) {
+function IdentityFields({ cue, cues, colorIds }) {
+  // Number and name stay on the anchor (a number is unique per show), so they
+  // never read mixed: they are showing one cue on purpose.
+  const notes = commonOf(cues, (c) => c.notes);
   return html`<div class="insp-fields">
     <label>${S.f_number}<${Field} id=${cue.id + ":number"} value=${cue.number}
       onCommit=${(v) => commitNumber(cue, v)} /></label>
     <label>${S.f_name}<${Field} id=${cue.id + ":name"} value=${cue.name}
       onCommit=${(v) => send([cue.id], { patch: { name: v } })} /></label>
-    <label>${S.f_notes}<${Field} id=${cue.id + ":notes"} value=${cue.notes}
+    <label>${S.f_notes}<${Field} id=${cue.id + ":notes"}
+      value=${isMixed(notes) ? null : notes} mixed=${isMixed(notes)}
       onCommit=${(v) => commit(cue, { notes: v })} /></label>
     <label>${S.f_color}<${ColorField} cue=${cue} colorIds=${colorIds} /></label>
   </div>`;
 }
 
-function TimingFields({ cue }) {
-  const showFades = (!cue.group_mode || cue.group_mode === "none") && cue.type !== "control";
+function TimingFields({ cue, cues }) {
+  // Every cue in the set has to admit fades, not just the anchor: a set holding
+  // a group or a control cue would otherwise be offered fields that do not
+  // apply to all of them, and the shared commit would write them anyway.
+  const showFades = cues.every(
+    (c) => (!c.group_mode || c.group_mode === "none") && c.type !== "control");
+  const pre = commonOf(cues, (c) => c.pre_wait_ms);
+  const dur = commonOf(cues, (c) => c.duration_ms);
+  const post = commonOf(cues, (c) => c.post_wait_ms);
+  const fin = commonOf(cues, (c) => c.fade_in);
+  const fout = commonOf(cues, (c) => c.fade_out);
   return html`<div class="insp-fields">
     <label>${S.f_prewait}<${TimeField} id=${cue.id + ":pre"}
-      valueMs=${cue.pre_wait_ms}
+      valueMs=${isMixed(pre) ? null : pre} mixed=${isMixed(pre)}
       onCommit=${(ms) => commit(cue, { pre_wait_ms: ms == null ? 0 : ms })} /></label>
     <label>${S.f_duration}<${TimeField} id=${cue.id + ":dur"}
-      valueMs=${cue.duration_ms}
+      valueMs=${isMixed(dur) ? null : dur} mixed=${isMixed(dur)}
       onCommit=${(ms) => ms == null ? commit(cue, {}, ["duration_ms"])
                                     : commit(cue, { duration_ms: ms })} /></label>
     <label>${S.f_postwait}<${TimeField} id=${cue.id + ":post"}
-      valueMs=${cue.post_wait_ms}
+      valueMs=${isMixed(post) ? null : post} mixed=${isMixed(post)}
       onCommit=${(ms) => commit(cue, { post_wait_ms: ms == null ? 0 : ms })} /></label>
     ${showFades ? html`
       <label>${S.f_fade_in}<${TimeField} id=${cue.id + ":fin"}
-        valueMs=${cue.fade_in ? cue.fade_in.duration_ms : null}
+        valueMs=${isMixed(fin) ? null : (fin ? fin.duration_ms : null)} mixed=${isMixed(fin)}
         onCommit=${(ms) => (ms != null && ms > 0)
           ? commit(cue, { fade_in: { duration_ms: ms,
               ...(cue.fade_in?.curve ? { curve: cue.fade_in.curve } : {}) } })
           : commit(cue, {}, ["fade_in"])} /></label>
-      ${cue.fade_in && cue.fade_in.duration_ms > 0 ? html`
+      ${!isMixed(fin) && fin && fin.duration_ms > 0 ? html`
         <label>${S.f_fade_in_curve}<${Dropdown} id=${cue.id + ":fincurve"}
-          value=${cue.fade_in.curve?.shape || "linear"} options=${curveOptions()}
+          value=${fin.curve?.shape || "linear"} options=${curveOptions()}
           onChange=${(shape) => commit(cue, {
-            fade_in: { duration_ms: cue.fade_in.duration_ms, curve: shape } })} /></label>` : null}
+            fade_in: { duration_ms: fin.duration_ms, curve: shape } })} /></label>` : null}
       <label>${S.f_fade_out}<${TimeField} id=${cue.id + ":fout"}
-        valueMs=${cue.fade_out ? cue.fade_out.duration_ms : null}
+        valueMs=${isMixed(fout) ? null : (fout ? fout.duration_ms : null)} mixed=${isMixed(fout)}
         onCommit=${(ms) => (ms != null && ms > 0)
           ? commit(cue, { fade_out: { duration_ms: ms,
               ...(cue.fade_out?.curve ? { curve: cue.fade_out.curve } : {}) } })
           : commit(cue, {}, ["fade_out"])} /></label>
-      ${cue.fade_out && cue.fade_out.duration_ms > 0 ? html`
+      ${!isMixed(fout) && fout && fout.duration_ms > 0 ? html`
         <label>${S.f_fade_out_curve}<${Dropdown} id=${cue.id + ":foutcurve"}
-          value=${cue.fade_out.curve?.shape || "linear"} options=${curveOptions()}
+          value=${fout.curve?.shape || "linear"} options=${curveOptions()}
           onChange=${(shape) => commit(cue, {
-            fade_out: { duration_ms: cue.fade_out.duration_ms, curve: shape } })} /></label>` : null}` : null}
+            fade_out: { duration_ms: fout.duration_ms, curve: shape } })} /></label>` : null}` : null}
   </div>`;
 }
 
 // Choke group: an integer in the model, a pick list here. "New group" offers the
 // first free number so creating one never means typing a number that might
 // already be taken.
-function ChokeField({ cue, st }) {
+function ChokeField({ cue, cues, st }) {
   const current = cue.choke_group || 0;
+  const mixed = isMixed(commonOf(cues, (c) => c.choke_group || 0));
   const label = (o) => {
     if (o.kind === "none") return S.choke_none || "None";
     if (o.kind === "new") return (S.choke_new || "New group") + " (" + o.value + ")";
@@ -192,36 +222,49 @@ function ChokeField({ cue, st }) {
   const options = chokeOptions(st.show, current)
     .map((o) => ({ value: String(o.value), label: label(o) }));
   return html`<label>${S.f_choke_group}<${Dropdown} id=${cue.id + ":choke"}
-    value=${String(current)} options=${options}
+    value=${mixed ? undefined : String(current)} placeholder=${S.insp_mixed}
+    options=${options}
     onChange=${(v) => commit(cue, { choke_group: parseInt(v, 10) || 0 })} /></label>`;
 }
 
-function BehaviorFields({ cue, st }) {
+function BehaviorFields({ cue, cues, st }) {
+  const next = commonOf(cues, (c) => c.next_action);
+  const rt = commonOf(cues, (c) => c.retrigger || "restart");
+  const armed = commonOf(cues, (c) => c.armed !== false);
+  const gm = commonOf(cues, (c) => c.group_mode);
+  const plr = commonOf(cues, (c) => c.playlist_repeat === true);
+  const pls = commonOf(cues, (c) => c.playlist_shuffle === true);
   return html`<div class="insp-fields">
     <label>${S.f_next}<${Dropdown} id=${cue.id + ":next"}
-      value=${cue.next_action}
+      value=${isMixed(next) ? undefined : next} placeholder=${S.insp_mixed}
       options=${["do_nothing", "trigger_after_postwait", "trigger_after_end"].map((v) =>
         ({ value: v, label: S["na_" + v] || v.replaceAll("_", " ") }))}
       onChange=${(v) => commit(cue, { next_action: v })} /></label>
     <label>${S.f_retrigger}<${Dropdown} id=${cue.id + ":retrigger"}
-      value=${cue.retrigger || "restart"}
+      value=${isMixed(rt) ? undefined : rt} placeholder=${S.insp_mixed}
       options=${["restart", "new_instance", "ignore"].map((v) =>
         ({ value: v, label: S["rt_" + v] || v }))}
       onChange=${(v) => commit(cue, { retrigger: v })} /></label>
-    <label>${S.f_armed}<input type="checkbox" checked=${cue.armed !== false}
+    ${/* indeterminate is a DOM property with no attribute, so it goes through a
+          ref rather than trusting preact to assign it */ ""}
+    <label>${S.f_armed}<input type="checkbox" checked=${armed === true}
+      ref=${(el) => { if (el) el.indeterminate = isMixed(armed); }}
       onChange=${(e) => commit(cue, { armed: e.target.checked })} /></label>
-    <${ChokeField} cue=${cue} st=${st} />
+    <${ChokeField} cue=${cue} cues=${cues} st=${st} />
     ${cue.group_mode && cue.group_mode !== "none" ? html`<label>${S.f_group_mode}
-      <${Dropdown} id=${cue.id + ":groupmode"} value=${cue.group_mode}
+      <${Dropdown} id=${cue.id + ":groupmode"}
+        value=${isMixed(gm) ? undefined : cue.group_mode} placeholder=${S.insp_mixed}
         options=${["timeline", "start_first_enter", "start_first_exit", "playlist"].map((v) =>
           ({ value: v, label: S["gm_" + v] || v.replaceAll("_", " ") }))}
         onChange=${(v) => commit(cue, { group_mode: v })} /></label>` : null}
     ${cue.group_mode === "playlist" ? html`
       <label>${S.f_playlist_repeat}<input type="checkbox" class="pl-repeat"
-        checked=${cue.playlist_repeat === true}
+        checked=${plr === true}
+        ref=${(el) => { if (el) el.indeterminate = isMixed(plr); }}
         onChange=${(e) => commit(cue, { playlist_repeat: e.target.checked })} /></label>
       <label>${S.f_playlist_shuffle}<input type="checkbox" class="pl-shuffle"
-        checked=${cue.playlist_shuffle === true}
+        checked=${pls === true}
+        ref=${(el) => { if (el) el.indeterminate = isMixed(pls); }}
         onChange=${(e) => commit(cue, { playlist_shuffle: e.target.checked })} /></label>` : null}
   </div>`;
 }
@@ -250,10 +293,12 @@ function propVisible(cue, prop) {
   });
 }
 
-function TypeField({ cue, prop, buses, st, store }) {
+function TypeField({ cue, cues, prop, buses, st, store }) {
   // Conventions: kind "file" on key "file" and kind "cue" both edit cue.target.
   const isTarget = prop.key === "file" || prop.kind === "cue";
-  const value = isTarget ? cue.target : (cue.params || {})[prop.key];
+  const common = isTarget ? commonOf(cues, (c) => c.target) : commonParam(cues, prop.key);
+  const mixed = isMixed(common);
+  const value = mixed ? undefined : common;
   const set = (v) => isTarget ? commit(cue, { target: v })
                               : commitParams(cue, { [prop.key]: v });
   switch (prop.kind) {
@@ -266,44 +311,52 @@ function TypeField({ cue, prop, buses, st, store }) {
       };
       if (prop.key.endsWith("_ms"))   // millisecond params get time entry (timefmt)
         return html`<label>${prop.label}<${TimeField} id=${cue.id + ":" + prop.key}
-          valueMs=${value} onCommit=${(ms) => set(clamp(ms == null ? 0 : ms))} /></label>`;
+          valueMs=${mixed ? null : value} mixed=${mixed}
+          onCommit=${(ms) => set(clamp(ms == null ? 0 : ms))} /></label>`;
       return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key} type="number"
-        value=${value} extra=${prop.extra} onCommit=${(v) => set(clamp(num(v, value)))} /></label>`;
+        value=${mixed ? null : value} mixed=${mixed} extra=${prop.extra}
+        onCommit=${(v) => set(clamp(num(v, mixed ? 0 : value)))} /></label>`;
     }
     case "fader": {
       // Cubic fader + dB readout, matching the bus panel. Tops out at unity
       // (0 dB): the slider cannot over-amplify. Commits linear volume on release;
       // the dB label tracks the drag imperatively (no per-frame edit_cue).
-      const v = value == null ? 1 : value;
-      return html`<label>${prop.label}
+      // A slider cannot be blank, so a mixed set shows the anchor's position
+      // and says mixed in the dB readout. Moving it commits to every cue.
+      const anchorV = (cue.params || {})[prop.key];
+      const v = mixed ? (anchorV == null ? 1 : anchorV) : (value == null ? 1 : value);
+      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
         <span class="fader-field">
           <input type="range" min="0" max="1" step="0.005" value=${volToPos(v)}
             onInput=${(e) => { const s = e.target.nextElementSibling;
               if (s) s.textContent = toDb(posToVol(parseFloat(e.target.value))); }}
             onChange=${(e) => set(posToVol(parseFloat(e.target.value)))} />
-          <span class="fader-db">${toDb(v)}</span>
+          <span class="fader-db">${mixed ? (S.insp_mixed || "—") : toDb(v)}</span>
         </span></label>`;
     }
     case "bool":
-      return html`<label>${prop.label}<input type="checkbox" checked=${!!value}
+      return html`<label>${prop.label}<input type="checkbox" checked=${value === true}
+        ref=${(el) => { if (el) el.indeterminate = mixed; }}
         onChange=${(e) => set(e.target.checked)} /></label>`;
     case "string":
       return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key}
-        value=${value} onCommit=${set} /></label>`;
+        value=${mixed ? null : value} mixed=${mixed} onCommit=${set} /></label>`;
     case "enum": {
       // Labels stay raw: these values come from the cue type's C++ descriptor,
       // not from a closed catalogue the client could translate. An unset param
       // falls back to the first value, which is what the native <select> showed.
       const values = prop.extra?.values || [];
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
-        value=${value || values[0] || ""}
+        value=${mixed ? undefined : (value || values[0] || "")}
+        placeholder=${mixed ? S.insp_mixed : null}
         options=${values.map((v) => ({ value: v, label: v }))}
         onChange=${set} /></label>`;
     }
     case "file":
-      return html`<label>${prop.label}
+      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
         <span class="file-field">
-          <${Field} id=${cue.id + ":" + prop.key} value=${value} onCommit=${set} />
+          <${Field} id=${cue.id + ":" + prop.key} value=${mixed ? null : value}
+            mixed=${mixed} onCommit=${set} />
           <button onClick=${async () => {
             if (!isTarget) {                       // non-target file field: plain pick
               const r = await postCmd("pick_file", { filters: prop.extra?.filters || "" });
@@ -329,18 +382,21 @@ function TypeField({ cue, prop, buses, st, store }) {
     case "duration":
       // Edits the cue's duration override (same value as Duration in Basics),
       // surfaced in the type section (e.g. control's fade/ramp time).
+      const dur = commonOf(cues, (c) => c.duration_ms);
       return html`<label>${prop.label}<${TimeField} id=${cue.id + ":" + prop.key}
-        valueMs=${cue.duration_ms != null ? cue.duration_ms : null}
+        valueMs=${isMixed(dur) ? null : (dur != null ? dur : null)} mixed=${isMixed(dur)}
         onCommit=${(ms) => ms == null ? commit(cue, {}, ["duration_ms"])
                                       : commit(cue, { duration_ms: ms })} /></label>`;
     case "cue":
       // Custom dropdown, never a native <select> (CEF corrupts its commit).
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
-        value=${value || ""} placeholder=${S.pick_cue}
+        value=${mixed ? undefined : (value || "")}
+        placeholder=${mixed ? S.insp_mixed : S.pick_cue}
         options=${cueOptions(st.show, cue.id)} onChange=${set} /></label>`;
     case "bus":
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
-        value=${value || "main"}
+        value=${mixed ? undefined : (value || "main")}
+        placeholder=${mixed ? S.insp_mixed : null}
         options=${buses.map((b) => ({ value: b.id, label: b.name }))}
         onChange=${set} /></label>`;
     case "sends": {
@@ -349,12 +405,12 @@ function TypeField({ cue, prop, buses, st, store }) {
       const sends = Array.isArray(value) ? value : [];
       const used = new Set(sends.map((s) => s.bus));
       const free = buses.find((b) => !used.has(b.id));
-      const commitSends = (next) => set(next);
+      const commitSends = (next) => set(next);   // the whole array, every cue
       const addRow = () => free && commitSends([...sends, { bus: free.id, level: 1.0 }]);
       const rmRow = (i) => commitSends(sends.filter((_, k) => k !== i));
       const setBus = (i, id) => commitSends(sends.map((s, k) => (k === i ? { ...s, bus: id } : s)));
       const setLvl = (i, v) => commitSends(sends.map((s, k) => (k === i ? { ...s, level: v } : s)));
-      return html`<label>${prop.label}
+      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
         <div class="sends">
           ${sends.map((s, i) => html`
             <div class="send-row">
@@ -390,19 +446,21 @@ function TypeField({ cue, prop, buses, st, store }) {
         ? [{ value: value, label: (value || "") + " " + (S.obs_missing || "(missing)") }, ...opts]
         : opts;
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
-        value=${value || ""} placeholder=${S.obs_pick || "—"}
+        value=${mixed ? undefined : (value || "")}
+        placeholder=${mixed ? S.insp_mixed : (S.obs_pick || "—")}
         options=${shown} onChange=${set} /></label>`;
     }
     case "osc_destination": {
       const dests = (st.show && st.show.osc_destinations) || [];
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":dest"}
-        value=${value || ""} placeholder=${S.osc_pick_dest || "Destination"}
+        value=${mixed ? undefined : (value || "")}
+        placeholder=${mixed ? S.insp_mixed : (S.osc_pick_dest || "Destination")}
         options=${dests.map((d) => ({ value: d.id, label: d.name || d.host }))}
         onChange=${set} /></label>`;
     }
     case "osc_args": {
-      const args = parseArgs(value);
-      return html`<label>${prop.label}
+      const args = parseArgs(mixed ? (cue.params || {})[prop.key] : value);
+      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
         <div class="osc-args">
           ${args.map((a, i) => html`
             <div class="osc-arg-row">
@@ -430,13 +488,14 @@ function TypeField({ cue, prop, buses, st, store }) {
     case "http_destination": {
       const dests = (st.show && st.show.http_destinations) || [];
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":httpdest"}
-        value=${value || ""} placeholder=${S.http_pick_dest || "Destination"}
+        value=${mixed ? undefined : (value || "")}
+        placeholder=${mixed ? S.insp_mixed : (S.http_pick_dest || "Destination")}
         options=${dests.map((d) => ({ value: d.id, label: d.name || d.base_url }))}
         onChange=${set} /></label>`;
     }
     case "http_headers": {
-      const headers = parseHeaders(value);
-      return html`<label>${prop.label}
+      const headers = parseHeaders(mixed ? (cue.params || {})[prop.key] : value);
+      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
         <div class="http-headers">
           ${headers.map((hd, i) => html`
             <div class="http-header-row">
@@ -454,19 +513,21 @@ function TypeField({ cue, prop, buses, st, store }) {
       </label>`;
     }
     case "text":
-      return html`<label>${prop.label}<textarea class="http-body" rows="4"
-        value=${value || ""}
-        onChange=${(e) => set(e.target.value)}></textarea></label>`;
+      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
+        <textarea class="http-body" rows="4"
+          value=${mixed ? ((cue.params || {})[prop.key] || "") : (value || "")}
+          onChange=${(e) => set(e.target.value)}></textarea></label>`;
     case "midi_destination": {
       const dests = (st.show && st.show.midi_destinations) || [];
       return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":mdest"}
-        value=${value || ""} placeholder=${S.midi_pick_dest || "Destination"}
+        value=${mixed ? undefined : (value || "")}
+        placeholder=${mixed ? S.insp_mixed : (S.midi_pick_dest || "Destination")}
         options=${dests.map((d) => ({ value: d.id, label: d.name || d.port_name }))}
         onChange=${set} /></label>`;
     }
     case "midi_messages": {
-      const msgs = parseMessages(value);
-      return html`<label>${prop.label}
+      const msgs = parseMessages(mixed ? (cue.params || {})[prop.key] : value);
+      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
         <div class="midi-messages">
           ${msgs.map((m, i) => html`
             <div class="midi-msg-row">
@@ -500,13 +561,15 @@ function TypeField({ cue, prop, buses, st, store }) {
 // duration_ms (same idiom as the Basics Duration field). Rendered only for types
 // whose descriptor carries media_in_ms (audio/video). Empty when the duration is
 // indefinite (loop) and there is no override; non-numeric input commits nothing.
-function MediaOutField({ cue, st }) {
+function MediaOutField({ cue, cues, st }) {
+  const durCommon = commonOf(cues, (c) => c.duration_ms);
   const mediaIn = (cue.params && cue.params.media_in_ms) || 0;
   const rate = (cue.params && cue.params.rate) || 1;
   const durTl = cue.duration_ms != null ? cue.duration_ms : st.naturalDurations[cue.id];
   const out = durTl != null ? Math.round(mediaIn + durTl * rate) : null;
   return html`<label>${S.f_media_out}<${TimeField} id=${cue.id + ":media_out"}
-    valueMs=${out} onCommit=${(ms) => {
+    valueMs=${isMixed(durCommon) ? null : out} mixed=${isMixed(durCommon)}
+    onCommit=${(ms) => {
       if (ms == null) return;
       const dur = Math.max(100, Math.round((ms - mediaIn) / rate));
       commit(cue, { duration_ms: dur });
