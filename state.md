@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-12 (sesión 94)
+last_updated: 2026-08-12 (sesión 95)
 ---
 
 # plugin spectra v0 — State
@@ -417,18 +417,21 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
-- [ ] **Smoke en vivo de la fase 4 (portapapeles) — PENDIENTE desde s94**. Comprobar: copiar y pegar
-  una cue y un bloque; que lo pegado se numere sin repetir; duplicar con Ctrl+D sin tocar el
-  portapapeles; copiar un grupo y que vengan los hijos; cortar una cue sonando (pregunta, y cancelar
-  deja el portapapeles cargado); **pegar en otra obra** con un bus del mismo nombre y otro id, que es
-  lo único que prueba el emparejamiento por nombre; y **si `navigator.clipboard` existe en el panel de
-  LAN**, que la sonda no puede responder porque `127.0.0.1` es origen confiable por definición
-- [ ] **Smoke en vivo de la fase 3 de multi-selección — PENDIENTE desde s94**, lo único que le falta a
-  la fase. El dll y el panel están desplegados y de la misma tanda. Comprobar con **dos paneles**:
-  editar un campo con N cues marcadas y ver el cambio en el otro panel; que el undo sea **uno solo**
-  (lo que la sonda no puede medir, porque el `undo` de `dev_server` está enlatado); un campo mixto que
-  no escribe hasta tocarlo; que editar un parámetro de tipo en bloque **no** pisa el archivo de cada
-  cue; y el inspector con un Action Button seleccionado, que es donde estaba el bug preexistente
+- [ ] **Smoke en vivo de la fase 4 (portapapeles) — EN CURSO desde s95, parcial**. Hechos en s95:
+  copiar, pegar y duplicar una cue, verificados por el usuario tras los arreglos `37c2646`/`2084833`;
+  y `navigator.clipboard` **no existe** en el panel de LAN, medido (ver History s95). Quedan:
+  pegar un **bloque** y que se numere sin repetir; copiar un **grupo** y que vengan los hijos
+  renumerados desde el número nuevo del padre; **cortar una cue sonando** (pregunta, y cancelar deja
+  el portapapeles cargado); y **pegar en otra obra** con un bus del mismo nombre y otro id, lo único
+  que prueba el emparejamiento por nombre. Fixtures listos en el scratchpad de s95
+  (`clip-smoke-A.spectra` con bus FX `bus-fx-a`, `clip-smoke-B.spectra` con FX de otro id)
+- [ ] **Smoke en vivo de la fase 3 de multi-selección — EN CURSO desde s95, parcial**. Hechos en s95 y
+  OK: editar un campo con N cues marcadas con el cambio visible en el otro panel; el undo **único**
+  (lo que la sonda no puede medir, porque el `undo` de `dev_server` está enlatado); y el inspector con
+  un Action Button seleccionado, que es donde estaba el bug preexistente. Quedan: un **campo mixto**
+  que no escribe hasta tocarlo, y que editar un **parámetro de tipo** en bloque **no** pise el archivo
+  de cada cue — los dos exigen una selección **homogénea**, que es donde s95 se equivocó de guion (con
+  tipos mixtos no hay sección de tipo, por la decisión 7 del spec)
 - [ ] **Smoke en vivo de `serial` (fase 5b) — PENDIENTE desde s89**, la única cobertura prevista de
   `real_serial_port.cpp`, que hoy está **construido y sin ejecutar ni una vez** (~300 líneas de Win32:
   `CreateFile` overlapped, DCB, `COMMTIMEOUTS`, hilo lector, enumeración por registro + SetupAPI).
@@ -454,6 +457,26 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   smoke commiteado nunca llamó a `__s6Listen`: aquel intento fue manual y midió un instrumento
   (`window.__s6Heard` + un listener del cliente del panel) que no sobrevive a los `Page.navigate` de
   sus comprobaciones 5 y 6. Ver History s91
+- [ ] **`open_show` bloquea el bridge entero con un modal de Qt** (s95). `begin_open_show`
+  (`bridge_server.cpp:434`) abre un `QMessageBox` en el hilo Qt cuando hay un autosave más reciente,
+  y el comando no contesta hasta que alguien pulsa: mientras tanto **ningún** panel recibe respuesta,
+  no solo el que pidió abrir. Si quien pulsa Open está en un panel de LAN, la pregunta sale en un
+  monitor que esa persona no mira, y desde la tablet es un cuelgue sin explicación. **Decisión: no
+  desactivar el autosave** (es lo que salva una función caída, y una casilla para apagarlo es un pie
+  de bala); mover la decisión a quien preguntó — que `open_show` conteste al momento que hay un
+  autosave más reciente, que el panel enseñe su propio diálogo (ya lo hace con `guarded(S.confirm_open,
+  …)` para los cambios sin guardar) y reemita con `from_autosave` explícito. Mientras tanto las sondas
+  apartan el `.autosave` antes de abrir
+- [ ] **`copyUrl` dice "Copied" en el panel de LAN sin copiar nada** (s95). `app.js:131` guarda con
+  `navigator.clipboard` si existe, pero marca `netCopied` siempre; sobre HTTP plano esa API no existe
+  (`isSecureContext:false`, medido), así que el botón de copiar la URL en Settings → Network miente.
+  O copia por otra vía, o no dice que copió
+- [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario). Hoy
+  la decisión 7 del spec deja la sección de tipo **solo con tipos homogéneos**, y el host rechaza un
+  `params_patch` sobre tipos heterogéneos. Pero audio y vídeo comparten `volume`, `rate`, `loop`,
+  `sends` y `media_in_ms`, y "bajar el volumen a estas cinco cues" es operación de cabina normal.
+  Propuesta: ofrecer la intersección por clave **y** por tipo de campo, y levantar el rechazo del host
+  solo para claves presentes en el descriptor de todos los tipos seleccionados. Toca C++ y UI
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -508,6 +531,46 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-12 — Sesión 95: smoke de las fases 3 y 4 arrancado; dos defectos del panel encontrados, arreglados y verificados en vivo con negativo
+
+Commits `37c2646` (numeración) y `2084833` (mensaje de error). Solo panel, sin C++.
+
+- **Pegar y duplicar fallaban siempre con un Action Button en la obra.** `maxCueNumber`
+  (`cue_clone.mjs:42`) recorría solo `show.lists`, mientras `Show::for_each_cue` (`show.cpp:54`)
+  cuenta además las cues *owned* de los botones. El panel acuñaba un número que el bridge ya tenía y
+  `add_cues` lo rechazaba. La referencia correcta estaba al lado: `next_auto_number`
+  (`bridge_commands.cpp:62`) usa `for_each_cue` y su comentario dice "across the WHOLE show".
+  Verificado en el producto con la colisión montada a propósito (lista hasta 4, cue *owned* en 5):
+  sin arreglo `ok:false` en pegar y duplicar, con arreglo `ok:true` acuñando 6 y 7.
+- **El síntoma llegó disfrazado**: `insertClone` (`app.js:381`) contestaba `clip_too_big` —"That is
+  too much to paste at once."— ante **cualquier** `ok:false`, así que un choque de numeración se leía
+  como un problema de tamaño. Ahora reporta el error del bridge. Sin ese arreglo el informe del
+  usuario habría seguido apuntando al sitio equivocado.
+- **La primera verificación pasó sin recrear el fallo**: usé `add_cue` con `location:{button:true}`,
+  que mete la cue en la lista y deja `owned` vacío. La sonda lleva ahora una guarda que se niega a
+  concluir si no hay cue *owned* y si su número no choca con el siguiente. La cue *owned* la crea
+  `set_button` con `action:"create"`.
+- **Una sonda que muta la página tiene que deshacerlo.** La del mensaje de error reescribe el id de
+  cada `add_cues` saliente para forzar un rechazo real, y no recargaba al terminar: el dock se quedó
+  con el sabotaje puesto y las pulsaciones del usuario lo heredaron. Produjo un síntoma falso muy
+  convincente —"en Chrome funciona, en OBS no"— que costó una ronda de diagnóstico. Corregido: recarga
+  y comprueba que `fetch` vuelve a ser nativo.
+- **`open_show` bloquea el bridge entero.** `begin_open_show` (`bridge_server.cpp:434`) abre un
+  `QMessageBox` modal en el hilo Qt cuando hay un autosave más reciente, y el comando no contesta
+  hasta que alguien lo pulsa: la sonda se cuelga en vez de fallar. Las sondas apartan ahora el
+  `.autosave` antes de abrir. Ver TODO.
+- **Fases 3 y 4, lo comprobado por el usuario**: edición en bloque con dos paneles, undo único e
+  inspector con un Action Button seleccionado, OK. Los dos campos que "no aparecían" (volume, speed)
+  eran una selección de tipos mixtos, que la **decisión 7 del spec** deja fuera a propósito
+  (`desc.properties` es por tipo) y que el host además rechaza. Fallo de mi guion de smoke, no del
+  producto. Medido: 2 y 3 cues de audio muestran Volume y Speed; audio+vídeo y audio+grupo quitan la
+  sección de tipo entera.
+- **`navigator.clipboard` no existe en el panel de LAN** (`isSecureContext:false` sobre HTTP plano),
+  medido contra `192.168.1.34:4470`. El portapapeles de cues no lo usa —vive en `uiState.clipboard`—
+  así que copiar y pegar funcionan igual por LAN. Cierra el punto que la sonda de s94 no podía
+  responder.
+- **Baselines**: UI **277 tests en 32 archivos** (medido; s94 anotó 275/33). Core y host sin tocar.
 
 ### 2026-08-12 — Sesión 94 (cont.): FASE 4 (portapapeles) EJECUTADA (7 tasks, 7 commits), sonda 25/25 con 15 de 25 en negativo. MULTI-SELECCIÓN COMPLETA salvo smokes
 
