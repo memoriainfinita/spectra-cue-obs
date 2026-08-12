@@ -178,8 +178,7 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         sock->disconnectFromHost();
         return;
     case Route::api_events: {
-        sock->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
-                    "Cache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n");
+        sock->write(QByteArray::fromStdString(sse_open_preamble()));
         sock->flush();
         buffers_.erase(sock);   // stream socket: no further requests parsed on it
         std::string cid;

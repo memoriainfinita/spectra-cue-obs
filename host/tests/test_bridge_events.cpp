@@ -6,6 +6,27 @@
 using namespace spectra;
 using namespace spectra::host;
 
+TEST_CASE("the SSE preamble sends a body byte before any event exists") {
+    const std::string p = sse_open_preamble();
+
+    // Asserting the exact bytes and not "a comment is somewhere in there":
+    // what matters is that the body is non-empty the moment the stream opens.
+    REQUIRE(p.find("Content-Type: text/event-stream\r\n") != std::string::npos);
+    REQUIRE(p.find("Cache-Control: no-cache\r\n") != std::string::npos);
+
+    const auto end_of_headers = p.find("\r\n\r\n");
+    REQUIRE(end_of_headers != std::string::npos);
+    const std::string body = p.substr(end_of_headers + 4);
+    REQUIRE_FALSE(body.empty());
+
+    // A comment line: inert for every conforming client, and it is the byte that
+    // makes Firefox and Safari fire EventSource 'open'. The panel asks for its
+    // first snapshot from onOpen, so without it those browsers show no show at
+    // all until some unrelated event happens to arrive.
+    REQUIRE(body.rfind(':', 0) == 0);
+    REQUIRE(body.substr(body.size() - 2) == "\n\n");
+}
+
 TEST_CASE("sse_frame carries id and the full event as json") {
     Event e;
     e.type = EventType::playhead_moved;

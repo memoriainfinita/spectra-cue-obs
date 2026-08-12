@@ -9,6 +9,12 @@ std::string dump_for_wire(const nlohmann::json& j) {
     return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
+std::string sse_open_preamble() {
+    return "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+           "Cache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n"
+           ": ok\n\n";
+}
+
 std::string sse_frame_json(const std::string& data, std::uint64_t id) {
     return "id: " + std::to_string(id) + "\ndata: " + data + "\n\n";
 }

@@ -18,6 +18,15 @@ namespace spectra::host {
 // actually binary has to say so in its own shape.
 std::string dump_for_wire(const nlohmann::json& j);
 
+// Everything written the moment an SSE stream opens: the headers and one comment
+// line. The comment is not decoration. Firefox and Safari do not fire
+// EventSource 'open' until the response body starts producing bytes, and the
+// panel asks for its first snapshot from onOpen, so a stream that stays silent
+// until the first real event leaves those browsers with no show on screen —
+// reloading does not help, because every load behaves the same. Chrome fires on
+// the headers alone, which is why this went unnoticed.
+std::string sse_open_preamble();
+
 // The SSE envelope, given an already serialized payload. The core's Event is
 // not the only thing that travels this stream: the plugin system pushes frames
 // the core neither produces nor understands, and widening spectra::Event to
