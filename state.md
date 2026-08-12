@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-11 (sesión 93)
+last_updated: 2026-08-12 (sesión 94)
 ---
 
 # plugin spectra v0 — State
@@ -384,8 +384,11 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   9 commits (`a607823`…`eab496b`); **2 selección en el panel HECHA s92-s93** — plan
   `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, 10 tasks, 10 commits
   (`4612017`…`a7030c6`), sonda 21/21 con 20 de 21 cayendo en negativo y smoke en vivo del usuario OK
-  con dos paneles (ver History s93); **3 inspector multi-cue** y **4 portapapeles**, sin plan escrito
-  (just-in-time, como el slice de UX)
+  con dos paneles (ver History s93); **3 inspector multi-cue HECHA s94** — plan
+  `docs/superpowers/plans/2026-08-12-spectra-multiselect-phase3.md` (gap-hunt de 8 huecos antes de
+  ejecutar), 9 tasks, 9 commits (`979e713`…`d499f8c`), sonda 23/23 con 15 de 23 cayendo en negativo y
+  **predicción del negativo acertada aserción por aserción**; **smoke en vivo PENDIENTE** (ver TODO);
+  **4 portapapeles**, sin plan escrito (just-in-time, como el slice de UX)
 - [ ] **Settings → Network lista todas las IPv4 de la máquina, sin decir cuál sirve** (visto en el
   smoke de s93). `usable_ipv4` (`lan_addresses.cpp:7`) devuelve toda IPv4 no-loopback, up y fuera de
   169.254/16, y `make_lan_urls` hace una URL de cada una; `NetworkSection` (`settings.js:28`) las
@@ -411,6 +414,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [x] **Migrar los selects nativos a `dropdown.js` — HECHO s81** (TODO abierto desde s33). Fueron **9**,
   no los 5 que inventarió el spec: los 4 de `feedback.js` no estaban en la auditoría de s78. Cero
   `<select>` en toda la UI, verificado por grep y por la sonda
+- [ ] **Smoke en vivo de la fase 3 de multi-selección — PENDIENTE desde s94**, lo único que le falta a
+  la fase. El dll y el panel están desplegados y de la misma tanda. Comprobar con **dos paneles**:
+  editar un campo con N cues marcadas y ver el cambio en el otro panel; que el undo sea **uno solo**
+  (lo que la sonda no puede medir, porque el `undo` de `dev_server` está enlatado); un campo mixto que
+  no escribe hasta tocarlo; que editar un parámetro de tipo en bloque **no** pisa el archivo de cada
+  cue; y el inspector con un Action Button seleccionado, que es donde estaba el bug preexistente
 - [ ] **Smoke en vivo de `serial` (fase 5b) — PENDIENTE desde s89**, la única cobertura prevista de
   `real_serial_port.cpp`, que hoy está **construido y sin ejecutar ni una vez** (~300 líneas de Win32:
   `CreateFile` overlapped, DCB, `COMMTIMEOUTS`, hilo lector, enumeración por registro + SetupAPI).
@@ -490,6 +499,60 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-12 — Sesión 94: FASE 3 de multi-selección (inspector multi-cue) EJECUTADA (9 tasks, 9 commits), sonda 23/23 con 15 de 23 en negativo, y un bug preexistente de la fase 2 encontrado y arreglado
+
+Plan `docs/superpowers/plans/2026-08-12-spectra-multiselect-phase3.md`, commits `979e713`…`d499f8c`.
+
+- **El spec pedía algo que el backend no podía expresar, y se vio antes de escribir código.** El spec
+  lista "buses y crosspoints" como editables en bloque, pero `sends` vive dentro de `params`, y
+  `edit_cues` sólo sabía sustituir `params` **entero**: tocar un crosspoint en cinco cues de vídeo les
+  habría copiado el `file` y el `media_in_ms` del ancla. Decisión del usuario tras exponerlo:
+  `params_patch` / `params_unset`, fusión por clave dentro de `params` — lo que `commitParam` ya hacía
+  en singular. Sin eso, la sección de tipo entera se quedaba fuera del multi-edit, que es donde está
+  el multi-edit cotidiano.
+- **Gap-hunt del plan antes de ejecutar: 8 huecos, cinco de ellos capaces de costar una sesión.**
+  (a) El conjunto se buscaba sólo en la lista activa, y la cue *owned* de un Action Button no está en
+  ninguna lista: el inspector se habría pintado **entero en blanco** con un botón seleccionado.
+  (b) `ColorField` recibía `selectedIds` sin condicionar — **bug preexistente de la fase 2**.
+  (c) `EditCuesCommand::label()` daba `"Edit 1 cues"`, y ese texto es el `title` del botón Undo.
+  (d) `showFades` se decidía con el ancla, así que un conjunto con un grupo o una cue `control` habría
+  ofrecido fades que no les tocan. (e) El negcheck retrocedía sólo `host/data/ui`, **repitiendo el
+  defecto de s89**: `dev_server.py` es el sustituto offline del producto y llevaba la mitad de la
+  Task 1. (f) Tres comprobaciones habrían pasado midiendo nada, porque las tres cues de audio del
+  fixture comparten `target`, `volume` y `armed`. (g) `edit_cues` es todo o nada y `commit` ignoraba
+  la respuesta: fallo total y silencioso. (h) El límite de que un campo mixto no se puede vaciar en
+  bloque no estaba escrito.
+- **El bug preexistente se reprodujo antes de arreglarlo** (`979e713`): con el inspector mostrando
+  `9 · Blip` —la cue *owned* del botón— el swatch posteaba `cue_ids: ['c1']`, la cue de la lista.
+  Arreglado y verificado en las dos mitades: con botón va la del botón, sin botón van las de la lista.
+  Viene de s92 y está en `master` desde `a7030c6`.
+- **`file` no es un param.** La propiedad de descriptor con clave `file` edita `cue.target`, no
+  `params.file` (`inspector.js`, `isTarget`). La sonda lo dice en su cabecera: la clave por cue que
+  vigila es `media_in_ms` y la compartida que edita es `rate`.
+- **El undo se dejó fuera de la sonda a propósito**: el `undo` de `dev_server` está **enlatado**
+  (contesta una etiqueta y no toca el snapshot), así que una comprobación allí mediría el fixture y no
+  el producto — la trampa de s86. La afirmación "una edición plural = un undo" la tiene el test de
+  host `edit_cues applies the same patch to every cue`. En su lugar la sonda afirma que una cue
+  **fuera** de la selección queda intacta.
+- **Una comprobación mía pasaba en vacío y la cacé prediciendo el negativo, no ejecutándolo**: la 13
+  buscaba una sección titulada `audio`, y con el código viejo el ancla de un conjunto mixto es la cue
+  de vídeo, así que la sección existía con otro nombre y la comprobación pasaba. Ahora afirma la lista
+  entera de secciones y cae con `['Identity', 'video', 'Timing', 'Behavior']`.
+- **La predicción del negativo se acertó aserción por aserción**: caen 15 de 23 y sobreviven las 8
+  predichas (las dos guardas del fixture, la cabecera de una cue, el valor compartido, la cue fuera
+  del conjunto, el `media_in_ms` que sólo significa algo junto a su pareja, y las dos del número).
+- **La sonda de la fase 2 falló una vez y pasó las siguientes** en el realce del playhead. No se dio
+  por ruido: se comprobó que ningún clic —cue suelta, grupo, multi— lanza excepción en la página y que
+  el fondo medido es el valor exacto. Era reloj.
+- **Documentación**: el manual **no documentaba la selección múltiple en absoluto** (la fase 2 la
+  entregó sin documentar), así que documentar el multi-edit sin su prerrequisito habría sido
+  incoherente; entran las dos. `control-api.md` **no tenía ninguno** de los comandos plurales, que son
+  de la fase 1: entran los cuatro más `color_cue` con `cue_ids`.
+- **Baselines**: host **2304 assertions en 501 test cases** (era 2290/497); core **951/256** (era
+  949/255); UI **260 tests en 32 archivos** (era 248/31).
+- **Desplegado dll + panel de la misma tanda**, con la fecha del dll comprobada contra el build (la
+  lección de s93). Lo que sustituyó está en `.archive/deploy-backups/2026-08-12-multiselect-phase3/`.
 
 ### 2026-08-11 — Sesión 93: fase 2 de multi-selección terminada (tasks 4-10, 7 commits), con tres correcciones al plan y un defecto de CSS que solo destapó el smoke
 
