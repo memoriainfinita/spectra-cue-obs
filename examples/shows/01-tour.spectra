@@ -224,6 +224,511 @@
           "retrigger": "restart",
           "target": "media/still.png",
           "type": "image"
+        },
+        {
+          "armed": true,
+          "children": [
+            {
+              "armed": true,
+              "children": [],
+              "color": 0,
+              "group_mode": "none",
+              "id": "tour-group-timeline-a",
+              "name": "starts now",
+              "next_action": "do_nothing",
+              "notes": "",
+              "number": "6.1",
+              "params": {
+                "loop": false,
+                "play_count": 1,
+                "rate": 1.0,
+                "sends": [
+                  {
+                    "bus": "main",
+                    "level": 1.0
+                  }
+                ],
+                "volume": 1.0
+              },
+              "post_wait_ms": 0,
+              "pre_wait_ms": 0,
+              "retrigger": "restart",
+              "target": "media/beep.wav",
+              "type": "audio"
+            },
+            {
+              "armed": true,
+              "children": [],
+              "color": 0,
+              "group_mode": "none",
+              "id": "tour-group-timeline-b",
+              "name": "starts 1 s in",
+              "next_action": "do_nothing",
+              "notes": "",
+              "number": "6.2",
+              "params": {
+                "loop": false,
+                "play_count": 1,
+                "rate": 1.0,
+                "sends": [
+                  {
+                    "bus": "main",
+                    "level": 1.0
+                  }
+                ],
+                "volume": 1.0
+              },
+              "post_wait_ms": 0,
+              "pre_wait_ms": 1000,
+              "retrigger": "restart",
+              "target": "media/beep.wav",
+              "type": "audio"
+            }
+          ],
+          "color": 0,
+          "group_mode": "timeline",
+          "id": "tour-group-timeline",
+          "name": "GO: timeline group, its two children on their own offsets",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "6",
+          "params": {},
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "",
+          "type": "group"
+        },
+        {
+          "armed": true,
+          "children": [
+            {
+              "armed": true,
+              "children": [],
+              "color": 0,
+              "group_mode": "none",
+              "id": "tour-group-enter-a",
+              "name": "short",
+              "next_action": "do_nothing",
+              "notes": "",
+              "number": "7.1",
+              "params": {
+                "loop": false,
+                "play_count": 1,
+                "rate": 1.0,
+                "sends": [
+                  {
+                    "bus": "main",
+                    "level": 1.0
+                  }
+                ],
+                "volume": 1.0
+              },
+              "post_wait_ms": 0,
+              "pre_wait_ms": 0,
+              "retrigger": "restart",
+              "target": "media/beep.wav",
+              "type": "audio"
+            },
+            {
+              "armed": true,
+              "children": [],
+              "color": 0,
+              "group_mode": "none",
+              "id": "tour-group-enter-b",
+              "name": "long",
+              "next_action": "do_nothing",
+              "notes": "",
+              "number": "7.2",
+              "params": {
+                "loop": false,
+                "play_count": 1,
+                "rate": 1.0,
+                "sends": [
+                  {
+                    "bus": "main",
+                    "level": 1.0
+                  }
+                ],
+                "volume": 1.0
+              },
+              "post_wait_ms": 0,
+              "pre_wait_ms": 0,
+              "retrigger": "restart",
+              "target": "media/loop.wav",
+              "type": "audio"
+            }
+          ],
+          "color": 0,
+          "group_mode": "start_first_enter",
+          "id": "tour-group-enter",
+          "name": "GO: group ends when the FIRST child ends",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "7",
+          "params": {},
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "",
+          "type": "group"
+        },
+        {
+          "armed": true,
+          "children": [
+            {
+              "armed": true,
+              "children": [],
+              "color": 0,
+              "group_mode": "none",
+              "id": "tour-group-exit-a",
+              "name": "short",
+              "next_action": "do_nothing",
+              "notes": "",
+              "number": "8.1",
+              "params": {
+                "loop": false,
+                "play_count": 1,
+                "rate": 1.0,
+                "sends": [
+                  {
+                    "bus": "main",
+                    "level": 1.0
+                  }
+                ],
+                "volume": 1.0
+              },
+              "post_wait_ms": 0,
+              "pre_wait_ms": 0,
+              "retrigger": "restart",
+              "target": "media/beep.wav",
+              "type": "audio"
+            },
+            {
+              "armed": true,
+              "children": [],
+              "color": 0,
+              "group_mode": "none",
+              "id": "tour-group-exit-b",
+              "name": "long",
+              "next_action": "do_nothing",
+              "notes": "",
+              "number": "8.2",
+              "params": {
+                "loop": false,
+                "play_count": 1,
+                "rate": 1.0,
+                "sends": [
+                  {
+                    "bus": "main",
+                    "level": 1.0
+                  }
+                ],
+                "volume": 1.0
+              },
+              "post_wait_ms": 0,
+              "pre_wait_ms": 0,
+              "retrigger": "restart",
+              "target": "media/loop.wav",
+              "type": "audio"
+            }
+          ],
+          "color": 0,
+          "group_mode": "start_first_exit",
+          "id": "tour-group-exit",
+          "name": "GO: group ends when the LAST child ends",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "8",
+          "params": {},
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "",
+          "type": "group"
+        },
+        {
+          "armed": true,
+          "children": [
+            {
+              "armed": true,
+              "children": [],
+              "color": 0,
+              "group_mode": "none",
+              "id": "tour-group-playlist-a",
+              "name": "one",
+              "next_action": "do_nothing",
+              "notes": "",
+              "number": "9.1",
+              "params": {
+                "loop": false,
+                "play_count": 1,
+                "rate": 1.0,
+                "sends": [
+                  {
+                    "bus": "main",
+                    "level": 1.0
+                  }
+                ],
+                "volume": 1.0
+              },
+              "post_wait_ms": 0,
+              "pre_wait_ms": 0,
+              "retrigger": "restart",
+              "target": "media/beep.wav",
+              "type": "audio"
+            },
+            {
+              "armed": true,
+              "children": [],
+              "color": 0,
+              "group_mode": "none",
+              "id": "tour-group-playlist-b",
+              "name": "two",
+              "next_action": "do_nothing",
+              "notes": "",
+              "number": "9.2",
+              "params": {
+                "loop": false,
+                "play_count": 1,
+                "rate": 1.0,
+                "sends": [
+                  {
+                    "bus": "main",
+                    "level": 1.0
+                  }
+                ],
+                "volume": 1.0
+              },
+              "post_wait_ms": 0,
+              "pre_wait_ms": 0,
+              "retrigger": "restart",
+              "target": "media/loop.wav",
+              "type": "audio"
+            }
+          ],
+          "color": 0,
+          "group_mode": "playlist",
+          "id": "tour-group-playlist",
+          "name": "GO: playlist, shuffled and repeating. GO again to stop",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "9",
+          "params": {},
+          "playlist_repeat": true,
+          "playlist_shuffle": true,
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "",
+          "type": "group"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "choke_group": 1,
+          "color": 14701370,
+          "group_mode": "none",
+          "id": "tour-choke-a",
+          "name": "GO: choke group 1. Now fire 11 and hear this cut",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "10",
+          "params": {
+            "loop": false,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "media/loop.wav",
+          "type": "audio"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "choke_group": 1,
+          "color": 14701370,
+          "group_mode": "none",
+          "id": "tour-choke-b",
+          "name": "GO: same choke group, cuts cue 10",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "11",
+          "params": {
+            "loop": false,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "media/beep.wav",
+          "type": "audio"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-retrigger-new",
+          "name": "GO twice: stacks a second voice (new_instance)",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "12",
+          "params": {
+            "loop": false,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "new_instance",
+          "target": "media/beep.wav",
+          "type": "audio"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-retrigger-ignore",
+          "name": "GO twice: the second press does nothing (ignore)",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "13",
+          "params": {
+            "loop": false,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "ignore",
+          "target": "media/loop.wav",
+          "type": "audio"
+        },
+        {
+          "armed": false,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-disarmed",
+          "name": "GO: nothing happens, this cue is disarmed",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "14",
+          "params": {
+            "loop": false,
+            "play_count": 1,
+            "rate": 1.0,
+            "sends": [
+              {
+                "bus": "main",
+                "level": 1.0
+              }
+            ],
+            "volume": 1.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "media/beep.wav",
+          "type": "audio"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "duration_ms": 3000,
+          "group_mode": "none",
+          "id": "tour-control-fade",
+          "name": "GO: fades cue 3 to silence over 3 s then stops it",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "15",
+          "params": {
+            "action": "fade",
+            "curve": "ease_out",
+            "param": "volume",
+            "stop_target": true,
+            "target_cue": "tour-audio-loop",
+            "to": 0.0
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "tour-audio-loop",
+          "type": "control"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-control-stop",
+          "name": "GO: stops cue 3",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "16",
+          "params": {
+            "action": "stop",
+            "target_cue": "tour-audio-loop"
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "tour-audio-loop",
+          "type": "control"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "tour-control-devamp",
+          "name": "GO: cue 3 leaves its loop and plays out",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "17",
+          "params": {
+            "action": "devamp",
+            "target_cue": "tour-audio-loop"
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "tour-audio-loop",
+          "type": "control"
         }
       ],
       "id": "tour-list-main",

@@ -136,6 +136,115 @@ Show build_tour() {
                   {"anchor", "center"}, {"fill", "fit"}};
     list.cues.push_back(std::move(img));
 
+    auto group = [&](const std::string& id, const std::string& number,
+                     const std::string& name, GroupMode mode) {
+        Cue g = make_cue(id, number, name, "group");
+        g.group_mode = mode;   // a typed enum: an invented mode cannot compile
+        return g;
+    };
+
+    Cue timeline = group("tour-group-timeline", "6",
+                         "GO: timeline group, its two children on their own offsets",
+                         GroupMode::timeline);
+    timeline.children.push_back(
+        audio_cue("tour-group-timeline-a", "6.1", "starts now", "beep.wav"));
+    Cue late = audio_cue("tour-group-timeline-b", "6.2", "starts 1 s in", "beep.wav");
+    late.pre_wait = Ms{1000};
+    timeline.children.push_back(std::move(late));
+    list.cues.push_back(std::move(timeline));
+
+    Cue first_enter = group("tour-group-enter", "7",
+                            "GO: group ends when the FIRST child ends",
+                            GroupMode::start_first_enter);
+    first_enter.children.push_back(
+        audio_cue("tour-group-enter-a", "7.1", "short", "beep.wav"));
+    first_enter.children.push_back(
+        audio_cue("tour-group-enter-b", "7.2", "long", "loop.wav"));
+    list.cues.push_back(std::move(first_enter));
+
+    Cue first_exit = group("tour-group-exit", "8",
+                           "GO: group ends when the LAST child ends",
+                           GroupMode::start_first_exit);
+    first_exit.children.push_back(
+        audio_cue("tour-group-exit-a", "8.1", "short", "beep.wav"));
+    first_exit.children.push_back(
+        audio_cue("tour-group-exit-b", "8.2", "long", "loop.wav"));
+    list.cues.push_back(std::move(first_exit));
+
+    Cue playlist = group("tour-group-playlist", "9",
+                         "GO: playlist, shuffled and repeating. GO again to stop",
+                         GroupMode::playlist);
+    playlist.playlist_repeat = true;
+    playlist.playlist_shuffle = true;
+    playlist.children.push_back(
+        audio_cue("tour-group-playlist-a", "9.1", "one", "beep.wav"));
+    playlist.children.push_back(
+        audio_cue("tour-group-playlist-b", "9.2", "two", "loop.wav"));
+    list.cues.push_back(std::move(playlist));
+
+    // Choke: two cues in group 1, so firing the second cuts the first.
+    Cue choke_a = audio_cue("tour-choke-a", "10",
+                            "GO: choke group 1. Now fire 11 and hear this cut",
+                            "loop.wav");
+    choke_a.choke_group = 1;
+    choke_a.color = 0xE0533A;
+    list.cues.push_back(std::move(choke_a));
+
+    Cue choke_b = audio_cue("tour-choke-b", "11",
+                            "GO: same choke group, cuts cue 10", "beep.wav");
+    choke_b.choke_group = 1;
+    choke_b.color = 0xE0533A;
+    list.cues.push_back(std::move(choke_b));
+
+    Cue stacked = audio_cue("tour-retrigger-new", "12",
+                            "GO twice: stacks a second voice (new_instance)",
+                            "beep.wav");
+    stacked.retrigger = RetriggerPolicy::new_instance;
+    list.cues.push_back(std::move(stacked));
+
+    Cue once = audio_cue("tour-retrigger-ignore", "13",
+                         "GO twice: the second press does nothing (ignore)",
+                         "loop.wav");
+    once.retrigger = RetriggerPolicy::ignore;
+    list.cues.push_back(std::move(once));
+
+    Cue disarmed = audio_cue("tour-disarmed", "14",
+                             "GO: nothing happens, this cue is disarmed",
+                             "beep.wav");
+    disarmed.armed = false;
+    list.cues.push_back(std::move(disarmed));
+
+    auto control = [&](const std::string& id, const std::string& number,
+                       const std::string& name, const std::string& target,
+                       const std::string& action, nlohmann::json extra) {
+        Cue c = make_cue(id, number, name, "control");
+        c.target = target;           // a cue id, not a number (engine.cpp:1042)
+        c.params = {{"target_cue", target}, {"action", action}};
+        for (auto& [k, v] : extra.items()) c.params[k] = v;
+        return c;
+    };
+
+    // The fade length is the cue's own duration, NOT a "fade_time" param:
+    // begin_control reads cue.duration_override (core/src/engine.cpp:431), and
+    // the inspector's "Fade time" field edits that same value. Writing
+    // fade_time into params would leave the fade at 0 ms — an instant jump,
+    // while this cue's name promises three seconds.
+    // stop_target has to be explicit too: the engine defaults it to false
+    // (engine.cpp:435), even though default_params() offers true to new cues.
+    Cue fade_cue = control("tour-control-fade", "15",
+                           "GO: fades cue 3 to silence over 3 s then stops it",
+                           "tour-audio-loop", "fade",
+                           {{"to", 0.0}, {"param", "volume"},
+                            {"curve", "ease_out"}, {"stop_target", true}});
+    fade_cue.duration_override = Ms{3000};
+    list.cues.push_back(std::move(fade_cue));
+
+    list.cues.push_back(control("tour-control-stop", "16", "GO: stops cue 3",
+                                "tour-audio-loop", "stop", nlohmann::json::object()));
+    list.cues.push_back(control("tour-control-devamp", "17",
+                                "GO: cue 3 leaves its loop and plays out",
+                                "tour-audio-loop", "devamp", nlohmann::json::object()));
+
     s.lists.push_back(std::move(list));
     s.active_list_id = "tour-list-main";
     return s;

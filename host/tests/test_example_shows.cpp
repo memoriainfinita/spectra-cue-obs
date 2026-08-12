@@ -113,3 +113,55 @@ TEST_CASE("the tour covers playback timing fades loop and automation") {
         if (c.type == "audio" || c.type == "video" || c.type == "image")
             REQUIRE(std::filesystem::exists(c.target));
 }
+
+TEST_CASE("the tour covers groups control cues and per-cue policies") {
+    auto res = load_show(shows_dir() / "01-tour.spectra");
+    REQUIRE(res.ok);
+    const auto& cues = res.show.lists[0].cues;
+
+    std::set<int> modes;
+    bool playlist_flags = false;
+    for (const Cue& c : cues) {
+        if (c.group_mode == GroupMode::none) continue;
+        modes.insert(static_cast<int>(c.group_mode));
+        REQUIRE_FALSE(c.children.empty());
+        if (c.playlist_repeat && c.playlist_shuffle) playlist_flags = true;
+    }
+    REQUIRE(modes.size() == 4);       // all four group modes appear
+    REQUIRE(playlist_flags);
+
+    // Every control cue points at a cue that exists in this show. This is the
+    // check that catches a mistyped id; the engine uses the same rule
+    // (core/src/engine.cpp:1042).
+    int control_cues = 0;
+    for (const Cue& c : cues) {
+        if (c.type != "control") continue;
+        ++control_cues;
+        REQUIRE(res.show.find_cue(c.target) != nullptr);
+    }
+    REQUIRE(control_cues >= 2);
+
+    // The fade length lives in duration_override, not in a param: begin_control
+    // reads cue.duration_override (core/src/engine.cpp:431). A fade cue without
+    // it snaps instead of fading, while its name promises seconds.
+    const Cue* fade_cue = find_by_id(cues, "tour-control-fade");
+    REQUIRE(fade_cue != nullptr);
+    REQUIRE(fade_cue->duration_override.has_value());
+    REQUIRE(fade_cue->duration_override->count() == 3000);
+    REQUIRE(fade_cue->params.value("stop_target", false));   // engine default is false
+
+    bool has_new_instance = false, has_ignore = false, has_disarmed = false;
+    bool has_colour = false, has_choke = false;
+    for (const Cue& c : cues) {
+        if (c.retrigger == RetriggerPolicy::new_instance) has_new_instance = true;
+        if (c.retrigger == RetriggerPolicy::ignore) has_ignore = true;
+        if (!c.armed) has_disarmed = true;
+        if (c.color != 0) has_colour = true;
+        if (c.choke_group > 0) has_choke = true;
+    }
+    REQUIRE(has_new_instance);
+    REQUIRE(has_ignore);
+    REQUIRE(has_disarmed);
+    REQUIRE(has_colour);
+    REQUIRE(has_choke);
+}
