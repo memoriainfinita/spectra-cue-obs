@@ -111,11 +111,20 @@ add_executable(spectra-host-tests
     tests/test_obs_capability.cpp
     tests/test_midi_capability.cpp
     tests/test_http_capability.cpp
+    tests/test_example_shows.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
 target_include_directories(spectra-host-tests PRIVATE include tests)
 target_compile_definitions(spectra-host-tests PRIVATE
-    SPECTRA_HOST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    SPECTRA_HOST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    SPECTRA_EXAMPLE_SHOWS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../examples/shows")
+
+# Generator for the committed example shows (examples/shows). Core only: no OBS,
+# no Qt. Run by hand after changing the show content or the file format, then
+# commit its output.
+add_executable(spectra-make-example-shows tools/make_example_shows.cpp)
+target_link_libraries(spectra-make-example-shows PRIVATE spectra-core)
+target_include_directories(spectra-make-example-shows PRIVATE include)
 
 # Plugin target: links libobs + Qt. Built via the obs-plugintemplate flow,
 # not required for the test target above.

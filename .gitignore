@@ -10,3 +10,6 @@ tools/debug/*.log
 # Internal-only: design/process docs and the legacy OBS plugin template (kept local, not published)
 docs/
 poc/
+
+# Opening an example show leaves an autosave next to it (core/src/show_io.cpp:524)
+examples/shows/*.autosave
