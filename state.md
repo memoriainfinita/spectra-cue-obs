@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-12 (sesión 95)
+last_updated: 2026-08-13 (sesión 98)
 ---
 
 # plugin spectra v0 — State
@@ -38,9 +38,8 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
-- Baselines s92: host **2290 assertions en 497 test cases** (era 2250/484 en s91); core **949/255**
-  (era 916/246); UI **243 tests en 30 archivos** (era 220/29; `plugin_api.js` sigue sin ser
-  importable en Node, ver abajo).
+- Baselines s98: host **2507 assertions en 518 test cases**; core **962 en 259**; UI **295 tests en
+  36 archivos** (`plugin_api.js` sigue sin ser importable en Node, ver abajo).
 - **Plugin de referencia (s90)**: `cd examples/shot-log` + `node --test *.test.mjs`, **6 tests en 1
   archivo**. Suite propia, fuera de `host/data/ui`: `main.mjs` recibe `ctx` e importa por URL absoluta,
   así que la lógica testeable vive en un `.mjs` hermano sin imports.
@@ -470,8 +469,14 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   promete su nombre, se arregla la cue y se regenera**: pasó una vez en s95, la 12 prometía apilar
   una segunda voz con un audio de 400 ms y se cambió a `loop.wav`. De las 26 cues, **hoy no se sabe**
   si alguna miente: eso es lo que mide este recorrido
-- [ ] **Auditoría de avisos: toasts, modales y fallos silenciosos** (petición s96; inventario
-  hecho s97). **Medido, y las cifras de s96 eran falsas**: son **10** llamadas a `setNotice`
+- [x] **Auditoría de avisos: toasts, modales y fallos silenciosos — LOS CINCO PUNTOS ARREGLADOS s98**
+  (commits `cdb84b4`, `7491aff`, `f143f9a`, `2715b9e`, `3911303`). Sonda `probe_notices.py` 11/11,
+  con **7 de 11 cayendo en negativo** contra `fcaa086`; las 4 que sobreviven son las previstas (dos
+  de higiene de la propia sonda y los dos casos en que no pasa nada y no hay que decir nada). **El
+  smoke en vivo queda pendiente**, con TODO propio. Detalle en History s98. Petición s96; inventario
+  hecho s97, con cifras que hay que corregir otra vez: **eran 22 `postCmd` mudos en los 6 editores,
+  no 28** — el 28 era el grep en bruto, que cuenta las 6 líneas de `import`. Inventario original:
+  **Medido en s97, y las cifras de s96 eran falsas**: son **10** llamadas a `setNotice`
   (no 17), **3** `setConfirm` (no 5; el 5 contaba la definición y el cierre) y **3** `Modal`
   (correcto). Y **135 `postCmd`: ~30 capturan la respuesta, ~104 la tiran**; ese ~104 es un
   suelo, porque `pick_file` (`inspector.js:362`) captura y calla igual. La familia ya tiene
@@ -493,7 +498,15 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   log que no abre — no hay panel a quien decírselo.
   Clasificación por alcance, que es el criterio acordado: motor/obra → evento para todos los
   paneles; panel → local; pregunta → quien preguntó.
-  **Decisión del usuario (s97): los cinco puntos se arreglan en la sesión siguiente.**
+  **Decisión del usuario (s97): los cinco puntos se arreglan en la sesión siguiente.** Hecho en s98.
+- [ ] **Smoke en vivo de los arreglos de avisos (s98) — PENDIENTE**. Lo que ninguna sonda offline
+  puede afirmar: (1) una cue `obs` que apunta a una escena, un source, un filtro o un hotkey que ya
+  no existe, y una `transition` con Studio Mode apagado — que salga el toast y la línea del Log con
+  el nombre exacto, y que el mismo fallo desde un plugin (capacidad `obs`) salga **sin** marcar
+  ninguna fila; (2) la entrada OSC caída de verdad: ocupar el 9000 con otro programa antes de
+  arrancar OBS y ver el aviso en Settings → Control con el puerto; (3) el Browse deshabilitado en el
+  panel de LAN y vivo en el dock; (4) un rechazo real de un editor de Settings (el de la sonda es
+  `fetch` saboteado, no el bridge)
 - [ ] **13 "booth" en `documentation/`** (s97): `plugin-api.md` (137, 144, 177-179, 287, 325),
   `control-api.md` (39, 45, 57), `manual/03-interface.md:14`, `manual/11-plugins.md:91` y
   `examples/shot-log/README.md:53`. Misma decisión que retiró "cabina" de `state.md`: no se sabe qué
@@ -624,6 +637,49 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-93 (2026-08-01 a 2026-08-11) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-13 — Sesión 98: los cinco defectos de avisos arreglados, sonda 11/11 con 7 en negativo
+
+Commits `cdb84b4` (panel), `7491aff` (obs), `f143f9a` (OSC), `2715b9e` (sonda), `3911303` (docs).
+
+- **El hueco de fondo eran nueve puntos de fallo, no ocho** (`real_obs_backend.cpp`): al reescribirlos
+  apareció uno que el inventario de s97 no contó, porque no llevaba `blog` — `trigger_transition`
+  ignoraba una escena de preview inexistente y transicionaba igual. Sigue transicionando, y ahora lo
+  dice.
+- **El fallo ocurre en el hilo de UI de OBS, cuando la instancia de la cue ya no existe**, y está
+  escrito así en `obs_cue.cpp` desde que se construyó. Por eso los seis setters que pueden fallar
+  llevan ahora el `cue_id`, y el backend reporta por un reporter cableado en `plugin_main` **igual que
+  `RealHttpSender`** (s75). La capacidad `obs` pasa cue id vacío: un plugin no es una cue y su fallo no
+  puede marcar la fila de otro, que es lo que `report_error("")` ya significaba en `feedback.cpp`.
+- **El texto de los mensajes vive en `obs_errors.h`, header-only**, para poder afirmarlo sin libobs.
+  Las comillas del mensaje son deliberadas: una escena llamada `"Cam 2 "` no se distingue de `"Cam 2"`
+  sin ellas, y ese espacio final es exactamente la errata que lleva ahí.
+- **La entrada OSC caída no se podía notificar por evento**: pasa en el arranque, sin ningún panel
+  conectado, y se queda caída toda la sesión. Se pregunta: ruta nueva `GET /api/host_status`,
+  con token y **no** solo-loopback (un panel de LAN también necesita saberlo, y un número de puerto
+  no es un secreto). El panel la pide en cada (re)conexión, no una vez al arrancar: una reconexión
+  puede ser otro OBS.
+- **Los `postCmd` mudos de los 6 editores eran 22, no 28**: el 28 de s97 era el grep en bruto, que
+  contaba las 6 líneas de `import`. Vuelve a pasar lo mismo que ya está escrito en Patterns —
+  contar sitios, no apariciones.
+- **La regla de loopback tenía dos copias a punto de separarse.** El Browse se quedó fuera del arreglo
+  de s96 precisamente porque `IS_LOCAL` estaba declarado suelto en `app.js`; ahora es `is_local.mjs`,
+  con la regla del host anotada al lado.
+- **Una comprobación de la sonda pasó midiendo una página vacía**: la sección de triggers del diálogo
+  se llama **Control** (`settings_nav.mjs`, id `control`), y buscarla por "triggers" no selecciona
+  nada — el `.tg-warning` ausente se leía como "no hay aviso, correcto". Lo destapó el caso contrario,
+  no la revisión. Lleva guarda.
+- **Y un `dev_server` mío, dejado corriendo de una comprobación a mano, ganó el puerto :8765 a los de
+  la sonda**, que entonces avisó de un puerto OSC que nadie había ocupado. Es la carrera de puerto de
+  s81 con otro disfraz: el proceso huérfano, no el encadenado.
+- **La sonda arranca Chrome dos veces** (el estado del host se lee al conectar, así que la respuesta
+  tiene que estar puesta antes de abrir la página): perfil propio, esperar a que el proceso muera de
+  verdad y a que el puerto CDP quede libre. Sin eso, el segundo arranque sale como "no CDP port" y no
+  tiene nada que ver con el producto.
+- **Baselines**: host **2507 assertions en 518 test cases** (era 2460/515); UI **295 tests en 36
+  archivos** (era 286/34); core **962/259** sin tocar.
+- **Desplegado dll + UI**; lo sustituido en `.archive/deploy-backups/2026-08-13-notice-defects/`.
+  **Smoke en vivo PENDIENTE** (ver TODO).
 
 ### 2026-08-13 — Sesión 97: revisión de slop, mantenimiento por archivado, e inventario de avisos
 
