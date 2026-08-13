@@ -470,19 +470,34 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   promete su nombre, se arregla la cue y se regenera**: pasó una vez en s95, la 12 prometía apilar
   una segunda voz con un audio de 400 ms y se cambió a `loop.wav`. De las 26 cues, **hoy no se sabe**
   si alguna miente: eso es lo que mide este recorrido
-- [ ] **Auditoría de avisos: toasts, modales y fallos silenciosos** (petición del usuario, s96). Lo
-  medido hoy: **17** sitios que llaman a `setNotice` (`app.js`, `inspector.js`, `store.js`), **5**
-  `setConfirm` y **3** usos de `Modal`, frente a decenas de `postCmd` cuyo `{ok:false}` no se mira.
-  Los dos defectos de s96 son de esa familia (los tres botones de fichero que se comían un 403 en
-  silencio; y antes, en s95, `insertClone` contestando `clip_too_big` a cualquier error). Qué hacer:
-  (a) inventariar los tres conjuntos y **todo `postCmd` cuyo resultado se descarta**, decidiendo caso
-  por caso si el fallo puede pasar de verdad y qué debería decir; (b) clasificar cada aviso por
-  **alcance**, que es el criterio acordado — *motor/obra* → evento y lo ven todos los paneles (ya pasa
-  con `cue_error`), *panel* → local (copiado, token de esa pestaña, portapapeles de cues), *pregunta*
-  → se queda con quien preguntó; (c) buscar lo que ocurre en el **host** y no llega a ser evento (hoy
-  acaba solo en `obs_log`), que es el hueco de fondo; (d) comprobar que nada del catálogo se evapora:
-  `setNotice` solo espera a ser descartado con severidad `error`, el resto se borra a los 3 s
-  (`store.js:54`), trampa ya vista en s84 y s94
+- [ ] **Auditoría de avisos: toasts, modales y fallos silenciosos** (petición s96; inventario
+  hecho s97). **Medido, y las cifras de s96 eran falsas**: son **10** llamadas a `setNotice`
+  (no 17), **3** `setConfirm` (no 5; el 5 contaba la definición y el cierre) y **3** `Modal`
+  (correcto). Y **135 `postCmd`: ~30 capturan la respuesta, ~104 la tiran**; ese ~104 es un
+  suelo, porque `pick_file` (`inspector.js:362`) captura y calla igual. La familia ya tiene
+  cuatro casos arreglados (s95 `insertClone`; s96 `copyUrl`, token caducado y los tres botones
+  de fichero). Por orden de gravedad:
+  (1) **8 fallos de cue `obs` mueren en el log de OBS** (`real_obs_backend.cpp:729-805`: scene,
+      source y filter missing, studio mode, hotkey). La cue no hace nada y el panel calla. El
+      canal existe: `report_error`→`cue_error`→toast+Log, el de s75 y s91.
+  (2) **Browse del inspector es un botón muerto y mudo en LAN**: `pick_file` es loopback-only
+      (`bridge_routes.cpp:121`) y `inspector.js:362` solo actúa si `r.ok`. Mismo defecto que
+      s96 arregló para Open/Save/Save As; se quedó fuera. `import_media` sí avisa (`:377`).
+  (3) **28 `postCmd` mudos en los 6 editores de Settings**: `buses.js`, `feedback.js`,
+      `http_destinations.js`, `midi_destinations.js`, `osc_destinations.js`, `triggers.js`.
+  (4) **La entrada OSC se desactiva en silencio** si el puerto está ocupado
+      (`real_trigger_input.cpp:24`).
+  (5) **La trampa de los 3 s sigue viva en el arreglo de s96**: `app.js:137` avisa de que no
+      pudo copiar con severidad por defecto, así que se borra sola.
+  Sin salida posible, para constancia: bridge que no arranca, `settings.json` inválido y event
+  log que no abre — no hay panel a quien decírselo.
+  Clasificación por alcance, que es el criterio acordado: motor/obra → evento para todos los
+  paneles; panel → local; pregunta → quien preguntó
+- [ ] **13 "booth" en `documentation/`** (s97): `plugin-api.md` (137, 144, 177-179, 287, 325),
+  `control-api.md` (39, 45, 57), `manual/03-interface.md:14`, `manual/11-plugins.md:91` y
+  `examples/shot-log/README.md:53`. Misma decisión que retiró "cabina" de `state.md`: no se sabe qué
+  tipo de usuarios serán. Sustituir por lo que el código distingue — loopback / la máquina que corre
+  OBS. Es documentación user-facing y tracked, así que importa más que en `state.md`
 - [ ] **Smoke en vivo de los arreglos de s96 — PENDIENTE**. Lo que ninguna sonda offline puede afirmar:
   (1) en el panel de LAN, que **Copy copia de verdad** (el fallback de `execCommand`) y que dice que no
   cuando no puede; (2) que la IP que Network enseña la primera es la de la LAN (`192.168.1.34`) y no la
@@ -608,6 +623,46 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-93 (2026-08-01 a 2026-08-11) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-13 — Sesión 97: revisión de slop, mantenimiento por archivado, e inventario de avisos
+
+Commit `94fbd76`. Sin código: solo documentación y medición.
+
+- **Petición del usuario**: revisar que las sesiones anteriores no hayan añadido afirmaciones sin
+  origen, a partir de un ejemplo suyo — "no sé qué tiene que ver la tablet".
+- **El slop estaba concentrado en una sola familia**, la tablet, cuatro sitios. El peor,
+  `state.md:691` (s95): "muy probablemente afectaba igual a Safari en iPad, **que es el caso de uso
+  real del panel de LAN**" — una especulación y una intención del usuario inventada, colocadas junto
+  a datos reales de la misma medición (`readyState=0`, 57 ms, los cinco endpoints), que es lo que las
+  hacía pasar. Corregido con marca visible, no borrado en silencio. Los otros tres estrechaban a un
+  aparato concreto un hecho medido sobre **cualquier cliente no-loopback**.
+- **Un grep de marcadores de especulación sobre las 1210 líneas devolvió un solo caso.** El slop de
+  este documento no es fraseo blando sino **concretar detalles que nadie aportó**: no deja huella
+  léxica y no se caza con grep, hay que leer.
+- **Dos concreciones sospechosas resultaron ciertas, medidas contra la máquina**: Tailscale existe
+  como interfaz y el `Intel(R) AMT - SOL (COM3)` está presente. La máquina tiene **cuatro** IPv4
+  no-loopback, que es exactamente lo que dice `2602248`. Lo que fallaba era la trazabilidad, no el
+  hecho: s96 no anotó de dónde salía Tailscale.
+- **"Cabina" y "operador" retirados por decisión del usuario**: no se sabe qué tipo de usuarios
+  serán. Sustituidos por lo que el código distingue — loopback, la máquina que corre OBS, quien usa
+  el panel. Quedan **13 "booth" en `documentation/`** (`plugin-api.md`, `control-api.md`,
+  `03-interface.md`, `11-plugins.md:91`, `shot-log/README.md:53`): TODO propio.
+- **El panel es navegador en cualquier dispositivo, y no hay app nativa**: el manual decía "a phone
+  or tablet as a remote". Corregido en las tres páginas y en el README de `shot-log`.
+- **Una máxima inventada retirada** (`:470`): "un tour que miente es peor que no tenerlo" era mía. En
+  su lugar el hecho: la cue 12 sí mintió y se arregló en s95; de las otras 25 no se sabe.
+- **Mantenimiento por concatenación**: s87-s93 a `.archive/state-history-2026-08.md`. **1212 → 843
+  líneas**; el archivo pasa de 617 a 987. Cuatro comprobaciones en verde: la partición reconstruye el
+  original byte a byte, el bloque entra intacto, el cuerpo previo no cambia, la parte conservada es
+  idéntica. **La primera ejecución abortó sola** —la partición no reconstruía, faltaba el separador
+  entre trozos— antes de escribir nada. Ni una línea reescrita.
+- **El objetivo de 300 líneas no se alcanza archivando**, y ahora está medido: History 241, TODO 353,
+  Build 177. Archivando también s94-s96 quedarían ~600.
+- **Inventario de avisos hecho, y las cifras que s96 dejó escritas eran falsas**: 10 `setNotice` y no
+  17, 3 `setConfirm` y no 5. Ver el TODO para el detalle y el orden de ataque. **Hallazgo nuevo**: el
+  Browse del inspector es un botón muerto y mudo en el panel de LAN, el mismo defecto que s96 arregló
+  para Open/Save/Save As. **El hueco de fondo son los 8 fallos de cue `obs`** que mueren en el log de
+  OBS teniendo el canal `cue_error` disponible.
 
 ### 2026-08-13 — Sesión 96: cinco defectos del backlog arreglados, y dos entradas del TODO que eran falsas
 
