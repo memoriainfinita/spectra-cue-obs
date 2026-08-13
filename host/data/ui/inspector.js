@@ -15,8 +15,14 @@ import { chokeOptions } from "/choke_groups.mjs";
 import { PALETTE, hex } from "/cue_color.mjs";
 import { icon } from "/ui_icons.mjs";
 import { isMixed, commonOf, commonParam, homogeneousType, editBody } from "/multi_edit.mjs";
+import { isLocalHost } from "/is_local.mjs";
 
 const html = htm.bind(h);
+
+// Both file pickers open a native dialog on the machine that runs OBS, so the
+// host refuses them off loopback (bridge_routes.cpp: pick_file, import_media).
+// Off loopback the button says why instead of doing nothing.
+const IS_LOCAL = isLocalHost(location.hostname);
 let S = {};
 export function setStrings(s) { S = s; }
 
@@ -357,10 +363,14 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
         <span class="file-field">
           <${Field} id=${cue.id + ":" + prop.key} value=${mixed ? null : value}
             mixed=${mixed} onCommit=${set} />
-          <button onClick=${async () => {
+          <button disabled=${!IS_LOCAL} title=${IS_LOCAL ? "" : S.file_local_only}
+            onClick=${async () => {
             if (!isTarget) {                       // non-target file field: plain pick
               const r = await postCmd("pick_file", { filters: prop.extra?.filters || "" });
               if (r.ok && r.data && r.data.path) set(r.data.path);
+              // Cancelling is an answer, not a failure; anything else was silent.
+              else if (r.error && r.error !== "cancelled")
+                store.setNotice(S.notice_pick_failed, "error");
               return;
             }
             if (!st.showPath) {                    // no folder yet: save first (Save As)

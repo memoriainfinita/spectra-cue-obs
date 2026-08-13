@@ -2,12 +2,17 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { postNoticed } from "/cmd_notice.mjs";
 import { icon } from "/ui_icons.mjs";
 import { Dropdown } from "/dropdown.js";
 
 const html = htm.bind(h);
 let S = {};
 export function setStrings(s) { S = s; }
+
+// Every command in this panel speaks up when the host rejects it.
+const post = (cmd, args, action) => postNoticed(postCmd, cmd, args, action, S);
+
 
 const STATE_KINDS = ["cue", "action_button", "transport"];
 const OUT_TYPES = ["note_on", "cc"];
@@ -17,7 +22,7 @@ export function FeedbackPanel({ st }) {
   const rows = st.show.feedback || [];
   const dests = st.show.midi_destinations || [];
   const edit = (f, patch) =>
-    postCmd("edit_feedback", { feedback: { ...f, ...patch } });
+    post("edit_feedback", { feedback: { ...f, ...patch } }, S.act_edit_feedback);
   const editOut = (f, patch) => edit(f, { output: { ...f.output, ...patch } });
   const editState = (f, patch) => edit(f, { state: { ...f.state, ...patch } });
   const num = (e) => parseInt(e.target.value, 10);
@@ -58,13 +63,13 @@ export function FeedbackPanel({ st }) {
         <input type="number" min="0" max="127" value=${f.output.off_value}
           onChange=${(e) => editOut(f, { off_value: num(e) })} title="off" />
         <button title=${S.remove || "Remove"}
-          onClick=${() => postCmd("remove_feedback", { feedback_id: f.id })}
+          onClick=${() => post("remove_feedback", { feedback_id: f.id }, S.act_remove_feedback)}
           dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
       </div>`)}
-    <button onClick=${() => postCmd("add_feedback", {
+    <button onClick=${() => post("add_feedback", {
       state: { kind: "cue", params: {} },
       output: { destination: dests[0] ? dests[0].id : "", type: "note_on",
-                channel: 1, number: 0, on_value: 127, off_value: 0 } })}>
+                channel: 1, number: 0, on_value: 127, off_value: 0 } }, S.act_add_feedback)}>
       ${S.feedback_add || "Add feedback"}</button>
   </div>`;
 }

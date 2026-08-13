@@ -3,6 +3,8 @@ import { h, render } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts, getPlugins, authCheck } from "/api.js";
 import { classifyDisconnect, STALE_TOKEN } from "/connection.mjs";
+import { isLocalHost } from "/is_local.mjs";
+import { setNoticer as setCmdNoticer } from "/cmd_notice.mjs";
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings,
          setNotifier as setInspectorNotifier } from "/inspector.js";
@@ -57,7 +59,7 @@ const SAFE_MODE = new URLSearchParams(location.search).has("safe");
 // loopback); LAN clients get a read-only list. Declared here rather than beside
 // its other use because createPluginHost below reads it at module evaluation,
 // and a const read before its declaration is a ReferenceError, not undefined.
-const IS_LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
+const IS_LOCAL = isLocalHost(location.hostname);
 const pluginHost = createPluginHost({
   safeMode: SAFE_MODE,
   local: IS_LOCAL,
@@ -133,8 +135,11 @@ async function copyUrl(u) {
   // "Copied" only if something was copied: on the LAN panel there is no
   // navigator.clipboard (plain HTTP is not a secure context), and saying it
   // copied there was a lie the operator only found out about on paste.
+  // "error" severity on purpose: the message tells you to select the address and
+  // copy it by hand, and at the default severity it cleared itself after 3 s,
+  // before anyone could act on it.
   const ok = await copyText(u, { clipboard: navigator.clipboard, doc: document });
-  if (!ok) { store.setNotice(S.copy_failed); return; }
+  if (!ok) { store.setNotice(S.copy_failed, "error"); return; }
   uiState.netCopied = u; draw(store.getState());
   setTimeout(() => { if (uiState.netCopied === u) { uiState.netCopied = null; draw(store.getState()); } }, 1200);
 }
@@ -1263,6 +1268,9 @@ async function boot() {
   // edit_cues is all-or-nothing: a stale id from the other panel would
   // otherwise drop the whole edit without a word.
   setInspectorNotifier((msg, sev) => store.setNotice(msg, sev));
+  // Same reason for the six Settings editors: their commands used to be posted
+  // and forgotten, so a rejection looked like nothing having happened.
+  setCmdNoticer((msg, sev) => store.setNotice(msg, sev));
   setBusStrings(S);
   setOscStrings(S);
   setHttpStrings(S);

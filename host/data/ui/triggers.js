@@ -4,6 +4,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
+import { postNoticed } from "/cmd_notice.mjs";
 import { icon } from "/ui_icons.mjs";
 import { Dropdown } from "/dropdown.js";
 import { formatSource, emptySource } from "/trigger_source.mjs";
@@ -11,6 +12,10 @@ import { formatSource, emptySource } from "/trigger_source.mjs";
 const html = htm.bind(h);
 let S = {};
 export function setStrings(s) { S = s; }
+
+// Every command in this panel speaks up when the host rejects it.
+const post = (cmd, args, action) => postNoticed(postCmd, cmd, args, action, S);
+
 
 const SOURCE_KINDS = ["midi_note", "midi_cc", "midi_pc", "osc"];
 const ACTION_KINDS = ["transport", "cue", "action_button", "command"];
@@ -51,7 +56,8 @@ export function TriggersPanel({ st, learningId, onLearn }) {
   const triggers = st.show.triggers || [];
   const cueOptions = flattenCues(st.show);
 
-  const editTrigger = (t, patch) => postCmd("edit_trigger", { trigger: { ...t, ...patch } });
+  const editTrigger = (t, patch) =>
+    post("edit_trigger", { trigger: { ...t, ...patch } }, S.act_edit_trigger);
   const editSource = (t, patch) => editTrigger(t, { source: { ...t.source, ...patch } });
   const setActionKind = (t, kind) => editTrigger(t, { action: { kind, params: actionDefault(kind) } });
   const setParam = (t, patch) =>
@@ -117,12 +123,12 @@ export function TriggersPanel({ st, learningId, onLearn }) {
         ${actionEditor(t)}
         <span class="tg-summary">${summarizeAction(t.action)}</span>
         <button title=${S.remove || "Remove"}
-          onClick=${() => postCmd("remove_trigger", { trigger_id: t.id })}
+          onClick=${() => post("remove_trigger", { trigger_id: t.id }, S.act_remove_trigger)}
           dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
       </div>`)}
-    <button onClick=${() => postCmd("add_trigger", {
+    <button onClick=${() => post("add_trigger", {
       source: emptySource("midi_note"),
       action: { kind: "transport", params: { op: "go" } },
-    })}>${S.add_trigger || "Add binding"}</button>
+    }, S.act_add_trigger)}>${S.add_trigger || "Add binding"}</button>
   </div>`;
 }
