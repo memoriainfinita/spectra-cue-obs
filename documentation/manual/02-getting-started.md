@@ -81,7 +81,10 @@ The panel is served locally and can also be opened from another device on the
 same network (a phone or tablet as a remote). Open **Settings** from the transport
 bar and pick **Network**, under the **Application** block:
 
-- It lists the URLs to open from another device on the same network.
+- It shows **one** address: the one this machine answers on for the rest of the
+  network. A booth machine often has several — a VPN, a virtual machine, WSL —
+  and only one of them is reachable from a phone or tablet.
+- If that one does not work, **Other addresses on this machine** lists the rest.
 - **Copy** puts one on the clipboard. If the browser refuses — some do over a
   plain network connection — the panel says so instead of claiming it copied;
   select the address and copy it by hand.

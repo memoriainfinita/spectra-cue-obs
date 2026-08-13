@@ -128,6 +128,20 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
   anillo de foco comprobaba `outlineWidth != 0`, y Chrome pinta su propio `:focus-visible`
   (`1px rgb(16,16,16)`), así que pasaba con y sin la regla nueva. Afirmar el **valor exacto**
   (`2px rgb(122, 167, 255)`). Lo destapó la comprobación en negativo, no la revisión del código.
+- **Un `<details>` cerrado no es `display:none` en Chrome actual** (s96): se implementa con
+  `content-visibility`, así que sus filas **conservan caja de layout** y `offsetParent` sigue sin ser
+  nulo — medido, y hacía que toda la lista se leyera como visible. Usar
+  `checkVisibility({contentVisibilityAuto:true, visibilityProperty:true})`.
+- **El portapapeles real no se puede afirmar en headless** (s96): la API asíncrona se rechaza sin
+  permiso y `execCommand` tampoco copia, así que afirmar "pone Copied" mide el navegador. Afirmar el
+  estado que pinta el panel, y para lo enfocable, `document.activeElement` (la lección de s81).
+- **Para simular una pestaña con token caducado, plantar `SPECTRA_TOKEN` como no escribible** con
+  `Page.addScriptToEvaluateOnNewDocument` (s96): el `<script>` de `index.html` corre después y una
+  asignación normal lo pisaría; siendo no escribible, esa asignación es un no-op silencioso.
+- **`dev_server` acepta `SPECTRA_DEV_BIND`** (s96) para escuchar en otra dirección de 127/8 y poder
+  medir la rama "no local" del panel (`IS_LOCAL` mira `location.hostname`) sin exponer el fixture a la
+  red. Rechaza además un token presente y **distinto**; sin token sigue pasando, para no romper las
+  sondas anteriores.
 - **La comprobación en negativo también se puede engañar** (s81): `git stash` a secas guarda la sonda
   junto al arreglo, así que corre sin la comprobación nueva y pasa. Retroceder solo el código:
   `git checkout <sha> -- host/data/ui` si ya está commiteado, o `git stash push <ruta-del-arreglo>` si
@@ -410,24 +424,21 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   (gap-hunt en dos pasadas, 14 huecos, tres de ellos hechos falsos del propio plan), 7 tasks, 7 commits
   (`ab41fb9`…`6578949`), sonda 25/25 con 15 de 25 cayendo en negativo; **smoke en vivo PENDIENTE**.
   **LA MULTI-SELECCIÓN QUEDA COMPLETA** salvo los dos smokes
-- [ ] **Settings → Network lista todas las IPv4 de la máquina, sin decir cuál sirve** (visto en el
-  smoke de s93). `usable_ipv4` (`lan_addresses.cpp:7`) devuelve toda IPv4 no-loopback, up y fuera de
-  169.254/16, y `make_lan_urls` hace una URL de cada una; `NetworkSection` (`settings.js:28`) las
-  pinta todas con su botón de copiar. En esta máquina salen cuatro y solo una es la de la red local:
-  `192.168.1.34` (LAN), `100.92.207.56` (Tailscale), `192.168.56.1` (VirtualBox) y `172.20.176.1`
-  (WSL) — leídas del log de OBS de s93. La de Tailscale sale la primera, que es la trampa fácil si se
-  va por orden. **Decisión del usuario (s93): enseñar UNA sola, la IP de la máquina que ven los demás
-  dispositivos de la red**, porque no todo el mundo tiene redes múltiples ni Tailscale. Las cuatro
-  están bien mientras se desarrolla; para el usuario final, una
-- [ ] **Un token caducado se presenta como "Reconnecting…", que oculta la causa** (visto en el smoke
-  de s93). El token se regenera en cada construcción del bridge (`bridge_server.cpp:48`,
-  `token_(random_token())`), o sea en cada arranque de OBS, y va inyectado dentro del `index.html`.
-  Una pestaña abierta antes de un reinicio sigue mandando el token viejo: el HTML ya está en pantalla
-  desde la caché del navegador y cada `/api/snapshot` y `/api/events` se rechazan, así que el panel
-  dice "No show loaded" y "Reconnecting…" sin nombrar el motivo. Verificado en s93 que el panel de red
-  funciona (Chrome limpio contra `192.168.1.34:4470`: 28 filas, snapshot 200, SSE 200, cero
-  excepciones), así que el síntoma era exactamente eso. El panel debería distinguir el rechazo por
-  token del corte de red y decir que la pestaña es de una sesión anterior
+- [x] **Settings → Network lista todas las IPv4 de la máquina, sin decir cuál sirve — ARREGLADO s96**
+  (`2602248`). El host pregunta al SO qué interfaz usaría una ruta de salida (`QUdpSocket` conectado a
+  192.0.2.1:53, que no envía nada; la dirección local que elige es la respuesta) y entrega la lista con
+  esa primera (`order_by_preferred`, puro, 2 tests); el panel enseña la primera y pliega el resto bajo
+  "Other addresses". **No se descarta ninguna**: la lista es además la allow-list de `Host` y el acierto
+  puede fallar. Sonda `probe_network_addresses.py` 5/5, caen 2 en negativo. **La IP elegida no está
+  verificada en vivo**: eso es el smoke
+- [x] **Un token caducado se presenta como "Reconnecting…", que oculta la causa — ARREGLADO s96**
+  (`139a689`). Una petición los distingue: si el bridge contesta algo, está vivo, así que un 403 es el
+  token (`connection.mjs`, puro, 4 tests). Se pregunta **en el arranque** —una pestaña caducada no
+  llega nunca al stream, porque `refreshPlugins` revienta antes— y una vez por caída del stream. El
+  panel dice que la pestaña es de una sesión anterior y ofrece Reload. `index.html` se sirve con
+  `Cache-Control: no-store`, o el recargar devolvía el mismo token muerto. Sonda
+  `probe_stale_token.py` 7/7 (la pestaña vieja se simula plantando `SPECTRA_TOKEN` no escribible antes
+  de los scripts de la página, no con un stub), caen 3 en negativo
 - [ ] **El `Dropdown` no tiene búsqueda por escritura** (teclear "n" para saltar a la primera opción que
   empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
   todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
@@ -458,6 +469,14 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   que los cuatro modos de grupo (6-9) se comporten distinto entre sí. **Si una cue no hace lo que
   promete su nombre, se corrige el nombre o la cue y se regenera**: un tour que miente es peor que
   no tenerlo
+- [ ] **Smoke en vivo de los arreglos de s96 — PENDIENTE**. Lo que ninguna sonda offline puede afirmar:
+  (1) en el panel de LAN, que **Copy copia de verdad** (el fallback de `execCommand`) y que dice que no
+  cuando no puede; (2) que la IP que Network enseña la primera es la de la LAN (`192.168.1.34`) y no la
+  de Tailscale — mirar además la línea `spectra: panel on …` del log de OBS, que ahora sale ordenada;
+  (3) que Open/Save/Save As salen deshabilitados en LAN y **siguen vivos en el dock**; (4) el token
+  caducado end-to-end: abrir el panel en la tablet, reiniciar OBS, y ver "This tab is from an earlier
+  session" + Reload que revive la pestaña (es donde entra el `no-store`); (5) un Action Button con
+  media propio: guardar, mover la carpeta de la obra, abrir y comprobar que ese botón sigue sonando
 - [ ] **Smoke en vivo de `serial` (fase 5b) — PENDIENTE desde s89**, la única cobertura prevista de
   `real_serial_port.cpp`, que hoy está **construido y sin ejecutar ni una vez** (~300 líneas de Win32:
   `CreateFile` overlapped, DCB, `COMMTIMEOUTS`, hilo lector, enumeración por registro + SetupAPI).
@@ -489,31 +508,34 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   exactamente lo que el diálogo estuvo en pantalla, y `200 ok` al pulsar No.** El resto del bridge
   **sí** sigue atendiendo mientras tanto —`QMessageBox::exec` corre un bucle de eventos anidado, y
   tres snapshots seguidos con el diálogo abierto contestaron en 0,01 s—; una versión anterior de esta
-  entrada afirmaba lo contrario y era falsa. Si quien pulsa Open está en un panel de LAN, la pregunta
-  sale en un monitor que esa persona no mira, y desde la tablet es un cuelgue sin explicación.
-  **Decisión: no
-  desactivar el autosave** (es lo que salva una función caída, y una casilla para apagarlo es un pie
-  de bala); mover la decisión a quien preguntó — que `open_show` conteste al momento que hay un
-  autosave más reciente, que el panel enseñe su propio diálogo (ya lo hace con `guarded(S.confirm_open,
-  …)` para los cambios sin guardar) y reemita con `from_autosave` explícito. Mientras tanto las sondas
-  apartan el `.autosave` antes de abrir
-- [ ] **`copyUrl` dice "Copied" en el panel de LAN sin copiar nada** (s95). `app.js:131` guarda con
-  `navigator.clipboard` si existe, pero marca `netCopied` siempre; sobre HTTP plano esa API no existe
-  (`isSecureContext:false`, medido), así que el botón de copiar la URL en Settings → Network miente.
-  O copia por otra vía, o no dice que copió
+  entrada afirmaba lo contrario y era falsa. **Corregido en s96 el resto de la entrada, que también era
+  falso**: `open_show` está en `command_needs_loopback` (`bridge_routes.cpp:120`) y el bridge contesta
+  403 "local only" a un peer no-loopback (`bridge_server.cpp:247`), así que **una tablet no puede
+  disparar ese modal**, y el `QMessageBox` lleva la ventana principal de OBS como padre, o sea que no
+  puede quedar detrás de ella. Lo que queda afectado son los clientes de loopback que no son la persona
+  sentada delante: sondas, scripts en la máquina, un segundo panel local. **Decisión: no desactivar el
+  autosave** (es lo que salva una función caída); si se retoma, que `open_show` conteste al momento que
+  hay un autosave más reciente y que el panel pregunte y reemita con `from_autosave`. Mientras tanto las
+  sondas apartan el `.autosave` antes de abrir. **Prioridad baja**: el Open desde cabina ya bloquea
+  igual con su `QFileDialog`, por diseño
+- [x] **`copyUrl` dice "Copied" en el panel de LAN sin copiar nada — ARREGLADO s96** (`a7ba316`).
+  `clipboard.mjs` (puro, 5 tests) intenta la API asíncrona, cae al `textarea` + `execCommand` —la única
+  vía que funciona sobre HTTP plano— y **devuelve si copió algo**; el panel lo dice cuando no. Sonda
+  `probe_copy_url.py` 5/5 (quita las dos vías a mano: eso es del navegador, no del panel), caen 3 en
+  negativo. **La rama de LAN no se puede medir offline**: `127.0.0.1` es contexto seguro y allí la API
+  existe siempre
 - [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario). Hoy
   la decisión 7 del spec deja la sección de tipo **solo con tipos homogéneos**, y el host rechaza un
   `params_patch` sobre tipos heterogéneos. Pero audio y vídeo comparten `volume`, `rate`, `loop`,
   `sends` y `media_in_ms`, y "bajar el volumen a estas cinco cues" es operación de cabina normal.
   Propuesta: ofrecer la intersección por clave **y** por tipo de campo, y levantar el rechazo del host
   solo para claves presentes en el descriptor de todos los tipos seleccionados. Toca C++ y UI
-- [ ] **El media de una cue *owned* de Action Button no se relativiza ni se resuelve** (s95,
-  encontrado escribiendo el spec de los shows de ejemplo). Los tres bucles de media recorren solo
-  `show.lists`: `save_show` (`show_io.cpp:490`), `load_show` (`:517-519`) y `autosave_show` (`:529`).
-  Una cue *owned* con audio o vídeo se guarda con **ruta absoluta** y no se resuelve al cargar, así
-  que la obra deja de ser portable en cuanto un botón tenga media propio: se mueve la carpeta a otra
-  máquina y ese botón queda mudo, mientras las cues de la lista siguen bien. Los botones por
-  `cue_ref` no lo sufren. Sin verificar en vivo todavía; leído en el código
+- [x] **El media de una cue *owned* de Action Button no se relativiza ni se resuelve — ARREGLADO s96**
+  (`54eb4a2`). Eran **cuatro** bucles, no los tres que decía esta entrada: `relink_missing_media` tenía
+  el mismo agujero. Las tres funciones pasan a operar sobre una `Cue&` y un recorrido único
+  (`for_each_cue_deep`) que incluye las cues *owned* y sus hijos. Tres tests de core **vistos fallar**
+  antes (ruta absoluta guardada, relink que no llegaba, autosave igual). Los shows de ejemplo
+  regenerados salen byte a byte idénticos, así que el cambio no altera lo commiteado
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -568,6 +590,37 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-13 — Sesión 96: cinco defectos del backlog arreglados, y dos entradas del TODO que eran falsas
+
+Commits `54eb4a2`, `a7ba316`, `139a689`, `22a07db`, `43fb048`, `2602248`. Cada arreglo con su
+comprobación en negativo.
+
+- **Media de cue *owned*** (`54eb4a2`, core): eran cuatro bucles y no tres — `relink_missing_media`
+  tenía el mismo agujero que `save_show`/`load_show`/`autosave_show`. Recorrido único
+  `for_each_cue_deep`. Tres tests vistos fallar antes del arreglo.
+- **`copyUrl` mentía** (`a7ba316`): `clipboard.mjs` con fallback a `execCommand`, que es la única vía
+  sobre HTTP plano, y el panel dice cuando no pudo copiar.
+- **Token caducado** (`139a689`): una petición distingue bridge muerto de token viejo. Se pregunta en
+  el arranque además de al caer el stream, porque **una pestaña caducada nunca llega al stream**:
+  `refreshPlugins` revienta antes y el panel se queda en el "Reconnecting…" del estado inicial. Eso
+  no estaba previsto y lo destapó la sonda.
+- **Open/Save/Save As eran botones muertos en LAN** (`43fb048`), defecto **nuevo**, encontrado
+  verificando la entrada del TODO de `open_show`: el host los rechaza off-loopback y el panel
+  ignoraba la respuesta. Ahora salen deshabilitados diciendo por qué, como ya hacía Plugins.
+- **Una IP en Network** (`2602248`): el host pregunta al SO por la ruta de salida (`QUdpSocket` que no
+  envía nada) y ordena la lista; el panel enseña la primera y pliega el resto. No se descarta ninguna:
+  la lista es también la allow-list de `Host`.
+- **Dos entradas del TODO eran falsas y se corrigieron con lo medido**: `open_show` no lo puede
+  disparar una tablet (es loopback-only) y su `QMessageBox` no puede quedar detrás de OBS (lleva la
+  ventana principal como padre); y el agujero del media eran cuatro sitios, no tres.
+- **El sustituto offline arrastraba dos huecos**, arreglados en `dev_server` en vez de esquivarlos:
+  no sustituía `__SPECTRA_LAN_URLS__` (dejaba un error de sintaxis en la página y Settings → Network
+  vacío) y no rechazaba nunca un token, así que el 403 no se podía ejercitar.
+- **Baselines**: core **962 assertions en 259 test cases** (era 951/256); host **2460/515** (era
+  2320/506, cifra desfasada en state); UI **286 tests en 34 archivos** (era 277/32).
+- **Desplegado dll + UI**; lo sustituido en `.archive/deploy-backups/2026-08-13-defect-fixes/`.
+  **Smoke en vivo PENDIENTE** (ver TODO).
 
 ### 2026-08-12 — Sesión 95: smoke de las fases 3 y 4 arrancado; dos defectos del panel encontrados, arreglados y verificados en vivo con negativo
 
