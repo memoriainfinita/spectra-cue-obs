@@ -307,7 +307,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   **Dos restricciones que la fase 4 deja escritas para las siguientes** (decididas en su plan, que es
   gitignored, por eso constan aquí): (a) en la **fase 5**, `plugin_capability_needs_loopback`
   (`bridge_routes.cpp:127`) pasa a ser **lo único** entre la LAN y escribir ficheros o lanzar procesos
-  en la máquina de cabina — es allow-list y falla cerrado, verificado en vivo en s86 (`store` 200,
+  en la máquina que corre OBS — es allow-list y falla cerrado, verificado en vivo en s86 (`store` 200,
   `fs` 403); añadir un nombre a esa lista es una decisión de seguridad, no una línea de cableado.
   (b) **Un plugin no puede descubrir qué capacidades existen**: `CapabilityRegistry::names()` existe y
   no se expone, a propósito, porque el catálogo no está completo hasta la fase 5 y una lista que crece
@@ -467,8 +467,9 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   real del fade, choke, los dos retriggers, la desarmada y el Action Button). Queda lo que exige
   ojos y oídos: los fades de la cue 2, el barrido de pan de la 3, la geometría deformada de la 4, y
   que los cuatro modos de grupo (6-9) se comporten distinto entre sí. **Si una cue no hace lo que
-  promete su nombre, se corrige el nombre o la cue y se regenera**: un tour que miente es peor que
-  no tenerlo
+  promete su nombre, se arregla la cue y se regenera**: pasó una vez en s95, la 12 prometía apilar
+  una segunda voz con un audio de 400 ms y se cambió a `loop.wav`. De las 26 cues, **hoy no se sabe**
+  si alguna miente: eso es lo que mide este recorrido
 - [ ] **Auditoría de avisos: toasts, modales y fallos silenciosos** (petición del usuario, s96). Lo
   medido hoy: **17** sitios que llaman a `setNotice` (`app.js`, `inspector.js`, `store.js`), **5**
   `setConfirm` y **3** usos de `Modal`, frente a decenas de `postCmd` cuyo `{ok:false}` no se mira.
@@ -487,7 +488,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   cuando no puede; (2) que la IP que Network enseña la primera es la de la LAN (`192.168.1.34`) y no la
   de Tailscale — mirar además la línea `spectra: panel on …` del log de OBS, que ahora sale ordenada;
   (3) que Open/Save/Save As salen deshabilitados en LAN y **siguen vivos en el dock**; (4) el token
-  caducado end-to-end: abrir el panel en la tablet, reiniciar OBS, y ver "This tab is from an earlier
+  caducado end-to-end: abrir el panel en otro dispositivo, por navegador, reiniciar OBS, y ver "This tab is from an earlier
   session" + Reload que revive la pestaña (es donde entra el `no-store`); (5) un Action Button con
   media propio: guardar, mover la carpeta de la obra, abrir y comprobar que ese botón sigue sonando
 - [ ] **Smoke en vivo de `serial` (fase 5b) — PENDIENTE desde s89**, la única cobertura prevista de
@@ -498,12 +499,16 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   en las dos direcciones, y el **COM3 real de la máquina** (`Intel(R) Active Management Technology -
   SOL (COM3)`, presente y OK) para `list` y para provocar `busy` al segundo `open`. Comprobar también:
   el `timeout` de escritura con control de flujo, el cierre al desactivar el plugin, y el 403 de LAN
-  (`serial` es solo-cabina por la allow-list de `bridge_routes.cpp:127`)
-- [ ] **Mantenimiento de `state.md`: 714 líneas, objetivo 300** (s91; eran 1324). s78-s86 movidas a
-  `.archive/state-history-2026-08.md` en s91, copiadas tal cual y verificadas byte a byte contra el
-  original antes de retirarlas. **El objetivo de 300 no se alcanza archivando History**: quedan
-  s87-s91 (250 líneas) y el resto es Build (145) y TODO (240). Bajar más exige decidir sobre esas dos
-  secciones, que no es archivar sino reescribir
+  (`serial` es solo-loopback por la allow-list de `bridge_routes.cpp:127`)
+- [ ] **Mantenimiento de `state.md`: 843 líneas, objetivo 300** (s97; eran 1212 al empezar la sesión y
+  1324 antes de s91). s78-s86 movidas en s91 y **s87-s93 en s97**, las dos tandas a
+  `.archive/state-history-2026-08.md` **por concatenación, sin reescribir una línea**, con cuatro
+  comprobaciones: la partición reconstruye el original, el bloque entra intacto, el cuerpo previo del
+  archivo no cambia, y la parte conservada es idéntica al original. **El objetivo de 300 no se alcanza
+  archivando History**: medido hoy, History son 241 líneas y el resto es TODO (353), Build (177) y 72
+  entre la cabecera, Goal, Origin, System y el plan de s62. Archivando también las sesiones vivas
+  (s94-s96) quedarían ~600. Bajar a 300 exige decidir sobre TODO y Build, que no es archivar sino
+  reescribir
 - [x] **El feedback declarado no se ha visto salir por un puerto real (s90) — CERRADO s91**: oído
   físicamente dando la vuelta por loopMIDI (`[144, 40, 127]`, lo declarado). Sonda permanente
   `tools/debug/diag_declared_feedback.py`
@@ -515,7 +520,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   smoke commiteado nunca llamó a `__s6Listen`: aquel intento fue manual y midió un instrumento
   (`window.__s6Heard` + un listener del cliente del panel) que no sobrevive a los `Page.navigate` de
   sus comprobaciones 5 y 6. Ver History s91
-- [ ] **`open_show` se queda colgado tras un modal de Qt que el operador puede no ver** (s95).
+- [ ] **`open_show` se queda colgado tras un modal de Qt que quien usa el panel puede no ver** (s95).
   `begin_open_show` (`bridge_server.cpp:434`) abre un `QMessageBox` en el hilo Qt cuando hay un
   autosave más reciente, y el comando no contesta hasta que alguien pulsa. **Medido: 36,9 s colgado,
   exactamente lo que el diálogo estuvo en pantalla, y `200 ok` al pulsar No.** El resto del bridge
@@ -523,13 +528,13 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   tres snapshots seguidos con el diálogo abierto contestaron en 0,01 s—; una versión anterior de esta
   entrada afirmaba lo contrario y era falsa. **Corregido en s96 el resto de la entrada, que también era
   falso**: `open_show` está en `command_needs_loopback` (`bridge_routes.cpp:120`) y el bridge contesta
-  403 "local only" a un peer no-loopback (`bridge_server.cpp:247`), así que **una tablet no puede
-  disparar ese modal**, y el `QMessageBox` lleva la ventana principal de OBS como padre, o sea que no
+  403 "local only" a un peer no-loopback (`bridge_server.cpp:247`), así que **un cliente no-loopback
+  no puede disparar ese modal**, y el `QMessageBox` lleva la ventana principal de OBS como padre, o sea que no
   puede quedar detrás de ella. Lo que queda afectado son los clientes de loopback que no son la persona
   sentada delante: sondas, scripts en la máquina, un segundo panel local. **Decisión: no desactivar el
   autosave** (es lo que salva una función caída); si se retoma, que `open_show` conteste al momento que
   hay un autosave más reciente y que el panel pregunte y reemita con `from_autosave`. Mientras tanto las
-  sondas apartan el `.autosave` antes de abrir. **Prioridad baja**: el Open desde cabina ya bloquea
+  sondas apartan el `.autosave` antes de abrir. **Prioridad baja**: el Open desde la máquina que corre OBS ya bloquea
   igual con su `QFileDialog`, por diseño
 - [x] **`copyUrl` dice "Copied" en el panel de LAN sin copiar nada — ARREGLADO s96** (`a7ba316`).
   `clipboard.mjs` (puro, 5 tests) intenta la API asíncrona, cae al `textarea` + `execCommand` —la única
@@ -540,7 +545,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 - [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario). Hoy
   la decisión 7 del spec deja la sección de tipo **solo con tipos homogéneos**, y el host rechaza un
   `params_patch` sobre tipos heterogéneos. Pero audio y vídeo comparten `volume`, `rate`, `loop`,
-  `sends` y `media_in_ms`, y "bajar el volumen a estas cinco cues" es operación de cabina normal.
+  `sends` y `media_in_ms`, y "bajar el volumen a estas cinco cues" es operación normal.
   Propuesta: ofrecer la intersección por clave **y** por tipo de campo, y levantar el rechazo del host
   solo para claves presentes en el descriptor de todos los tipos seleccionados. Toca C++ y UI
 - [x] **El media de una cue *owned* de Action Button no se relativiza ni se resuelve — ARREGLADO s96**
@@ -602,7 +607,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 ## History
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
-Sesiones 78-86 (2026-08-01 a 2026-08-05) archivadas en `.archive/state-history-2026-08.md`.
+Sesiones 78-93 (2026-08-01 a 2026-08-11) archivadas en `.archive/state-history-2026-08.md`.
 
 ### 2026-08-13 — Sesión 96: cinco defectos del backlog arreglados, y dos entradas del TODO que eran falsas
 
@@ -625,7 +630,7 @@ comprobación en negativo.
   envía nada) y ordena la lista; el panel enseña la primera y pliega el resto. No se descarta ninguna:
   la lista es también la allow-list de `Host`.
 - **Dos entradas del TODO eran falsas y se corrigieron con lo medido**: `open_show` no lo puede
-  disparar una tablet (es loopback-only) y su `QMessageBox` no puede quedar detrás de OBS (lleva la
+  disparar un cliente no-loopback (es loopback-only) y su `QMessageBox` no puede quedar detrás de OBS (lleva la
   ventana principal como padre); y el agujero del media eran cuatro sitios, no tres.
 - **El sustituto offline arrastraba dos huecos**, arreglados en `dev_server` en vez de esquivarlos:
   no sustituía `__SPECTRA_LAN_URLS__` (dejaba un error de sintaxis en la página y Settings → Network
@@ -688,8 +693,10 @@ Commits `37c2646` (numeración) y `2084833` (mensaje de error). Solo panel, sin 
   `events`, y ningún `snapshot`.
   **Arreglo**: `sse_open_preamble()` en `bridge_events.cpp`, junto a `sse_frame`, con las cabeceras
   más `": ok\\n\\n"`. Verificado en vivo: Firefox pide ahora el snapshot **57 ms** después de abrir el
-  SSE y lo recibe con 200. **Muy probablemente afectaba igual a Safari en iPad**, que es el caso de
-  uso real del panel de LAN.
+  SSE y lo recibe con 200. **Lo medido fue Firefox**, único navegador probado; afecta a cualquier
+  cliente cuyo `EventSource` no dispare `open` con solo las cabeceras. *[corregido s97: la versión
+  anterior especulaba con Safari en iPad y lo llamaba "el caso de uso real del panel de LAN"; ni se
+  midió ni hay tal caso de uso declarado]*
 - **Baselines**: UI **277 tests en 32 archivos** (medido; s94 anotó 275/33); host **2320 assertions
   en 506 test cases** (era 2314/505) tras el test del preámbulo SSE. Core sin tocar.
 
@@ -838,372 +845,3 @@ Plan `docs/superpowers/plans/2026-08-12-spectra-multiselect-phase3.md`, commits 
   949/255); UI **260 tests en 32 archivos** (era 248/31).
 - **Desplegado dll + panel de la misma tanda**, con la fecha del dll comprobada contra el build (la
   lección de s93). Lo que sustituyó está en `.archive/deploy-backups/2026-08-12-multiselect-phase3/`.
-
-### 2026-08-11 — Sesión 93: fase 2 de multi-selección terminada (tasks 4-10, 7 commits), con tres correcciones al plan y un defecto de CSS que solo destapó el smoke
-
-Plan `docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, commits `c6a9ee5`…`a7030c6`.
-
-- **Tres correcciones al plan, las tres comprobadas rompiéndolas.** (a) El reset de `pointerdown`
-  que evita arrastrar una fila no seleccionada disparaba también con Ctrl o Shift pulsados: Ctrl+click
-  sobre una fila no marcada la habría dejado sola (el reset la selecciona y el `toggleOne` posterior
-  la quita, salvo por la guarda de "nunca vaciar"), y Shift habría tirado el ancla desde la que el
-  rango se dibuja. Guardado por modificadores. (b) Shift+flecha no crecía más de un paso: `cur` salía
-  del playhead, que con Shift no se mueve por diseño, así que redibujaba el mismo rango de dos cues en
-  cada pulsación. El paso arranca ahora del extremo libre, `movingEnd(sel)`, puro y con 5 tests vistos
-  fallar. (c) La regla `tr.cue.selected` va **antes** que `tr.cue.playhead`, no junto a ella: misma
-  especificidad, y detrás le habría robado a una fila que es las dos cosas el realce fuerte.
-- **La regla de cebra ganaba a los dos realces, y lo encontró el smoke, no la sonda.**
-  `tr.cue:not(.colored):nth-child(odd)` lleva una pseudo-clase, o sea especificidad 0,3,1 contra los
-  0,2,1 de `tr.cue.selected` y `tr.cue.playhead`: en las filas impares ganaba la cebra y la selección
-  se veía **una fila sí y otra no**. El realce del playhead perdía igual, y eso desde s79. Arreglado
-  excluyendo los dos estados por nombre en vez de fiarlo al orden del archivo. **Mi comprobación 6
-  midió una sola fila, `c2`, que es par, y pasó por encima**; ahora mide las dos paridades y se niega
-  a correr si las dos filas que elige no son una par y una impar.
-- **El dll instalado era del 9 de agosto, anterior a toda la fase 1.** No entendía `cue_ids`, así que
-  colorear no hacía nada y el borrado y el arrastre de bloques habrían fallado igual. Detectado
-  comparando la fecha del dll instalado con la de los commits de la fase 1, después de que el usuario
-  reportara que el color no funcionaba. Desplegar los archivos del panel y dar por hecho que el dll
-  está al día es el fallo de método: la fase 1 tocó el bridge.
-- **Shift+click arrastraba también una selección de texto**, reportado por el usuario tras el smoke:
-  es a la vez el gesto de rango y el gesto nativo del navegador para extender la selección de texto, y
-  competían. La lista pasa a `user-select: none` con los `input` volviendo a activarlo, para que editar
-  una celda siga dejando seleccionar dentro. La comprobación afirma la **propiedad computada** y no
-  `document.getSelection()`: un click sintético nunca crea una selección real, así que esa lectura
-  habría dado vacío con y sin la regla. Vista fallar contra el CSS anterior (`auto` en las dos mitades).
-- **Sonda `tools/debug/probe_multiselect.py`**, 15 comprobaciones en 21 aserciones, 21/21. En negativo
-  contra `63dab12` caen **20 de 21**; la que no es la guarda de paridad de la propia sonda, que no
-  afirma nada del producto y está documentada como tal en su cabecera.
-- **Dos trampas del fixture**, ninguna del producto: `dev_server` no implementa `remove_cue` singular
-  (solo el plural), así que el POST que simulaba al otro panel no borraba nada y la comprobación 12
-  fallaba; y Chrome serializa un `color-mix` como `color(srgb ...)`, no como `rgb()`.
-- **Límites conocidos de la fase**: subir/bajar/indentar/sacar de la toolbar siguen operando sobre el
-  ancla (solo el arrastre mueve el bloque), y el inspector sigue editando una sola cue — eso es la
-  fase 3.
-- **Baselines**: UI **248 tests en 31 archivos** (era 243/30); core 949/255 y host 2290/497 sin
-  cambio, porque la fase no toca C++.
-- **Smoke en vivo del usuario OK** ("todo perfecto"): color de una y de cinco, borrado de bloque con
-  un solo Ctrl+Z, arrastre de bloque, borrado con una cue sonando, y los dos casos de dos paneles.
-- Dos TODO nuevos salidos del smoke, ambos de red: ver la sección TODO.
-
-### 2026-08-09/10 — Sesión 92: multi-selección diseñada (spec v3 tras dos gap-hunts) y FASE 1 EJECUTADA (14 tasks, 9 commits), con dos bugs preexistentes encontrados leyendo y confirmados en ejecución
-
-Spec `docs/superpowers/specs/2026-08-09-spectra-multi-selection-design.md`, plan
-`docs/superpowers/plans/2026-08-10-spectra-multiselect-phase1.md`, commits `a607823`…`eab496b`.
-
-- **Borrar un grupo dejaba sonando a sus hijos.** `cues_removed_on_apply()` devolvía solo la raíz
-  (`commands.h:52`) mientras `take_cue` se lleva el subárbol, así que `Engine::stop` nunca llegaba a
-  los hijos. Preexistente, encontrado leyendo el código para diseñar otra cosa. Visto fallar
-  (`stops == 0`) antes de arreglarlo. Mismo agujero por el otro lado en
-  `AddCueCommand::cues_removed_on_revert`, inofensivo hoy porque una cue nueva no tiene hijos, fatal
-  en cuanto pegar exista.
-- **El constructor `RemoveCueCommand(id)` se eliminó en vez de conservarse.** El plan decía dejarlo
-  delegando; al ejecutarlo se vio que es justo el que subnotifica, porque sin el show no puede
-  conocer el subárbol. Tres llamantes, así que exigir el show salió gratis.
-- **La Task 3 no tenía nada que arreglar, y se descubrió porque el test pasó.** El plan afirmaba que
-  arreglar la descendencia hacía alcanzable el fallo de orden del playhead. Falso:
-  `collect_subtree_ids` devuelve orden de documento y el bucle se cura solo. El arreglo se trasladó a
-  la Task 5, donde `RemoveCuesCommand` con los ids **al revés** sí lo provoca — y allí se vio fallar.
-  El test que pasó en vacío se conserva con su límite escrito en el propio test.
-- **El `revert` de los comandos plurales va hacia atrás, no ordenando por índice.** Cada localización
-  se anota mientras se toma, o sea contra un árbol ya encogido. Detectado revisando el plan antes de
-  ejecutarlo y **comprobado rompiéndolo**: en orden hacia delante, `[a,b,c,d,e]` menos `a` y `c`
-  vuelve como `[a,c,b,d,e]`.
-- **Un test mío pasaba sin la característica que decía probar.** La poda de descendientes en
-  `need_cue_ids` no tiene efecto observable al borrar (el comando se salta los ids que ya no
-  encuentra). Donde sí se ve es en el **color**: colorear un grupo junto a su propio hijo registra el
-  color viejo del hijo dos veces, la segunda ya pisada, y **deshacer dejaba el hijo coloreado**. Ese
-  es el test que ahora pina la poda; al débil se le cambió el nombre para que no afirme lo que no mide.
-- **Dos tests de rechazo pasaban en vacío**: `ok == false` es también lo que contesta un comando
-  desconocido. Ahora afirman el motivo exacto.
-- **`cause` en `Event`** (`select` / `advance`), puesto en `Engine::go` y `Engine::select`, y en el
-  `sse_frame`, que construye un objeto plano sin rama por tipo. Es lo que permite que el click de un
-  operador **no** colapse la selección del otro panel mientras un GO sí lo hace.
-- **El `dev_server` deadlockeaba en cada POST** al añadirle los eventos de playhead: `do_POST` ya
-  tiene `LOCK` tomado y `threading.Lock` no es reentrante. Encontrado ejecutándolo, no leyéndolo.
-  Verificado en vivo contra el SSE real: `select` → `select`, `go` → `advance`.
-- **Baselines tras la fase 1**: core **949 assertions en 255 test cases** (era 916/246); host
-  **2290 en 497** (era 2250/484); UI **220/29** sin cambio, porque esa fase no toca el panel.
-  `spectra-obs.dll` compila con el campo nuevo.
-
-**Fase 2 (selección en el panel): plan escrito y tasks 1-3 de 10 ejecutadas.** Plan
-`docs/superpowers/plans/2026-08-10-spectra-multiselect-phase2.md`, gap-hunt propio de 5 huecos antes
-de ejecutar, commits `6d36802` y `7538f90` más el del modelo.
-
-- **Cinco huecos en el plan de la fase 2, dos de lógica.** (a) La detección de no-op de
-  `computeMultiMove` comparaba el índice de inserción con el índice actual de la primera cue, y eso
-  miente con una selección **no contigua**: mover `c1` y `g1` a la cabeza da índice 0 y `c1` ya
-  estaba en 0, pero el resultado es otro orden. Arrastrar una selección así no habría hecho nada, sin
-  error. (b) La reconciliación iba a alimentarse con `visibleIds`, y `currentFlatCues` no baja a los
-  hijos de un grupo **plegado**: seleccionar dos hijos y plegar el grupo habría evaporado la selección
-  en el siguiente resync. Se añadió `allCueIds` y una comprobación 13 a la sonda para ese escenario.
-- **Tres hechos inventados en el plan, corregidos contra el código**: `dnd_drop.test.mjs` no tiene
-  constructores de show sino un `const show` a nivel de módulo; la prop del color cruza
-  `IdentityFields` entre `Inspector` y `ColorField`; y una edición mía había metido dos bytes NUL en
-  el archivo del plan, que git veía como binario.
-- **Las dos correcciones de lógica se verificaron rompiéndolas**, no razonándolas: con la detección de
-  no-op ingenua cae exactamente un test, el del bloque no contiguo. Los índices esperados de los tests
-  se calcularon a mano sobre el fixture real antes de escribir las aserciones.
-- **Hecho**: `selection.mjs` (gestos, normalización, reconciliación, colapso por `advance`) y
-  `computeMultiMove`. Ambos puros, sin navegador. **UI 243 tests en 30 archivos** (era 220/29).
-- **Pendiente de la fase 2**: cableado en `app.js` (tasks 4-8), sonda de 13 comprobaciones (9), y
-  cierre con comprobación en negativo y smoke de **dos paneles** (10). **Nada de la fase 2 se ha visto
-  en la UI real todavía**: hasta la sonda, la selección no existe fuera de los módulos puros.
-
-### 2026-08-09 — Sesión 91: los tres huecos MIDI de la fase 6 cerrados; el silencio de `send_raw` arreglado con tests vistos fallar y verificación en OBS real
-
-- **`midi.listen` no era una regresión.** El código de las cuatro capas (tap → `MidiCapability` →
-  `push_plugin_event` → `write_to`) no ha cambiado desde la fase 4: `git log` de esos ficheros para
-  en `3d86267`. Dos aislamientos lo confirmaron en vivo con el dll de s90:
-  `diag_midi_listen.py` (cliente SSE propio por HTTP, **sin panel ni plugin**) y
-  `diag_midi_listen_panel.py` (panel y fixture reales). El instrumento que hace del segundo un
-  diagnóstico y no un reintento es un **SSE sombra abierto con el client id del propio panel**:
-  `write_to` reparte a todo socket con ese id, así que separa "el host no emitió" de "el panel no
-  enrutó". Ambos entregaron.
-- **La observación de s90 midió su instrumento, no el producto.** El smoke commiteado **nunca llama a
-  `__s6Listen`** (grep): fue un intento manual, y tanto `window.__s6Heard` como el listener (que
-  pertenece al cliente del panel) mueren en los `Page.navigate` a `about:blank` de sus comprobaciones
-  5 y 6, mientras que lo que se comparaba —el dispatch de triggers— vive en el host y sobrevive.
-  Instrumento de vida más corta que el sujeto.
-- **El feedback declarado sale por un puerto real.** `diag_declared_feedback.py` cierra el bucle
-  físicamente: la declaración escribe en el puerto de salida, loopMIDI lo devuelve al de entrada, el
-  tap lo recoge y un `midi.listen` lo reporta. Oído `[144, 40, 127]`, exactamente lo declarado. Era el
-  último hueco de verificación de la fase 6.
-- **Dos nombres, un cacharro**: RtMidiIn llama al dispositivo `loopMIDI Port 0` y RtMidiOut
-  `loopMIDI Port 1`. Enviar al nombre de entrada no llega a ninguna parte.
-- **`midi.send` contesta `not_found`** cuando el nombre no está en la enumeración de salida, **antes
-  de encolar**: `send_raw` corre en el hilo del motor con la respuesta ya escrita, así que allí el
-  `false` no tiene a quién contestar. `kErrNotFound` ya existía y su comentario decía "path, **port**
-  or ref"; el vocabulario estaba, la capacidad no lo usaba.
-- **El feedback que no llega se reporta por `Engine::report_error`** (→ `cue_error` → toast + Log,
-  la misma superficie que los errores HTTP async de s75), en los **dos** caminos: el declarado y el
-  del show, que callaban igual.
-- **La dedupe se corrigió a mitad, y por leer el mensaje que salía en real**: la primera versión
-  reportaba por binding y decía `feedback "cue-9175…-4": MIDI destination "cue-9175…-3"`, dos ids
-  internos sobre los que nadie puede actuar, y cinco lámparas en una superficie muerta habrían dado
-  cinco líneas idénticas. Ahora la clave es el **dispositivo** (`dest:<id>` / `port:<nombre>`) y el
-  mensaje lleva el nombre y el puerto que muestra Settings. Una racha = una línea; un envío que
-  funciona la rearma.
-- **Tres tests nuevos vistos fallar contra el código anterior** (`git stash push` solo de la
-  implementación, s81): `!true`, `0 == 1` y `0 == 1`. La del feedback declarado **lleva coma en el
-  nombre** y el filtro de Catch2 la partió en dos (trampa de s86): hubo que escaparla para verla
-  fallar de verdad.
-- **El riesgo de orden que crea el arreglo, comprobado en real y no solo razonado**: si el feedback se
-  reevaluara antes de `sync_midi`, cada binding sano lloraría al abrir la obra. `load_show` emite
-  `show_loaded`, cuyo listener **encola** el reevaluate, y `sync_midi` corre inline justo después.
-  `diag_show_feedback_error.py` guarda una copia en `%TEMP%`, la reabre y afirma **cero** errores.
-- **Verificación en vivo**: `diag_midi_not_found.py` 7/7 (incluido "no repite en las transiciones
-  siguientes") y `diag_show_feedback_error.py` 12/12, con el dll recompilado e instalado.
-- **Baselines**: host **2250 assertions en 484 test cases** (era 2228/480); core **916/246** y UI
-  **220/29** sin cambio.
-- **Cierre**: `smoke6` retirado de la carpeta de plugins (sigue en `.archive`), `enabled_plugins` en
-  `[]`, declaración fantasma retirada, copia temporal borrada, OBS cerrado limpio.
-- **Mantenimiento de `state.md` (1324 → 716)**: s78-s86 movidas a `.archive/state-history-2026-08.md`
-  por concatenación de ficheros, nunca reescribiendo el texto a mano. Tres comprobaciones, las tres
-  con `diff` vacío: la partición reconstruye el original, el cuerpo archivado es idéntico al bloque
-  retirado, y la mitad conservada no cambió. La cabecera del smoke de la fase 6 se corrigió aparte
-  (`2e827d4`): seguía acusando a la fase 4 de un fallo que no existía.
-- **Preferencia del usuario confirmada**: `state.md` largo antes que corto a costa de la fidelidad —
-  no inventar ni resumir para acortar.
-
-### 2026-08-08 — Sesión 90: FASE 6 EJECUTADA, SISTEMA DE PLUGINS COMPLETO (12 tasks, 11 commits), sonda 18/18 con 18 de 18 en negativo y smoke en vivo 28/28
-
-Spec revisado `docs/superpowers/specs/2026-08-03-spectra-plugin-system-design.md` (701→921 líneas,
-22 marcas `[s90]`), plan `docs/superpowers/plans/2026-08-08-spectra-plugins-phase6.md`,
-commits `b80de14`…`c2fab35`.
-
-- **Auditoría del spec en dos pasadas, 22 huecos.** El más caro de la segunda: "reutiliza
-  `FeedbackBinding`" no funciona. Su `output.destination` es un id de `MidiDestination` que resuelve el
-  mapa que el host sincroniza desde el show, y un feedback declarado direcciona **por nombre de
-  puerto**; ampliar el struct del core habría arrastrado `show_io` y `format_version` por un dato que
-  nunca se persiste. Sin verlo antes, el descubrimiento habría llegado con el esquema del show delante.
-- **`declareDestination` se cayó, y no por alcance.** `sync_osc`/`sync_http`/`sync_midi`
-  (`bridge_commands.cpp:91-101`) **reasignan** el mapa del sender desde el show en cada comando, así
-  que un destino declarado se borra solo; y la fase 4 ya había resuelto el problema real añadiendo
-  `MidiSender::send_raw`. Entró `declareFeedback` en su lugar (decisión del usuario).
-- **El contrato de la fase 4 ya sabía distinguir una declaración de un recurso, leído al revés.**
-  `Capability::release(client, plugin)` documenta que una cadena vacía en un eje significa todos, y los
-  dos únicos llamantes usan ejes opuestos: `release(cid,"")` al expirar un panel, `release("",id)` al
-  desactivar. `DeclareCapability` **ignora el eje de cliente**. Sin mecanismo nuevo.
-- **El tope no se puede cobrar contra la tabla** (apareció escribiendo los tests): `count_for` se lee
-  en el hilo Qt y la tabla se muta en el del motor, así que la cuenta va desfasada exactamente en las
-  llamadas en cola y un plugin que dispare su presupuesto en un turno pasaría entero. La capacidad
-  lleva su propio índice de ids, solo del hilo Qt, que además es lo que `undeclare` necesita para
-  contestar `not_found` sin ida y vuelta.
-- **Que el kind esté en el catálogo no basta.** `command` sin `params.command` renderiza un `cmd`
-  vacío que `dispatch_trigger` descarta en silencio. La validación **le pregunta a
-  `action_to_command`** si ese cuerpo concreto produce algo, y a `midi_message::encode` si el tipo
-  produce bytes, en vez de copiar sus reglas.
-- **`capabilities` en el manifiesto** responde la pregunta que el spec aplazó a esta fase, por el lado
-  de declarar y no el de consultar: un plugin sigue sin poder preguntar qué existe. No es un permiso —
-  el despacho no lo consulta— sino compatibilidad, como `api` y `min_spectra`. Lista vacía de nombres
-  conocidos = comprobación apagada, para no dejar sin cargar toda la máquina a un llamante sin registro.
-- **Cinco defectos del plan corregidos antes de ejecutarlo.** El grave: la comprobación 7 de la sonda
-  confundía dos comportamientos opuestos — el `dispose()` del panel debe **dejar** las declaraciones y
-  `disable_plugin` debe **borrarlas** — y habría fallado contra código correcto o pasado contra código
-  roto según la ruta. Su consecuencia: el `dev_server` no tiene `release`, así que la mitad del borrado
-  medía un sustituto que nunca borra.
-- **La sonda pasaba en vacío y lo vi prediciendo el negativo, no ejecutándolo.** Las tres
-  comprobaciones del punto 9 comparaban un recuento consigo mismo, o sea `0 == 0` contra un árbol sin
-  fase 6: la comprobación que da sentido a la fase habría salido verde. Emparejadas con "había
-  alguna", **caen 18 de 18** (predije 15 antes de blindarlas; el blindaje movió exactamente esas tres).
-- **El smoke en vivo pasó 21/21 sin demostrar nada, y lo rehíce.** Las comprobaciones 4, 5 y 6
-  afirmaban que **la nota salió**, no que el trigger disparara, con el log en 0. Rehechas con estado
-  observable: dos triggers declarados (`pause` en la 60, `resume` en la 62) y el flag leído de
-  `/api/snapshot` **por HTTP directo, sin panel**, que es la única forma honesta de medir la
-  afirmación central. Resultado 28/28, incluida **la declaración disparando con el panel cerrado**
-  (`Page.navigate` a `about:blank`, cero targets Spectra, nota real → `transport_paused: true`) y el
-  contrario: tras `disable_plugin`, la misma nota **no** hace nada.
-- **`/api/cmd` va con token y `/api/plugins` también**: el primer smoke daba `enable_plugin ok:false`
-  porque mi helper solo se lo ponía al segundo.
-- **Dos nombres para un puerto**: winmm lo llama `loopMIDI Port` y RtMidi `loopMIDI Port 1`. Una
-  declaración usa el de RtMidi, que es el que devuelve `/api/midi_ports`.
-- **Límite honesto, y es el único**: el **feedback declarado se declara y se acepta, pero nadie lo ha
-  visto salir por un puerto real**. `RealMidiSender::send_raw` movido por una declaración está
-  construido y sin observar. El instrumento elegido —`midi.listen` del propio plugin sobre el loopback—
-  no entregó nada, **ni una nota externa sin filtro**, mientras el MIDI de entrada sí llegaba al
-  dispatch tres comprobaciones más abajo. Son caminos distintos (`parse_midi` vs. tap crudo →
-  `push_plugin_event`) y el segundo es fase 4: TODO propio.
-- **Baselines**: host **2228 assertions en 480 test cases** (era 1818/447); core **916/246** sin
-  cambio; UI **220 tests en 29 archivos** sin cambio (`plugin_api.js` no es importable en Node);
-  **nuevo: `examples/shot-log` 6 tests en 1 archivo**, con `cd examples/shot-log && node --test *.test.mjs`.
-- **Cierre**: OBS cerrado limpio, plugins de prueba archivados en
-  `.archive/deploy-backups/2026-08-08-plugins-phase6/`, `enabled_plugins` en `[]`.
-
-### 2026-08-08 — Sesión 89: FASE 5b (`serial`) EJECUTADA (7 tasks, 7 commits), sonda 8/8 y 7 de 8 en negativo; sin smoke en vivo
-
-Spec `docs/superpowers/specs/2026-08-08-spectra-serial-capability-design.md`, plan
-`docs/superpowers/plans/2026-08-08-spectra-plugins-phase5b.md`, commits `c51b63c`…`ffa7dc6`.
-
-- **El usuario estaba en remoto, así que la verificación en vivo se decidió como TODO desde el
-  principio**, no como un descubrimiento a mitad de camino. La consecuencia se afirmó antes de escribir
-  código: `real_serial_port.cpp` entero, unas 300 líneas, queda **construido y sin ejecutar ni una vez**.
-  Es más superficie a ciegas que ninguna fase anterior.
-- **Base elegida: Win32 crudo.** Las obs-deps de Qt6 no traen Qt6SerialPort (verificado en
-  `poc/.deps/obs-deps-qt6-2025-07-11-x64/lib/cmake/`) y el plugin enlaza solo `Widgets Core Gui
-  Network`. Añadir el módulo a las deps se descartó por cambiar la base sobre la que compila todo el
-  plugin **sin poder verificar el resultado hoy**, que es lo peor de las dos opciones.
-- **Dos pasadas de huecos sobre el spec, 23 en total.** Los que habrían costado una sesión: `list`
-  dentro de la capacidad **rompe el target de tests**, que no enlaza Win32; `open` asíncrono **no puede
-  devolver** lo que dice el driver, así que `busy` va por evento y no por retorno; `write` síncrono
-  **congela la UI de OBS** si el aparato baja RTS (s87 aprobó `tcp.write` síncrono y esto se le parece
-  solo en el nombre: `QTcpSocket::write` encola y vuelve, un `HANDLE` de COM no); y el hilo lector **al
-  `QThreadPool` global** —que está tres líneas más arriba, sirviendo a `fs`— habría dejado sin hilos al
-  pool con unos pocos puertos abiertos.
-- **Nueve defectos más en el plan, antes de ejecutarlo.** El grave: **la comprobación en negativo, tal
-  como estaba escrita, no podía fallar**. Retrocedía `host/data/ui`, y esta fase no cambia una sola
-  línea del panel. Offline el sustituto del producto es `host/tools/dev_server.py`; `host/tools/
-  fixtures/` es instrumento y no se retrocede (s81). El segundo: una comprobación afirmaba que
-  `deactivate()` borra los hooks del fixture, y **no los borra** (`main.mjs:103` solo cuenta la
-  llamada), así que habría fallado por el instrumento.
-- **`path` se normaliza a mayúsculas al validar.** Para Windows `com3` y `COM3` son un dispositivo; sin
-  normalizar eran dos filas en la tabla y el `busy` se escapaba, o sea dos plugins convencidos de tener
-  el mismo aparato en exclusiva. Hay test.
-- **Lo que la sonda no puede decir, dicho en su cabecera**: mide el envoltorio, el `ref` acuñado por el
-  panel, el enrutado al handler y el camino de error para el nombre `serial`. No mide
-  `serial_capability.cpp` —eso son los tests de host— ni toca un puerto COM.
-- **La sonda falló una comprobación en su primer intento y el producto tenía razón**: el panel acuña un
-  `ref` por invoke, así que el `open` rechazado de la comprobación 3 gastó uno y la segunda apertura
-  buena es la `#3`, no la `#2`. Corregida la sonda, no el producto.
-- **`negcheck` se negó a arrancar** con el cambio sin commitear, que es la salvaguarda de s85
-  funcionando. Tras commitear: **7 de 8 caen**. La que pasa en los dos árboles (plugin desactivado →
-  `capability called after deactivate`) mide el ciclo de vida de la fase 4, no esta fase.
-- **Baselines**: host **1818 assertions en 447 test cases** (era 1731/424). `spectra-obs.dll` compila
-  con el Win32 dentro.
-
-### 2026-08-07 — Sesión 88: FASE 5 del sistema de plugins EJECUTADA (16 tasks, 12 commits), sonda 19/19 y smoke en vivo 35/35
-
-Plan `docs/superpowers/plans/2026-08-06-spectra-plugins-phase5.md`, commits `3e7b9b9`…`8b785a6`.
-Capacidades `udp`, `tcp`, `fs`, `process`, más la cola de eventos y `ctx.local`.
-
-- **El gap-hunt del plan, antes de ejecutar nada, encontró 11 huecos.** Los tres que habrían costado
-  una sesión: (a) el aviso de descarte que yo había diseñado como tipo nuevo `plugin_dropped` habría
-  **inundado el Log con un repintado por evento**, porque `onEvent` (`app.js:975`) enruta al host de
-  plugins sólo `plugin_event` y hace `appendLog` con todo lo demás — la inundación que la cola existe
-  para evitar, por la puerta de atrás; (b) la comprobación en negativo de la sonda era **inganable**
-  tal como estaba escrita; (c) `set_broadcast` ponía `MulticastLoopbackOption`, que **no activa
-  broadcast**, así que el caso Art-Net habría fallado en el smoke. Los otros ocho: la regla `busy`
-  bloqueaba sACN, doble evento `closed` en TCP al resetear, `fs.read` de 4 MB como trama única de
-  ~16 MB en el hilo Qt, `still_wanted` truncando el fichero en silencio al trocear, job de `fs`
-  sobreviviendo a la capacidad al descargar el módulo, latch del flag de flush por orden de operandos,
-  mutex sostenido mientras se mata un hijo, y `bytes_from_json` copiado cuatro veces.
-- **La tasa de `plugin_event` está gobernada**: cola acotada por (cliente, ref) drenada en un tick de
-  20 ms, un invoke por ráfaga y **una escritura y un flush por cliente y tick**. Descartar es último
-  recurso, cae el más viejo y se le dice al plugin cuántos perdió. Medido en vivo: **500 datagramas de
-  golpe, 256 entregados y 244 descartados y reportados**, con el panel contestando durante la ráfaga.
-- **El smoke en vivo encontró un hueco del producto que el plan no tenía**: un `plugin_call` demasiado
-  grande **no se podía contestar legiblemente**. El buffer del bridge salta a mitad de la subida, el
-  host escribe 413 y cierra mientras el navegador aún envía, y `fetch` reporta conexión rota sin llegar
-  a leer el estado. El `400 bad request` → `413 too_large` de la task 1 es correcto y no suficiente: el
-  error con nombre lo da ahora el panel, midiendo el cuerpo antes de enviarlo. **`fs.write` topa cerca
-  de 250 KB de bytes reales** (un byte cuesta ~4 caracteres como entero JSON).
-- **Bloqueo real y pequeño**: el test node de `ctx.local` que el plan pedía no puede existir —
-  `plugin_api.js` no es importable fuera del navegador. Lo cubre la sonda, comprobación 1.
-- **La comprobación en negativo salió mejor de lo previsto y destapó una trampa mía.** El plan
-  predecía que sólo 2 de 19 podían fallar contra el código viejo (razonando que `ctx.capability` es un
-  Proxy genérico); cayeron **16**, porque con el `dev_server` viejo las llamadas se rechazan de verdad.
-  Y enseñó una comprobación que pasaba en vacío: "el ref es distinto del primero" es cierto también
-  cuando no se acuñó ninguno. Ahora afirma el ref exacto. También: retroceder `host/tools/fixtures`
-  **es la trampa de s81** — el fixture es instrumento de la sonda, no producto.
-- **Lo que sólo se ve en vivo, y se vio** (35/35): un datagrama real entrando y saliendo por sockets
-  reales; `busy` al segundo bind unicast y multicast compartido; TCP contra un servidor local con los
-  bytes afirmados **en el lado lejano**; un puerto cerrado dando `closed` con motivo; ficheros escritos
-  y releídos byte a byte, incluido uno de 200 KB que llega en 4 trozos numerados sin hueco y
-  **reensambla exacto**; `too_large` a los 5 MB; `cmd /c echo` con su vida entera y un programa
-  inexistente que aun así reporta salida; **un hijo `cmd /c pause` vivo y muerto al desactivar el
-  plugin**; la puerta de loopback (`udp` 200, `fs` y `process` 403 desde la LAN); y **dos paneles**, con
-  el de LAN sabiendo que no está en cabina y sin oír los datagramas del dock.
-- **Límite honesto anotado en el smoke**: el camino de la gracia de presencia comparte el mismo
-  `release` que desactivar, pero **no se ejercita por separado** — el dock no se puede cerrar desde CDP
-  y `process` es solo-cabina, así que el panel de LAN no puede lanzar nada.
-- **Nota de cierre**: OBS cerrado limpio, plugin de prueba archivado en
-  `.archive/deploy-backups/2026-08-07-plugins-phase5/` junto a los archivos que sustituyó el despliegue,
-  `enabled_plugins` en `[]`.
-
-### 2026-08-06 — Sesión 87: auditoría de la fase 5 del sistema de plugins (10 huecos), spec revisado, y un crash vivo arreglado
-
-Sin ejecución de fase: la sesión fue gap-check del spec contra el código de la fase 4 (`ae9a2eb`),
-tres decisiones del usuario, un arreglo fuera de fase (`a39e42b`) y la revisión `[s87]` del spec.
-
-- **El hueco más grave no era de la fase 5: era un crash vivo, y se probó antes de arreglarlo.**
-  `dump()` de nlohmann viene en `error_handler_t::strict` y lanza `type_error 316` ante UTF-8
-  inválido; los tres bordes que salen del proceso (eventos del core `bridge_events.cpp`,
-  `push_plugin_event` y la respuesta de `plugin_call`) corren en el hilo Qt dentro de un lambda
-  encolado, **sin nadie que capture**, o sea `std::terminate`. Test `REQUIRE_THROWS` escrito primero y
-  **visto pasar contra el código anterior**. El camino más fácil de alcanzar no era ninguna capacidad
-  nueva sino un `cue_error` con un nombre de fichero en la codificación local; la segunda, una
-  respuesta HTTP binaria por la capacidad `http` de s86. Arreglado con `dump_for_wire`
-  (`error_handler_t::replace`) y los tres sitios pasando por él.
-- **`serial` no tiene con qué construirse**: las obs-deps de Qt6 no traen Qt6SerialPort y el plugin
-  enlaza solo `Widgets Core Gui Network` (`host/CMakeLists.txt:110,176`). Queda Win32 crudo o
-  dependencia nueva en las deps. **Decisión del usuario: sale a una fase 5b propia.**
-- **El despacho de capacidades corre en el hilo Qt** (`bridge_server.cpp:258`), no solo la entrega. Las
-  cuatro de la fase 4 lo cumplen por construcción; `tcp.connect`, `fs.read`, `serial.open` y
-  `process.spawn` congelarían la UI de OBS. **Decisión del usuario**: síncronas solo `fs.list`,
-  `udp.send`, `tcp.write` y `process.kill`; el resto devuelve manejador y contesta por evento.
-- **"El socket UDP existe en OSC, falta exponerlo" era falso en las dos mitades**: `OscSender::send`
-  resuelve un `dest_id` del show, que un plugin no tiene (mismo problema que obligó a `send_raw` en
-  `http`), y `RealOscSender` crea el `QUdpSocket` en la pila por envío y **sin bind**, así que no puede
-  escuchar. `udp` cuesta como `tcp`.
-- **`push_plugin_event` no pasa por el throttle** que sí tienen los eventos del core
-  (`bridge_server.cpp:502` vs `:532`). La corrección s84 lo sacó del Log, que era necesario y no
-  suficiente: cada evento es invoke encolado + write + flush en el hilo Qt. Política `[PENDIENTE]`.
-- **Otros cinco huecos anotados**: sin vocabulario de errores ni regla para un recurso exclusivo con
-  dos dueños; `ctx` no puede saber si está en cabina (`IS_LOCAL` existe solo para la UI, `app.js:76`),
-  así que el mismo plugin funciona o no según dónde se abrió el panel; el tope de 1 MB de petición da
-  400 + desconexión en vez de error de capacidad y no hay tope de bajada; la gracia de presencia mata
-  los procesos hijos al cerrar el dock; y los caminos reales caen fuera del target de tests, igual que
-  los `real_*` de s86.
-- **Decisión del usuario sobre payload binario**: array de enteros, como ya hace
-  `midi_capability.cpp:58`. `dump_for_wire` es la red por debajo, no el transporte.
-- **Dato para no volver a leerlo mal**: `plugin_capability_needs_loopback` **ya nombra `udp` y `tcp`**
-  desde la fase 4 (`bridge_routes.cpp:131-132`), o sea que la fase 5 no toca esa lista; la decisión de
-  seguridad estaba tomada. Consecuencia afirmada a conciencia en el spec: cualquiera en la LAN con el
-  token puede hacer que la máquina de cabina emita UDP arbitrario.
-- **Baselines**: host **1526 assertions en 376 test cases** (era 1521/374 en s86); core y UI intactos.
-  `spectra-obs.dll` compila con el cambio; las dos líneas de `bridge_server.cpp` que ningún test
-  alcanza quedan construidas pero **no ejercitadas en vivo** — se engancha al smoke de la fase 5.
-- **Spec revisado**: `docs/superpowers/specs/2026-08-03-spectra-plugin-system-design.md`, de 512 a 662
-  líneas, 18 marcas `[s87]`, tabla de revisión con los 10 huecos y tabla de las 3 decisiones. Cuatro
-  `[PENDIENTE]` explícitos en vez de rellenar: forma de la consulta de alcance desde `ctx`, política de
-  tasa de `plugin_event`, qué hace `reload_plugin` con un proceso vivo, y los huérfanos si OBS cae.
-

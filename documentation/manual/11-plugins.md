@@ -29,13 +29,13 @@ a newer Spectra, or one that needs a capability this build does not have. It
 never disappears silently.
 
 Which plugins are on is remembered for **this OBS installation**, not for the
-show. Opening someone else's show never turns software on in your booth.
+show. Opening someone else's show never turns software on on your machine.
 
-### Only from the booth
+### Only from the machine running OBS
 
 Switching plugins on and off, and reloading them, can only be done from the panel
-running on the show machine. On a panel opened from a tablet or another computer
-those controls are drawn disabled: the list is visible, the switches are not
+running on the show machine. On a panel opened from another device those
+controls are drawn disabled: the list is visible, the switches are not
 usable. Changing what software runs on the show machine is not something to do
 over the network.
 

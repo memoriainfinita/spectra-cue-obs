@@ -23,9 +23,9 @@ Two things it does **not** demonstrate, both on purpose:
   only example that needs no hardware would be "this MIDI note fires GO", which
   the Triggers screen already does with two clicks and no plugin. See
   `documentation/plugin-api.md`.
-- **Machine capabilities** (`fs`, `process`, `serial`). They are booth-only and
-  would make this plugin fail in a way that looks like a bug when opened from a
-  tablet.
+- **Machine capabilities** (`fs`, `process`, `serial`). They only work on the
+  machine running OBS, and would make this plugin fail in a way that looks like a
+  bug when opened from another device.
 
 ## Why the logic is in a separate file
 

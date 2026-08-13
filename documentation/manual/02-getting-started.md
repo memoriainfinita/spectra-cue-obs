@@ -78,12 +78,13 @@ to have focus.
 ## Network access
 
 The panel is served locally and can also be opened from another device on the
-same network (a phone or tablet as a remote). Open **Settings** from the transport
-bar and pick **Network**, under the **Application** block:
+same network, in a browser — any device with one. There is no native app. Open
+**Settings** from the transport bar and pick **Network**, under the
+**Application** block:
 
 - It shows **one** address: the one this machine answers on for the rest of the
-  network. A booth machine often has several — a VPN, a virtual machine, WSL —
-  and only one of them is reachable from a phone or tablet.
+  network. This machine often has several — a VPN, a virtual machine, WSL — and
+  only one of them is reachable from elsewhere on the network.
 - If that one does not work, **Other addresses on this machine** lists the rest.
 - **Copy** puts one on the clipboard. If the browser refuses — some do over a
   plain network connection — the panel says so instead of claiming it copied;
@@ -91,7 +92,7 @@ bar and pick **Network**, under the **Application** block:
 - **Port** sets the network port. After changing it, **restart OBS to apply**
   (the panel shows "Saved. Restart OBS to apply.").
 
-A panel left open on a tablet across an **OBS restart** stops working: its
+A panel left open in another browser across an **OBS restart** stops working: its
 session ended with the previous run of OBS. The transport bar says *"This tab is
 from an earlier session"* and offers **Reload**, which brings it back. That is
 different from **"Reconnecting…"**, which means OBS or the network is not
