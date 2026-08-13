@@ -1378,4 +1378,9 @@ class H(http.server.SimpleHTTPRequestHandler):
         self._json(resp)
 
 if __name__ == "__main__":
-    http.server.ThreadingHTTPServer(("127.0.0.1", 8765), H).serve_forever()
+    # 127.0.0.1 unless told otherwise. The override exists so a probe can reach
+    # the panel by a hostname that is NOT in the panel's own local list (e.g.
+    # 127.0.0.2), which is the only way offline to exercise what a LAN client
+    # sees. It stays inside 127/8: nothing is exposed to the network.
+    http.server.ThreadingHTTPServer(
+        (os.environ.get("SPECTRA_DEV_BIND", "127.0.0.1"), 8765), H).serve_forever()

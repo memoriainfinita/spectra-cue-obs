@@ -630,9 +630,17 @@ function Transport({ st }) {
     </span>
     <span class="file-group">
       <button onClick=${() => guarded(S.confirm_new, (force) => postCmd("new_show", force ? { force: true } : {}))}>${S.new_show}</button>
-      <button onClick=${() => guarded(S.confirm_open, (force) => postCmd("open_show", force ? { force: true } : {}))}>${S.open_show}</button>
-      <button onClick=${() => saveShow()}>${S.save_show}</button>
-      <button onClick=${() => saveShow({ save_as: true })}>${S.save_as}</button>
+      ${/* Opening and saving reach the machine's filesystem through native file
+            dialogs, so the host refuses them off loopback. Left enabled they
+            posted, took a 403 and did nothing at all: from a tablet these were
+            three dead buttons with no explanation. Same treatment the plugins
+            screen already gives its switches. */ null}
+      <button disabled=${!IS_LOCAL} title=${IS_LOCAL ? "" : S.file_local_only}
+        onClick=${() => guarded(S.confirm_open, (force) => postCmd("open_show", force ? { force: true } : {}))}>${S.open_show}</button>
+      <button disabled=${!IS_LOCAL} title=${IS_LOCAL ? "" : S.file_local_only}
+        onClick=${() => saveShow()}>${S.save_show}</button>
+      <button disabled=${!IS_LOCAL} title=${IS_LOCAL ? "" : S.file_local_only}
+        onClick=${() => saveShow({ save_as: true })}>${S.save_as}</button>
     </span>
     <button class="net-btn" title=${S.settings}
       onClick=${() => setSettingsOpen(true)}>${S.settings}</button>

@@ -48,6 +48,7 @@
   "copy": "Copy",
   "copied": "Copied",
   "copy_failed": "Could not copy. Select the address and copy it by hand.",
+  "file_local_only": "Opening and saving are only available from the panel inside OBS.",
   "session_expired": "This tab is from an earlier session.",
   "reload_panel": "Reload",
   "network": "Network",
