@@ -492,7 +492,8 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   Sin salida posible, para constancia: bridge que no arranca, `settings.json` inválido y event
   log que no abre — no hay panel a quien decírselo.
   Clasificación por alcance, que es el criterio acordado: motor/obra → evento para todos los
-  paneles; panel → local; pregunta → quien preguntó
+  paneles; panel → local; pregunta → quien preguntó.
+  **Decisión del usuario (s97): los cinco puntos se arreglan en la sesión siguiente.**
 - [ ] **13 "booth" en `documentation/`** (s97): `plugin-api.md` (137, 144, 177-179, 287, 325),
   `control-api.md` (39, 45, 57), `manual/03-interface.md:14`, `manual/11-plugins.md:91` y
   `examples/shot-log/README.md:53`. Misma decisión que retiró "cabina" de `state.md`: no se sabe qué
