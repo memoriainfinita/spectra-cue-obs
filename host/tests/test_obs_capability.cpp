@@ -38,6 +38,9 @@ TEST_CASE("obs capability reaches the same backend the obs cue-type uses") {
     REQUIRE(backend.obs_calls[2]["muted"] == true);
     REQUIRE(backend.obs_calls[3]["active"] == true);
     REQUIRE(backend.obs_calls[4]["hotkey"] == "OBSBasic.StartRecording");
+    // A plugin is not a cue: its failures must not mark somebody else's row.
+    REQUIRE(backend.obs_calls[0]["cue"] == "");
+    REQUIRE(backend.obs_calls[4]["cue"] == "");
 }
 
 TEST_CASE("obs enumerate hands the plugin the same lists the inspector shows") {

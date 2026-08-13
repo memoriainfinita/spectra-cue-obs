@@ -177,22 +177,24 @@ public:
     std::vector<nlohmann::json> obs_calls;    // ordered setter log
 
     ObsEnvironment enumerate_environment() override { return env; }
-    void set_program_scene(const std::string& s) override {
-        obs_calls.push_back({{"op", "set_program_scene"}, {"scene", s}});
+    void set_program_scene(const std::string& s, const std::string& cue) override {
+        obs_calls.push_back({{"op", "set_program_scene"}, {"scene", s}, {"cue", cue}});
     }
-    void set_source_visible(const std::string& scene, const std::string& src, bool vis) override {
+    void set_source_visible(const std::string& scene, const std::string& src, bool vis,
+                            const std::string& cue) override {
         obs_calls.push_back({{"op", "set_source_visible"}, {"scene", scene},
-                             {"source", src}, {"visible", vis}});
+                             {"source", src}, {"visible", vis}, {"cue", cue}});
     }
-    void set_muted(const std::string& src, bool m) override {
-        obs_calls.push_back({{"op", "set_muted"}, {"source", src}, {"muted", m}});
+    void set_muted(const std::string& src, bool m, const std::string& cue) override {
+        obs_calls.push_back({{"op", "set_muted"}, {"source", src}, {"muted", m}, {"cue", cue}});
     }
-    void set_filter_enabled(const std::string& src, const std::string& f, bool en) override {
+    void set_filter_enabled(const std::string& src, const std::string& f, bool en,
+                            const std::string& cue) override {
         obs_calls.push_back({{"op", "set_filter_enabled"}, {"source", src},
-                             {"filter", f}, {"enabled", en}});
+                             {"filter", f}, {"enabled", en}, {"cue", cue}});
     }
-    void trigger_transition(const std::string& preview) override {
-        obs_calls.push_back({{"op", "trigger_transition"}, {"scene", preview}});
+    void trigger_transition(const std::string& preview, const std::string& cue) override {
+        obs_calls.push_back({{"op", "trigger_transition"}, {"scene", preview}, {"cue", cue}});
     }
     void set_recording(bool a) override {
         obs_calls.push_back({{"op", "set_recording"}, {"active", a}});
@@ -200,8 +202,15 @@ public:
     void set_streaming(bool a) override {
         obs_calls.push_back({{"op", "set_streaming"}, {"active", a}});
     }
-    void trigger_hotkey(const std::string& name) override {
-        obs_calls.push_back({{"op", "trigger_hotkey"}, {"hotkey", name}});
+    void trigger_hotkey(const std::string& name, const std::string& cue) override {
+        obs_calls.push_back({{"op", "trigger_hotkey"}, {"hotkey", name}, {"cue", cue}});
+    }
+    // The reporter the real backend calls from the UI thread. Tests that want to
+    // see a report call report() by hand: this fake never fails an action.
+    std::function<void(const std::string&, const std::string&)> reporter;
+    void set_error_reporter(
+        std::function<void(const std::string&, const std::string&)> fn) override {
+        reporter = std::move(fn);
     }
 
     // Test helpers.

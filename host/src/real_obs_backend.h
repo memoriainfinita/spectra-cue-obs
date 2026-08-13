@@ -69,16 +69,27 @@ public:
     // OBS environment control (obs cue-type). Queries run inline (any-thread,
     // ref-counted); setters marshal to the OBS UI thread via obs_queue_task.
     ObsEnvironment enumerate_environment() override;
-    void set_program_scene(const std::string& scene) override;
-    void set_source_visible(const std::string& scene, const std::string& source, bool visible) override;
-    void set_muted(const std::string& source, bool muted) override;
-    void set_filter_enabled(const std::string& source, const std::string& filter, bool enabled) override;
-    void trigger_transition(const std::string& preview_scene) override;
+    void set_program_scene(const std::string& scene, const std::string& cue_id) override;
+    void set_source_visible(const std::string& scene, const std::string& source, bool visible,
+                            const std::string& cue_id) override;
+    void set_muted(const std::string& source, bool muted, const std::string& cue_id) override;
+    void set_filter_enabled(const std::string& source, const std::string& filter, bool enabled,
+                            const std::string& cue_id) override;
+    void trigger_transition(const std::string& preview_scene, const std::string& cue_id) override;
     void set_recording(bool active) override;
     void set_streaming(bool active) override;
-    void trigger_hotkey(const std::string& hotkey_name) override;
+    void trigger_hotkey(const std::string& hotkey_name, const std::string& cue_id) override;
+    void set_error_reporter(
+        std::function<void(const std::string&, const std::string&)> fn) override {
+        error_reporter_ = std::move(fn);
+    }
 
 private:
+    // Called from the OBS UI thread: logs, and hands the message to whoever is
+    // listening (plugin_main posts it to the engine, which emits cue_error).
+    void report_obs_error(const std::string& cue_id, const std::string& message) const;
+    std::function<void(const std::string&, const std::string&)> error_reporter_;
+
     // inner source -> its private-scene wrapper (scene owns the item; the filter
     // lives on the inner source's filter list).
     struct Visual { obs_scene* scene{nullptr}; obs_scene_item* item{nullptr};

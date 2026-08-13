@@ -168,19 +168,34 @@ public:
     // The real backend marshals setters to the OBS UI thread; the fake runs
     // them inline. scene_sources / source_filters are flattened recursively
     // through groups and EXCLUDE spectra's own internal scenes/sources/buses.
+    //
+    // cue_id: who asked, carried only so a failure can be reported against the
+    // right row. The action runs on the UI thread after the cue instance is
+    // gone, so it cannot come back through the instance's callbacks. Empty =
+    // nobody in particular (a plugin through the obs capability), which is what
+    // Engine::report_error already means by an empty cue id. The two setters
+    // that cannot fail do not take it.
     virtual ObsEnvironment enumerate_environment() = 0;
-    virtual void set_program_scene(const std::string& scene) = 0;
+    virtual void set_program_scene(const std::string& scene, const std::string& cue_id) = 0;
     // scene empty = the current program scene, resolved at fire time.
     virtual void set_source_visible(const std::string& scene, const std::string& source,
-                                    bool visible) = 0;
-    virtual void set_muted(const std::string& source, bool muted) = 0;
+                                    bool visible, const std::string& cue_id) = 0;
+    virtual void set_muted(const std::string& source, bool muted,
+                           const std::string& cue_id) = 0;
     virtual void set_filter_enabled(const std::string& source, const std::string& filter,
-                                    bool enabled) = 0;
-    // No-op + log if studio mode is inactive; uses the active transition.
-    virtual void trigger_transition(const std::string& preview_scene) = 0;
+                                    bool enabled, const std::string& cue_id) = 0;
+    // No-op + report if studio mode is inactive; uses the active transition.
+    virtual void trigger_transition(const std::string& preview_scene,
+                                    const std::string& cue_id) = 0;
     virtual void set_recording(bool active) = 0;   // idempotent
     virtual void set_streaming(bool active) = 0;    // idempotent
-    virtual void trigger_hotkey(const std::string& hotkey_name) = 0;  // by stable reg name
+    // By stable registration name.
+    virtual void trigger_hotkey(const std::string& hotkey_name, const std::string& cue_id) = 0;
+
+    // Where a failure of the setters above goes. Set once at startup; unset
+    // means the OBS log is still the only destination.
+    virtual void set_error_reporter(
+        std::function<void(const std::string& cue_id, const std::string& message)>) = 0;
 };
 
 }  // namespace spectra::host

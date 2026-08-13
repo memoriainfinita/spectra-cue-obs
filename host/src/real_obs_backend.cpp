@@ -14,6 +14,7 @@
 #include <util/platform.h>
 
 #include <spectra_host/corner_pin.h>
+#include <spectra_host/obs_errors.h>
 #include <spectra_host/geometry_params.h>
 
 extern "C" {
@@ -722,58 +723,67 @@ ObsEnvironment RealObsBackend::enumerate_environment() {
     return env;
 }
 
-void RealObsBackend::set_program_scene(const std::string& scene) {
-    on_ui([scene] {
+void RealObsBackend::report_obs_error(const std::string& cue_id,
+                                     const std::string& message) const {
+    blog(LOG_WARNING, "spectra: %s", message.c_str());
+    if (error_reporter_) error_reporter_(cue_id, message);
+}
+
+void RealObsBackend::set_program_scene(const std::string& scene, const std::string& cue_id) {
+    on_ui([this, scene, cue_id] {
         obs_source_t* s = obs_get_source_by_name(scene.c_str());
         if (s) { obs_frontend_set_current_scene(s); obs_source_release(s); }
-        else blog(LOG_WARNING, "spectra: obs cue scene missing: %s", scene.c_str());
+        else report_obs_error(cue_id, obs_scene_missing(scene));
     });
 }
 
 void RealObsBackend::set_source_visible(const std::string& scene, const std::string& source,
-                                        bool visible) {
-    on_ui([scene, source, visible] {
+                                        bool visible, const std::string& cue_id) {
+    on_ui([this, scene, source, visible, cue_id] {
         obs_source_t* sc = scene.empty() ? obs_frontend_get_current_scene()
                                          : obs_get_source_by_name(scene.c_str());
-        if (!sc) { blog(LOG_WARNING, "spectra: obs cue scene missing: %s", scene.c_str()); return; }
+        if (!sc) { report_obs_error(cue_id, obs_scene_missing(scene)); return; }
         if (obs_scene_t* s = obs_scene_from_source(sc)) {
             FindItemCtx fc{source};
             obs_scene_enum_items(s, find_item_cb, &fc);
             if (fc.found) obs_sceneitem_set_visible(fc.found, visible);
-            else blog(LOG_WARNING, "spectra: obs cue source missing: %s", source.c_str());
+            else report_obs_error(cue_id, obs_source_missing(source));
         }
         obs_source_release(sc);
     });
 }
 
-void RealObsBackend::set_muted(const std::string& source, bool muted) {
-    on_ui([source, muted] {
+void RealObsBackend::set_muted(const std::string& source, bool muted,
+                               const std::string& cue_id) {
+    on_ui([this, source, muted, cue_id] {
         obs_source_t* s = obs_get_source_by_name(source.c_str());
         if (s) { obs_source_set_muted(s, muted); obs_source_release(s); }
-        else blog(LOG_WARNING, "spectra: obs cue source missing: %s", source.c_str());
+        else report_obs_error(cue_id, obs_source_missing(source));
     });
 }
 
 void RealObsBackend::set_filter_enabled(const std::string& source, const std::string& filter,
-                                        bool enabled) {
-    on_ui([source, filter, enabled] {
+                                        bool enabled, const std::string& cue_id) {
+    on_ui([this, source, filter, enabled, cue_id] {
         obs_source_t* s = obs_get_source_by_name(source.c_str());
-        if (!s) { blog(LOG_WARNING, "spectra: obs cue source missing: %s", source.c_str()); return; }
+        if (!s) { report_obs_error(cue_id, obs_source_missing(source)); return; }
         obs_source_t* f = obs_source_get_filter_by_name(s, filter.c_str());
         if (f) { obs_source_set_enabled(f, enabled); obs_source_release(f); }
-        else blog(LOG_WARNING, "spectra: obs cue filter missing: %s", filter.c_str());
+        else report_obs_error(cue_id, obs_filter_missing(source, filter));
         obs_source_release(s);
     });
 }
 
-void RealObsBackend::trigger_transition(const std::string& preview_scene) {
-    on_ui([preview_scene] {
+void RealObsBackend::trigger_transition(const std::string& preview_scene,
+                                        const std::string& cue_id) {
+    on_ui([this, preview_scene, cue_id] {
         if (!obs_frontend_preview_program_mode_active()) {
-            blog(LOG_WARNING, "spectra: obs cue transition needs studio mode");
+            report_obs_error(cue_id, obs_needs_studio_mode());
             return;
         }
         obs_source_t* s = obs_get_source_by_name(preview_scene.c_str());
         if (s) { obs_frontend_set_current_preview_scene(s); obs_source_release(s); }
+        else report_obs_error(cue_id, obs_scene_missing(preview_scene));
         obs_frontend_preview_program_trigger_transition();
     });
 }
@@ -792,8 +802,9 @@ void RealObsBackend::set_streaming(bool active) {
     });
 }
 
-void RealObsBackend::trigger_hotkey(const std::string& hotkey_name) {
-    on_ui([hotkey_name] {
+void RealObsBackend::trigger_hotkey(const std::string& hotkey_name,
+                                    const std::string& cue_id) {
+    on_ui([this, hotkey_name, cue_id] {
         struct HKCtx { std::string name; obs_hotkey_id id; } ctx{hotkey_name, OBS_INVALID_HOTKEY_ID};
         obs_enum_hotkeys([](void* p, obs_hotkey_id id, obs_hotkey_t* key) -> bool {
             auto* c = static_cast<HKCtx*>(p);
@@ -802,7 +813,7 @@ void RealObsBackend::trigger_hotkey(const std::string& hotkey_name) {
             return true;
         }, &ctx);
         if (ctx.id == OBS_INVALID_HOTKEY_ID) {
-            blog(LOG_WARNING, "spectra: obs cue hotkey missing: %s", hotkey_name.c_str());
+            report_obs_error(cue_id, obs_hotkey_missing(hotkey_name));
             return;
         }
         // Best-effort: fire the routed callback edges. Does not toggle global

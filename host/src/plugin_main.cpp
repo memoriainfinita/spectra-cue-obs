@@ -216,6 +216,14 @@ void obs_module_post_load(void) {
     g_registry.register_type(std::make_shared<HttpCueType>(*g_http));
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
+    // An obs action that fails does so on the OBS UI thread, after the cue
+    // instance is gone. Same route as the HTTP sender above: post to the engine
+    // thread (single-emitter invariant), which emits cue_error. Until this, the
+    // cue did nothing and the panel said nothing.
+    g_backend.set_error_reporter([](const std::string& cue_id, const std::string& msg) {
+        if (g_engine)
+            g_engine->post([cue_id, msg](Engine& e) { e.report_error(cue_id, msg); });
+    });
     // Feedback: subscribe to the bus; relevant events post a reevaluate to the
     // engine thread and light control-surface LEDs via the MIDI sender.
     g_feedback = std::make_unique<spectra::host::FeedbackDriver>(*g_engine, g_bus, *g_midi);
