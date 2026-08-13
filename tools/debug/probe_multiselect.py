@@ -10,7 +10,7 @@
 # What it does NOT measure: the plural commands themselves (host tests own
 # those; dev_server only imitates them), undo grouping, and anything about two
 # real panels sharing a bridge. The cause rule is checked here by injecting the
-# event; that one operator's click really leaves the other's selection alone is
+# event; that a click in one panel really leaves the other's selection alone is
 # the live smoke.
 #
 # It starts its own dev_server: a probe that expects one already running reports
@@ -42,7 +42,7 @@ PLAYHEAD_BG = "color(srgb 0.275294 0.288471 0.314824)"
 ACCENT = "rgb(216, 165, 49)"
 
 # Helpers installed in the page. Everything reads the DOM, which is the only
-# thing the operator can see.
+# thing that is on screen.
 HELPERS = """
 window.__ms = {
   ids: () => [...document.querySelectorAll('tr.cue')].map(r => r.dataset.cueId),

@@ -12,8 +12,8 @@
 namespace spectra::host {
 
 // Serial for plugins: projectors, dongles, motor controllers -- the parked half
-// of show control that never moved to a network socket. Booth-only, because it
-// is a device on this machine and not a thing on the network.
+// of show control that never moved to a network socket. Loopback-only, because
+// it is a device on this machine and not a thing on the network.
 class SerialCapability : public Capability {
 public:
     using EventSink =

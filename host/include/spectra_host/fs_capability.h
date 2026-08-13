@@ -13,7 +13,7 @@ namespace spectra::host {
 
 // The filesystem for plugins: no folder restriction, by decision (the trust
 // model is the enabled switch and safe mode, not a permission dialog). The
-// bridge keeps this booth-only, which is a limit on who may ask, not on what a
+// bridge keeps this loopback-only, which is a limit on who may ask, not on what a
 // plugin may do.
 //
 // list is synchronous because a directory read is bounded; read and write are

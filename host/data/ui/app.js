@@ -84,7 +84,7 @@ const uiState = { renumberOpen: false, bottomTab: "inspector", zoom: 100, editin
                   settingsOpen: false, settingsSection: "buses", netCopied: null,
                   waveformEnvMode: false, waveformEnvLane: "volume", envLive: null,
                   // The selected set lives here and not in the store: it is the
-                  // operator's working set on this panel, not news from the host.
+                  // working set of this panel, not news from the host.
                   selection: emptySelection(),
                   // The clipboard is this panel's too, and deliberately survives
                   // show_loaded: carrying a block into another show is the point.
@@ -134,7 +134,7 @@ export async function reloadPlugin(id) {
 async function copyUrl(u) {
   // "Copied" only if something was copied: on the LAN panel there is no
   // navigator.clipboard (plain HTTP is not a secure context), and saying it
-  // copied there was a lie the operator only found out about on paste.
+  // copied there was a lie you only found out about on paste.
   // "error" severity on purpose: the message tells you to select the address and
   // copy it by hand, and at the default severity it cleared itself after 3 s,
   // before anyone could act on it.
@@ -334,8 +334,8 @@ function addCueOfType(type, mode) {
 }
 
 // --- Clipboard -------------------------------------------------------------
-// It lives in the panel, not the show: two panels are two operators, and one
-// shared clipboard would have them overwriting each other mid-show.
+// It lives in the panel, not the show: two panels are two people working, and
+// one shared clipboard would have them overwriting each other mid-show.
 
 // Ids to select once the resync has landed. Applied there and not here: the
 // reconciliation intersects against the snapshot it already holds, so a
@@ -391,7 +391,7 @@ async function insertClone(block, location) {
   const r = await postCmd("add_cues", body);
   // The bridge's own reason, verbatim. This used to report the size error for
   // every rejection, so a numbering clash read as "too much to paste at once"
-  // and the real cause never reached the operator.
+  // and the real cause never reached the panel.
   if (!r.ok) {
     store.setNotice((S.clip_failed || "Paste failed: {reason}")
                       .replace("{reason}", r.error || "unknown"), "error");
@@ -637,7 +637,7 @@ function Transport({ st }) {
       <button onClick=${() => guarded(S.confirm_new, (force) => postCmd("new_show", force ? { force: true } : {}))}>${S.new_show}</button>
       ${/* Opening and saving reach the machine's filesystem through native file
             dialogs, so the host refuses them off loopback. Left enabled they
-            posted, took a 403 and did nothing at all: from a tablet these were
+            posted, took a 403 and did nothing at all: off loopback these were
             three dead buttons with no explanation. Same treatment the plugins
             screen already gives its switches. */ null}
       <button disabled=${!IS_LOCAL} title=${IS_LOCAL ? "" : S.file_local_only}
@@ -1081,7 +1081,7 @@ function currentFlatCues(st) {
 
 // Ids of the active list in visible order: what the range gesture walks.
 // Collapsed groups hide their children here, on purpose: a range follows what
-// the operator can see.
+// is on screen.
 function visibleIds(st) { return currentFlatCues(st).map((c) => c.id); }
 
 // Every id in the active list, collapsed or not. reconcile() must use THIS and

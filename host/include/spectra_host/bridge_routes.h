@@ -40,7 +40,7 @@ bool command_needs_loopback(const std::string& cmd);
 
 // plugin_call is gated by what the capability reaches, not by the command name.
 // Fails closed: only the capabilities known to stay on the network are allowed
-// from off-machine clients, so an unknown or misspelled name is booth-only.
+// from off-machine clients, so an unknown or misspelled name is loopback-only.
 bool plugin_capability_needs_loopback(const std::string& capability);
 
 // One open panel. The panel mints it and sends it on the SSE query and on every

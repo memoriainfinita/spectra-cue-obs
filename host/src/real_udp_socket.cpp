@@ -66,8 +66,8 @@ bool RealUdpSocket::join(const std::string& group, const std::string& iface,
     if (iface.empty()) {
         ok = sock_.joinMulticastGroup(g);
     } else {
-        // Named by local address, the same way bind names it: a booth operator
-        // knows the lighting NIC by its address, not by its adapter index.
+        // Named by local address, the same way bind names it: a lighting NIC is
+        // known by its address, not by its adapter index.
         for (const QNetworkInterface& ni : QNetworkInterface::allInterfaces()) {
             for (const QNetworkAddressEntry& e : ni.addressEntries()) {
                 if (e.ip().toString() == QString::fromStdString(iface)) {

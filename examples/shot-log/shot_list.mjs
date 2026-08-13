@@ -22,7 +22,7 @@ export function append(entries, shot, limit) {
   return [shot, ...entries].slice(0, capped);
 }
 
-// Re-applied when the operator changes the setting: lowering the limit has to
+// Re-applied when the setting changes: lowering the limit has to
 // drop the oldest right away, not wait for the next cue to fire.
 export function trim(entries, limit) {
   return entries.slice(0, Math.max(1, Math.floor(limit) || 1));

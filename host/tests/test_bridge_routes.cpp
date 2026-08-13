@@ -138,7 +138,7 @@ TEST_CASE("command_needs_loopback flags host-dialog commands") {
     REQUIRE_FALSE(command_needs_loopback("play_cue"));
 }
 
-TEST_CASE("plugin lifecycle commands are booth-only") {
+TEST_CASE("plugin lifecycle commands are loopback-only") {
     REQUIRE(command_needs_loopback("enable_plugin"));
     REQUIRE(command_needs_loopback("disable_plugin"));
     REQUIRE(command_needs_loopback("reload_plugin"));
@@ -146,7 +146,7 @@ TEST_CASE("plugin lifecycle commands are booth-only") {
     REQUIRE_FALSE(command_needs_loopback("plugin_call"));
 }
 
-TEST_CASE("capabilities that touch the machine are booth-only, network ones are not") {
+TEST_CASE("capabilities that touch the machine are loopback-only, network ones are not") {
     REQUIRE(plugin_capability_needs_loopback("fs"));
     REQUIRE(plugin_capability_needs_loopback("process"));
     REQUIRE(plugin_capability_needs_loopback("serial"));
@@ -158,7 +158,7 @@ TEST_CASE("capabilities that touch the machine are booth-only, network ones are 
     REQUIRE_FALSE(plugin_capability_needs_loopback("store"));
 }
 
-TEST_CASE("an unknown or absent capability is treated as booth-only") {
+TEST_CASE("an unknown or absent capability is treated as loopback-only") {
     // A gate must fail closed: a typo, or a capability added later without
     // touching this list, must not become reachable from the LAN by omission.
     REQUIRE(plugin_capability_needs_loopback(""));

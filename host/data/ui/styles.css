@@ -32,7 +32,7 @@ body { background: var(--bg); color: var(--text);
 .transport .paused-on { background: var(--playhead); color: #fff; }
 .transport .show-name { margin-left: auto; color: var(--dim); }
 .transport .conn { color: var(--broken); font-weight: 600; }
-/* A stale token is not a wait: it needs the operator to reload, so it carries
+/* A stale token is not a wait: it needs a reload, so it carries
    its own button instead of the passive "Reconnecting…" text. */
 .transport .conn.stale { display: inline-flex; align-items: center; gap: 8px; }
 .transport .conn.stale button { color: var(--fg); font-weight: 600; }

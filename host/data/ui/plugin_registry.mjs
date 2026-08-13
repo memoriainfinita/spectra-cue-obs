@@ -10,7 +10,7 @@ export function qualify(pluginId, localId) {
 
 export function createRegistry() {
   // Insertion order matters: contributions are painted in lists, and an order
-  // that shuffles between repaints is a defect the operator sees.
+  // that shuffles between repaints is a visible defect.
   const items = [];
 
   const indexOfKey = (key) => items.findIndex((c) => c.key === key);

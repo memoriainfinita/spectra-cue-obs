@@ -17,8 +17,8 @@ RealTriggerInput::RealTriggerInput(int osc_port, QObject* parent)
 RealTriggerInput::~RealTriggerInput() { stop(); }
 
 void RealTriggerInput::start() {
-    // OSC: bind to AnyIPv4 so LAN senders (e.g. tablets) reach it. On failure,
-    // leave the socket down and log — a known port cannot fall back to ephemeral.
+    // OSC: bind to AnyIPv4 so senders elsewhere on the network reach it. On
+    // failure, leave the socket down and report — a known port cannot fall back to ephemeral.
     socket_ = new QUdpSocket(this);
     if (!socket_->bind(QHostAddress::AnyIPv4, static_cast<quint16>(osc_port_))) {
         obs_log(LOG_WARNING, "spectra: OSC input port %d in use; OSC input disabled", osc_port_);

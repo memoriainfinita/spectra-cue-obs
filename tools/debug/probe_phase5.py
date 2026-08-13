@@ -90,9 +90,9 @@ def main():
         time.sleep(0.5)
 
         # 1. ctx.local. The probe drives the panel over 127.0.0.1, so a plugin
-        # here is in the booth and fs/process are reachable. Read from what the
+        # here is on loopback and fs/process are reachable. Read from what the
         # plugin was handed: reading location.hostname would measure the browser.
-        check("1 ctx.local is true when the panel is served from the booth",
+        check("1 ctx.local is true when the panel is served from loopback",
               p5(ws, "local", False), True)
 
         # 2. udp.listen mints the ref panel-side and its handler gets the bytes.

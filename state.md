@@ -507,6 +507,15 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   arrancar OBS y ver el aviso en Settings → Control con el puerto; (3) el Browse deshabilitado en el
   panel de LAN y vivo en el dock; (4) un rechazo real de un editor de Settings (el de la sonda es
   `fetch` saboteado, no el bridge)
+- [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
+  inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
+  ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
+  que el código no diga ya. Fuera: relleno, paráfrasis de la línea siguiente, y afirmaciones sobre
+  quién usará esto o cómo. Alcance: `core/src`, `core/include`, `host/src`, `host/include`,
+  `host/data/ui`, `host/tests`, `tools/debug`, `examples/` — **sin `third_party/`**. No es un grep:
+  el slop de este proyecto no deja huella léxica (lección de s97), hay que leer. Riesgo conocido: un
+  comentario que explica *por qué* algo es contraintuitivo vale más que el código, y una batida con
+  prisa los borra; ante la duda, se queda. Volumen sin medir todavía
 - [ ] **13 "booth" en `documentation/`** (s97): `plugin-api.md` (137, 144, 177-179, 287, 325),
   `control-api.md` (39, 45, 57), `manual/03-interface.md:14`, `manual/11-plugins.md:91` y
   `examples/shot-log/README.md:53`. Misma decisión que retiró "cabina" de `state.md`: no se sabe qué
@@ -680,6 +689,16 @@ Commits `cdb84b4` (panel), `7491aff` (obs), `f143f9a` (OSC), `2715b9e` (sonda), 
   archivos** (era 286/34); core **962/259** sin tocar.
 - **Desplegado dll + UI**; lo sustituido en `.archive/deploy-backups/2026-08-13-notice-defects/`.
   **Smoke en vivo PENDIENTE** (ver TODO).
+- **Vocabulario inventado retirado del código** (petición del usuario al cerrar): la decisión de s97
+  sobre "cabina"/"operador" solo se había aplicado a `state.md`. Contados de la sustitución y no del
+  grep: **70 sitios en 41 archivos** entre `host`, `core`, `tools/debug` y `examples`; queda **cero**
+  ("operator" solo sobrevive como palabra clave de C++). El primer grep enseñaba ~45: las sondas
+  aportaban más de lo que se veía en la primera pasada. Sustituido por lo que el código distingue: loopback, la máquina que corre
+  OBS, el panel, lo que está en pantalla.
+- **Uno de los 45 no era un comentario sino texto que ve quien usa el panel**: `plugins_local_only`
+  decía "from the booth". Cambiarlo obligó a tocar `smoke_plugins_phase3.py:203`, que afirmaba el
+  texto por `includes('booth')` — una cadena de UI afirmada en una sonda es un acoplamiento que no
+  estaba anotado en ninguna parte.
 
 ### 2026-08-13 — Sesión 97: revisión de slop, mantenimiento por archivado, e inventario de avisos
 

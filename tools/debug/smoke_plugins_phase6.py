@@ -197,7 +197,7 @@ def main():
         time.sleep(2.0)
         check("2 the smoke plugin activated in the panel",
               p.ev("(window.__s6||{}).hasDeclare || false"), True)
-        check("2 and it knows it is in the booth",
+        check("2 and it knows it is on loopback",
               p.ev("(window.__s6||{}).local || false"), True)
 
         # --- 3. Declare, for real, against the host.

@@ -30,8 +30,8 @@ function NetworkSection({ lanUrls, isLocal, netCopied, netPortMsg, onCopyUrl, on
   return html`<div class="set-section">
     <div class="net-hint">${S.network_hint}</div>
     ${/* The host puts the address a device on the network would actually reach
-          first. A booth machine easily has four -- LAN, VPN, VirtualBox, WSL --
-          and a flat list of four asks the operator to guess. The rest stay one
+          first. The machine that runs OBS easily has four -- LAN, VPN,
+          VirtualBox, WSL -- and a flat list of four asks you to guess. The rest stay one
           click away rather than hidden: the guess can miss, and then the only
           address that works is one of those. */ null}
     ${lanUrls.length

@@ -8,7 +8,7 @@ export const LOG_MAX = 200;
 // playing cue eats the whole buffer in seconds.
 const SKIP = new Set(["cue_progress", "bus_level"]);
 // plugin_error is synthesised by the panel's plugin host, not sent by the
-// engine: a plugin that throws is a failure the operator has to be able to see.
+// engine: a plugin that throws is a failure that has to be visible in the panel.
 const ERRORS = new Set(["cue_error", "cue_broken", "plugin_error"]);
 
 // null = not logged.

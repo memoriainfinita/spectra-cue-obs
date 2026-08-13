@@ -101,8 +101,8 @@ test("an advance collapses the selection to the new playhead", () => {
 });
 
 test("a select from another panel leaves this panel's selection alone", () => {
-  // The whole point of the cause field: an operator clicking a row in the booth
-  // must not wipe the work of whoever is editing on the LAN panel.
+  // The whole point of the cause field: a click on a row in one panel must not
+  // wipe the work of whoever is editing in another.
   const sel = { anchor: "a", ids: ["a", "b", "c"] };
   assert.deepEqual(onPlayheadMoved(sel, "d", "select"), sel);
 });

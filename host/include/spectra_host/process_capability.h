@@ -12,7 +12,7 @@
 namespace spectra::host {
 
 // Child processes for plugins. No folder or program restriction, by the same
-// trust decision as fs; the bridge keeps it booth-only, so the limit is on who
+// trust decision as fs; the bridge keeps it loopback-only, so the limit is on who
 // may ask, not on what may be run.
 //
 // A child dies with its owner, like every other resource here. That is a

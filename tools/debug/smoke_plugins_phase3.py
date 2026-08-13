@@ -3,7 +3,7 @@
 # the offline probe cannot: the real bridge emitting plugins_changed, the CEF
 # cache on hot reload, reactivation from enabled_plugins on a panel reload, and
 # a SECOND panel -- a browser on the LAN URL -- reacting to a lifecycle command
-# issued from the dock and refusing to offer the switch from outside the booth.
+# issued from the dock and refusing to offer the switch from anywhere else.
 #
 # Run with OBS already up:
 #   obs64.exe --disable-updater --remote-debugging-port=9222
@@ -191,7 +191,7 @@ def main():
         check("the second panel sees the plugin too",
               "Monitor" in lan.tabs(".sidebar-tabs"), True)
 
-        # 7. From outside the booth the switch is visibly off, not silently 403.
+        # 7. Off loopback the switch is visibly off, not silently 403.
         check("the plugins screen opens on the LAN panel", lan.open_settings("Plugins"), True)
         check("its switch is disabled",
               lan.ev("(() => { const r = [...document.querySelectorAll('.plug-row')]"
@@ -200,7 +200,7 @@ def main():
               True)
         check("and it says why",
               lan.ev("[...document.querySelectorAll('.net-hint')]"
-                     ".some(e => e.textContent.includes('booth'))"), True)
+                     ".some(e => e.textContent.includes('inside OBS'))"), True)
         lan.ev("(() => { const b = [...document.querySelectorAll('.modal-buttons button')]"
                "  .find(x => x.textContent.trim() === 'Close'); if (b) b.click(); return true; })()")
 

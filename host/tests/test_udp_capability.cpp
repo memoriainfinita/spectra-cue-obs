@@ -35,7 +35,7 @@ TEST_CASE("udp send puts the bytes on the wire without opening a named resource"
 }
 
 TEST_CASE("udp send asks for broadcast explicitly and names the interface") {
-    // A booth with a lighting NIC has more than one route; leaving it to the OS
+    // A machine with a lighting NIC has more than one route; leaving it to the OS
     // sends the show's Art-Net out of whichever it liked.
     FakeUdpState st;
     FakeUdpSocketFactory factory(&st);

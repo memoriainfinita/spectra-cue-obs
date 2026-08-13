@@ -155,7 +155,7 @@ def main():
         # reloads the page, which ends that panel's session outright -- a
         # stronger form of the claim than dropping an instance in place, and the
         # only route that exists without inventing an export purely for the
-        # probe. A trigger that died when the operator closed the dock would be
+        # probe. A trigger that died when the dock was closed would be
         # useless for its only job.
         before = len(declared(ws))
         send(ws, "Page.reload", {"ignoreCache": True})

@@ -4,7 +4,7 @@
 # OBS session, MIDI in and out through real ports (loopMIDI), sysex arriving at a
 # plugin, HTTP against a real socket, and TWO panels -- events addressed to one
 # client never reaching the other, a stream reconnect not taking a listener down,
-# and the loopback gate refusing a booth-only capability from the LAN.
+# and the loopback gate refusing a loopback-only capability from the LAN.
 #
 # Run with OBS already up:
 #   obs64.exe --disable-updater --remote-debugging-port=9222
@@ -299,7 +299,7 @@ def main():
                 check("both panels got their own copies and only their own",
                       (d_after - d_before, l_after - l_before), (2, 2))
 
-            # 11. The loopback gate: store passes from the LAN, a booth-only
+            # 11. The loopback gate: store passes from the LAN, a loopback-only
             # capability does not. Checked against the real bridge.
             def lan_call(cap, method):
                 return lan.ev("(async () => { const r = await fetch('/api/cmd', {method:'POST',"
@@ -310,7 +310,7 @@ def main():
                               "    method:" + json.dumps(method) + ", ref:'', args:{}})});"
                               "  return r.status; })()")
             check("store is reachable from the LAN", lan_call("store", "get"), 200)
-            check("a booth-only capability is refused from the LAN", lan_call("fs", "read"), 403)
+            check("a loopback-only capability is refused from the LAN", lan_call("fs", "read"), 403)
 
             # 12. Closing that panel frees only its own listener.
             chrome.terminate()

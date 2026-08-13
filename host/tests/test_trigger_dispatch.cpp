@@ -178,7 +178,7 @@ TEST_CASE("the network gate applies to a declared command action too",
     d.plugin = "plug-a";
     d.id = "save";
     d.source = TriggerSource{"osc", 0, 0, "/save"};
-    // save_show is booth-only; a declaration must not be a way around that.
+    // save_show is loopback-only; a declaration must not be a way around that.
     std::error_code ec;
     std::filesystem::path tmp =
         std::filesystem::temp_directory_path(ec) / "spectra_declared_gate.spectra";

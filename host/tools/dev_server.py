@@ -863,7 +863,7 @@ class H(http.server.SimpleHTTPRequestHandler):
                 # renders empty -- a probe would read that as a product bug.
                 body = (f.read()
                         .replace("__SPECTRA_TOKEN__", TOKEN)
-                        # Several, like a real booth machine (LAN, VPN, VM, WSL),
+                        # Several, like the real machine (LAN, VPN, VM, WSL),
                         # with the routable one first as the bridge orders them.
                         .replace("__SPECTRA_LAN_URLS__",
                                  '"http://192.168.1.34:4470/", '

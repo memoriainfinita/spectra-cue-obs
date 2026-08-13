@@ -155,8 +155,9 @@ TEST_CASE("FeedbackDriver: a declared port that is not there is reported, once p
     drv.reevaluate(f.engine, true);
     REQUIRE(midi.raw.empty());
     REQUIRE(errs.seen.size() == 1);
-    // Named, all three of them: without the port name the operator cannot tell a
-    // typo from an unplugged device, and without the plugin cannot tell whose.
+    // Named, all three of them: without the port name a typo is
+    // indistinguishable from an unplugged device, and without the plugin there is
+    // no telling whose it is.
     REQUIRE(errs.seen[0].find("plug-a") != std::string::npos);
     REQUIRE(errs.seen[0].find("pause-lamp") != std::string::npos);
     REQUIRE(errs.seen[0].find("Ghost Port") != std::string::npos);
@@ -205,8 +206,8 @@ TEST_CASE("FeedbackDriver: an unreachable show destination is reported by name a
 
     drv.reevaluate(f.engine, true);
     REQUIRE(errs.seen.size() == 1);
-    // The ids are internal and unusable; what the operator can act on is the
-    // destination as the Settings screen names it.
+    // The ids are internal and unusable; what can be acted on is the destination
+    // as the Settings screen names it.
     REQUIRE(errs.seen[0].find("Stage Surface") != std::string::npos);
     REQUIRE(errs.seen[0].find("Port A") != std::string::npos);
     REQUIRE(errs.seen[0].find("fb1") == std::string::npos);

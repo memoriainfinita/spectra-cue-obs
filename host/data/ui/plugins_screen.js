@@ -17,7 +17,7 @@ export function setStrings(s) { S = s; }
 function PluginRow({ entry, active, isLocal, onToggle, onReload }) {
   // Enabling something that cannot load would persist an id that is never going
   // to run; reloading only means anything for what is currently running. The
-  // whole row is dead from outside the booth, because the host refuses those
+  // whole row is dead off loopback, because the host refuses those
   // three commands off loopback and a switch that answers 403 in silence is
   // worse than one that is visibly off.
   const canToggle = isLocal && entry.loadable;

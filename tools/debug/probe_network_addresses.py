@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0
 # Offline probe: Settings -> Network offers ONE address to open the panel from,
-# not the four a booth machine happens to have.
+# not the four the machine happens to have.
 #
 # The host decides which one by asking the OS which interface a route out would
 # use, and hands the list with that one first; the panel shows the first and
@@ -35,7 +35,7 @@ def check(name, cond, detail=""):
         FAILS.append(name)
 
 
-# Visibility as the operator experiences it. NOT offsetParent: Chrome implements
+# Visibility as it is on screen. NOT offsetParent: Chrome implements
 # a closed <details> with content-visibility, not display:none, so the hidden
 # rows keep their layout box and offsetParent stays non-null -- measured, and it
 # made every row read as visible. checkVisibility reports it correctly.
@@ -101,7 +101,7 @@ def main():
         check("3 the others are still reachable", every == handed,
               f"all={every!r} handed={handed!r}")
 
-        # 4. Unfold, then use one: closed <details> hides them from the operator,
+        # 4. Unfold, then use one: a closed <details> hides them,
         # not from querySelector.
         ev(ws, "document.querySelector('.net-more').open = true; true")
         time.sleep(0.3)
@@ -109,7 +109,7 @@ def main():
         second = handed.split(",")[1]
         # Focus, and assert where focus landed (s81): a control inside a closed
         # <details> answers querySelector and ignores focus(), so "the button is
-        # there" proves nothing about the operator being able to use it. The
+        # there" proves nothing about it being usable. The
         # copy itself is not asserted here: headless refuses the clipboard, so
         # that would measure the browser.
         focused = ev(ws, f"""

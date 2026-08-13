@@ -117,7 +117,7 @@ def main():
 
         # 5. The other direction: a bridge that is simply gone must still read as
         # a reconnect. A fix that answered "earlier session" to every dropped
-        # stream would tell the operator to reload a panel that has nothing to
+        # stream would ask for a reload of a panel that has nothing to
         # reload from.
         assert planted, "no identifier for the planted script"
         send(ws, "Page.removeScriptToEvaluateOnNewDocument", {"identifier": planted})

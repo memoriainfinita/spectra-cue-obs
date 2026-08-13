@@ -171,7 +171,7 @@ def main():
         assert until(lambda: dock.ev("typeof window.__s5 === 'object'")), \
             "the smoke plugin never activated"
 
-        check("0 the plugin sees itself in the booth", dock.s5("local", False), True)
+        check("0 the plugin sees itself on loopback", dock.s5("local", False), True)
 
         # --- udp ------------------------------------------------------------
         # 1. send reaches a real listener, byte for byte.
@@ -338,7 +338,7 @@ def main():
             # code. until() returns on the first truthy value, so wait for the
             # object to exist and only then read the flag off it.
             until(lambda: lan.ev("typeof window.__s5 === 'object'"), timeout=15.0)
-            check("16 and the LAN panel knows it is not in the booth",
+            check("16 and the LAN panel knows it is not on loopback",
                   lan.ev("((window.__s5||{}).local)"), False)
 
             # 17. Two panels, each hearing only its own. The LAN panel opens its
@@ -355,7 +355,7 @@ def main():
             print("SKIP 16/17: the bridge reported no LAN url", flush=True)
 
         # 13. A long-running child dies with its owner. Driven through disable
-        # rather than by closing the dock: process is booth-only so the LAN panel
+        # rather than by closing the dock: process is loopback-only so the LAN panel
         # cannot spawn, and the dock cannot be closed from CDP. Both paths end in
         # the same CapabilityRegistry::release, but say so -- the presence-grace
         # route is NOT separately exercised here.

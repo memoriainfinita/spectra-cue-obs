@@ -136,8 +136,9 @@ void FeedbackDriver::reevaluate(spectra::Engine& engine, bool reset) {
              // absent surface is still one absent surface.
              "port:" + d.port,
              [&] {
-                 // The port name is the likely culprit and the operator cannot
-                 // edit it: it lives in the plugin, so the plugin is named too.
+                 // The port name is the likely culprit and it cannot be edited
+                 // from the panel: it lives in the plugin, so the plugin is
+                 // named too.
                  return "plugin \"" + d.plugin + "\" feedback \"" + d.id +
                         "\": MIDI port \"" + d.port + "\" is not reachable";
              });

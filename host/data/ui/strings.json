@@ -237,7 +237,7 @@
   "plugins_enable": "Enable",
   "plugins_disable": "Disable",
   "plugins_reload": "Reload",
-  "plugins_local_only": "Plugins can only be enabled from the booth",
+  "plugins_local_only": "Plugins can only be enabled from the panel inside OBS",
   "plugins_safe_mode": "Safe mode: no plugin was started. Reload without the parameter to start them again",
   "plugins_by": "by",
   "plugins_not_loadable": "Does not load",

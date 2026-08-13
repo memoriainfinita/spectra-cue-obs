@@ -61,8 +61,8 @@ inline const char* event_type_name(EventType t) {
 }
 
 // Why the playhead moved. Every connected panel receives the same event, so
-// without this a client cannot tell an operator's click (which must leave other
-// panels' work alone) from the show advancing (which every panel should follow).
+// without this a client cannot tell a click in one panel (which must leave the
+// other panels' work alone) from the show advancing (which every panel follows).
 enum class PlayheadCause { select, advance };
 
 struct Event {

@@ -11,8 +11,8 @@ namespace spectra::host {
 // A binding a plugin asked the host to keep. Unlike everything else a plugin
 // registers, this outlives the panel that asked for it -- that is the whole
 // reason it exists, and why it is not in the panel's ledger: a trigger that
-// stopped working when the operator closed the dock would be useless for the
-// only job it has.
+// stopped working when the dock was closed would be useless for the only job
+// it has.
 struct DeclaredTrigger {
     std::string plugin;
     std::string id;

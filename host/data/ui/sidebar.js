@@ -216,8 +216,8 @@ function LogRow({ e, show }) {
 
 export function LogPanel({ st, onClear }) {
   const log = st.log || [];
-  // Newest first, and no autoscroll: the operator is reading the thing that
-  // just went wrong, not chasing the bottom of a list.
+  // Newest first, and no autoscroll: what is being read is the thing that just
+  // went wrong, not the bottom of a list.
   const rows = log.slice().reverse();
   return html`<div class="sidebar-body log-body">
     <div class="log-header">

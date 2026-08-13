@@ -61,7 +61,7 @@ export function createStore() {
       state = { ...state, notice: { message, severity } }; notify();
       clearTimeout(noticeTimer);
       // An error waits to be dismissed. A failure that vanishes after 3 s while
-      // the operator is looking at the cue list is the defect this replaces.
+      // the cue list is on screen is the defect this replaces.
       if (severity !== "error")
         noticeTimer = setTimeout(() => { state = { ...state, notice: null }; notify(); }, 3000);
     },

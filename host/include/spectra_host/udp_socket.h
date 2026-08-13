@@ -19,8 +19,8 @@ struct UdpEndpoint {
 class UdpSocket {
 public:
     virtual ~UdpSocket() = default;
-    // iface empty means the default route. A booth with a separate lighting NIC
-    // needs to say which one, or a broadcast leaves by whichever the OS picked.
+    // iface empty means the default route. A machine with a separate lighting
+    // NIC has to say which one, or a broadcast leaves by whichever the OS picked.
     virtual bool bind(int port, const std::string& iface, std::string& error) = 0;
     virtual bool send(const std::string& host, int port,
                       const std::vector<unsigned char>& data, std::string& error) = 0;
