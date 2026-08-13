@@ -87,6 +87,12 @@ live dropdowns (use **Refresh OBS** to re-read the environment).
 | `trigger_hotkey` | **Hotkey** |
 | `rec_start`, `rec_stop`, `stream_start`, `stream_stop` | — |
 
+The names are resolved when the cue fires, not when you pick them, so a scene,
+source, filter or hotkey renamed or deleted afterwards is only found missing at
+that point. It is reported like any other cue error: a notice, and a line in the
+**Log** tab naming what was not found. A `transition` asked for while Studio Mode
+is off reports the same way.
+
 ## OSC
 
 Sends an OSC message to a named destination (configured in **Settings → OSC**).

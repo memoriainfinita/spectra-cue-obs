@@ -70,6 +70,7 @@ handed — is `plugin-api.md`.
 | `/api/descriptors` | GET | `X-Spectra-Token` header | Inspector descriptors for every registered cue-type. |
 | `/api/obs_environment` | GET | `X-Spectra-Token` header | OBS environment: `{scenes, scene_sources, audio_sources, source_filters, hotkeys:[{name,description}]}`. |
 | `/api/midi_ports` | GET | `X-Spectra-Token` header | Output MIDI ports: `{ports:[name,…]}`. |
+| `/api/host_status` | GET | `X-Spectra-Token` header | What the host could not do at startup: `{osc_input:{active,port}}`. `active:false` means the OSC port was already taken, so every OSC trigger is dead until it is freed and OBS restarts. Ask on connect: a startup failure has no panel to notify. |
 | `/api/media?cue=<id>` | GET | `X-Spectra-Token` header | Raw bytes of the media file the given cue targets. |
 | `/api/plugins` | GET | `X-Spectra-Token` header | Installed plugins: `[{id,name,version,author,description,entrypoint,loadable,error,enabled},…]`, sorted by id. A plugin that cannot load is listed too, with `loadable:false` and the reason in `error`. |
 | `/plugins/<id>/<file>` | GET | none | A file from that plugin's folder, path-confined to it like the static UI files. |

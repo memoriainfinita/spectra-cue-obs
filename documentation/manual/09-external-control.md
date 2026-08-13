@@ -30,6 +30,11 @@ see [`../control-api.md`](../control-api.md).
 
 Each binding has an **On** toggle; several bindings can share one source.
 
+If another program already holds the OSC input port when OBS starts, Spectra
+cannot listen on it and **Settings → Control** says so above the bindings,
+naming the port. Every OSC binding is dead until you free that port (or change
+it, see **Ports** below) and restart OBS. MIDI input is unaffected.
+
 ## Sending: named destinations
 
 Output cues (`osc`, `midi`, `http`) send to **named destinations** you configure
@@ -65,4 +70,7 @@ if it disappears again, that is reported again.
 
 - The panel's **network port** (for the UI and the HTTP control surface) is set in
   **Settings → Network**, under the **Application** block; restart OBS to apply.
-- Incoming OSC is received on a configurable OSC input port.
+- Incoming OSC is received on a configurable OSC input port. There is no field
+  for it in the panel: it is set with the `set_osc_input_port` control command
+  (see [`../control-api.md`](../control-api.md)), from the machine that runs OBS,
+  and applies on the next start.
