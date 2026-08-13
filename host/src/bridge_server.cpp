@@ -23,6 +23,7 @@
 #include <QMetaObject>
 #include <QNetworkInterface>
 #include <QRandomGenerator>
+#include <QUdpSocket>
 #include <QWidget>
 
 namespace spectra::host {
@@ -84,7 +85,19 @@ bool BridgeServer::start(std::uint16_t desired_port) {
         }
     }
     lan_hosts_ = usable_ipv4(nics);
-    lan_urls_ = make_lan_urls(lan_hosts_, port());
+    // Which of them another device on the network would actually reach. A UDP
+    // connect sends nothing: it only makes the OS pick the route, and the local
+    // address it picks is the answer. Enumeration order is not: on this machine
+    // it starts with the VPN address, with the LAN one third.
+    std::string preferred;
+    {
+        QUdpSocket probe;
+        probe.connectToHost(QHostAddress("192.0.2.1"), 53);   // TEST-NET-1: never routed anywhere
+        if (probe.localAddress().protocol() == QAbstractSocket::IPv4Protocol)
+            preferred = probe.localAddress().toString().toStdString();
+        probe.close();
+    }
+    lan_urls_ = make_lan_urls(order_by_preferred(lan_hosts_, preferred), port());
     for (const auto& u : lan_urls_)
         obs_log(LOG_INFO, "spectra: panel on %s", u.c_str());
 

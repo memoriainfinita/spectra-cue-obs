@@ -58,6 +58,7 @@
   "network_port_saved": "Saved. Restart OBS to apply.",
   "network_port_bad": "Invalid port.",
   "network_no_lan": "No network addresses available on this machine.",
+  "network_other_addresses": "Other addresses on this machine",
   "network_port_local_only": "The port can only be changed from the panel inside OBS.",
   "settings": "Settings",
   "settings_show": "Show",

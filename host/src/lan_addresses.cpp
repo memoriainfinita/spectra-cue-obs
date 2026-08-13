@@ -14,6 +14,17 @@ std::vector<std::string> usable_ipv4(const std::vector<NicAddr>& nics) {
     return out;
 }
 
+std::vector<std::string> order_by_preferred(const std::vector<std::string>& hosts,
+                                            const std::string& preferred) {
+    std::vector<std::string> out;
+    out.reserve(hosts.size());
+    for (const auto& h : hosts)
+        if (h == preferred) out.push_back(h);
+    for (const auto& h : hosts)
+        if (h != preferred) out.push_back(h);
+    return out;
+}
+
 std::vector<std::string> make_lan_urls(const std::vector<std::string>& hosts, int port) {
     std::vector<std::string> out;
     out.reserve(hosts.size());

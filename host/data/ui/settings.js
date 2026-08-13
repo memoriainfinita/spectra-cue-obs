@@ -29,12 +29,26 @@ function NetworkSection({ lanUrls, isLocal, netCopied, netPortMsg, onCopyUrl, on
   let portVal = parseInt(location.port, 10) || 4470;
   return html`<div class="set-section">
     <div class="net-hint">${S.network_hint}</div>
+    ${/* The host puts the address a device on the network would actually reach
+          first. A booth machine easily has four -- LAN, VPN, VirtualBox, WSL --
+          and a flat list of four asks the operator to guess. The rest stay one
+          click away rather than hidden: the guess can miss, and then the only
+          address that works is one of those. */ null}
     ${lanUrls.length
       ? html`<div class="net-urls">
-          ${lanUrls.map((u) => html`<div class="net-url-row">
+          ${lanUrls.slice(0, 1).map((u) => html`<div class="net-url-row">
             <span class="net-url">${u}</span>
             <button onClick=${() => onCopyUrl(u)}>${netCopied === u ? S.copied : S.copy}</button>
           </div>`)}
+          ${lanUrls.length > 1
+            ? html`<details class="net-more">
+                <summary>${S.network_other_addresses}</summary>
+                ${lanUrls.slice(1).map((u) => html`<div class="net-url-row">
+                  <span class="net-url">${u}</span>
+                  <button onClick=${() => onCopyUrl(u)}>${netCopied === u ? S.copied : S.copy}</button>
+                </div>`)}
+              </details>`
+            : null}
         </div>`
       : html`<div class="net-hint">${S.network_no_lan}</div>`}
     ${isLocal
