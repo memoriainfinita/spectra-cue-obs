@@ -47,6 +47,7 @@
   "dismiss": "Dismiss",
   "copy": "Copy",
   "copied": "Copied",
+  "copy_failed": "Could not copy. Select the address and copy it by hand.",
   "network": "Network",
   "network_title": "Network access",
   "network_hint": "Open from a device on the same network:",

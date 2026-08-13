@@ -830,7 +830,13 @@ class H(http.server.SimpleHTTPRequestHandler):
                 pass
         elif self.path == "/":
             with open(os.path.join(UI, "index.html"), encoding="utf-8") as f:
-                body = f.read().replace("__SPECTRA_TOKEN__", TOKEN).encode()
+                # Both placeholders, like the bridge does. Left alone, the LAN
+                # one leaves a syntax error in the page and Settings -> Network
+                # renders empty -- a probe would read that as a product bug.
+                body = (f.read()
+                        .replace("__SPECTRA_TOKEN__", TOKEN)
+                        .replace("__SPECTRA_LAN_URLS__", '"http://192.168.1.34:4470/"')
+                        .encode())
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

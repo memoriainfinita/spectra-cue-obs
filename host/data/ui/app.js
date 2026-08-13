@@ -32,6 +32,7 @@ import { obsTargetLabel } from "/obs_fields.mjs";
 import { rowColors } from "/cue_color.mjs";
 import { rowMarkers } from "/cue_status.mjs";
 import { classifyKey } from "/key_gate.mjs";
+import { copyText } from "/clipboard.mjs";
 import { anyModalOpen } from "/modal_stack.mjs";
 import { Modal } from "/modal.js";
 import { SettingsDialog, setStrings as setSettingsStrings } from "/settings.js";
@@ -127,8 +128,12 @@ export async function reloadPlugin(id) {
   return ok;
 }
 
-function copyUrl(u) {
-  try { if (navigator.clipboard) navigator.clipboard.writeText(u); } catch (_) { /* CEF may block */ }
+async function copyUrl(u) {
+  // "Copied" only if something was copied: on the LAN panel there is no
+  // navigator.clipboard (plain HTTP is not a secure context), and saying it
+  // copied there was a lie the operator only found out about on paste.
+  const ok = await copyText(u, { clipboard: navigator.clipboard, doc: document });
+  if (!ok) { store.setNotice(S.copy_failed); return; }
   uiState.netCopied = u; draw(store.getState());
   setTimeout(() => { if (uiState.netCopied === u) { uiState.netCopied = null; draw(store.getState()); } }, 1200);
 }
