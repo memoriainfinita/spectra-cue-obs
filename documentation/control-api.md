@@ -23,7 +23,10 @@ This reference is verified against the source, not against design docs. Anchors:
 
 - **Token**: a 32-hex-char token is generated per run and injected into
   `index.html` as `window.SPECTRA_TOKEN` (placeholder `__SPECTRA_TOKEN__`). Read it
-  from the served page.
+  from the served page. It dies with the run that minted it: a client holding a
+  token from a previous OBS session gets `403` on everything, so re-read the page
+  rather than caching the token. `index.html` is served `Cache-Control: no-store`
+  for that reason.
 - **Header** `X-Spectra-Token` authenticates every `/api/*` route **except**
   `/api/events`, which takes `?token=<token>` (an `EventSource` cannot set
   headers). Static files need no token (the page carries it, same-origin).

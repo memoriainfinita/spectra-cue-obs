@@ -82,8 +82,17 @@ same network (a phone or tablet as a remote). Open **Settings** from the transpo
 bar and pick **Network**, under the **Application** block:
 
 - It lists the URLs to open from another device on the same network.
+- **Copy** puts one on the clipboard. If the browser refuses — some do over a
+  plain network connection — the panel says so instead of claiming it copied;
+  select the address and copy it by hand.
 - **Port** sets the network port. After changing it, **restart OBS to apply**
   (the panel shows "Saved. Restart OBS to apply.").
+
+A panel left open on a tablet across an **OBS restart** stops working: its
+session ended with the previous run of OBS. The transport bar says *"This tab is
+from an earlier session"* and offers **Reload**, which brings it back. That is
+different from **"Reconnecting…"**, which means OBS or the network is not
+answering and the panel is waiting for it to come back on its own.
 
 The control surface behind this is documented in
 [`../control-api.md`](../control-api.md).
