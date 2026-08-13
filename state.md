@@ -469,6 +469,19 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   que los cuatro modos de grupo (6-9) se comporten distinto entre sí. **Si una cue no hace lo que
   promete su nombre, se corrige el nombre o la cue y se regenera**: un tour que miente es peor que
   no tenerlo
+- [ ] **Auditoría de avisos: toasts, modales y fallos silenciosos** (petición del usuario, s96). Lo
+  medido hoy: **17** sitios que llaman a `setNotice` (`app.js`, `inspector.js`, `store.js`), **5**
+  `setConfirm` y **3** usos de `Modal`, frente a decenas de `postCmd` cuyo `{ok:false}` no se mira.
+  Los dos defectos de s96 son de esa familia (los tres botones de fichero que se comían un 403 en
+  silencio; y antes, en s95, `insertClone` contestando `clip_too_big` a cualquier error). Qué hacer:
+  (a) inventariar los tres conjuntos y **todo `postCmd` cuyo resultado se descarta**, decidiendo caso
+  por caso si el fallo puede pasar de verdad y qué debería decir; (b) clasificar cada aviso por
+  **alcance**, que es el criterio acordado — *motor/obra* → evento y lo ven todos los paneles (ya pasa
+  con `cue_error`), *panel* → local (copiado, token de esa pestaña, portapapeles de cues), *pregunta*
+  → se queda con quien preguntó; (c) buscar lo que ocurre en el **host** y no llega a ser evento (hoy
+  acaba solo en `obs_log`), que es el hueco de fondo; (d) comprobar que nada del catálogo se evapora:
+  `setNotice` solo espera a ser descartado con severidad `error`, el resto se borra a los 3 s
+  (`store.js:54`), trampa ya vista en s84 y s94
 - [ ] **Smoke en vivo de los arreglos de s96 — PENDIENTE**. Lo que ninguna sonda offline puede afirmar:
   (1) en el panel de LAN, que **Copy copia de verdad** (el fallback de `execCommand`) y que dice que no
   cuando no puede; (2) que la IP que Network enseña la primera es la de la LAN (`192.168.1.34`) y no la
