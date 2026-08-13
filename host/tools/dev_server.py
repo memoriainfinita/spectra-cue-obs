@@ -777,6 +777,13 @@ class H(http.server.SimpleHTTPRequestHandler):
             self._json(DESCRIPTORS)
         elif self.path.startswith("/api/obs_environment"):
             self._json(OBS_ENV)
+        elif self.path.startswith("/api/host_status"):
+            # What the host could not do at startup. SPECTRA_DEV_OSC_DOWN=<port>
+            # plays the case a probe cannot otherwise reach: the real failure
+            # needs another program already holding the OSC port.
+            down = os.environ.get("SPECTRA_DEV_OSC_DOWN", "")
+            self._json({"osc_input": {"active": not down,
+                                      "port": int(down) if down else 9000}})
         elif self.path.startswith("/api/plugins"):
             with LOCK:
                 self._json(copy.deepcopy(PLUGINS))

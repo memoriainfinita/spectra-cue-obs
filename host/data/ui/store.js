@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 // Single store: snapshot + events applied on top. No show logic here — the
 // core is the single source of truth; this only mirrors it.
-import { getObsEnvironment } from "/api.js";
+import { getObsEnvironment, getHostStatus } from "/api.js";
 import { logEntry, pushLog } from "/log_buffer.mjs";
 
 export function createStore() {
@@ -28,6 +28,7 @@ export function createStore() {
     busLevels: {},            // bus_id -> { volume, mute } (live mirror)
     descriptors: {},          // type_id -> descriptor (fetched once at boot)
     obsEnv: {},               // obs cue: current OBS scenes/sources/filters/hotkeys (edit-time)
+    hostStatus: {},           // what the host could not do at startup (osc_input)
     confirm: null,            // { message, action, saveButton? } for guarded commands
     notice: null,             // { message, severity }: info self-clears, error waits
     log: [],                  // client-only ring buffer of engine events (Log tab)
@@ -49,6 +50,11 @@ export function createStore() {
     async refreshObsEnv() {
       try { this.setObsEnv(await getObsEnvironment()); }
       catch (e) { /* offline / OBS not ready: keep the last snapshot */ }
+    },
+    setHostStatus(s) { state = { ...state, hostStatus: s || {} }; notify(); },
+    async refreshHostStatus() {
+      try { this.setHostStatus(await getHostStatus()); }
+      catch (e) { /* bridge not answering: the connection banner covers that */ }
     },
     setConfirm(c) { state = { ...state, confirm: c }; notify(); },
     setNotice(message, severity = "info") {

@@ -1197,6 +1197,10 @@ let pendingEvents = null;   // non-null while a snapshot fetch is in flight
 
 async function resync() {
   pendingEvents = [];
+  // Asked on every (re)connect, not once at boot: a reconnect can be a restarted
+  // OBS, and what the host could not do this time is not what it could not do
+  // the last time.
+  store.refreshHostStatus();
   try {
     const snap = await fetchSnapshot();
     store.applySnapshot(snap);

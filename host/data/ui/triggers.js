@@ -107,7 +107,16 @@ export function TriggersPanel({ st, learningId, onLearn }) {
     return null;
   };
 
+  // The host binds the OSC port during startup, when no panel is connected to
+  // hear about it. If the port was taken, every osc binding below is dead and
+  // this is the only place that says so.
+  const osc = (st.hostStatus || {}).osc_input;
+  const oscDown = osc && osc.active === false;
+
   return html`<div class="triggers">
+    ${oscDown ? html`<div class="tg-warning">
+      ${(S.trigger_osc_down || "OSC input is off: port {port} is in use by another program.")
+        .replace("{port}", String(osc.port))}</div>` : null}
     ${triggers.map((t) => html`
       <div class="trigger-row" key=${t.id}>
         <input type="checkbox" checked=${t.enabled !== false}

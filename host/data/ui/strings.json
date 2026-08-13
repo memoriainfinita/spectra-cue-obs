@@ -175,6 +175,7 @@
   "add_trigger": "Add binding",
   "trigger_learning": "Listening…",
   "trigger_enabled": "On",
+  "trigger_osc_down": "OSC input is off: port {port} is in use by another program. Free it or change the port, then restart OBS.",
   "trigger_channel": "Channel",
   "trigger_number": "Note / CC #",
   "trigger_pick_cue": "Cue",

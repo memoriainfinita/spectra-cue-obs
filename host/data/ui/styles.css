@@ -149,6 +149,9 @@ td.cue-icon svg { display: block; }
 .modal-buttons button:hover { border-color: var(--accent); }
 
 .net-hint { color: var(--dim); font-size: 12px; margin-bottom: 10px; }
+/* Something the host could not do at startup. --broken is the palette's "this
+   is not working", as in .plug-error: the bindings below are dead. */
+.tg-warning { color: var(--broken); font-size: 12px; margin-bottom: 8px; }
 .net-urls { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
 .net-url-row { display: flex; align-items: center; gap: 10px; }
 .net-url { flex: 1; font-family: monospace; font-size: 13px; user-select: text;

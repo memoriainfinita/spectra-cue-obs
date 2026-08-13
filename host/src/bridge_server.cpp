@@ -220,6 +220,13 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
         sock->disconnectFromHost();
         return;
     }
+    case Route::api_host_status: {
+        nlohmann::json st = host_status_ ? host_status_() : nlohmann::json::object();
+        sock->write(QByteArray::fromStdString(http_response(
+            200, "application/json", st.dump())));
+        sock->disconnectFromHost();
+        return;
+    }
     case Route::api_plugins: {
         // Disk scan on the Qt thread: a handful of folders, on request, never
         // per tick. Same treatment serve_static already gets.

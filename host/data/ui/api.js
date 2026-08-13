@@ -67,6 +67,15 @@ export async function getMidiPorts() {
   return res.json();   // { ports: [...] }
 }
 
+// What the host could not do at startup. Asked for once at boot and again
+// whenever the stream comes back: a failure with nobody connected to hear it
+// has to survive until someone asks.
+export async function getHostStatus() {
+  const res = await fetch("/api/host_status", { headers: { "X-Spectra-Token": TOKEN } });
+  if (!res.ok) throw new Error("host_status " + res.status);
+  return res.json();   // { osc_input: { active, port } }
+}
+
 export async function getPlugins() {
   const res = await fetch("/api/plugins", { headers: { "X-Spectra-Token": TOKEN } });
   if (!res.ok) throw new Error("plugins " + res.status);

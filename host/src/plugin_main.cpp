@@ -397,6 +397,17 @@ void obs_module_post_load(void) {
         if (g_midi_cap) g_midi_cap->on_raw_midi(port, bytes);
     });
     g_triggers->start();
+    // Asked for, not pushed: the OSC port is bound during startup, when there is
+    // no panel connected to hear a toast, and the input stays down for the rest
+    // of the session. A panel that opens an hour later still needs to be told.
+    g_bridge->set_host_status_provider([]() -> nlohmann::json {
+        nlohmann::json osc = {{"active", false}, {"port", g_settings.osc_input_port}};
+        if (g_triggers) {
+            osc["active"] = g_triggers->osc_active();
+            osc["port"] = g_triggers->osc_port();
+        }
+        return {{"osc_input", osc}};
+    });
     g_bridge->set_osc_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
         g_settings.osc_input_port = port;

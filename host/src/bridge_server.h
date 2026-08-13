@@ -56,6 +56,9 @@ public:
     void set_port_writer(std::function<bool(int)> w) { port_writer_ = std::move(w); }
     void set_osc_port_writer(std::function<bool(int)> w) { osc_port_writer_ = std::move(w); }
     void set_midi_ports_provider(std::function<std::vector<std::string>()> p) { midi_ports_ = std::move(p); }
+    // What the host could not do, for a panel that connects afterwards. A
+    // startup failure has nobody to toast at, so it has to be askable.
+    void set_host_status_provider(std::function<nlohmann::json()> p) { host_status_ = std::move(p); }
     // Plugin list for GET /api/plugins, built by the module (it owns settings
     // and the app version). The bridge only serializes what it is handed.
     void set_plugins_provider(std::function<nlohmann::json()> p) { plugins_ = std::move(p); }
@@ -110,6 +113,7 @@ private:
     MidiSender* midi_{nullptr};
     HttpSender* http_{nullptr};
     std::function<std::vector<std::string>()> midi_ports_;
+    std::function<nlohmann::json()> host_status_;
     std::function<nlohmann::json()> plugins_;
     std::function<bool(const std::string&, const std::string&)> plugin_enabler_;
     QTcpServer* server_{nullptr};

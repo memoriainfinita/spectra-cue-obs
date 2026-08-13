@@ -218,6 +218,21 @@ TEST_CASE("GET /api/obs_environment routes with a valid header token") {
             == Route::forbidden);
 }
 
+TEST_CASE("GET /api/host_status routes with a valid header token") {
+    // What the host could not do at startup, for a panel that was not there to
+    // be told: OSC input down because the port was taken. Token-checked like
+    // every other read, and NOT loopback-only -- a LAN panel needs to see it
+    // too, and a port number is not a secret.
+    REQUIRE(route_request(req("GET", "/api/host_status", {{"x-spectra-token", "T"}}), "T")
+            == Route::api_host_status);
+    REQUIRE(route_request(req("GET", "/api/host_status", {{"x-spectra-token", "BAD"}}), "T")
+            == Route::forbidden);
+    REQUIRE(route_request(req("GET", "/api/host_status"), "T") == Route::forbidden);
+    // Unknown /api/ paths stay 404, not the static fallback.
+    REQUIRE(route_request(req("GET", "/api/host_statuses", {{"x-spectra-token", "T"}}), "T")
+            == Route::not_found);
+}
+
 TEST_CASE("client id shape: minted by the panel, used to tag native resources") {
     REQUIRE(client_id_valid("a1b2c3d4"));
     REQUIRE(client_id_valid("panel-2026-08-04-7f3a"));

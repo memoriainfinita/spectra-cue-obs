@@ -27,6 +27,10 @@ public:
     void set_raw_midi_tap(RawMidiTap tap) override { raw_tap_ = std::move(tap); }
     void start() override;
     void stop() override;
+    // False when the OSC port was already taken: a known port cannot fall back
+    // to an ephemeral one, so the input stays down for the session.
+    bool osc_active() const { return socket_ != nullptr; }
+    int osc_port() const { return osc_port_; }
 
 private:
     void on_osc_ready();
