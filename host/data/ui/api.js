@@ -33,6 +33,13 @@ export async function fetchSnapshot() {
 
 // Order matters (spec): connect SSE FIRST, then snapshot, then apply buffered
 // events. Events are absolute states, so replay over the snapshot is idempotent.
+// One request against a token-checked route, for telling a dead bridge from a
+// stale token when the stream drops. Returns the Response; never throws on a
+// non-2xx, because the status IS the answer (403 = this tab's token is old).
+export function authCheck() {
+  return fetch("/api/snapshot", { headers: { "X-Spectra-Token": TOKEN } });
+}
+
 export function connectEvents(onEvent, onOpen, onError) {
   const es = new EventSource("/api/events?token=" + encodeURIComponent(TOKEN) +
                              "&client=" + encodeURIComponent(CLIENT_ID));

@@ -153,7 +153,8 @@ std::string inject_lan_urls(std::string html, const std::vector<std::string>& ur
     return html;
 }
 
-std::string http_response(int status, const std::string& content_type, const std::string& body) {
+std::string http_response(int status, const std::string& content_type, const std::string& body,
+                          const std::string& extra_headers) {
     const char* text = status == 200 ? "OK"
                        : status == 403 ? "Forbidden"
                        : status == 404 ? "Not Found"
@@ -161,6 +162,7 @@ std::string http_response(int status, const std::string& content_type, const std
     return "HTTP/1.1 " + std::to_string(status) + " " + text + "\r\n" +
            "Content-Type: " + content_type + "\r\n" +
            "Content-Length: " + std::to_string(body.size()) + "\r\n" +
+           extra_headers +
            "Connection: close\r\n\r\n" + body;
 }
 

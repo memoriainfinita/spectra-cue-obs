@@ -9,6 +9,7 @@ export function createStore() {
   let logSeq = 0;   // render key: the buffer drops entries from the front
   let state = {
     connected: false,
+    staleToken: false,        // this tab predates an OBS restart: reload, do not wait
     show: null,               // show-file schema (lists[].cues[] tree)
     playheads: {},            // list_id -> cue_id
     activeListId: "",
@@ -37,7 +38,12 @@ export function createStore() {
   return {
     getState: () => state,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
-    setConnected(c) { state = { ...state, connected: c }; notify(); },
+    // A stream that opens again clears the stale flag: the token is good after all.
+    setConnected(c) {
+      state = { ...state, connected: c, staleToken: c ? false : state.staleToken };
+      notify();
+    },
+    setStaleToken(s) { state = { ...state, staleToken: s }; notify(); },
     setDescriptors(d) { state = { ...state, descriptors: d }; notify(); },
     setObsEnv(e) { state = { ...state, obsEnv: e }; notify(); },
     async refreshObsEnv() {

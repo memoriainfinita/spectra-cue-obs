@@ -739,7 +739,28 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _token_rejected(self):
+        # Lenient on purpose: probes that predate the token send none at all and
+        # must keep working. What IS checked is a token that is present and
+        # wrong, which is the real case -- a tab left open across a restart,
+        # still sending the token the previous bridge minted for it.
+        sent = self.headers.get("X-Spectra-Token")
+        if sent is None and "token=" in self.path:
+            sent = urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query).get("token", [None])[0]
+        if sent is None or sent == TOKEN:
+            return False
+        body = b'{"ok":false,"error":"forbidden"}'
+        self.send_response(403)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return True
+
     def do_GET(self):
+        if self.path.startswith("/api/") and self._token_rejected():
+            return
         if self.path.startswith("/api/lastpost"):
             self._json(LAST_POST); return
         if self.path.startswith("/api/media"):
@@ -846,6 +867,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self):
+        if self._token_rejected():
+            return
         n = int(self.headers.get("Content-Length", 0))
         cmd = json.loads(self.rfile.read(n).decode() or "{}")
         global LAST_POST, GENERATION, TICK_IDS

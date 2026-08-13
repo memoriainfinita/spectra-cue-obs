@@ -48,6 +48,8 @@
   "copy": "Copy",
   "copied": "Copied",
   "copy_failed": "Could not copy. Select the address and copy it by hand.",
+  "session_expired": "This tab is from an earlier session.",
+  "reload_panel": "Reload",
   "network": "Network",
   "network_title": "Network access",
   "network_hint": "Open from a device on the same network:",

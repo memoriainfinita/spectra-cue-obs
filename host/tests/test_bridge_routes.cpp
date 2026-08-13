@@ -182,6 +182,17 @@ TEST_CASE("http_response builds a complete response") {
     REQUIRE(r.find("\r\n\r\n{}") != std::string::npos);
 }
 
+TEST_CASE("http_response carries extra headers before the blank line") {
+    std::string r = http_response(200, "text/html", "<p>x</p>", "Cache-Control: no-store\r\n");
+    auto head_end = r.find("\r\n\r\n");
+    REQUIRE(head_end != std::string::npos);
+    REQUIRE(r.find("Cache-Control: no-store\r\n") < head_end);
+    REQUIRE(r.find("Connection: close\r\n") < head_end);
+    REQUIRE(r.substr(head_end + 4) == "<p>x</p>");
+    // Absent by default: only the token-carrying page opts out of caching.
+    REQUIRE(http_response(200, "text/html", "x").find("Cache-Control") == std::string::npos);
+}
+
 TEST_CASE("descriptors route requires the header token") {
     REQUIRE(route_request(req("GET", "/api/descriptors"), "T") == Route::forbidden);
     REQUIRE(route_request(req("GET", "/api/descriptors", {{"x-spectra-token", "T"}}), "T") ==

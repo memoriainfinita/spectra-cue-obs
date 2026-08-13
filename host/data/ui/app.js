@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 import { h, render } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
-import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts, getPlugins } from "/api.js";
+import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts, getPlugins, authCheck } from "/api.js";
+import { classifyDisconnect, STALE_TOKEN } from "/connection.mjs";
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings,
          setNotifier as setInspectorNotifier } from "/inspector.js";
@@ -638,7 +639,11 @@ function Transport({ st }) {
     <span class="show-name">${showDisplayName(st)}
       ${st.modified ? html`<span class="modified-dot" title=${S.unsaved}>●</span>` : null}
     </span>
-    ${st.connected ? null : html`<span class="conn">${S.reconnecting}</span>`}
+    ${st.connected ? null : st.staleToken
+      ? html`<span class="conn stale">${S.session_expired}
+          <button onClick=${() => location.reload()}>${S.reload_panel}</button>
+        </span>`
+      : html`<span class="conn">${S.reconnecting}</span>`}
   </div>`;
 }
 
@@ -1274,6 +1279,11 @@ async function boot() {
   setWaveformRedraw(() => draw(store.getState()));
   store.subscribe(draw);
   draw(store.getState());
+  // A tab restored across an OBS restart never reaches the event stream: the
+  // token died with the previous bridge, so the boot requests are rejected and
+  // refreshPlugins throws right below. Ask once here, before that, or the panel
+  // sits on the initial "Reconnecting…" naming a cause that is not the one.
+  if (await classifyDisconnect(authCheck) === STALE_TOKEN) store.setStaleToken(true);
   // After the first draw (a view needs a mounted panel) and before the event
   // stream (a handler registered in activate must not miss the first events).
   await refreshPlugins();
@@ -1282,6 +1292,13 @@ async function boot() {
   connectEvents(
     onEvent,
     () => resync(),                       // onOpen: initial connect AND reconnect
-    () => store.setConnected(false));     // onError: EventSource retries alone
+    async () => {                         // onError: EventSource retries alone
+      store.setConnected(false);
+      // Asked once per drop, not per retry: a stale token never un-stales, and
+      // the retries keep coming every few seconds for as long as the tab lives.
+      if (store.getState().staleToken) return;
+      if (await classifyDisconnect(authCheck) === STALE_TOKEN)
+        store.setStaleToken(true);
+    });
 }
 boot();

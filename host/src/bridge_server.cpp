@@ -343,11 +343,16 @@ void BridgeServer::serve_static(QTcpSocket* sock, const HttpRequest& req) {
         return;
     }
     std::string body = f.readAll().toStdString();
+    std::string extra;
     if (file->filename() == "index.html") {
         body = inject_token(std::move(body), token_);
         body = inject_lan_urls(std::move(body), lan_urls_);
+        // The token is minted per bridge, i.e. per OBS start, and lives inside
+        // this file. Served from cache after a restart, the reload that is meant
+        // to recover the tab hands back the same dead token.
+        extra = "Cache-Control: no-store\r\n";
     }
-    sock->write(QByteArray::fromStdString(http_response(200, mime_for(*file), body)));
+    sock->write(QByteArray::fromStdString(http_response(200, mime_for(*file), body, extra)));
     sock->disconnectFromHost();
 }
 
