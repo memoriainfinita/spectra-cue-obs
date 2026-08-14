@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-14 (sesión 100)
+last_updated: 2026-08-14 (sesión 101)
 ---
 
 # plugin spectra v0 — State
@@ -44,35 +44,23 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
   todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
   retomar si estorba en uso real
-- [ ] **Cuatro smokes en vivo pendientes, y todos piden el mismo montaje**: OBS relanzado con el dll
-  desplegado y alguien delante mirando y escuchando. Por eso van en un bloque y no de uno en uno.
-  **(a) Arreglos de avisos, s98**: una cue `obs` que apunta a una escena, un source, un filtro o un
-  hotkey que ya no existe, y una `transition` con Studio Mode apagado — que salga el toast y la línea
-  del Log con el nombre exacto, y que el mismo fallo desde un plugin (capacidad `obs`) salga **sin**
-  marcar ninguna fila; la entrada OSC caída de verdad, ocupando el 9000 con otro programa antes de
-  arrancar OBS, con el aviso en Settings → Control y el puerto; el Browse deshabilitado en el panel
-  de LAN y vivo en el dock; y un rechazo real de un editor de Settings (el de la sonda es `fetch`
-  saboteado, no el bridge).
-  **(b) Arreglos de s96**: que **Copy copia de verdad** en el panel de LAN (el fallback de
-  `execCommand`) y que dice que no cuando no puede; que la IP que Network enseña la primera es la de
-  la LAN (`192.168.1.34`) y no la de Tailscale, mirando además la línea `spectra: panel on …` del log
-  de OBS; que Open/Save/Save As salen deshabilitados en LAN y **siguen vivos en el dock**; el token
-  caducado end-to-end (panel en otro dispositivo por navegador, reiniciar OBS, ver "This tab is from
-  an earlier session" y que Reload revive la pestaña, que es donde entra el `no-store`); y un Action
-  Button con media propio que sigue sonando tras guardar, mover la carpeta de la obra y abrir.
-  **(c) `serial`, fase 5b, pendiente desde s89**: es la única cobertura prevista de
+- [ ] **Smoke de `serial`, fase 5b, pendiente desde s89**: es la única cobertura prevista de
   `real_serial_port.cpp`, hoy **construido y sin ejecutar ni una vez** (~300 líneas de Win32:
   `CreateFile` overlapped, DCB, `COMMTIMEOUTS`, hilo lector, enumeración por registro + SetupAPI).
   Plan: **com0com** (par de puertos virtuales enlazados, el papel que hizo loopMIDI en s75) para datos
   reales en las dos direcciones, y el **COM3 real de la máquina** (`Intel(R) Active Management
-  Technology - SOL (COM3)`, presente y OK) para `list` y para provocar `busy` al segundo `open`.
-  Comprobar también el `timeout` de escritura con control de flujo, el cierre al desactivar el
-  plugin, y el 403 de LAN (`serial` es solo-loopback por `bridge_routes.cpp:127`).
-  **(d) Recorrido sensorial del tour de ejemplo, pendiente desde s95**: lo medible ya está
-  automatizado y en verde (`tools/debug/walk_tour.py`, 6/6). Queda lo que exige ojos y oídos: los
-  fades de la cue 2, el barrido de pan de la 3, la geometría deformada de la 4, y que los cuatro
-  modos de grupo (6-9) se comporten distinto entre sí. **Si una cue no hace lo que promete su nombre,
-  se arregla la cue y se regenera**: pasó en s95 con la 12. De las 26, hoy no se sabe si alguna miente
+  Technology - SOL (COM3)`, comprobado presente y OK en s101) para `list` y para provocar `busy` al
+  segundo `open`. Comprobar también el `timeout` de escritura con control de flujo, el cierre al
+  desactivar el plugin, y el 403 de LAN (`serial` es solo-loopback por `bridge_routes.cpp:127`).
+  **com0com NO está instalado** (verificado en s101: `Get-PnpDevice -Class Ports` sólo devuelve el
+  COM3 de Intel AMT), así que el bloque empieza por instalarlo. Los otros tres smokes que compartían
+  esta entrada se cerraron en s101
+- [ ] **La duración declarada de una cue con bucles no coincide con la real** (s101, sin
+  diagnosticar). Medido dos veces en la cue 3 del tour, antes y después de arreglar sus puntos:
+  **1900 declarado / 2820 medido**, y con los números nuevos **7000 declarado / ~9500 medido**. La
+  segunda medida es con muestreo de 500 ms, así que la cifra exacta no es firme; el signo y el orden
+  de magnitud sí. Afecta a la columna Duration, que es lo que se lee en pantalla antes de disparar.
+  Mirar `duration_of_cue` y el conteo de `loop_count` (¿3 repeticiones adicionales o 3 pasadas?)
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -131,6 +119,58 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-14 — Sesión 101: tres de los cuatro smokes en vivo cerrados, y cinco cues del tour mentían
+
+Montaje verificado antes de empezar: dll desplegado de las 21:19 contra el último C++ de las 18:51,
+UI desplegada idéntica al fuente, OBS parado. Conducido por CDP contra el CEF vivo.
+
+- **La entrada OSC caída pedía un bind exclusivo para reproducirse.** `QUdpSocket::bind` sin flags es
+  `DefaultForPlatform`, que en Windows es `ShareAddress`: un ocupante normal deja que el segundo bind
+  le robe el puerto. Con `SO_EXCLUSIVEADDRUSE` el fallo es real. Las tres capas coinciden — log
+  (`OSC input port 9000 in use; OSC input disabled`), `GET /api/host_status`
+  (`{"osc_input":{"active":false,"port":9000}}`) y el aviso en Settings → Control con el puerto y
+  color `--broken`. **Negativo hecho**: con el puerto libre, `active:true` y el aviso desaparece.
+- **La comprobación del filtro no se ejercitaba con un source inexistente**: falla antes, en el
+  source, y el toast que sale es el del source. Con un source real (`Fuente NDI 2`) sale el suyo:
+  `OBS filter not found: "Filtro Fantasma" on "Fuente NDI 2"`, que nombra las dos cosas.
+- **El contraste cue/plugin se ve en la línea del Log, no en una marca de fila**: la de una cue es
+  `Error 3 filtro inexistente — …` y la de un plugin sale sin cue delante, con **0 de 5 filas**
+  marcadas. Para provocarlo hubo que escribir un plugin mínimo con capacidad `obs` (no había ninguno
+  instalado), retirado al terminar.
+- **Una doble línea en el Log no era un defecto**: al habilitar el plugin salían dos entradas
+  idénticas. Era el panel de LAN, abierto en Chrome, ejecutando el mismo plugin; el error del host
+  llega a los dos paneles por SSE. Con sólo el dock: 1 activación, 1 llamada, 1 línea.
+- **Copy en LAN se pudo afirmar de verdad** porque este Chrome tiene cabeza: el portapapeles de
+  Windows pasó del centinela a la URL, por la rama `execCommand` (`isSecureContext:false`,
+  `navigator.clipboard.writeText` undefined). El fallo pinta `Could not copy…` y **no** se autolimpia.
+- **La comprobación de la IP de LAN no probaba nada al principio**: Tailscale corría pero sin
+  conectar (IP link-local `169.254.83.107`), así que el código de ordenación no tenía que elegir.
+  Conectado (`100.92.207.56`), la LAN sale primera en el log y en el panel.
+- **Rechazo real del bridge desde la IP de LAN**: 403 `local only` en `set_network_port`,
+  `set_osc_input_port` y `save_show`, mientras `add_bus` pasa con 200 — se restringe la máquina y los
+  archivos, no la edición de la obra.
+- **Cinco cues del tour no hacían lo que prometía su nombre.** La 2 pedía fades de 2 s y 1 s sobre un
+  archivo de 1 s (medido: `loop.wav` son 1000 ms exactos, `beep.wav` 400). La 3 tenía `loop_end_ms`
+  2000 y `media_out_ms` 3000 **fuera** del archivo. La 7 y la 8 decían "el grupo acaba cuando el
+  primer/último hijo acaba", y esos modos arrancan **sólo el primer hijo** (`engine.cpp:346-353`): lo
+  que los distingue es dónde queda el playhead — medido, la 7 lo deja en el hijo 7.2 y la 8 lo saca a
+  la cue 9. La 9 prometía "GO again to stop" con `retrigger: restart`, y ninguna de las tres políticas
+  existentes (`restart`, `new_instance`, `ignore`) puede parar.
+- **La cue 17 no era un defecto propio, y la prueba que lo decidió fue comparar contra la 16**: tras
+  devamp la cue 3 seguía viva **241 ms**, tras stop **0 ms**. El motor distingue los dos casos; la
+  cola era inaudible porque los puntos de la 3 caían fuera del medio.
+- **Arreglo**: `examples/shows/media/bed.wav` nuevo (4 s, ocho notas de 500 ms — con un tono plano no
+  se puede oír si el centro se repite), cues 2 y 3 apuntando a él con los puntos dentro del medio, y
+  nombres de 7, 8 y 9 reescritos para describir lo que hacen. Tras regenerar: la cola del devamp pasa
+  de 241 a **3914 ms**, los tres loops se completan, y el usuario confirmó por oído la 2 y la 3.
+- **Tres sospechas mías se cayeron al medirlas**, y las tres venían de leer en vez de medir: que
+  `<\div>` en `triggers.js:119` rompía el aviso (el DOM sale correcto), que el snapshot no emitía los
+  fades de la cue 2 (los emite; mi lectura pedía campos concretos), y que la cue 15 no tenía duración
+  de fade (la tiene, se serializa como `duration_ms` y llega como 3000).
+- **Suites tras el cambio**: core **962/259**, host **2507/518**, UI **295/295**, `walk_tour.py`
+  **6/6**. Todas iguales a sus baselines.
+- **Sin hacer**: el smoke de `serial` (bloque c), que sigue en el TODO.
 
 ### 2026-08-14 — Sesión 100: `state.md` partido en tres y el TODO abierto revisado, de 1066 a 310 líneas
 
