@@ -669,6 +669,33 @@ Sesiones 78-93 (2026-08-01 a 2026-08-11) archivadas en `.archive/state-history-2
   o sea que ya traía el término bueno al lado; queda "**loopback-only**".
 - Sin código. Cinco archivos de documentación tracked.
 
+### 2026-08-14 — Sesión 99 (cont. 2): `docs/` deja de estar ignorado y entra en el repo
+
+Decisión del usuario: publicar el material de diseño y proceso por transparencia. La premisa de la
+pregunta —"en los specs se nombran rutas de carpetas y por eso lo ignoramos"— **resultó falsa en los
+dos sentidos**, y eso es lo que decidió el caso.
+
+- **Las rutas eran un archivo de 118**: `2026-08-12-spectra-example-shows.md`, 6 líneas idénticas
+  `cd "C:/Users/mykl/..."`, sustituidas por `cd "$(git rev-parse --show-toplevel)"`, que además deja
+  el comando ejecutable en cualquier clon. Cero correos, cero secretos en todo `docs/`. Las IPs
+  privadas que aparecen son datos de test inventados del plan de acceso de red
+  (`make_lan_urls({"192.168.1.50", "10.0.0.9"})`), no la máquina.
+- **El ignore no estaba protegiendo nada**: `docs/` estuvo tracked hasta `9610655` (2026-07-26,
+  "keep docs/ out of the public repo") y **79 de los 118 archivos siguen en el histórico**. Quitarlos
+  de verdad exigiría reescribir el histórico. El estado anterior era el peor de los dos mundos: sin
+  privacidad real y sin el valor de publicarlos.
+- **Comprobado además el histórico entero**: ninguna revisión de `docs/` tuvo nunca rutas personales
+  ni correos (`git rev-list --all` + `git grep` por revisión).
+- **El argumento a favor salió del trabajo del propio día**: las referencias de comentario que la
+  batida **conservó** por resolver —`spec §1`…`§5`, `task 18`, las 25 con fecha— apuntan todas a
+  `docs/`. Con la carpeta ignorada eran, para cualquiera que no fuese el autor, tan inútiles como las
+  que se cortaron por rotas.
+- Entran **118 archivos, 3,8 MB, todo markdown** (42 specs, 57 planes, 19 documentos de raíz).
+  `poc/` sigue fuera (`.deps/` con los prebuilts de obs-deps y qt6) y `.archive/` también, por peso.
+- **Límite declarado**: se verificó por patrones (correos, rutas, secretos, IPs), **no leyendo los
+  118 archivos**. La ausencia de esos patrones no es certificado de que no haya nada más.
+- Copia previa al cambio de rutas en `.backups/` (ignorado, no se publica).
+
 ### 2026-08-14 — Sesión 99 (cont.): batida de comentarios, bloque `core` (23 archivos, 10 cortes)
 
 - **La calidad de los comentarios de `core` es alta y no hubo relleno que cortar.** Lo esperado era
