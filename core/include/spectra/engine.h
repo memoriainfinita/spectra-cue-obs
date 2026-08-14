@@ -22,7 +22,7 @@
 
 namespace spectra {
 
-// How a cue is fired. `direct` is the cart's mode (spec §4): retrigger
+// How a cue is fired. `direct` is how Action Buttons fire (spec §4): retrigger
 // policy applies, but no next actions and no playhead movement.
 enum class TriggerMode { sequence, direct };
 
@@ -101,7 +101,7 @@ public:
     void preview_corner_pin(const std::string& cue_id, bool on);
     void set_corner_pin(const std::string& cue_id, const std::array<double, 8>& corners);
 
-    // Preview transport (spec 2026-07-25): drive the isolated warp-preview
+    // Preview transport: drive the isolated warp-preview
     // instance so the calibrating surface can be played/paused/scrubbed. No-ops
     // when no preview is active. Position/duration ride preview_state for the UI.
     void preview_play();
@@ -125,7 +125,7 @@ public:
     bool redo();
     UndoStack& undo_stack() { return undo_stack_; }
 
-    // Modified flag (spec 3b §B): history position + sticky external flag.
+    // Modified flag: history position + sticky external flag.
     bool show_modified() const { return undo_stack_.is_dirty(); }
     void mark_show_saved();       // after a successful save
     void mark_external_dirty();   // mutations outside the history (bus fader)
@@ -140,7 +140,7 @@ public:
     // their own override. nullopt when any needed piece is unknown.
     std::optional<Ms> cue_duration(const std::string& cue_id) const;
 
-    // Intrinsic duration ignoring duration_override (spec 3c-3 §5): media
+    // Intrinsic duration ignoring duration_override: media
     // reports its probe length, image/loop report nullopt (no natural cap).
     std::optional<Ms> cue_natural_duration(const std::string& cue_id) const;
 
@@ -179,7 +179,7 @@ private:
         std::vector<std::size_t> playlist_order;  // child play order, one pass
         bool fading_out{false};          // stop() is ramping this instance out
         bool paused{false};              // per-cue or global pause is holding it
-        Ms elapsed{0};   // timeline group playhead accumulator (spec 3c-3 §5)
+        Ms elapsed{0};   // timeline group playhead accumulator
         Ms last_now{0};  // last tick time seen, to advance elapsed only when running
     };
     using LivePtr = std::shared_ptr<Live>;

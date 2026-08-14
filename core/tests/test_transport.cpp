@@ -219,7 +219,7 @@ TEST_CASE("panic clears the transport pause state", "[transport]") {
     REQUIRE(std::find(types.begin(), types.end(), EventType::transport_resumed) != types.end());
 }
 
-TEST_CASE("direct trigger (cart) fires no next action, keeps retrigger policy", "[transport]") {
+TEST_CASE("direct trigger fires no next action, keeps retrigger policy", "[transport]") {
     Fixture f;
     Cue& a = f.add_cue("1");
     Cue& b = f.add_cue("2");

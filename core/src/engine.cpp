@@ -36,7 +36,7 @@ void Engine::tick() {
             // Timeline groups have no media; drive their playhead here. The
             // accumulator advances only while not paused (the transport clock
             // does not freeze on pause). Total comes from the instance
-            // snapshot, so a live edit never jumps the playhead (spec 3c-3 §5).
+            // snapshot, so a live edit never jumps the playhead.
             if (!l->paused) l->elapsed += t - l->last_now;
             l->last_now = t;
             // Emit the playhead position (elapsed ms) every tick, even when the

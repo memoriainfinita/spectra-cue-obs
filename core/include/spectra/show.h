@@ -14,7 +14,7 @@ namespace spectra {
 // rejects remove_bus on it): it is the reassignment and fallback target.
 inline constexpr const char* kMainBusId = "main";
 
-// Persistent audio bus (spec 3b §A). The core knows id, name, volume and
+// Persistent audio bus. The core knows id, name, volume and
 // mute; `routing` is an opaque JSON blob the host interprets (same contract
 // as Cue::params — the core never learns what OBS is).
 struct Bus {

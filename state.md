@@ -511,11 +511,18 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
   que el código no diga ya. Fuera: relleno, paráfrasis de la línea siguiente, y afirmaciones sobre
-  quién usará esto o cómo. Alcance: `core/src`, `core/include`, `host/src`, `host/include`,
-  `host/data/ui`, `host/tests`, `tools/debug`, `examples/` — **sin `third_party/`**. No es un grep:
-  el slop de este proyecto no deja huella léxica (lección de s97), hay que leer. Riesgo conocido: un
-  comentario que explica *por qué* algo es contraintuitivo vale más que el código, y una batida con
-  prisa los borra; ante la duda, se queda. Volumen sin medir todavía
+  quién usará esto o cómo. Alcance: `core/src`, `core/include`, `core/tests`, `host/src`,
+  `host/include`, `host/data/ui`, `host/tests`, `tools/debug`, `examples/` — **sin `third_party/`**
+  (`core/tests` faltaba en la lista original, y es donde vivía uno de los hallazgos de s99). No es un
+  grep: el slop de este proyecto no deja huella léxica (lección de s97), hay que leer. Riesgo
+  conocido: un comentario que explica *por qué* algo es contraintuitivo vale más que el código, y una
+  batida con prisa los borra; ante la duda, se queda.
+  **Volumen medido en s99** (aproximación de grep, no recuento de sitios): ~3.550 líneas de
+  comentario en ~360 archivos — `core` 348/23, `host/src`+`host/include` 1.508/129, `host/data/ui`
+  1.041/93, `host/tests` 393/60, `tools/debug` 219/52, `examples` 48/3.
+  **`core` HECHO s99**: 23 archivos leídos, 10 cortes en 4 familias. **La calidad era alta y no hubo
+  relleno que cortar**: lo que apareció fueron referencias que ya no resuelven. Queda `host` (el
+  bloque grande), `host/data/ui`, `host/tests`, `tools/debug` y `examples`
 - [x] **13 "booth" en `documentation/` — HECHO s99**: `plugin-api.md` (7), `control-api.md` (3),
   `manual/03-interface.md` y `manual/11-plugins.md`, y `examples/shot-log/README.md`. Sustituido por
   lo que el código distingue: `loopback` en la documentación técnica, "the machine running OBS" en
@@ -657,6 +664,29 @@ Sesiones 78-93 (2026-08-01 a 2026-08-11) archivadas en `.archive/state-history-2
 - **En `plugin-api.md:325` la sustitución absorbe un paréntesis**: decía "**booth-only** (loopback)",
   o sea que ya traía el término bueno al lado; queda "**loopback-only**".
 - Sin código. Cinco archivos de documentación tracked.
+
+### 2026-08-14 — Sesión 99 (cont.): batida de comentarios, bloque `core` (23 archivos, 10 cortes)
+
+- **La calidad de los comentarios de `core` es alta y no hubo relleno que cortar.** Lo esperado era
+  paráfrasis y slop; lo que apareció fueron **referencias que ya no resuelven**. Los comentarios que
+  explican por qué (el ejemplo `[a,c,b,d,e]` del revert invertido, la razón de que `RemoveCueCommand`
+  no tenga constructor por id, la capacidad `9 * 10^(w-1)` de los sufijos) se quedan enteros.
+- **Verificar antes de cortar cambió el veredicto en la mitad de los casos.** `task 18` resuelve
+  (`2026-07-04-spectra-core.md:5610`), `Task 4`/`Task 5` resuelven en el plan de timeline-seek, los
+  `spec §1`…`§5` resuelven a `docs/diseno.md` —comprobado hasta el "property descriptor" de §2— y
+  cinco de los seis `spec 2026-MM-DD` apuntan a specs que existen. Cortarlos por sospecha habría
+  borrado información buena.
+- **`spec 3b §A/§B` (4 sitios) y `spec 3c-3 §5` (3) no resuelven a nada**: no existe documento con
+  esos nombres ni secciones `§A`/`§B`. Sus apariciones dentro de los planes son **el propio código
+  citado en ellos**, no secciones. Se quita el localizador y se conserva el hecho.
+- **`spec 2026-07-25` no existe**: el spec de esa fecha es volume-envelope y no menciona el preview
+  transport. La fecha es la del commit que lo introdujo, `17d8540`. Es una fecha de trabajo
+  disfrazada de referencia.
+- **Un "cart" sobrevivió a la batida de s98** (`engine.h:25`, "the cart's mode"): §4 del diseño llama
+  a eso **Action Buttons** y "cart" no aparece en ningún punto del documento. El segundo sitio era el
+  nombre de un `TEST_CASE` (`test_transport.cpp:222`), o sea texto que sale por consola.
+- **El alcance del TODO omitía `core/tests`**, y ahí estaba ese `TEST_CASE`. Corregido en el TODO.
+- **Suite de core tras los cortes: 962 assertions en 259 test cases**, idéntica a la baseline.
 
 ### 2026-08-13 — Sesión 98: los cinco defectos de avisos arreglados, sonda 11/11 con 7 en negativo
 

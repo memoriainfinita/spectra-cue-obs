@@ -148,7 +148,7 @@ public:
             if (Cue* c = show.find_cue(before.id)) *c = before;
     }
     std::string label() const override {
-        // Every inspector edit goes through this command now, one cue included.
+        // Every inspector edit goes through this command, one cue included.
         if (pairs_.size() == 1) return "Edit cue " + pairs_[0].second.number.str();
         return "Edit " + std::to_string(pairs_.size()) + " cues";
     }
@@ -796,7 +796,7 @@ public:
     Command* next_undo() const { return done_.empty() ? nullptr : done_.back().get(); }
     Command* next_redo() const { return undone_.empty() ? nullptr : undone_.back().get(); }
 
-    // Modified flag (spec 3b §B): positional marker against the history plus a
+    // Modified flag: positional marker against the history plus a
     // sticky flag for mutations outside it (bus faders). Asymmetry is by design:
     // after an external mutation, undoing back to the saved point stays dirty.
     void mark_saved() { saved_depth_ = done_.size(); external_dirty_ = false; }

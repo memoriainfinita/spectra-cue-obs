@@ -93,7 +93,7 @@ public:
     // Effective duration for display (rate, play count, slices applied),
     // computed without loading media. nullopt = unknown / indefinite.
     virtual std::optional<Ms> duration_of(const Cue& cue) const { return std::nullopt; }
-    // Params a freshly added cue starts with (spec 3b: add_cue defaults).
+    // Params a freshly added cue starts with (add_cue defaults).
     virtual nlohmann::json default_params() const { return nlohmann::json::object(); }
     virtual std::unique_ptr<CueInstance> create_instance(const Cue& cue, CueTypeCallbacks callbacks) = 0;
 };
