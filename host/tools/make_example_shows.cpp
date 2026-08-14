@@ -97,9 +97,12 @@ Show build_tour() {
     list.cues.push_back(
         audio_cue("tour-audio-plain", "1", "GO: plain audio, no fades", "beep.wav"));
 
+    // bed.wav dura 4 s: con loop.wav (1 s) el fade de entrada de 2 s se cortaba
+    // a la mitad y el de salida no llegaba a empezar, asi que la cue no podia
+    // ensenar lo que su nombre promete (medido en el recorrido del tour).
     Cue fades = audio_cue("tour-audio-fade", "2",
                           "GO: waits 0.5 s, fades in over 2 s, fades out over 1 s",
-                          "loop.wav");
+                          "bed.wav");
     fades.fade_in = fade(2000, Curve::Shape::s_curve);
     fades.fade_out = fade(1000, Curve::Shape::ease_out);
     fades.pre_wait = Ms{500};
@@ -108,13 +111,18 @@ Show build_tour() {
     Cue loop = audio_cue("tour-audio-loop", "3",
                          "GO: loops its middle 3 times then plays out. Volume rises "
                          "and it pans left to right over the first 3 s",
-                         "loop.wav");
+                         "bed.wav");
+    // Los puntos caen DENTRO del medio: con loop.wav (1 s) el loop_end de 2 s y
+    // el media_out de 3 s quedaban fuera del archivo, la cue duraba 2,8 s en vez
+    // de los 3 que dice su automatizacion, y al devampar (cue 17) quedaban 241 ms
+    // de cola, que al oido es un corte. bed.wav son ocho notas de 500 ms, asi que
+    // el centro que se repite se oye como tal.
     loop.params["loop"] = true;
     loop.params["loop_count"] = 3;
-    loop.params["loop_start_ms"] = 500;
-    loop.params["loop_end_ms"] = 2000;
-    loop.params["media_in_ms"] = 100;
-    loop.params["media_out_ms"] = 3000;
+    loop.params["loop_start_ms"] = 1000;
+    loop.params["loop_end_ms"] = 2500;
+    loop.params["media_in_ms"] = 0;
+    loop.params["media_out_ms"] = 4000;
     // volume and pan are the only live automation targets
     // (host/src/audio_params.cpp:101-107).
     loop.params["automation"] = nlohmann::json::array({
@@ -169,26 +177,35 @@ Show build_tour() {
     timeline.children.push_back(std::move(late));
     list.cues.push_back(std::move(timeline));
 
+    // Los dos modos start_first arrancan SOLO el primer hijo (engine.cpp:346-353).
+    // Lo que los distingue es donde queda el playhead, no cuando acaba el grupo:
+    // enter lo deja en el segundo hijo y exit lo saca a la cue siguiente. Medido
+    // en el recorrido del tour; los nombres anteriores describian otra cosa.
     Cue first_enter = group("tour-group-enter", "7",
-                            "GO: group ends when the FIRST child ends",
+                            "GO: starts its first child only, playhead ENTERS the "
+                            "group. Next GO fires 7.2",
                             GroupMode::start_first_enter);
     first_enter.children.push_back(
-        audio_cue("tour-group-enter-a", "7.1", "short", "beep.wav"));
+        audio_cue("tour-group-enter-a", "7.1", "the one that fires now", "beep.wav"));
     first_enter.children.push_back(
-        audio_cue("tour-group-enter-b", "7.2", "long", "loop.wav"));
+        audio_cue("tour-group-enter-b", "7.2", "waits for the next GO", "bed.wav"));
     list.cues.push_back(std::move(first_enter));
 
     Cue first_exit = group("tour-group-exit", "8",
-                           "GO: group ends when the LAST child ends",
+                           "GO: starts its first child only, playhead LEAVES the "
+                           "group. Next GO fires cue 9, not 8.2",
                            GroupMode::start_first_exit);
     first_exit.children.push_back(
-        audio_cue("tour-group-exit-a", "8.1", "short", "beep.wav"));
+        audio_cue("tour-group-exit-a", "8.1", "the one that fires now", "beep.wav"));
     first_exit.children.push_back(
-        audio_cue("tour-group-exit-b", "8.2", "long", "loop.wav"));
+        audio_cue("tour-group-exit-b", "8.2", "never reached by GO", "bed.wav"));
     list.cues.push_back(std::move(first_exit));
 
+    // "GO again to stop" no era posible: las politicas son restart, new_instance
+    // e ignore (cue.h:28), y esta cue usa restart, que reordena y vuelve a empezar.
     Cue playlist = group("tour-group-playlist", "9",
-                         "GO: playlist, shuffled and repeating. GO again to stop",
+                         "GO: playlist, shuffled and repeating. GO again reshuffles "
+                         "and restarts it",
                          GroupMode::playlist);
     playlist.playlist_repeat = true;
     playlist.playlist_shuffle = true;
