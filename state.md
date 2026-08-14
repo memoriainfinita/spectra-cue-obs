@@ -728,6 +728,12 @@ dos sentidos**, y eso es lo que decidió el caso.
   (`docs/poc-resultados.md`); lo que se fue es el localizador que lo acompañaba.
 - **Suites tras los 14 cortes de `host`**: host **2507/518**, UI **295 en 36 archivos**, core
   **962/259**. Las tres idénticas a sus baselines.
+- **Recompilado y desplegado el dll + los 3 archivos de panel tocados** (`inspector.js`,
+  `timeline.js`, `timeline_geom.mjs`), para que el binario instalado no quede con fecha anterior al
+  último cambio de C++ — la señal que se usa para detectar un dll obsoleto habría dado un falso
+  positivo en el próximo smoke. **El cambio es solo de comentarios: el comportamiento no varía.**
+  Verificado por sha256 (dll) y `diff` (UI) contra el fuente. Lo sustituido, en
+  `.archive/deploy-backups/2026-08-14-comment-sweep/`.
 
 ### 2026-08-13 — Sesión 98: los cinco defectos de avisos arreglados, sonda 11/11 con 7 en negativo
 
