@@ -16,7 +16,7 @@ namespace spectra { class Engine; }
 
 namespace spectra::host {
 
-// Reconciles the show's bus list against live source-buses (spec 3b §A).
+// Reconciles the show's bus list against live source-buses.
 // Commands only see Show&, so on show_loaded/show_edited this diffs and
 // creates/destroys source-buses, acquires/releases their pool channels and
 // applies persisted state. Runs on the engine thread (EventBus listeners fire

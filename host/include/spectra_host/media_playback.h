@@ -51,7 +51,7 @@ public:
     // loop with no in-point (settings.looping) leaves the loop to ffmpeg.
     bool create(const std::string& name, const MediaSettings& settings,
                 std::function<void()> on_finished);
-    // Bus mode (spec 3b §A): the source is a private bus member, no channel.
+    // Bus mode: the source is a private bus member, no channel.
     bool create_for_bus(const std::string& name, const MediaSettings& settings,
                         std::function<void()> on_finished);
     // Bus mode: attach this member to one send bus with its trim. Call once per send.

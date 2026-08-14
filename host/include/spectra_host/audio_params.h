@@ -26,7 +26,7 @@ struct AutomationLane {
     std::vector<EnvPoint> points;
 };
 
-// Routing left the cue (spec 3b §A): monitoring and the level matrix are bus
+// Routing left the cue: monitoring and the level matrix are bus
 // properties now. A cue carries its sends and its master volume inside the mix.
 struct AudioParams {
     std::string file;
@@ -36,7 +36,7 @@ struct AudioParams {
     float volume{1.0f};       // master: multiplies every send
     std::optional<spectra::FadeSpec> fade_in;
     std::optional<spectra::FadeSpec> fade_out;
-    spectra::Ms media_in{0};   // in-point into the file (spec 3c-3b)
+    spectra::Ms media_in{0};   // in-point into the file
     // Out-point into the file, absolute. Empty = play to the end of the file.
     std::optional<spectra::Ms> media_out{};
     // Loop region inside the clip, absolute file ms. Empty start = media_in,

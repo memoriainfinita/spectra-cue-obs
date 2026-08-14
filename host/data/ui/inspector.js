@@ -561,12 +561,12 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
       </label>`;
     }
     default:
-      // Unknown kind (third-party cue-type): show, never break (spec 3b §C).
+      // Unknown kind (third-party cue-type): show, never break.
       return html`<label>${prop.label}<pre class="ro-json">${JSON.stringify(value, null, 1)}</pre></label>`;
   }
 }
 
-// Derived out-point in file-time (spec 3c-3b §4b): out = media_in + duration x rate.
+// Derived out-point in file-time: out = media_in + duration x rate.
 // Not a param — duration_override stays the single truth; committing writes
 // duration_ms (same idiom as the Basics Duration field). Rendered only for types
 // whose descriptor carries media_in_ms (audio/video). Empty when the duration is

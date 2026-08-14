@@ -104,7 +104,7 @@ function Track({ cue, st, pxPerSec, siblings }) {
     window.addEventListener("pointerup", up);
   };
 
-  // Drag the left handle: pinned model (spec 3c-3b §4). The right edge stays
+  // Drag the left handle: pinned model. The right edge stays
   // fixed and the content stays pinned to the timeline: the block starts later
   // and the media in-point advances by the same amount (v1 assumes rate 1), so
   // trimming the left edge really skips the start of the file. Dragging back

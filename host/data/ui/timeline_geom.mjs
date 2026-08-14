@@ -3,7 +3,7 @@
 
 // Nearest timeline-group ancestor of selectedId, inclusive. Returns the cue
 // or null. Anchoring to the ancestor (not the raw selection) keeps the editor
-// open when a child block is clicked (spec 3c-3 §1, H1).
+// open when a child block is clicked.
 export function anchoredGroup(show, selectedId) {
   if (!show || !selectedId) return null;
   for (const list of show.lists) {

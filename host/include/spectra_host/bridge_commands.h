@@ -20,7 +20,7 @@ namespace spectra::host {
 
 class BusManager;
 
-// Per-session host state owned by the engine thread (spec 3b §D).
+// Per-session host state owned by the engine thread.
 struct SessionState {
     std::filesystem::path show_path;   // empty = never saved
     // Input-trigger runtime state (engine-thread-owned, never persisted):

@@ -29,7 +29,7 @@ struct MediaSettings {
     bool looping{false};       // true when play_count is infinite
     int play_count{1};         // 0 = infinite
     double rate{1.0};          // varispeed; pitch shifts with speed
-    spectra::Ms start_ms{0};   // media in-point: start playback from here (spec 3c-3b)
+    spectra::Ms start_ms{0};   // media in-point: start playback from here
     // Loop region and out-point, absolute file ms (spec 2026-07-21). The host
     // drives the loop by polling the media position when a region is effective.
     std::optional<spectra::Ms> loop_start_ms{};
@@ -103,7 +103,7 @@ public:
 
     virtual void set_output_channel(int channel, SourceHandle) = 0;  // null clears the channel
     virtual void media_restart(SourceHandle) = 0;
-    // Seek a media source to an absolute time (media in-point, spec 3c-3b).
+    // Seek a media source to an absolute time (media in-point).
     // Only safe on a paused source: the demux thread honors a paused seek without
     // running its EOF detector, which a mid-flight seek can trip.
     virtual void seek_media(SourceHandle, spectra::Ms) = 0;
@@ -130,7 +130,7 @@ public:
     // set_geometry. NOT applied inside set_geometry.
     virtual void set_corner_pin(SourceHandle, const CornerPin&) = 0;
 
-    // Bus seam (spec 3b §A, PoC-validated): a bus is a public audio source in a
+    // Bus seam (PoC-validated): a bus is a public audio source in a
     // pool channel; members are private sources whose audio reaches the bus via
     // capture callbacks. on_level fires when the bus's native volume or mute
     // changes (any thread; also fires synchronously for programmatic changes).

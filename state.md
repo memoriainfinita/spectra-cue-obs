@@ -521,8 +521,12 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   comentario en ~360 archivos — `core` 348/23, `host/src`+`host/include` 1.508/129, `host/data/ui`
   1.041/93, `host/tests` 393/60, `tools/debug` 219/52, `examples` 48/3.
   **`core` HECHO s99**: 23 archivos leídos, 10 cortes en 4 familias. **La calidad era alta y no hubo
-  relleno que cortar**: lo que apareció fueron referencias que ya no resuelven. Queda `host` (el
-  bloque grande), `host/data/ui`, `host/tests`, `tools/debug` y `examples`
+  relleno que cortar**: lo que apareció fueron referencias que ya no resuelven.
+  **De `host` solo se ha hecho el corte de la familia `spec 3b`/`3c` (14 sitios), NO la lectura
+  archivo por archivo**: los 129 + 93 archivos siguen sin leer y ahí es donde estaría el slop real.
+  Verificado de paso que en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas** (8 fechas
+  distintas) y que "cart" está a cero en todo el árbol. Queda leer `host/src`, `host/include`,
+  `host/data/ui`, `host/tests`, `tools/debug` y `examples`
 - [x] **13 "booth" en `documentation/` — HECHO s99**: `plugin-api.md` (7), `control-api.md` (3),
   `manual/03-interface.md` y `manual/11-plugins.md`, y `examples/shot-log/README.md`. Sustituido por
   lo que el código distingue: `loopback` en la documentación técnica, "the machine running OBS" en
@@ -687,6 +691,16 @@ Sesiones 78-93 (2026-08-01 a 2026-08-11) archivadas en `.archive/state-history-2
   nombre de un `TEST_CASE` (`test_transport.cpp:222`), o sea texto que sale por consola.
 - **El alcance del TODO omitía `core/tests`**, y ahí estaba ese `TEST_CASE`. Corregido en el TODO.
 - **Suite de core tras los cortes: 962 assertions en 259 test cases**, idéntica a la baseline.
+- **La misma familia rota vivía en `host`: 14 sitios más** (`spec 3b §A/§B/§C/§D`, `spec 3c-3`,
+  `spec 3c-3b`), repartidos entre 6 headers, `bridge_commands.cpp` y 4 archivos del panel. Cortados
+  también. **Cero restos de `spec 3b`/`spec 3c` en todo el árbol.**
+- **Lo que en `host` está sano, comprobado y no tocado**: las **17** referencias `spec 2026-MM-DD`
+  resuelven **todas** a specs existentes (8 fechas distintas, verificadas contra
+  `docs/superpowers/specs/`), y "cart" está a cero en el árbol entero tras el corte de `core`.
+- **`obs_backend.h:133` conserva su "PoC-validated"**: eso sí tiene origen
+  (`docs/poc-resultados.md`); lo que se fue es el localizador que lo acompañaba.
+- **Suites tras los 14 cortes de `host`**: host **2507/518**, UI **295 en 36 archivos**, core
+  **962/259**. Las tres idénticas a sus baselines.
 
 ### 2026-08-13 — Sesión 98: los cinco defectos de avisos arreglados, sonda 11/11 con 7 en negativo
 

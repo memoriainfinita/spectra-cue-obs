@@ -950,7 +950,7 @@ CommandResult save_show_on_engine(BridgeContext& ctx,
     if (path && !path->empty()) target = *path;
     else if (ctx.session && !ctx.session->show_path.empty()) target = ctx.session->show_path;
     else return {false, "need_path"};
-    // Bus faders live natively in OBS; the show learns them at save time (spec 3b §A).
+    // Bus faders live natively in OBS; the show learns them at save time.
     if (ctx.buses) ctx.buses->sync_native_to_show(ctx.engine.show());
     if (!spectra::save_show(ctx.engine.show(), target))
         return {false, "save failed: " + target.string()};

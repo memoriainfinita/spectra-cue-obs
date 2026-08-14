@@ -17,7 +17,7 @@ class BusManager;
 nlohmann::json snapshot_json(spectra::Engine& engine, const SessionState* session = nullptr,
                              BusManager* buses = nullptr);
 
-// Descriptors of every registered cue-type (spec 3b §B). Fetched once per
+// Descriptors of every registered cue-type. Fetched once per
 // connection; not part of the snapshot. Registry is immutable after startup,
 // so this may compose on any thread.
 nlohmann::json descriptors_json(const spectra::CueTypeRegistry& registry);
