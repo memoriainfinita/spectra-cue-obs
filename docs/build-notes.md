@@ -1,0 +1,181 @@
+# plugin spectra v0 — Notas de build
+
+Movido desde `state.md` el 2026-08-14 (sesión 100), tal cual, por rangos de línea: eran 176 de sus
+1066 líneas y no son estado del proyecto sino receta permanente. `state.md` apunta aquí.
+
+## Build
+
+CMake no está en el PATH de la sesión: anteponer `C:\Program Files\CMake\bin`.
+El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B` explícitos.
+
+### Tests (core y host, sin OBS ni Qt)
+
+- Core: `cmake -S core -B core/build` + `cmake --build core/build --config Debug`.
+  Ejecutar `core\build\Debug\spectra-core-tests.exe`.
+- Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
+  Ejecutar `host\build\Debug\spectra-host-tests.exe`.
+- UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
+  directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
+  (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
+- Baselines s98: host **2507 assertions en 518 test cases**; core **962 en 259**; UI **295 tests en
+  36 archivos** (`plugin_api.js` sigue sin ser importable en Node, ver abajo).
+- **Plugin de referencia (s90)**: `cd examples/shot-log` + `node --test *.test.mjs`, **6 tests en 1
+  archivo**. Suite propia, fuera de `host/data/ui`: `main.mjs` recibe `ctx` e importa por URL absoluta,
+  así que la lógica testeable vive en un `.mjs` hermano sin imports.
+- **`plugin_api.js` no se puede testear con `node --test`** (s88): importa `/vendor/preact.mjs` y
+  compañía por URL absoluta, que Node resuelve fuera del repo, a la raíz del disco. Lo cubre la
+  sonda CDP, no `node --test`.
+- **Una coma dentro del nombre de un `TEST_CASE` parte el filtro de Catch2** (s86): la lee como
+  separador y contesta "No test cases matched" por cada mitad, el mismo falso verde que los tags.
+  Escaparla (`spectra-host-tests.exe "a\, b"`) o correr la suite entera y leer el recuento.
+- La nota "los `TEST_CASE` del proyecto no llevan tags" es cierta en general pero **no universal**:
+  `test_midi_parse.cpp` los lleva (`"[trigger][osc]"`, s86).
+
+### Shows de ejemplo (`examples/shows/`)
+
+Se **generan**, no se editan a mano (ver History s95). Tras tocar
+`host/tools/make_example_shows.cpp`:
+
+```
+cmake --build host/build --config Debug --target spectra-make-example-shows
+./host/build/Debug/spectra-make-example-shows.exe examples/shows
+```
+
+Se le pasa la **carpeta**, no un archivo, y conviene darla absoluta o desde la raíz del repo: con
+una ruta relativa a otro cwd, los targets salen relativos a ese cwd y `relativize_media` no los
+corrige, porque solo reescribe absolutas. Regenerar sin cambiar contenido da un archivo byte a
+byte idéntico, así que `git diff --exit-code examples/shows` es la comprobación de que lo
+commiteado sigue coincidiendo con el generador. Recorrido medible: `tools/debug/walk_tour.py`.
+
+### Sondas CDP (UI offline contra dev_server)
+
+Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
+- El valor de `Runtime.evaluate` llega en `msg.result.result.value` (doble anidamiento);
+  leerlo un nivel arriba devuelve siempre `null`. No `JSON.stringify` la promesa envolvente
+  (serializa a `{}`/null); usar `awaitPromise:true` + `returnByValue:true`.
+- Chrome headless solo entrega el `pointerup` del **primer** gesto por sesión de página;
+  los siguientes quedan encolados (ni waits, ni buttons:0, ni flush-move lo arreglan).
+  Navegar fresco (`Page.navigate`) antes de cada gesto de arrastre.
+- Ventana baja recorta filas fuera del `.cuelist` (scroll propio); usar `--window-size 1400,1400`.
+- **Un control dentro de un `<details>` plegado está en el DOM pero no es enfocable** (s81):
+  `querySelector` lo encuentra, `focus()` no hace nada y `dispatchEvent` funciona igual, así que una
+  sonda que solo dispare teclas pasa sin que nada haya estado enfocado nunca. Desplegar la sección y
+  **afirmar `document.activeElement`** tras cada `focus()`. Afecta al inspector: Behavior arranca
+  plegada (`layout.mjs:13`).
+- **El fixture de `dev_server` no es lo que emite el bridge real** (s81): sus cues no traen
+  `retrigger`, mientras `cue_to_json` (`show_io.cpp:308`) lo emite siempre. Una sonda que dependa de
+  un campo ausente falla por el fixture, no por el producto. Comprobar el campo en el fixture antes de
+  apoyar una aserción en él.
+- **Un toast `info` se autolimpia a los 3 s** (`store.js:54`), así que afirmar su texto después de un
+  paso lento (una recarga de página, un build) mide el reloj y no el producto (s84: el smoke falló ahí
+  con el código correcto). Afirmar el toast solo justo después de la acción; para lo demás, buscar una
+  señal duradera (un contador, un intervalo vivo).
+- **Una sonda debe seguir informando cuando el producto no está** (s84): leer `window.__loQueSea` sin
+  `|| 0` devuelve `None` y la comparación revienta con `TypeError`, de modo que la comprobación en
+  negativo muere en vez de listar los FAIL. Toda lectura de `window` con valor por defecto.
+- **`import('/app.js')` desde la sonda devuelve la instancia ya cargada**, no una copia: `index.html`
+  lo carga con `type="module"` y el módulo queda cacheado. Sirve para accionar funciones exportadas
+  del panel real cuando aún no hay UI que las llame (s84).
+- **Una sonda que no arranca su `dev_server` reporta todo en falso, igual que una regresión** (s85):
+  `probe_inspector_bottom.py` lo esperaba ya corriendo y no lo decía en ninguna parte, así que una
+  ejecución normal daba `PASS: false` completo. Diagnostiqué "caduca" y **la comprobación contra el
+  código anterior no probaba nada**, porque corrió sin servidor en los dos lados. Arreglado: arranca el
+  suyo, como el resto. (Además sí estaba caduca: usaba la pestaña **Buses** del panel inferior, que se
+  fue en s78; ahora usa una pestaña de plugin, que es igual de incondicional.)
+- **Una sonda puede pasar midiendo el fixture y no el producto** (s86): la comprobación "el plugin
+  tiene `ctx.capability`" leía `typeof window.__probeRun`, un global que define el propio fixture,
+  así que pasaba también con el código viejo. Lo destapó la comprobación en negativo, no la
+  revisión. Afirmar siempre estado que sólo el producto puede haber puesto.
+- **Una espera fija mide el reloj cuando el otro lado es la red** (s86): QNAM tarda más de 2 s en
+  rendirse contra un puerto cerrado, y el smoke daba FAIL con el código correcto. Sondear con tope.
+- **`tools/debug/negcheck.py <sha> <sonda> [rutas]`** (s85) hace la comprobación en negativo y **se
+  niega a empezar** si la ruta a retroceder tiene cambios sin commitear: el restaurar
+  (`git checkout HEAD -- <ruta>`) los destruye, y pasó en s85 con un arreglo aún en el árbol. Usarlo en
+  vez de encadenar los `git checkout` a mano.
+- **Las evaluaciones CDP llevan `timeout: 8000` y el socket 30 s** (s85, `probe.py`): un bucle de
+  repintado en la página no contesta nunca, y sin eso la sonda **se cuelga en vez de fallar**, se come
+  la ejecución entera y no dice qué comprobación se rompió.
+- **El puerto del `dev_server` es `:8765`; `:9333` es el puerto CDP** (s85). Confundirlos en una sonda
+  nueva da un `ConnectionReset` que parece del producto.
+- **`tr.cue` no vale como señal de arranque contra la instalación real** (s85): una obra vacía es un
+  panel sano sin una sola fila, y la espera no termina nunca. Usar `.transport .go`.
+- **Encadenar sondas en un solo comando provoca carrera de puerto** (s81): la siguiente arranca antes
+  de que la anterior libere `:9333` / el `dev_server`, y falla con `URLError ... 10061` que no tiene
+  nada que ver con el producto. Correrlas de una en una, o dejar margen entre ellas.
+- **Afirmar "existe X" puede pasar por un defecto del navegador, no por el código** (s81): la sonda del
+  anillo de foco comprobaba `outlineWidth != 0`, y Chrome pinta su propio `:focus-visible`
+  (`1px rgb(16,16,16)`), así que pasaba con y sin la regla nueva. Afirmar el **valor exacto**
+  (`2px rgb(122, 167, 255)`). Lo destapó la comprobación en negativo, no la revisión del código.
+- **Un `<details>` cerrado no es `display:none` en Chrome actual** (s96): se implementa con
+  `content-visibility`, así que sus filas **conservan caja de layout** y `offsetParent` sigue sin ser
+  nulo — medido, y hacía que toda la lista se leyera como visible. Usar
+  `checkVisibility({contentVisibilityAuto:true, visibilityProperty:true})`.
+- **El portapapeles real no se puede afirmar en headless** (s96): la API asíncrona se rechaza sin
+  permiso y `execCommand` tampoco copia, así que afirmar "pone Copied" mide el navegador. Afirmar el
+  estado que pinta el panel, y para lo enfocable, `document.activeElement` (la lección de s81).
+- **Para simular una pestaña con token caducado, plantar `SPECTRA_TOKEN` como no escribible** con
+  `Page.addScriptToEvaluateOnNewDocument` (s96): el `<script>` de `index.html` corre después y una
+  asignación normal lo pisaría; siendo no escribible, esa asignación es un no-op silencioso.
+- **`dev_server` acepta `SPECTRA_DEV_BIND`** (s96) para escuchar en otra dirección de 127/8 y poder
+  medir la rama "no local" del panel (`IS_LOCAL` mira `location.hostname`) sin exponer el fixture a la
+  red. Rechaza además un token presente y **distinto**; sin token sigue pasando, para no romper las
+  sondas anteriores.
+- **La comprobación en negativo también se puede engañar** (s81): `git stash` a secas guarda la sonda
+  junto al arreglo, así que corre sin la comprobación nueva y pasa. Retroceder solo el código:
+  `git checkout <sha> -- host/data/ui` si ya está commiteado, o `git stash push <ruta-del-arreglo>` si
+  no lo está.
+
+### Sondas CDP contra el CEF VIVO de OBS (para bugs que no reproducen offline)
+
+Método del precedente (sesiones 16 y 32), la única vía para bugs específicos del CEF de OBS:
+- Relanzar OBS con el flag: `obs64.exe --disable-updater --remote-debugging-port=9222` (CWD en
+  `...\bin\64bit`). El obs-browser expone DevTools en `:9222`.
+- El websocket al target necesita `suppress_origin=True` (CEF 127 rechaza el handshake por Origin).
+  Target por título "Spectra", url `http://127.0.0.1:<puerto-bridge>/`.
+- `host/tools/dev_server.py` muta el snapshot y emite `show_edited` para `set_button`/`set_button_grid`
+  (fusión del "faithful" de sesión 32, verificada en ejecución 13/13 en sesión 33; el faithful se borró).
+  Para el resto de comandos sigue enlatado: un bug de refresco de otro comando exigirá extenderlo igual.
+  El snapshot muta entre sondas: reiniciar el server entre pruebas.
+- Capturar excepciones a nivel protocolo (sobrevive recargas): `Runtime.exceptionThrown`. Ver
+  `tools/debug/obs_listen.py`. El `window.__errs` in-page se pierde si la página recarga.
+- Herramientas verificadas persistidas en `tools/debug/` (sesión 33): `obs_listen.py` (excepciones
+  in-page), `obs_netlisten.py` (listener a nivel de protocolo: red + cuerpos de snapshot + SSE +
+  navegaciones + crashes; sobrevive recargas — el que cerró el caso del select), `probe.py` (sonda
+  offline del panel contra dev_server). Puerto del bridge real: efímero, se saca de la url del target
+  CDP; token: `window.SPECTRA_TOKEN` (leerlo por `Runtime.evaluate`). NO reescribirlas de cero.
+- OJO caché CEF: `http_response` no manda cabeceras de caché; recargar con `Page.reload{ignoreCache:true}`
+  o el panel puede correr JS viejo pese a redesplegar.
+
+### Plugin OBS (spectra-obs.dll)
+
+Reusa los deps ya descargados de la PoC en `poc/.deps/`: obs-studio 31.1.1 + obs-deps/qt6
+prebuilt 2025-07-11; configs de libobs/obs-frontend-api en `poc/.deps/cmake`. Se compila
+contra 31.1.1 y carga en el OBS 32.1.1 de Steam (validado, igual que la PoC).
+
+Configurar (rutas absolutas; `<repo>` = raíz del proyecto):
+
+```
+cmake -S host -B host/build-plugin -G "Visual Studio 17 2022" -A "x64,version=10.0.22621" \
+  -D BUILD_SPECTRA_PLUGIN=ON \
+  -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2025-07-11-x64;<repo>/poc/.deps/obs-deps-qt6-2025-07-11-x64;<repo>/poc/.deps"
+```
+
+Compilar: `cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs`
+Salida: `host/build-plugin/RelWithDebInfo/spectra-obs.dll`
+
+El target `spectra-obs` está gated por `BUILD_SPECTRA_PLUGIN` (OFF por defecto), así el build
+de tests no toca OBS/Qt. `plugin_main.cpp` incluye los headers de core/host ANTES que Qt: la
+macro `emit` de Qt choca con el método privado `Engine::emit`.
+
+### Instalación en OBS
+
+`%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`
+(test-show.spectra, panel.html, audio\beep.wav, locale\en-US.ini). Cerrar OBS antes de
+recopiar (el dll queda bloqueado mientras OBS corre).
+
+Cada deploy deja un `.bak` del dll y de cada archivo UI tocado: se acumulan sin límite (en s77
+eran 70 archivos / 132 MB con un `.pdb` obsoleto de 41 MB). Cuando estorben, **mover a
+`.archive/deploy-backups/`, nunca borrar** (regla del proyecto: se archiva, no se elimina). Los
+`.bak` de UI son redundantes con git; los dll históricos no (un build no es reproducible bit a
+bit), así que son los que hay que conservar.
+
