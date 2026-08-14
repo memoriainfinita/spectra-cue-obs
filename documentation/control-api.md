@@ -36,13 +36,13 @@ This reference is verified against the source, not against design docs. Anchors:
 - **Loopback gating**: nine commands are refused (`403 local only`) from
   non-loopback peers — `open_show`, `save_show`, `pick_file`, `import_media`
   (file dialogs / client-given filesystem paths), `set_network_port`,
-  `set_osc_input_port` (booth-only host config) and `enable_plugin`,
+  `set_osc_input_port` (loopback-only host config) and `enable_plugin`,
   `disable_plugin`, `reload_plugin` (what software runs on this machine). See
   `command_needs_loopback` (`bridge_routes.cpp`).
 - `plugin_call` is gated by the capability it names rather than by the command
   name, via `plugin_capability_needs_loopback`. Only `udp`, `tcp`, `http`,
   `midi`, `obs` and `store` are reachable from a non-loopback peer; everything
-  else, including an unknown or missing capability, is booth-only. The check is
+  else, including an unknown or missing capability, is loopback-only. The check is
   an allow-list so that a capability added later is refused by default rather
   than exposed by omission.
 
@@ -54,7 +54,7 @@ plugin and safe mode, which starts with none of them loaded.
 
 The loopback gating above limits **where a capability can be asked from**, not
 what an enabled plugin may do. A plugin acting on the show machine's filesystem,
-processes or serial ports is only reachable from the booth.
+processes or serial ports is only reachable over loopback.
 
 Writing a plugin — the manifest, the lifecycle and the context object it is
 handed — is `plugin-api.md`.

@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-13 (sesión 98)
+last_updated: 2026-08-14 (sesión 99)
 ---
 
 # plugin spectra v0 — State
@@ -516,11 +516,10 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   el slop de este proyecto no deja huella léxica (lección de s97), hay que leer. Riesgo conocido: un
   comentario que explica *por qué* algo es contraintuitivo vale más que el código, y una batida con
   prisa los borra; ante la duda, se queda. Volumen sin medir todavía
-- [ ] **13 "booth" en `documentation/`** (s97): `plugin-api.md` (137, 144, 177-179, 287, 325),
-  `control-api.md` (39, 45, 57), `manual/03-interface.md:14`, `manual/11-plugins.md:91` y
-  `examples/shot-log/README.md:53`. Misma decisión que retiró "cabina" de `state.md`: no se sabe qué
-  tipo de usuarios serán. Sustituir por lo que el código distingue — loopback / la máquina que corre
-  OBS. Es documentación user-facing y tracked, así que importa más que en `state.md`
+- [x] **13 "booth" en `documentation/` — HECHO s99**: `plugin-api.md` (7), `control-api.md` (3),
+  `manual/03-interface.md` y `manual/11-plugins.md`, y `examples/shot-log/README.md`. Sustituido por
+  lo que el código distingue: `loopback` en la documentación técnica, "the machine running OBS" en
+  el manual, que no usa vocabulario de red en ninguna otra página. Cero restantes en texto fuente
 - [ ] **Smoke en vivo de los arreglos de s96 — PENDIENTE**. Lo que ninguna sonda offline puede afirmar:
   (1) en el panel de LAN, que **Copy copia de verdad** (el fallback de `execCommand`) y que dice que no
   cuando no puede; (2) que la IP que Network enseña la primera es la de la LAN (`192.168.1.34`) y no la
@@ -646,6 +645,18 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-93 (2026-08-01 a 2026-08-11) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-14 — Sesión 99: los 13 "booth" retirados de la documentación
+
+- **Ninguna sonda ni código vivo afirmaba esas cadenas**, comprobado antes de tocar nada: los únicos
+  "booth" fuera de `documentation/` estaban en `.archive/deploy-backups/`, que son snapshots de lo
+  desplegado y no se reescriben. El acoplamiento que s98 encontró (`smoke_plugins_phase3.py`
+  afirmando el texto por `includes('booth')`) ya no existe aquí.
+- **El manual no usa "loopback"**: sus dos páginas no emplean vocabulario de red en ninguna otra
+  parte, así que allí la sustitución es "the machine running OBS" y no el término del código.
+- **En `plugin-api.md:325` la sustitución absorbe un paréntesis**: decía "**booth-only** (loopback)",
+  o sea que ya traía el término bueno al lado; queda "**loopback-only**".
+- Sin código. Cinco archivos de documentación tracked.
 
 ### 2026-08-13 — Sesión 98: los cinco defectos de avisos arreglados, sonda 11/11 con 7 en negativo
 

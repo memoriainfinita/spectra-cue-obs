@@ -50,4 +50,5 @@ Copy this folder into the plugins directory beside `settings.json`:
 ```
 
 Then open **Settings → Plugins** in the panel and switch it on. Copying the
-folder does not enable it; nothing runs until someone in the booth says so.
+folder does not enable it; nothing runs until someone switches it on from the
+machine running OBS.

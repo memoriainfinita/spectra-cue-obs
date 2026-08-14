@@ -11,7 +11,7 @@ toggles for the surrounding panels — **Sidebar**, **Buttons**, and **Bottom
 panel** — so you can collapse anything you are not using.
 
 **Open**, **Save** and **Save As** work only from the panel inside OBS: they
-open file dialogs on the booth machine. From a panel opened over the network
+open file dialogs on the machine running OBS. From a panel opened over the network
 they are drawn disabled, saying so. **New** works from anywhere.
 
 ## Cue list

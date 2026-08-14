@@ -134,14 +134,14 @@ A view that throws is replaced by a notice and the rest of the panel stays alive
 | Call | What it does |
 |------|--------------|
 | `ctx.id` | Your plugin id. |
-| `ctx.local` | `true` when this panel is served from the booth machine. |
+| `ctx.local` | `true` when this panel is served over loopback, from the machine running OBS. |
 | `ctx.notice(message, severity)` | A toast. `info` (default) clears itself after 3 s; `error` stays until dismissed. |
 | `ctx.report(message)` | Writes a line to the Log tab as an error, with your plugin id in front. |
 | `ctx.ui` | `{ h, html, icon, Dropdown, Modal, strings() }` — the panel's own Preact, its tagged-template `html`, its icon set, its dropdown and dialog components, and the current UI strings. |
 | `ctx.store` | Your own `data.json`. `await ctx.store.get()` and `await ctx.store.set(obj)`. |
 
 `ctx.local` matters because `fs`, `process` and `serial` are refused from
-anywhere but the booth. A plugin that checks it can degrade on purpose instead of
+anywhere but loopback. A plugin that checks it can degrade on purpose instead of
 finding out by failing. It is a boolean and not a list of reachable names, on
 purpose — see `capabilities` above.
 
@@ -174,9 +174,9 @@ await udp.close({ ref });
 | `udp` | `send`, `listen`, `join`, `leave` | yes |
 | `tcp` | `connect`, `write` | yes |
 | `store` | `get`, `set` | yes |
-| `fs` | `read`, `write`, `list` | **no — booth only** |
-| `process` | `spawn`, `write`, `kill` | **no — booth only** |
-| `serial` | `list`, `open`, `write` | **no — booth only** |
+| `fs` | `read`, `write`, `list` | **no — loopback only** |
+| `process` | `spawn`, `write`, `kill` | **no — loopback only** |
+| `serial` | `list`, `open`, `write` | **no — loopback only** |
 
 **Bytes always cross as arrays of integers 0-255**, never as strings. One
 encoding on the wire, everywhere.
@@ -283,8 +283,8 @@ Four limits, all of them real in performance:
 
 1. **A declaration does not exist until a panel has been opened once.** Your
    JavaScript only runs in a panel. A machine that booted OBS and never opened
-   the dock has declared nothing. Opening it once is part of setting up an
-   unattended booth.
+   the dock has declared nothing. Opening it once is part of setting up a
+   machine that will run unattended.
 2. **A declared trigger cannot call back into your plugin.** Its actions are show
    commands only. That is what surviving the panel *means*: if the action needed
    your JavaScript, closing the dock would kill it. Use `ctx.onEvent` for your own
@@ -322,7 +322,7 @@ plugin is the whole development loop — no OBS restart.
 It also closes everything the plugin had open and clears its declarations; the
 fresh instance opens its own.
 
-Enabling, disabling and reloading are **booth-only** (loopback). A panel opened
+Enabling, disabling and reloading are **loopback-only**. A panel opened
 from another machine lists plugins but cannot change what runs on the show
 machine, and its controls are drawn disabled rather than failing when pressed.
 

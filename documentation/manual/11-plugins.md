@@ -88,7 +88,7 @@ software on the show machine.
 Two limits are enforced regardless:
 
 - The parts that touch **this machine** — files, programs, serial ports — are
-  refused when the request comes from a panel over the network. Only the booth
-  can ask for those.
+  refused when the request comes from a panel over the network. Only a panel on
+  the machine running OBS can ask for those.
 - Everything a plugin opens is closed when you switch it off, including
   programs it started.
