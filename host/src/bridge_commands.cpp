@@ -969,8 +969,10 @@ void autosave_on_engine(BridgeContext& ctx) {
 }
 
 nlohmann::json result_json(const CommandResult& r) {
-    if (!r.ok) return {{"ok", false}, {"error", r.error}};
-    nlohmann::json j = {{"ok", true}};
+    // `data` rides on failures too: a refusal that asks the caller for something
+    // has to hand back what the caller needs in order to answer.
+    nlohmann::json j = {{"ok", r.ok}};
+    if (!r.ok) j["error"] = r.error;
     if (!r.data.is_null()) j["data"] = r.data;
     return j;
 }

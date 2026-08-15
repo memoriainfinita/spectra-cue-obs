@@ -88,7 +88,10 @@ def check(name, ok, detail):
 
 def main():
     p = Panel()
-    p.cmd({"cmd": "open_show", "path": SHOW, "force": True})
+    # from_autosave answers the recovery question up front: unanswered, the host
+    # refuses with autosave_newer rather than opening the show. False is what a
+    # probe wants -- the file it named, not somebody's interrupted edit.
+    p.cmd({"cmd": "open_show", "path": SHOW, "force": True, "from_autosave": False})
     time.sleep(2)
     p.panic()
 

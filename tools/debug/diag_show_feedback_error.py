@@ -150,8 +150,11 @@ def main():
     check("2 the show saved to a temp path",
           cmd({"cmd": "save_show", "path": TMP}).get("ok"), True)
     before = len(stream.errors())
+    # from_autosave answers the recovery question: unanswered, the host refuses
+    # with autosave_newer instead of opening anything.
     check("2 the show reopened", cmd({"cmd": "open_show", "path": TMP,
-                                      "force": True}).get("ok"), True)
+                                      "force": True,
+                                      "from_autosave": False}).get("ok"), True)
     time.sleep(2.0)
     check("2 loading a show with feedback bindings reports nothing",
           len(stream.errors()) - before, 0)

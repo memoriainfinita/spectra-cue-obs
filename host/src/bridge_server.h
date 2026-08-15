@@ -145,6 +145,9 @@ private:
     PluginEventQueue plugin_events_;
     QTimer* plugin_flush_timer_{nullptr};
     std::atomic<bool> plugin_flush_armed_{false};
+    // Set while a native file dialog is on screen; see DialogGuard in the .cpp.
+    // Qt thread only, like every begin_* that touches it.
+    bool dialog_open_{false};
     std::uint64_t next_event_id_{0};
     std::uint64_t bus_subscription_{0};
 };

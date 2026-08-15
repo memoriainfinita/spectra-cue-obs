@@ -593,22 +593,51 @@ function guarded(message, run) {
 // event, so the store must refetch the snapshot to learn the new path (and name).
 async function saveShow(opts) {
   const r = await postCmd("save_show", opts || {});
+  // A never-saved show has no path to write to. The host says so instead of
+  // opening Save As by itself: a plain save_show is non-interactive, and a
+  // caller that is not the person at the machine would wait on that dialog
+  // forever. Asking for Save As is the panel's job, and only once.
+  if (!r.ok && r.error === "need_path" && !(opts && opts.save_as))
+    return saveShow({ ...(opts || {}), save_as: true });
   if (r.ok) resync();
+  return r;
+}
+
+// Same rule for the newer-autosave question: the host answers `autosave_newer`
+// with the path it resolved and the choice comes back here. Re-sent with the
+// answer and with that path, so the file dialog does not run a second time.
+async function openShow(opts) {
+  const r = await postCmd("open_show", opts || {});
+  if (r.ok || r.error !== "autosave_newer") return r;
+  const path = r.data && r.data.path;
+  store.setConfirm({
+    message: S.confirm_autosave,
+    choices: [{ label: S.autosave_restore, value: true },
+              { label: S.autosave_ignore, value: false }],
+    action: (fromAutosave) =>
+      postCmd("open_show", { ...(opts || {}), path, from_autosave: fromAutosave }),
+  });
   return r;
 }
 
 function ConfirmModal({ st }) {
   if (!st.confirm) return null;
-  const { message, action, saveButton, discardButton, saveAs } = st.confirm;   // saveButton: false hides Save
+  const { message, action, saveButton, discardButton, saveAs, choices } = st.confirm;   // saveButton: false hides Save
   const close = () => store.setConfirm(null);
   return html`<${Modal} id="confirm" onClose=${close} closeOnBackdrop=${false}>
     <p>${message}</p>
     <div class="modal-buttons">
-      ${saveButton !== false ? html`<button onClick=${async () => {
+      ${/* A question that is not "you have unsaved changes" names its own
+            answers: each choice hands its value straight to the action, with no
+            save step in between. Cancel stays common to both shapes. */ null}
+      ${choices
+        ? choices.map((c) => html`<button onClick=${() => { close(); action(c.value); }}>${c.label}</button>`)
+        : null}
+      ${!choices && saveButton !== false ? html`<button onClick=${async () => {
         const r = await saveShow(saveAs ? { save_as: true } : {});
         if (r.ok) { close(); action(false); }
       }}>${S.save_and_continue}</button>` : null}
-      ${discardButton !== false ? html`<button onClick=${() => { close(); action(true); }}>${S.discard}</button>` : null}
+      ${!choices && discardButton !== false ? html`<button onClick=${() => { close(); action(true); }}>${S.discard}</button>` : null}
       <button onClick=${close}>${S.cancel}</button>
     </div>
   <//>`;
@@ -641,7 +670,7 @@ function Transport({ st }) {
             three dead buttons with no explanation. Same treatment the plugins
             screen already gives its switches. */ null}
       <button disabled=${!IS_LOCAL} title=${IS_LOCAL ? "" : S.file_local_only}
-        onClick=${() => guarded(S.confirm_open, (force) => postCmd("open_show", force ? { force: true } : {}))}>${S.open_show}</button>
+        onClick=${() => guarded(S.confirm_open, (force) => openShow(force ? { force: true } : {}))}>${S.open_show}</button>
       <button disabled=${!IS_LOCAL} title=${IS_LOCAL ? "" : S.file_local_only}
         onClick=${() => saveShow()}>${S.save_show}</button>
       <button disabled=${!IS_LOCAL} title=${IS_LOCAL ? "" : S.file_local_only}
@@ -883,7 +912,7 @@ function CueList({ st }) {
     <${Toolbar} st=${st} />
     <div class="empty">
       <div>${S.no_show}</div>
-      <button onClick=${() => postCmd("open_show")}>${S.open_show}</button>
+      <button onClick=${() => openShow()}>${S.open_show}</button>
     </div></div>`;
   return html`<div class="cuelist"><${Toolbar} st=${st} /><table>
     <thead><tr>

@@ -126,6 +126,10 @@ bool command_needs_loopback(const std::string& cmd) {
            cmd == "reload_plugin";   // what runs on this machine
 }
 
+bool open_show_needs_autosave_answer(const nlohmann::json& body, bool newer_autosave_exists) {
+    return newer_autosave_exists && !body.contains("from_autosave");
+}
+
 bool plugin_capability_needs_loopback(const std::string& capability) {
     // Allow-list, not deny-list: anything not named here is loopback-only. Adding a
     // network capability is a deliberate one-line change; forgetting to add a

@@ -148,6 +148,14 @@ Método del precedente (sesiones 16 y 32), la única vía para bugs específicos
   CDP; token: `window.SPECTRA_TOKEN` (leerlo por `Runtime.evaluate`). NO reescribirlas de cero.
 - OJO caché CEF: `http_response` no manda cabeceras de caché; recargar con `Page.reload{ignoreCache:true}`
   o el panel puede correr JS viejo pese a redesplegar.
+- **El `id` de un `Modal` no llega al DOM** (s106): `modal.js` lo pasa a `refFor(id)`, para el foco, y
+  no lo renderiza. Seleccionar por `#confirm` devuelve lista vacía, que una sonda lee como "no hay
+  modal" — un falso negativo idéntico a un defecto. Usar `.modal .modal-buttons button`.
+- **Un diálogo nativo de Windows no se conduce con pulsaciones** (s106): `SendKeys` va a la ventana en
+  primer plano, y lanzar PowerShell para mandarlas abre una consola que roba ese primer plano, así que
+  el texto se pierde. `WM_SETTEXT` al control `Edit` del diálogo (clase `#32770`) + `WM_COMMAND` con
+  `IDOK` lo marshalla el gestor de ventanas entre procesos, no necesita foco y no puede escribir en la
+  ventana equivocada. Implementado en `smoke_dialog_answers.py`.
 
 ### Plugin OBS (spectra-obs.dll)
 

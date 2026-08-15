@@ -369,7 +369,9 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
               const r = await postCmd("pick_file", { filters: prop.extra?.filters || "" });
               if (r.ok && r.data && r.data.path) set(r.data.path);
               // Cancelling is an answer, not a failure; anything else was silent.
-              else if (r.error && r.error !== "cancelled")
+              // dialog_busy is neither: the dialog this asked for is already on
+              // screen (the host opens one at a time), so nothing went wrong.
+              else if (r.error && r.error !== "cancelled" && r.error !== "dialog_busy")
                 store.setNotice(S.notice_pick_failed, "error");
               return;
             }
@@ -384,7 +386,7 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
               set(r.data.target);
               store.setNotice((r.data.copied ? S.notice_copied : S.notice_linked)
                               + " " + r.data.name);
-            } else if (r.error && r.error !== "cancelled") {
+            } else if (r.error && r.error !== "cancelled" && r.error !== "dialog_busy") {
               store.setNotice(S.notice_import_failed, "error");
             }
           }}>${S.browse}</button>

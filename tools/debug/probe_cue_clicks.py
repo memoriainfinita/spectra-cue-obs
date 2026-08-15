@@ -112,10 +112,11 @@ class Obs:
 
 
 def aside_autosave():
-    """An autosave newer than the show makes open_show pop a modal and the
-    command does not answer until someone presses it (TODO from s95, hit again
-    here: the wait ran past 120 s). Move it out of the way; it is renamed, not
-    deleted, so a real recovery is still there to be had.
+    """Kept as a belt to the braces of `from_autosave` below, which is what now
+    keeps open_show from stalling: the host asks the caller instead of popping a
+    modal nobody is there to press. Moving the file aside also guarantees the
+    probe measures the show as committed. Renamed, not deleted, so a real
+    recovery is still there to be had.
     """
     a = SHOW + ".autosave"
     if not os.path.exists(a):
@@ -158,7 +159,7 @@ def main():
     p = Panel()
     o = Obs()
     aside_autosave()
-    p.cmd({"cmd": "open_show", "path": SHOW, "force": True})
+    p.cmd({"cmd": "open_show", "path": SHOW, "force": True, "from_autosave": False})
     time.sleep(2)
     p.cmd({"cmd": "panic"})
     # The bus sources go live after the show loads and BusManager writes the

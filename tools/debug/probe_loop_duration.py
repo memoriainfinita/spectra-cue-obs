@@ -178,7 +178,9 @@ def main():
     import sys
 
     p = Panel()
-    p.cmd({"cmd": "open_show", "path": SHOW, "force": True})
+    # from_autosave: the host refuses with autosave_newer until the question is
+    # answered. False opens the named file, not an interrupted edit.
+    p.cmd({"cmd": "open_show", "path": SHOW, "force": True, "from_autosave": False})
     time.sleep(2)
     p.cmd({"cmd": "panic"})
     time.sleep(0.5)

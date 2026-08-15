@@ -19,7 +19,6 @@
 #include <QFileDialog>
 #include <QFile>
 #include <QHostAddress>
-#include <QMessageBox>
 #include <QMetaObject>
 #include <QNetworkInterface>
 #include <QRandomGenerator>
@@ -38,6 +37,18 @@ std::string random_token() {
         t.push_back(hex[QRandomGenerator::system()->bounded(16)]);
     return t;
 }
+
+// One host dialog at a time. Qt spins a nested event loop inside a modal, so the
+// bridge goes on serving while one is up (measured in s95: the rest of the
+// bridge kept answering for the 36,9 s a message box was on screen). Without
+// this, a second dialog command stacks a second modal on the first and the
+// dismissal order is whatever the person happens to click. Scope-bound, so an
+// early return -- cancelled, unsaved, copy_failed -- cannot leave it set.
+struct DialogGuard {
+    bool& flag;
+    explicit DialogGuard(bool& f) : flag(f) { flag = true; }
+    ~DialogGuard() { flag = false; }
+};
 }  // namespace
 
 BridgeServer::BridgeServer(spectra::EngineThread& engine, spectra::EventBus& bus,
@@ -449,20 +460,25 @@ void BridgeServer::begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::js
     bool force = body.value("force", false);
     QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
     if (path.empty()) {
-        QString sel = QFileDialog::getOpenFileName(main, "Open show", QString(),
-                                                   "Spectra shows (*.spectra)");
+        if (dialog_open_) { respond(sock, {false, "dialog_busy"}); return; }
+        QString sel;
+        { DialogGuard g{dialog_open_};
+          sel = QFileDialog::getOpenFileName(main, "Open show", QString(),
+                                             "Spectra shows (*.spectra)"); }
         if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
         path = sel.toStdString();
     }
-    bool from_autosave = false;
-    if (spectra::has_newer_autosave(path)) {
-        // Recovery (design §3): a newer autosave exists; offer to restore it.
-        auto btn = QMessageBox::question(
-            main, "Spectra", "A newer autosave of this show exists. Restore it?",
-            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
-        if (btn == QMessageBox::Cancel) { respond(sock, {false, "cancelled"}); return; }
-        from_autosave = btn == QMessageBox::Yes;
+    if (open_show_needs_autosave_answer(body, spectra::has_newer_autosave(path))) {
+        // Recovery (design §3), asked of whoever sent the command and not of
+        // whoever happens to be at the machine: the caller re-sends with
+        // from_autosave. The resolved path travels back so that answer needs no
+        // second file dialog -- the one above, if it ran, already picked it.
+        CommandResult ask{false, "autosave_newer"};
+        ask.data = {{"path", path}};
+        respond(sock, ask);
+        return;
     }
+    bool from_autosave = body.value("from_autosave", false);
     engine_.post([this, sock, path, force, from_autosave](spectra::Engine& e) {
         BridgeContext ctx{e, buses_, session_, osc_, midi_, http_};
         std::vector<spectra::RelinkEntry> relinked;
@@ -480,9 +496,12 @@ void BridgeServer::begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::js
     std::optional<std::filesystem::path> path;
     if (body.contains("path")) path = std::filesystem::path(body["path"].get<std::string>());
     if (save_as && !path) {
+        if (dialog_open_) { respond(sock, {false, "dialog_busy"}); return; }
         QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
-        QString sel = QFileDialog::getSaveFileName(main, "Save show", QString(),
-                                                   "Spectra shows (*.spectra)");
+        QString sel;
+        { DialogGuard g{dialog_open_};
+          sel = QFileDialog::getSaveFileName(main, "Save show", QString(),
+                                             "Spectra shows (*.spectra)"); }
         if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
         // Each show owns a folder (holding the .spectra and media/); wrap the
         // picked name in a folder of its own name and create it.
@@ -494,15 +513,11 @@ void BridgeServer::begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::js
     engine_.post([this, sock, path](spectra::Engine& e) {
         BridgeContext ctx{e, buses_, session_, osc_, midi_, http_};
         CommandResult r = save_show_on_engine(ctx, path);
-        QMetaObject::invokeMethod(this, [this, sock, r] {
-            if (!r.ok && r.error == "need_path") {
-                // Plain Save on a never-saved show: fall through to Save As once.
-                nlohmann::json again = {{"cmd", "save_show"}, {"save_as", true}};
-                begin_save_show(sock, again);
-                return;
-            }
-            respond(sock, r);
-        }, Qt::QueuedConnection);
+        // `need_path` travels back instead of turning into a Save As dialog the
+        // caller never asked for: a plain save_show is a non-interactive command
+        // and must answer as one. The panel re-sends with save_as.
+        QMetaObject::invokeMethod(this, [this, sock, r] { respond(sock, r); },
+                                  Qt::QueuedConnection);
     });
 }
 
@@ -510,8 +525,11 @@ void BridgeServer::begin_pick_file(QPointer<QTcpSocket> sock, const nlohmann::js
     std::string filters = body.value("filters", std::string());
     QString qf = filters.empty() ? "All files (*.*)"
                                  : QString::fromStdString("Files (" + filters + ")");
+    if (dialog_open_) { respond(sock, {false, "dialog_busy"}); return; }
     QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
-    QString sel = QFileDialog::getOpenFileName(main, "Choose file", QString(), qf);
+    QString sel;
+    { DialogGuard g{dialog_open_};
+      sel = QFileDialog::getOpenFileName(main, "Choose file", QString(), qf); }
     if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
     CommandResult r{true, {}};
     r.data = {{"path", sel.toStdString()}};
@@ -524,8 +542,11 @@ void BridgeServer::begin_import_media(QPointer<QTcpSocket> sock, const nlohmann:
     std::string filters = body.value("filters", std::string());
     QString qf = filters.empty() ? "All files (*.*)"
                                  : QString::fromStdString("Files (" + filters + ")");
+    if (dialog_open_) { respond(sock, {false, "dialog_busy"}); return; }
     QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
-    QString sel = QFileDialog::getOpenFileName(main, "Import media", QString(), qf);
+    QString sel;
+    { DialogGuard g{dialog_open_};
+      sel = QFileDialog::getOpenFileName(main, "Import media", QString(), qf); }
     if (sel.isEmpty()) { respond(sock, {false, "cancelled"}); return; }
 
     std::filesystem::path show_dir = std::filesystem::path(show_path).parent_path();

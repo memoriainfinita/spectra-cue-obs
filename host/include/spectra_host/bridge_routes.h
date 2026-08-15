@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
 #include <spectra_host/bridge_http.h>
 
 namespace spectra::host {
@@ -37,6 +38,15 @@ std::string inject_token(std::string html, const std::string& token);  // __SPEC
 // True for the commands that open a host file dialog or touch the filesystem by
 // client-given path; those are gated to loopback in the transport layer.
 bool command_needs_loopback(const std::string& cmd);
+
+// The host opens no dialog its caller did not ask for. When a show has a newer
+// autosave, the choice belongs to whoever sent the command: absent the key, the
+// transport answers `autosave_newer` and the caller re-sends with an answer.
+// The key's absence is the question -- `from_autosave: false` is an answer and
+// proceeds. A modal here instead waits for a click that only the person at the
+// machine can give, and every other loopback caller (a probe, a script, a
+// second panel) hangs until then.
+bool open_show_needs_autosave_answer(const nlohmann::json& body, bool newer_autosave_exists);
 
 // plugin_call is gated by what the capability reaches, not by the command name.
 // Fails closed: only the capabilities known to stay on the network are allowed

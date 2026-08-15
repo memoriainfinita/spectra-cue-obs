@@ -138,6 +138,19 @@ TEST_CASE("command_needs_loopback flags host-dialog commands") {
     REQUIRE_FALSE(command_needs_loopback("play_cue"));
 }
 
+TEST_CASE("open_show asks the caller rather than opening a dialog it was not asked for") {
+    // An absent from_autosave is a question, not a no. The caller sent a path
+    // and expects no interaction; a modal here answers nobody until someone
+    // walks up to the machine and clicks.
+    REQUIRE(open_show_needs_autosave_answer({{"cmd", "open_show"}, {"path", "x"}}, true));
+    // Answered either way, there is nothing left to ask.
+    REQUIRE_FALSE(open_show_needs_autosave_answer({{"from_autosave", true}}, true));
+    REQUIRE_FALSE(open_show_needs_autosave_answer({{"from_autosave", false}}, true));
+    // No newer autosave: no question exists in the first place.
+    REQUIRE_FALSE(open_show_needs_autosave_answer({{"cmd", "open_show"}}, false));
+    REQUIRE_FALSE(open_show_needs_autosave_answer({{"from_autosave", true}}, false));
+}
+
 TEST_CASE("plugin lifecycle commands are loopback-only") {
     REQUIRE(command_needs_loopback("enable_plugin"));
     REQUIRE(command_needs_loopback("disable_plugin"));

@@ -1184,3 +1184,17 @@ TEST_CASE("add_cues refuses an id the show already has") {
     REQUIRE(r.error == "cue id missing or already in the show");
     REQUIRE(f.engine.show().active_list()->cues.size() == 2);
 }
+
+TEST_CASE("a failed result carries its data so an error can say what it needs") {
+    // A refusal that asks the caller for something has to hand back what the
+    // caller needs to answer: open_show returns the path it already resolved so
+    // the retry does not reopen the file dialog.
+    CommandResult r{false, "autosave_newer"};
+    r.data = {{"path", "C:/shows/x.spectra"}};
+    nlohmann::json j = result_json(r);
+    REQUIRE_FALSE(j["ok"].get<bool>());
+    REQUIRE(j["error"].get<std::string>() == "autosave_newer");
+    REQUIRE(j["data"]["path"].get<std::string>() == "C:/shows/x.spectra");
+    // Nothing to say: no empty key on the wire.
+    REQUIRE_FALSE(result_json({false, "cancelled"}).contains("data"));
+}
