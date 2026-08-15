@@ -63,9 +63,25 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   pegados en la costura (0 y +0,085 s) y uno a +0,89 s. Residuos de 1.900, 290 y hasta **5.757 sobre
   un suelo de 32**. Uno de ellos trae `signal 2477` con el tono a 8.000: **es una caída de nivel, no
   un click**, que es la firma del `Restarting source audio` y no la de un empalme de fase.
-  **Lo que la toma NO separa**: el periodo salió 1,963 s y no 2,000, o sea que el seek no aterriza
-  donde se le pide, así que la continuidad de fase que el material buscaba garantizar no se cumple y
-  los otros dos transitorios podrían ser salto de fase en vez del reinicio.
+  **Los tres quedan atribuidos en s107**, cruzando el log de `SPECTRA_LOOP_DEBUG` con los tiempos de
+  los transitorios (el disparo cae en 3,925 s de la grabación, y con ese origen las cinco vueltas
+  cuadran al milisegundo):
+  1. **el propio `seek_file`**, en el instante del comando;
+  2. **el aterrizaje del seek, ~85 ms después** (`stale:begin` → `stale:end`), con el reloj del medio
+     congelado en medio: ahí es donde el nivel se cae a `signal 90` sobre 8000;
+  3. **el reinicio de libobs, ~910 ms después**, que no tiene evento nuestro y sí lo tiene el log de
+     OBS: `adding 960 milliseconds of audio buffering (source: spectra_audio)` y luego
+     `audio is lagging (over by 910.17 ms) ... Restarting source audio`, espaciados 1,962/1,964/1,961
+     s, o sea el periodo del bucle. **910 ms es exactamente el desfase medido del tercer
+     transitorio.** La primera vuelta ya lleva el búfer al tope de 960 ms de golpe.
+  Cadena completa, nuestra en origen aunque el último eslabón lo ejecute libobs: `pause`/`seek`/
+  `resume` → discontinuidad de marca de tiempo → libobs la lee como retraso y bufferea al máximo →
+  reinicia el audio de la fuente.
+  **Y sale un defecto estructural aparte, que no estaba en ningún TODO: el bucle no reproduce la
+  región que se le pide.** Con `ls=1000 le=3000`, el log da `crossing pos=3048` (detecta el final 48
+  ms tarde) y `stale:end pos=1170` (el seek aterriza 170 ms pasado el objetivo). Toca **1170→3048**,
+  no 1000→3000. Los 1,963 s de periodo son 1878 ms de medio más los 85 de seek en vuelo. Para un
+  bucle musical, 170 ms de error en el punto de entrada no es cosmético
   La instrumentación de s104 (`SPECTRA_LOOP_DEBUG=<ruta>`, `media_playback.h`) **se deja puesta**
   mientras esto siga abierto; está gateada, sin la variable no abre archivo. Retirarla al cerrar
 - [ ] **Un miembro que se va del bus sin reloj se lleva su anillo lleno** (s107, leído y **no
@@ -199,6 +215,12 @@ resulta ser real.** El detalle está en su entrada del TODO; lo que no cabe all�
 - **Ese diseño no se sostuvo del todo en la práctica**, y es el límite de la toma: el periodo salió
   1,963 s contra los 2,000 de la región, o sea que el seek no aterriza donde se le pide.
 - Suelo plano (mediana 32, p95 34) y pico 8043: la toma es limpia y el recuento vale.
+- **Segunda corrida con `SPECTRA_LOOP_DEBUG` vivo**, que es la que atribuye los tres transitorios y
+  destapa el error de región. OBS se cerró con `CloseMainWindow()` —un `WM_CLOSE` limpio, no un
+  `Stop-Process`— y se relanzó con la variable puesta en el entorno del proceso. El patrón se
+  reprodujo idéntico: 13 transitorios, mismos tríos, periodo 1,962 s.
+- **El `auto_devamp` de la última vuelta no produce transitorio**, y el `media_ended` cae 135 ms
+  antes de lo que predice la alineación. Ninguno de los dos se ha perseguido.
 
 - **Queda en la máquina**, contado y no estimado: **29 grabaciones** en `C:\Users\mykl\Videos`
   (4,3 MB en total, de 19-20-33 a 19-50-37) y **4** `01-tour.spectra.autosave.aside-*`, uno por
