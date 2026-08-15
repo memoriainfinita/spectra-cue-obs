@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-15 (sesión 106)
+last_updated: 2026-08-15 (sesión 107)
 ---
 
 # plugin spectra v0 — State
@@ -56,18 +56,25 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   medidor de CPU, que **coincide en número con los saltos de bucle**, con N entre 345 y 440 ms
   (mediana 414). Lo provoca el `pause`/`seek`/`resume` de `seek_file`, no la falta de CPU: la cola
   larga que veía s104 (1432, 2329, 2425 ms) sí era la inanición y ha desaparecido. No afecta ya a la
-  duración, pero es un candidato a artefacto audible en el punto de bucle, que es lo que se oye en
-  directo. **Sin medir todavía si suena.**
+  duración.
+  **Medido en s107: SÍ suena.** Tono de 480 Hz (100 muestras por ciclo a 48 kHz) con región interior
+  de 1000-3000 ms, grabando la mezcla: **13 transitorios en ~14 s**, contra 2-3 por 30 s de una cue
+  sin bucle en s105. Son periódicos con la vuelta (periodo 1,963 s) y vienen de **tres en tres**: dos
+  pegados en la costura (0 y +0,085 s) y uno a +0,89 s. Residuos de 1.900, 290 y hasta **5.757 sobre
+  un suelo de 32**. Uno de ellos trae `signal 2477` con el tono a 8.000: **es una caída de nivel, no
+  un click**, que es la firma del `Restarting source audio` y no la de un empalme de fase.
+  **Lo que la toma NO separa**: el periodo salió 1,963 s y no 2,000, o sea que el seek no aterriza
+  donde se le pide, así que la continuidad de fase que el material buscaba garantizar no se cumple y
+  los otros dos transitorios podrían ser salto de fase en vez del reinicio.
   La instrumentación de s104 (`SPECTRA_LOOP_DEBUG=<ruta>`, `media_playback.h`) **se deja puesta**
   mientras esto siga abierto; está gateada, sin la variable no abre archivo. Retirarla al cerrar
-- [ ] **El final de una cue corta el audio a amplitud plena, y eso sí sale por la emisión** (s104).
-  Medido sobre un tono de control con rampa de bajada de 10 ms en el propio archivo, grabando la
-  mezcla de salida: nivel 8000 hasta 33,110 s, 31 cinco ms después, 0 a partir de ahí. **La rampa
-  del archivo no aparece en la salida**, y en su lugar hay ~80 ms de audio extra a nivel pleno
-  pasado el final natural del medio. Le pasa a cualquier cue que acabe con señal. Sin mecanismo
-  identificado: los candidatos son el desmontaje de la fuente al terminar la cue y el
-  `is_clear_on_media_end: yes` que sale en el volcado de settings del log de OBS. Reproducible con
-  `tools/debug/obs_audio_loopback.py` grabando la mezcla en vez del loopback
+- [ ] **Un miembro que se va del bus sin reloj se lleva su anillo lleno** (s107, leído y **no
+  medido**). `detach_from_bus` (`real_obs_backend.cpp:473-481`) destruye el `Member` sin drenar su
+  `ring`, así que lo que quedase pendiente de mezclar no suena nunca. Solo afecta a miembros
+  no-reloj —el reloj se alimenta de `audio->data` (`:599`)—, o sea a partir de dos cues en un bus.
+  El propio código ya conoce el retraso acumulado del anillo: al promover un superviviente a reloj
+  lo limpia "so the mix resumes without accumulated latency". Falta decidir si el anillo llega a
+  acumular algo en operación normal, donde miembro y reloj entregan al mismo ritmo
 - [ ] **Revisar qué alcanza el puerto de depuración y si está bien documentado** (petición s104).
   Dos preguntas: si por CDP (`--remote-debugging-port=9222`, target por título "Spectra") se llega
   a todo lo que hace falta para conducir y sondear, y si lo que hay escrito basta para no
@@ -137,6 +144,66 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-15 — Sesión 107: el corte del final de cue tampoco era nuestro
+
+Montaje verificado antes de medir: dll instalado con sha256 idéntico al construido
+(`E54C7E1A…`) y los dos posteriores al último C++ (fuente 17:07, build 17:09, deploy 17:17). OBS
+relanzado con `--remote-debugging-port=9222`; bridge en el 4470, obs-websocket en el 4455.
+
+- **La lectura previa mató mi propia hipótesis antes de encender nada.** El detalle de s104 —audio
+  extra a nivel pleno *añadido* pasado el final— no lo explica un desmontaje, que corta y no añade,
+  así que apunté al anillo del bus. Se cae en `attach_to_bus:440-443`: el primer miembro es el
+  reloj y el reloj se alimenta de `audio->data` (`:599`), de modo que una sola cue en Main no toca
+  ningún anillo. De ahí sale el TODO nuevo del anillo, que es otro caso.
+- **De los dos candidatos que anotaba s104 no queda ninguno**: `clear_on_media_end` no aparece en
+  ningún `.h` ni `.cpp` de `host`, así que ese ajuste lo pone libobs y no nosotros.
+- **La pregunta que se midió no fue "cuál de nuestros candidatos es" sino "es nuestro".** s104 midió
+  el corte solo sobre una cue de Spectra; la comparación contra una fuente estándar de OBS por la
+  misma cadena nunca se había hecho.
+- **Instrumento validado antes de creerle nada**: el propio wav del tono, pasado por el mismo
+  analizador, enseña la rampa como escalera (94,6 · 83,9 · 69,0 · 51,8 · 47,2 · 34,2 · 18,9 · 7,4).
+- **Resultado, 8 parejas**: fuente estándar con descensos `0 0 0 0 0 1 2 5`, cue de Spectra
+  `0 0 0 0 1 2 2 3`. **Media 1,0 bloques las dos, mediana 0 las dos.** Indistinguibles.
+- **No es el codificador**: el control offline (`aac_control.py`) pasó el tono por la cadena exacta
+  del perfil —`Output/Mode` es `Simple`, `RecFormat2` `hybrid_mp4`, `RecAudioEncoder` `aac`— en
+  diez desfases del marco de 1024 muestras, y la rampa sobrevivió los diez con desviación máxima de
+  0,2 puntos.
+- **Los ~80 ms de audio extra del TODO no existen.** Las 16 tomas dan entre 4,980 y 4,996 s
+  audibles contra 5,000 s del archivo: todas cortas, ninguna larga.
+- **"Le pasa a cualquier cue que acabe con señal" también era falso**: es intermitente, y en la
+  tanda intermedia la cue reprodujo la rampa entera en 4 de 6 tomas.
+- **Dos defectos de medición propios, los dos destapados por seguir midiendo y no por revisar.** La
+  primera métrica tomaba el último bloque por encima del 50% del pico, así que **no podía** informar
+  por debajo del 50%: una rampa perfecta tocaba fondo en "52%" y se leía como un corte, y sobre esa
+  lectura llegué a afirmar lo contrario de lo que acabó saliendo. Y silenciar la fuente estándar
+  entre tomas dejó 4 de 5 mudas, con lo que la primera comparación se apoyaba en n=2.
+- **`Lossless` se descartó por coste, no por criterio**: en modo `Simple` graba AVI con vídeo
+  huffyuv, decenas de GB para 16 tomas. El control de AAC hizo innecesario tocar el perfil.
+- **Anotado sin explotar**: la tanda con el bus en `none` dio descensos de 5, 7, 8 y 7; la tanda
+  audible con `monitor_and_output` dio 0 en la mitad. Encaja con la inanición de CPU del monitoring
+  que estableció s104 en esta máquina de 4 hilos, pero con una tanda de cada no se afirma.
+- **Cero archivos de producción tocados.** Las **9** herramientas de la sesión viven en el
+  scratchpad y no en el repo, como las de s105. Las dos que valdría persistir en `tools/debug` son
+  `probe_cue_tail_pcm.py` (la comparación de colas que cerró el defecto) y
+  `probe_loop_seam_audible.py` (la del bucle, que sirve al TODO que sigue abierto); las otras siete
+  son andamiaje de un solo uso.
+Segunda parte: **el artefacto del punto de bucle, que era la otra mitad del plan, queda medido y
+resulta ser real.** El detalle está en su entrada del TODO; lo que no cabe allí:
+
+- **El material se eligió para que un transitorio en la costura solo pudiera ser del mecanismo**:
+  480 Hz son 100 muestras por ciclo a 48 kHz, así que una región en milisegundos enteros es un
+  número entero de ciclos; a 440 Hz (el tono de s104) un ciclo son 109,09 muestras y **toda costura
+  clickearía por construcción**, midiendo el tono en vez del plugin. La región va por dentro
+  (1000-3000 ms) para que las rampas del archivo no caigan nunca en una costura.
+- **Ese diseño no se sostuvo del todo en la práctica**, y es el límite de la toma: el periodo salió
+  1,963 s contra los 2,000 de la región, o sea que el seek no aterriza donde se le pide.
+- Suelo plano (mediana 32, p95 34) y pico 8043: la toma es limpia y el recuento vale.
+
+- **Queda en la máquina**, contado y no estimado: **29 grabaciones** en `C:\Users\mykl\Videos`
+  (4,3 MB en total, de 19-20-33 a 19-50-37) y **4** `01-tour.spectra.autosave.aside-*`, uno por
+  corrida. La escena `spectra-endtest`,
+  el routing del bus Main y la escena de programa `spectra OBS testing` quedaron restaurados.
 
 ### 2026-08-15 — Sesión 106: el host deja de abrir modales que nadie le pidió
 
