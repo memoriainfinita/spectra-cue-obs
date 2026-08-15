@@ -86,7 +86,10 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   30 s a 1, 2 y 2 — ACTA [15], porque OBS ignora su propio `ProcessPriority`. Menos
   monitorizaciones simultáneas también baja. **Queda un residuo de 1-2 por cada 30 s**, que para un
   espectáculo no es cero; si hace falta garantía, la salida no debería depender del monitoring de
-  OBS. Sin probar: Game Bar/Game DVR apagados, y hardware de audio dedicado
+  OBS. Sin probar: Game Bar/Game DVR apagados, y hardware de audio dedicado.
+  **Reforzado en s105 midiendo por fin el camino propio de Spectra** (cue → bus → monitor,
+  `probe_cue_clicks.py`): 2, 3 y 2 por 30 s con prioridad **Normal**, contra 9 y 7 de la fuente
+  estándar en esa misma prioridad. El residuo es del monitoring de OBS, no del plugin
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -117,7 +120,12 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   se retoma, que `open_show` conteste al momento que hay un autosave más reciente y que el panel
   pregunte y reemita con `from_autosave`. Mientras tanto las sondas apartan el `.autosave` antes de
   abrir. **Prioridad baja**: el Open desde la máquina que corre OBS ya bloquea igual con su
-  `QFileDialog`, por diseño
+  `QFileDialog`, por diseño.
+  **Vuelve a salir en s105 y ya no es solo teoría de sonda**: el autosave lo generaron las propias
+  ediciones de la sesión, y a partir de ahí cada `open_show` de una sonda paraba a esperar a que
+  alguien pulsase. Una espera se midió en más de 120 s (el tope del socket) y solo terminó porque el
+  usuario pulsó. Petición suya al verlo: **atacarlo en la próxima sesión**. `probe_cue_clicks.py` ya
+  aparta el `.autosave` renombrándolo (no lo borra) antes de abrir
 - [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario). Hoy
   la decisión 7 del spec deja la sección de tipo **solo con tipos homogéneos**, y el host rechaza un
   `params_patch` sobre tipos heterogéneos. Pero audio y vídeo comparten `volume`, `rate`, `loop`,
@@ -195,6 +203,33 @@ reproducido, y más disperso que nunca.
   registrador de eventos `cue_progress` (un `EventSource` propio en la página, que no perturba el del
   panel).
 - Los dll sustituidos quedan como `.2026-08-15-b/-c/-d.bak` junto al desplegado.
+
+Tercera parte: la observación con la que cerré la sesión —que las cifras de clicks de s104 estaban
+contaminadas por el giro— **era falsa, y la retiro**. El arnés de s104 crea un `ffmpeg_source` propio
+como fuente bajo prueba, no una cue, así que el motor estaba parado durante aquellas tomas. Lo que sí
+falta es el caso que nunca se midió, el camino propio de Spectra, y para eso queda
+`tools/debug/probe_cue_clicks.py` nuevo, que monta ese caso: el tono como cue de audio, el bus Main
+en `monitor_only` para que llegue al monitor y no a la mezcla, y el loopback grabando el endpoint.
+Deja la obra, el bus y las fuentes como estaban, y no guarda nada en disco.
+
+- **La primera toma no valía, por la trampa que el arnés de s104 ya documenta**: el usuario estaba
+  escuchando otro audio en la misma máquina y el loopback captura el dispositivo entero. Salieron 62
+  transitorios con el suelo desigual (mediana 54, p95 204). La sonda lo detecta sola comparando p95
+  contra mediana, y el aviso saltó.
+- **Con la máquina en silencio, tres tomas: 2, 3 y 2 clicks por 30 s**, las tres con el mismo suelo
+  (mediana 9, p95 10 — más plano aún que el 18/19 de s104) y pico ~2600, o sea ninguna muda.
+- **Y la comparación sale a favor del plugin**: la fuente estándar de OBS daba 9 y 7 con prioridad
+  Normal, y 1-2 sólo con la prioridad subida. La cue de Spectra da 2-3 **con la prioridad sin
+  tocar**, medida con OBS en `Normal`. El camino propio no añade clicks.
+- **Un matiz que la sonda no puede resolver**: en la primera toma buena, uno de los dos transitorios
+  cae en 2,626 s, antes del disparo nominal de la cue a los 3,0 s. El inicio real de la grabación no
+  coincide con el `StartRecord`, así que el origen de tiempos no es exacto y ese hit puede no ser
+  audio de la cue.
+
+- **La sonda nueva pisó tres trampas y las tres quedan escritas en ella**: `StopRecord` contesta
+  antes de que el muxer cierre el archivo (la primera toma salió de 7,64 s en vez de 14, con errores
+  de decodificación), el `routing` del bus sale vacío si se lee antes de que `BusManager` escriba de
+  vuelta el monitoring aplicado, y el `.autosave` hay que apartarlo antes de `open_show`.
 
 ### 2026-08-15 — Sesión 104: los clicks no eran de Spectra, y el medidor que lo demostró
 
