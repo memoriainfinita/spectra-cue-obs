@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-15 (sesión 104)
+last_updated: 2026-08-15 (sesión 105)
 ---
 
 # plugin spectra v0 — State
@@ -49,37 +49,17 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   comandos (`:338`). Medido: una petición lanzada dentro de una escritura de 2011 ms tardó
   1810 ms. La cota de escritura es de diseño (`kWriteConstMs` 2000 + 1 ms/byte); lo que no es de
   diseño es que se la coma el bridge
-- [ ] **La duración declarada de una cue con bucles no coincide con la real, y el exceso es una
-  carrera** (s101, medido a fondo en s103, sin causa todavía). Afecta a la columna Duration, que es
-  lo que se lee en pantalla antes de disparar. **La fórmula está descartada por aritmética**: con la
-  cue 3 del tour (`bed.wav` 4000, in 0, out 4000, región 1000–2500, `loop_count` 3),
-  `finite_loop_duration` da `window + (loop_count-1)*(le-ls)` = 7000, y el recorrido de
-  `MediaPlayback::update` — `media_in`→`loop_end`, luego `loop_count-1` pasadas de la región, luego
-  la cola — suma exactamente lo mismo. Medido con `tools/debug/probe_loop_duration.py`:
-  - **Con 0 y con 1 salto, declarado y real coinciden**: `loop_count` 1 → 4000/3693,
-    `loop_count` 2 → 5500/5488.
-  - **Con 2 saltos se dispara, y no es reproducible**: la misma entrada dio 9019, 17467, 20561 y
-    29857 ms contra 7000 declarados. El ~9500 de s101 es el extremo bueno de ese rango.
-  - **No escala con la duración del archivo**: beds de 2, 4 y 10 s con la misma región de 1000 ms y
-    el mismo `loop_count`; con el de 10 s una corrida salió clavada (−280 ms) y otra se fue +12079.
-    Descarta a la vez "una pasada entera de más" y "el `seek` cuesta un fijo".
-  - Sospecha viva, sin evidencia: la vuelta se cierra por la rama `region_eof`
-    (`media_playback.h:143-145`), que reinicia desde el in-point, porque el cruce se pierde o
-    porque llega un `media_ended` de más. `apply_in_point` ya documenta que un seek en vuelo puede
-    disparar el detector de EOF del hilo de demux.
-  - **Pista nueva de s104, sin explotar**: el log de OBS guarda `Source spectra_audio audio is
-    lagging (over by N ms) at max audio buffering. Restarting source audio` con N = 164, 371, 613,
-    1432, 2329 y 2425 ms, y lo mismo sobre `Spectra Bus: Main`. Es el **mismo orden de magnitud**
-    que los excesos, y "Restarting source audio" es libobs interviniendo sobre la fuente en vuelo.
-    Mirarlo antes que nada al leer el log instrumentado.
-  - **La instrumentación ya está escrita** (s104) y gateada por `SPECTRA_LOOP_DEBUG=<ruta>`: sin la
-    variable no abre archivo, y la suite de host sigue en 2509/519. Emite `media_ended`,
-    `end:restart`/`end:restarted`/`end:finish`, `crossing`, `auto_devamp`, `out_point`, `seek_file`
-    **con la posición antes y después del seek**, y `stale:begin`/`stale:end` con el número de
-    ticks — esa pareja es la firma del seek perdido que se sospecha.
-  - **Siguiente paso**: recompilar el dll del plugin, desplegarlo, y correr
-    `probe_loop_duration.py repeat 5` con la variable puesta, leyendo el log contra los tiempos
-    medidos. **El dll no se recompiló en s104.**
+- [ ] **Cada salto de bucle hace que libobs reinicie el audio de la fuente** (s105). El log de OBS
+  guarda `Source <n> audio is lagging (over by N ms) at max audio buffering. Restarting source
+  audio` sobre `spectra_audio` y sobre `Spectra Bus: Main`. **Sobrevive al arreglo del giro del
+  motor** y a las duraciones ya correctas: 34 parejas en una sesión de 15 corridas más la del
+  medidor de CPU, que **coincide en número con los saltos de bucle**, con N entre 345 y 440 ms
+  (mediana 414). Lo provoca el `pause`/`seek`/`resume` de `seek_file`, no la falta de CPU: la cola
+  larga que veía s104 (1432, 2329, 2425 ms) sí era la inanición y ha desaparecido. No afecta ya a la
+  duración, pero es un candidato a artefacto audible en el punto de bucle, que es lo que se oye en
+  directo. **Sin medir todavía si suena.**
+  La instrumentación de s104 (`SPECTRA_LOOP_DEBUG=<ruta>`, `media_playback.h`) **se deja puesta**
+  mientras esto siga abierto; está gateada, sin la variable no abre archivo. Retirarla al cerrar
 - [ ] **El final de una cue corta el audio a amplitud plena, y eso sí sale por la emisión** (s104).
   Medido sobre un tono de control con rampa de bajada de 10 ms en el propio archivo, grabando la
   mezcla de salida: nivel 8000 hasta 33,110 s, 31 cinco ms después, 0 a partir de ahí. **La rampa
@@ -165,6 +145,56 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-15 — Sesión 105: el motor giraba, y con él se van el exceso del bucle y el salto de la barra
+
+Se desplegó por fin la instrumentación que s104 dejó escrita sin compilar. El primer `repeat 5` con
+el dll instrumentado dio 64680, 18001, 27478, 7839 y 7922 ms contra 7000 declarados: el defecto
+reproducido, y más disperso que nunca.
+
+- **El número que no cuadraba no era ninguno de esos.** `stale:end` contaba **17984, 14254 y 19144
+  ticks del motor en ~93 ms** — unos 200 por milisegundo, cuando `engine_thread.cpp:41` está escrito
+  para esperar 5 ms. Confirmado desde fuera antes de tocar nada, midiendo CPU del proceso: en reposo
+  19% de un núcleo, **reproduciendo una sola cue, 116%**. Dos señales independientes.
+- **El motor se autoalimentaba.** `EngineThread::run` salía de `cv_.wait_for` en cuanto la cola no
+  estaba vacía, y cada tick la llenaba él mismo: `MediaPlayback::update` → `cb_.on_progress`
+  (`audio_cue.cpp:118`, incondicional en cada tick) → `marshal_` (`engine.cpp:241`) → `post`. Cada
+  tick compraba el siguiente sin esperar. En una máquina de 4 hilos, un cuarto de la máquina por cue
+  viva.
+- **Arreglo**: el tick pasa a tener plazo propio (`wait_until` sobre `next_tick`); los comandos se
+  siguen atendiendo en cuanto llegan, así que el GO no gana latencia.
+- **El test falla primero y offline**, sin OBS: un tipo de cue falso que emite progreso en cada
+  `update` daba **9120 ticks en 200 ms** contra el tope de 200 (la cadencia de 5 ms da ~40).
+- **El exceso del bucle era la inanición del hilo de medios de OBS, no la costura del bucle.** Tras
+  el arreglo, **15 corridas** entre 6752 y 6868 ms contra 7000 declarados: dispersión de **104 ms**,
+  donde antes era de 56.841. Cero cierres por `region_eof` —la rama que s103 señalaba como
+  sospechosa— y las ventanas `stale` bajan de ~17.000 ticks a **15**. En vivo, reproducir pasa de
+  116% a **26%** de un núcleo (reposo 20%). El TODO del bucle queda cerrado; ni la fórmula ni el
+  recorrido del runtime tenían nada que ver, como ya decía la aritmética de s103.
+- **La pista de s104 queda corregida**: el `audio is lagging` **no era la causa** y sigue ahí tras el
+  arreglo, una vez por salto de bucle y en una banda estrecha de 345-440 ms. Lo que sí desapareció es
+  su cola larga. Está en el TODO.
+- **Segunda parte, por observación del usuario: la barra de progreso da saltos.** Medido en los
+  eventos SSE que el panel pinta: **dos saltos atrás por corrida, de 18,9 y 19,9 puntos**, uno por
+  vuelta. En el pico, `progress=0.572` con `media_pos=2507` cuando lo correcto era 0,358.
+- **Las dos mitades del cálculo no estaban sincronizadas**: el cruce suma la región a
+  `region_consumed_` de inmediato (`media_playback.h:198`) mientras `media_time` sigue devolviendo la
+  posición previa al salto durante los ~100 ms que tarda en aterrizar. Quien suma las dos —el
+  progreso de `audio_cue.cpp`— contaba la región dos veces.
+- **Arreglo en el accesor de publicación**, no en la lógica: `MediaPlayback::media_time()` devuelve
+  `loop_start_` mientras el salto está en vuelo (`vamping_ && !region_armed_`), que es lo que
+  `loops_done` ya dice en ese mismo instante. `update()` sigue leyendo el backend directo, así que
+  el bucle y el out-point no cambian. La explicación de s103 para este síntoma (`region_consumed_`
+  avanzando a tirones) queda sustituida por esta.
+- **En vivo tras el arreglo: cero saltos atrás**, serie continua (0.345 → 0.357 → 0.384) con
+  `media_pos=1000` y `loops_done=1` coherentes. El escalón residual es de 2,7 puntos y se reabsorbe
+  en una muestra. Duraciones remedidas después: 6759-6819, sin cambio.
+- **Suites**: core **966/260** (era 962/259), host **2512/520** (era 2509/519). Los dos incrementos
+  son los dos tests nuevos. UI sin tocar.
+- **Herramientas de la sesión, en el scratchpad y no en el repo**: el medidor de CPU del proceso y el
+  registrador de eventos `cue_progress` (un `EventSource` propio en la página, que no perturba el del
+  panel).
+- Los dll sustituidos quedan como `.2026-08-15-b/-c/-d.bak` junto al desplegado.
 
 ### 2026-08-15 — Sesión 104: los clicks no eran de Spectra, y el medidor que lo demostró
 
