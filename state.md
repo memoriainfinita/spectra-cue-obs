@@ -83,7 +83,23 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   no 1000→3000. Los 1,963 s de periodo son 1878 ms de medio más los 85 de seek en vuelo. Para un
   bucle musical, 170 ms de error en el punto de entrada no es cosmético
   La instrumentación de s104 (`SPECTRA_LOOP_DEBUG=<ruta>`, `media_playback.h`) **se deja puesta**
-  mientras esto siga abierto; está gateada, sin la variable no abre archivo. Retirarla al cerrar
+  mientras esto siga abierto; está gateada, sin la variable no abre archivo. Retirarla al cerrar.
+  **PRÓXIMA SESIÓN: brainstorming del arreglo antes de tocar código** (decisión del usuario al cerrar
+  s107). Los cuatro caminos, con lo que cuesta cada uno:
+  1. **Comprobar si sigue haciendo falta pausar para seekear.** `media_playback.h:360-362` afirma que
+     el demux solo honra el seek con el medio pausado, pero eso viene de una sesión anterior y no se
+     ha reverificado. Si hoy fuese falso, la cascada entera cae por el camino más corto. Una
+     medición, pero exige tocar C++, recompilar y desplegar
+  2. **Corregir solo los tiempos**: anticipar el cruce en vez de detectarlo tarde y compensar el
+     sobrepaso del seek. Arregla los 170 ms de región, no quita los transitorios
+  3. **No seekear**: dos instancias alternándose en la costura, como los loopers sin hueco. El
+     arreglo bueno y el caro
+  4. **Atacar el búfer**: el log de OBS dice `buffering: disabled` para la fuente y aun así le mete
+     960 ms. Entender esa contradicción podría salir barato
+  Recomendación de s107: empezar por la 1, porque puede hacer irrelevantes a las otras tres.
+  **Reproducir el caso**: `tools/debug/probe_loop_seam_audible.py 5` con OBS relanzado con la
+  variable de entorno puesta; el log y los transitorios se cruzan alineando el disparo (en s107 cayó
+  en 3,925 s de la grabación)
 - [ ] **Un miembro que se va del bus sin reloj se lleva su anillo lleno** (s107, leído y **no
   medido**). `detach_from_bus` (`real_obs_backend.cpp:473-481`) destruye el `Member` sin drenar su
   `ring`, así que lo que quedase pendiente de mezclar no suena nunca. Solo afecta a miembros
@@ -221,6 +237,9 @@ resulta ser real.** El detalle está en su entrada del TODO; lo que no cabe all�
   reprodujo idéntico: 13 transitorios, mismos tríos, periodo 1,962 s.
 - **El `auto_devamp` de la última vuelta no produce transitorio**, y el `media_ended` cae 135 ms
   antes de lo que predice la alineación. Ninguno de los dos se ha perseguido.
+
+Sin hacer, por decisión del usuario al cerrar: **el arreglo del bucle, que arranca con brainstorming
+en la próxima sesión**. Los cuatro caminos y la recomendación quedan en el TODO.
 
 - **Queda en la máquina**, contado y no estimado: **30 grabaciones** de esta sesión en
   `C:\Users\mykl\Videos` (4,6 MB, de 19-20-33 a 20-12-25; el directorio tiene 44 de hoy, las otras
