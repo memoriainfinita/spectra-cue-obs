@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <optional>
 #include <string>
@@ -32,6 +35,17 @@ std::optional<spectra::Ms> finite_loop_duration(
     std::optional<spectra::Ms> base, double rate, int play_count, int loop_count,
     spectra::Ms media_in, std::optional<spectra::Ms> media_out,
     std::optional<spectra::Ms> loop_start, std::optional<spectra::Ms> loop_end);
+
+// TEMPORARY (session 104), for the loop-duration overshoot in the TODO. Opens
+// nothing unless SPECTRA_LOOP_DEBUG names a file, so every build that does not
+// set it behaves and performs exactly as before. Remove once diagnosed.
+inline std::FILE* loop_debug_file() {
+    static std::FILE* f = [] {
+        const char* p = std::getenv("SPECTRA_LOOP_DEBUG");
+        return (p && *p) ? std::fopen(p, "a") : nullptr;
+    }();
+    return f;
+}
 
 // Channel + media-source lifecycle + volume (with fade). Shared by audio and
 // video cue instances. Start is split in two so a video instance can inject
@@ -133,6 +147,7 @@ public:
         // signal (OBS thread) only bumped pending_ends_; all source control stays
         // on this (engine) thread. Reseat to the in-point between passes.
         for (int n = pending_ends_.exchange(0); n > 0 && handle_ && !done_; --n) {
+            dbg("media_ended", n);
             ++plays_done_;
             bool finite_done = play_count_ != 0 && plays_done_ >= play_count_;
             // A region cue that has been devamped ends when its tail hits the
@@ -144,12 +159,15 @@ public:
             if (region_eof) ++region_reps_;
             bool region_eof_done = region_eof && region_reps_ >= loop_count_;
             if (finite_done || devamped_end || region_eof_done) {
+                dbg("end:finish", finite_done ? 1 : devamped_end ? 2 : 3);
                 done_ = true;
                 if (on_finished_) on_finished_();
             } else {
+                dbg("end:restart", region_eof ? 1 : 0);
                 if (region_eof) region_consumed_ += loop_end_ - loop_start_;
                 obs_.media_restart(handle_);
                 apply_in_point();
+                dbg("end:restarted");
             }
         }
         if (paused_ || !handle_) return;
@@ -158,13 +176,24 @@ public:
         // position stays past loop_end for a few ticks: a crossing only counts
         // while armed, and re-arming needs a poll from inside the region.
         if (auto t = obs_.media_time(handle_)) {
-            if (*t < loop_end_) region_armed_ = true;
+            if (*t < loop_end_) {
+                if (dbg_stale_) { dbg("stale:end", dbg_stale_); dbg_stale_ = 0; }
+                region_armed_ = true;
+            }
+            // Polled past loop_end with the detector disarmed: the crossing is
+            // being ignored on this tick. One line when the run starts, one
+            // when it ends with the tick count -- a run that never ends is the
+            // lost seek that would fall through to the region_eof path.
+            if (vamping_ && *t >= loop_end_ && !region_armed_ && ++dbg_stale_ == 1)
+                dbg("stale:begin");
             if (vamping_ && *t >= loop_end_ && region_armed_) {
+                dbg("crossing");
                 region_armed_ = false;
                 if (finite_loop_) {
                     ++region_reps_;
                     if (region_reps_ >= loop_count_) {
                         vamping_ = false;                        // auto-devamp: into the tail
+                        dbg("auto_devamp");
                     } else {
                         region_consumed_ += loop_end_ - loop_start_;
                         seek_file(loop_start_);
@@ -179,6 +208,7 @@ public:
                 // used to fire here, so this is now the only mechanism that ends
                 // ANY media cue with an out before the file end -- not just the
                 // devamped tail. Guarded by done_ against a later media_ended.
+                dbg("out_point");
                 done_ = true;
                 if (on_finished_) on_finished_();
             }
@@ -285,6 +315,32 @@ private:
         return fadeout_gain(remaining, window, fade_out_curve_);
     }
 
+    // TEMPORARY (session 104). One line per interesting transition. Polls
+    // media_time, which is a getter on every backend, so the log cannot move
+    // the thing it is measuring. extra carries whatever the call site knows
+    // that the members do not (a position read before a seek, a tick count).
+    void dbg(const char* tag, long long extra = -1) {
+        std::FILE* f = loop_debug_file();
+        if (!f) return;
+        static const auto t0 = std::chrono::steady_clock::now();
+        auto wall = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - t0).count();
+        auto t = handle_ ? obs_.media_time(handle_) : std::nullopt;
+        std::fprintf(f,
+                     "%8lld %-14s pos=%7lld reps=%d/%d plays=%d/%d vamp=%d armed=%d "
+                     "done=%d in=%lld ls=%lld le=%lld out=%lld extra=%lld\n",
+                     static_cast<long long>(wall), tag,
+                     t ? static_cast<long long>(t->count()) : -1,
+                     region_reps_, loop_count_, plays_done_, play_count_,
+                     static_cast<int>(vamping_), static_cast<int>(region_armed_),
+                     static_cast<int>(done_), static_cast<long long>(start_ms_.count()),
+                     static_cast<long long>(loop_start_.count()),
+                     static_cast<long long>(loop_end_.count()),
+                     out_ ? static_cast<long long>(out_->count()) : -1, extra);
+        std::fflush(f);
+    }
+    int dbg_stale_{0};   // consecutive ticks polled past loop_end while disarmed
+
     // After a loop jump, re-arm only if the backend already reports a position
     // inside the region (a synchronous seek); an in-flight seek stays disarmed
     // until a later poll lands inside.
@@ -298,9 +354,15 @@ private:
     void seek_file(Ms file_pos) {
         if (!handle_) return;
         bool was_paused = paused_;
+        auto before = obs_.media_time(handle_);
         obs_.pause_backing(handle_);
         obs_.seek_media(handle_, file_pos);
         if (!was_paused) obs_.resume_backing(handle_);
+        // The three backend calls above are async in libobs: they queue on the
+        // source's media thread. Logging the position after them says whether
+        // the jump had landed by the time we returned, which is the fork
+        // between "the seek costs time" and "the seek was lost".
+        dbg("seek_file", before ? static_cast<long long>(before->count()) : -1);
     }
     std::atomic<int> pending_ends_{0};    // bumped by the media_ended signal (OBS thread)
     std::function<void()> on_finished_;   // true end of the cue (marshaled by the engine)
