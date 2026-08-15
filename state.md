@@ -88,6 +88,16 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   identificado: los candidatos son el desmontaje de la fuente al terminar la cue y el
   `is_clear_on_media_end: yes` que sale en el volcado de settings del log de OBS. Reproducible con
   `tools/debug/obs_audio_loopback.py` grabando la mezcla en vez del loopback
+- [ ] **Revisar qué alcanza el puerto de depuración y si está bien documentado** (petición s104).
+  Dos preguntas: si por CDP (`--remote-debugging-port=9222`, target por título "Spectra") se llega
+  a todo lo que hace falta para conducir y sondear, y si lo que hay escrito basta para no
+  re-derivarlo cada sesión. Punto de partida verificado en s104: **hubo que salir del puerto de
+  depuración** para crear una fuente de medios en OBS, porque la capacidad `obs` solo expone
+  `enumerate`, `set_scene`, `set_source_visible`, `set_muted`, `set_filter_enabled`,
+  `trigger_transition`, `set_recording` y `set_streaming` (`obs_capability.cpp:44-87`) — no crea ni
+  destruye fuentes. Se resolvió con obs-websocket, que es una dependencia externa y **estaba sin
+  autenticación**. Decidir si eso es un hueco a cubrir o una frontera deliberada, y dejarlo escrito
+  donde toque (`docs/build-notes.md` documenta hoy el flag y las trampas de CDP, no el alcance)
 - [ ] **Clicks de monitoring: NO es un defecto de Spectra** (s104, investigado a fondo). Se deja
   anotado porque afecta al uso principal —directo, donde el monitoring es la salida— y porque el
   descarte costó una sesión entera. Una fuente de medios estándar de OBS clickea igual y `ffplay`
