@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-15 (sesión 102)
+last_updated: 2026-08-15 (sesión 103)
 ---
 
 # plugin spectra v0 — State
@@ -44,14 +44,11 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
   todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
   retomar si estorba en uso real
-- [ ] **Un `open` de puerto serie que falla deja el puerto bloqueado en la tabla de la
-  capacidad** (s102, medido en vivo). `do_open` registra el puerto antes de abrirlo
-  (`serial_capability.cpp:158`) y el evento `closed` sólo pone `opened=false` (`:128`): la fila
-  se queda. Demostrado en el orden que lo prueba: con el dispositivo **genuinamente libre**
-  (otro proceso pudo abrirlo), el host seguía contestando `busy` desde su tabla, y sólo se
-  liberó al cerrar el ref cuyo `open` nunca triunfó. El plugin no tiene señal de que deba
-  limpiar: lo único que se le dijo fue `closed`, que se lee como "ya está cerrado". Afecta a
-  toda la máquina, porque la exclusividad es por dispositivo y no por dueño
+- [ ] **Una escritura serie congela el bridge entero** (s102, remedido en s103). `caps_.dispatch`
+  corre inline en el hilo de Qt (`bridge_server.cpp:294`), sin el `engine_.post` que sí usan los
+  comandos (`:338`). Medido: una petición lanzada dentro de una escritura de 2011 ms tardó
+  1810 ms. La cota de escritura es de diseño (`kWriteConstMs` 2000 + 1 ms/byte); lo que no es de
+  diseño es que se la coma el bridge
 - [ ] **La duración declarada de una cue con bucles no coincide con la real** (s101, sin
   diagnosticar). Medido dos veces en la cue 3 del tour, antes y después de arreglar sus puntos:
   **1900 declarado / 2820 medido**, y con los números nuevos **7000 declarado / ~9500 medido**. La
@@ -116,6 +113,31 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-15 — Sesión 103: el dispositivo que un `open` fallido dejaba bloqueado
+
+- **El estado era un `bool` para un dominio de tres valores.** `Port::opened` valía `false`
+  tanto en "registrada y aún sin abrir" como en "ya muerta", y la exclusividad
+  (`serial_capability.cpp:147`) ni lo miraba: reclamaba la ruta por el hecho de existir la fila.
+  Ahora `Port::State` con `pending`/`open`/`closed`; la exclusividad rechaza contra `pending` y
+  `open`, y `do_write` exige `open` — misma respuesta que antes en los dos casos que eran `false`.
+- **Y `closed` no significaba lo mismo en las tres rutas que lo emiten**, que es lo que decidió
+  el arreglo. En los dos fallos de `open` (`real_serial_port.cpp:100`, `:105`) el dispositivo
+  está libre; cuando muere el lector (`:137`), `handle_` seguía abierto hasta el destructor.
+  Liberar la ruta con cualquier `closed` habría cambiado un `busy` falso por un `open` que
+  contesta ok y muere con `busy`. Arreglado en el puerto: el lector cierra el handle bajo
+  `write_mutex_` antes de anunciar, y el destructor toma ese mismo mutex para su `CancelIoEx`,
+  que hasta ahora leía `handle_` sin sincronizar.
+- **La sonda afirmaba el defecto como comportamiento correcto**: `smoke_serial_live.py`
+  esperaba `ERR:busy` en "the host still refuses it, from its own table". Invertido, y con una
+  comprobación nueva de que la fila **sigue viva** para que su dueño la cierre — borrarla al
+  recibir `closed` haría que `write` contestase `not_found` en vez de `closed`.
+- **Medido en vivo con el dll de hoy** (sha256 del desplegado igual al compilado): sonda
+  **40/40**. El bloque 4 sigue en verde, así que la ventana `pending` no perdió su reclamación.
+- **Sin verificar en vivo**: la rama del lector muriendo con el dispositivo aún presente. Un par
+  de com0com no se desenchufa.
+- Suite host **2509/519**, era 2507/518.
+- Lo sustituido, en `spectra-obs.dll.2026-08-15.bak` junto al desplegado.
 
 ### 2026-08-15 — Sesión 102: `real_serial_port.cpp` ejecuta por primera vez, 37 comprobaciones
 
