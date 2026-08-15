@@ -250,6 +250,20 @@ TEST_CASE("a closed port frees its path for the next owner") {
     REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#2")).ok);
 }
 
+TEST_CASE("a port that failed to open stops claiming its path") {
+    FakeSerialState st;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
+    // The device was never taken and the port said so. The ref stays for its
+    // owner to close; the device does not.
+    st.fire(0, SerialEvent{SerialEvent::Kind::closed, {}, "busy"});
+
+    auto other = serial_call("open", {{"path", "COM3"}}, "q#1", "cli2");
+    other.plugin = "q";
+    REQUIRE(cap.call(other).ok);
+}
+
 TEST_CASE("writing after the port announced itself reaches the seam") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);

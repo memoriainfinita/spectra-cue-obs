@@ -69,13 +69,24 @@ RealSerialPort::RealSerialPort() {
 RealSerialPort::~RealSerialPort() {
     stop_ = true;
     if (cancel_) SetEvent(cancel_);
-    if (handle_ != INVALID_HANDLE_VALUE) CancelIoEx(handle_, nullptr);
+    {
+        // Under the write mutex because the reader thread now closes the handle
+        // on its way out: without it this can cancel a handle already closed,
+        // and by then the number can belong to something else.
+        std::lock_guard<std::mutex> lock(write_mutex_);
+        if (handle_ != INVALID_HANDLE_VALUE) CancelIoEx(handle_, nullptr);
+    }
     if (reader_.joinable()) reader_.join();
+    close_handle();
+    if (cancel_) CloseHandle(cancel_);
+}
+
+void RealSerialPort::close_handle() {
+    std::lock_guard<std::mutex> lock(write_mutex_);
     if (handle_ != INVALID_HANDLE_VALUE) {
         CloseHandle(handle_);
         handle_ = INVALID_HANDLE_VALUE;
     }
-    if (cancel_) CloseHandle(cancel_);
 }
 
 void RealSerialPort::on_event(std::function<void(const SerialEvent&)> h) {
@@ -134,6 +145,10 @@ void RealSerialPort::run(std::string path, SerialConfig cfg) {
                                    ""});
     }
     CloseHandle(ov.hEvent);
+    // The device goes before the announcement: a closed event has to mean this
+    // port no longer holds the device, or the table that reads it hands the path
+    // to a second owner while this handle is still open.
+    close_handle();
     if (!stop_) emit_event(SerialEvent{SerialEvent::Kind::closed, {}, exit_error});
 }
 

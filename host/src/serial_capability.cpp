@@ -124,8 +124,8 @@ CapabilityResult SerialCapability::do_open(const CapabilityCall& c) {
                                               x->ref == ref;
                                    });
             if (it == ports_.end()) return;   // owner departed; nothing to tell
-            if (e.kind == SerialEvent::Kind::open) (*it)->opened = true;
-            if (e.kind == SerialEvent::Kind::closed) (*it)->opened = false;
+            if (e.kind == SerialEvent::Kind::open) (*it)->state = Port::State::open;
+            if (e.kind == SerialEvent::Kind::closed) (*it)->state = Port::State::closed;
         }
         if (!sink_) return;
         nlohmann::json payload{{"event", kind_name(e.kind)}};
@@ -143,10 +143,13 @@ CapabilityResult SerialCapability::do_open(const CapabilityCall& c) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         // Exclusivity is per machine, not per owner: two panels, or two
-        // plugins, asking for one device is the normal case.
+        // plugins, asking for one device is the normal case. A row that has
+        // been told closed no longer holds the device, so it no longer holds
+        // the path -- its ref stays until its owner closes it.
         const bool taken = std::any_of(ports_.begin(), ports_.end(),
                                        [&](const std::unique_ptr<Port>& x) {
-                                           return x->path == path;
+                                           return x->path == path &&
+                                                  x->state != Port::State::closed;
                                        });
         if (taken) return CapabilityResult::bad(kErrBusy);
         const bool dup = std::any_of(ports_.begin(), ports_.end(),
@@ -181,7 +184,7 @@ CapabilityResult SerialCapability::do_write(const CapabilityCall& c) {
     if (it == ports_.end()) return CapabilityResult::bad(kErrNotFound);
     // The ref is here and the port is not usable: either the open event has not
     // arrived yet, or the device went away and the plugin has not closed it.
-    if (!(*it)->opened) return CapabilityResult::bad(kErrClosed);
+    if ((*it)->state != Port::State::open) return CapabilityResult::bad(kErrClosed);
 
     std::string error;
     if (!(*it)->port->write(data, error))

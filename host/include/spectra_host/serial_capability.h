@@ -28,11 +28,15 @@ public:
 
 private:
     struct Port {
+        // Three states and not two: a row that has not opened yet and a row
+        // whose device is gone are both unusable for writing, but only the
+        // first still holds a claim on the path.
+        enum class State { pending, open, closed };
         std::string client;
         std::string plugin;
         std::string ref;
         std::string path;
-        bool opened{false};   // set by the open event; write before it is closed
+        State state{State::pending};
         std::unique_ptr<SerialPort> port;
     };
 

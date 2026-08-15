@@ -326,22 +326,20 @@ def main():
                    len(evs), lambda v: 1 <= v <= 8,
                    f"one per byte would be {len(burst)}")
 
-        # --- 8. A failed open leaves the path held in the capability's table.
-        # do_open registers the port before opening it (serial_capability.cpp:158)
-        # and the closed event only sets opened=false (:128) -- the row stays. So
-        # the device being free again is not enough; the plugin has to close a ref
-        # whose open never succeeded, and the only thing it was told was "closed".
+        # --- 8. A failed open must not keep the path held. do_open registers the
+        # port before opening it, and a closed event now marks the row closed
+        # instead of merely not-open: the row stays for its owner to close, but
+        # it stops claiming a device it never took.
         check("8 the far end releases the port", far.do(f"close {FAR}"), f"CLOSED {FAR}")
         check("8 the device is genuinely free now", far.do(f"tryopen {FAR}"), "TRYOPEN ok")
-        check("8 but the host still refuses it, from its own table",
-              p.ev(f"window.__slOpen({{path:'{FAR}'}}, 'again')"), "ERR:busy")
-        check("8 closing the ref whose open had failed",
-              p.ev("window.__slClose('taken')"), "closed")
         got = p.ev(f"window.__slOpen({{path:'{FAR}'}}, 'again')")
-        check_that("8 and only then is the free device openable", got,
-                   lambda v: isinstance(v, str) and not v.startswith("ERR:"),
-                   "want a ref: the row, not the device, was the obstacle")
+        check_that("8 and the host offers it without the failed ref being closed first",
+                   got, lambda v: isinstance(v, str) and not v.startswith("ERR:"),
+                   "want a ref: a row whose open failed holds no device")
         p.ev("window.__slClose('again')")
+        # The row is not gone, only disarmed: its owner still closes it.
+        check("8 the ref whose open had failed is still its owner's to close",
+              p.ev("window.__slClose('taken')"), "closed")
 
         # --- 9. Disabling the plugin must close the handle. Asserted from
         # outside the panel, by another process taking the port -- and both

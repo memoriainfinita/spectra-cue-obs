@@ -45,6 +45,7 @@ public:
 private:
     void run(std::string path, SerialConfig cfg);
     void emit_event(const SerialEvent& e);
+    void close_handle();
 
     HANDLE handle_{INVALID_HANDLE_VALUE};
     HANDLE cancel_{nullptr};
