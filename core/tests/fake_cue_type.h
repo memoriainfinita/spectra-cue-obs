@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <array>
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
@@ -38,6 +39,8 @@ public:
     std::vector<FadeCall> fades;
     std::optional<spectra::Ms> dur;
     spectra::Ms last_update_{0};
+    std::atomic<int> updates{0};      // read from another thread while the engine runs
+    bool progress_on_update{false};   // see FakeProxy::update
     std::vector<spectra::Ms> seeks;
     std::vector<std::array<double, 8>> corner_pins;
 };
@@ -55,7 +58,15 @@ public:
     void fade_to(const std::string& param, double value, const spectra::Curve&, spectra::Ms d) override {
         rec_->fades.push_back({param, value, d});
     }
-    void update(spectra::Ms t) override { rec_->last_update_ = t; }
+    void update(spectra::Ms t) override {
+        rec_->last_update_ = t;
+        ++rec_->updates;
+        // Opt-in: the media instances report progress on every tick, and that
+        // callback goes back through the marshaler. Reproducing it here is what
+        // lets a test see the loop feeding itself.
+        if (rec_->progress_on_update && rec_->callbacks.on_progress)
+            rec_->callbacks.on_progress(0.0, t);
+    }
     void seek(spectra::Ms position) override { rec_->seeks.push_back(position); }
     void set_corner_pin(const std::array<double, 8>& c) override { rec_->corner_pins.push_back(c); }
     void devamp() override { ++rec_->devamps; }
@@ -88,6 +99,7 @@ public:
         if (throw_on_create) throw std::runtime_error("create failed");
         auto rec = std::make_shared<FakeInstance>(std::move(cb), instance_duration);
         rec->start_result = start_result;
+        rec->progress_on_update = progress_on_update;
         owned.push_back(rec);
         last = rec.get();
         last_cue = cue;   // snapshot handed to the instance (fade_in overrides etc.)
@@ -98,6 +110,7 @@ public:
     bool valid{true};
     bool throw_on_create{false};
     bool start_result{true};
+    bool progress_on_update{false};
     std::optional<spectra::Ms> instance_duration{spectra::Ms{1000}};
     FakeInstance* last{nullptr};
     spectra::Cue last_cue;

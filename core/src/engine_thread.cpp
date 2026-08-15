@@ -34,11 +34,12 @@ void EngineThread::stop() {
 
 void EngineThread::run() {
     using namespace std::chrono_literals;
+    auto next_tick = std::chrono::steady_clock::now() + 5ms;
     for (;;) {
         std::deque<std::function<void(Engine&)>> batch;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            cv_.wait_for(lock, 5ms, [this] { return stopping_ || !queue_.empty(); });
+            cv_.wait_until(lock, next_tick, [this] { return stopping_ || !queue_.empty(); });
             if (stopping_) return;
             batch.swap(queue_);
         }
@@ -49,7 +50,16 @@ void EngineThread::run() {
                 // A broken command must not take down the engine (spec §5).
             }
         }
-        engine_.tick();
+        // The tick keeps its own deadline instead of following the wakeups: a
+        // tick queues work of its own (progress callbacks marshal back here),
+        // so waking on a non-empty queue made every tick buy the next one with
+        // no wait at all -- measured at ~200 ticks/ms and a whole core per
+        // playing cue (s105). Commands still run the moment they arrive.
+        auto now = std::chrono::steady_clock::now();
+        if (now >= next_tick) {
+            next_tick = now + 5ms;
+            engine_.tick();
+        }
     }
 }
 
