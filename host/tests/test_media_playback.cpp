@@ -465,6 +465,28 @@ TEST_CASE("finite loop_count repeats the region then auto-devamps into the tail"
     REQUIRE(finished == 1);
 }
 
+TEST_CASE("the position published during a loop jump does not double-count the pass",
+          "[media_playback]") {
+    // s105, measured on the real bar: a spike of ~20 points at every loop
+    // point, lasting the ~100 ms the seek takes to land. The crossing adds the
+    // closed pass to region_consumed_ at once, while the backend keeps
+    // reporting the pre-jump position, so whoever adds the two (audio_cue.cpp,
+    // for the progress bar) counts the region twice for that window.
+    FakeObsBackend obs;
+    obs.seek_latency = 3;        // media_time keeps the old position for 3 polls
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 0;
+    s.loop_start_ms = 2000ms; s.loop_end_ms = 6000ms; s.out_ms = 9000ms; s.loop_count = 3;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    auto h = mp.handle();
+
+    obs.rec(h)->time = 6100ms;
+    mp.update(0ms);                              // crossing: the pass is counted
+    REQUIRE(mp.region_consumed() == 4000ms);
+    REQUIRE(mp.media_time() == 2000ms);          // where the jump is headed, not 6100
+}
+
 TEST_CASE("loop_count of 1 plays the region once then into the tail", "[media_playback]") {
     FakeObsBackend obs;
     MediaPlayback mp(obs);

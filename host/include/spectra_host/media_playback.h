@@ -137,8 +137,17 @@ public:
     void arm_volume_fade(float from, float to, const spectra::Curve& c, spectra::Ms d) {
         vol_.arm(from, to, c, d);
     }
+    // The position to publish (progress bar, media_pos). While a loop jump is
+    // in flight the backend still reports the pre-jump position, but the pass
+    // it closed is already in region_consumed_: adding the two counts the
+    // region twice, which is a ~20 point spike on the bar for as long as the
+    // seek takes to land (s105). Report where the jump is headed, which is what
+    // loops_done already says in that same window. The loop and out-point logic
+    // in update() reads the backend directly and is unaffected.
     std::optional<spectra::Ms> media_time() const {
-        return handle_ ? obs_.media_time(handle_) : std::nullopt;
+        if (!handle_) return std::nullopt;
+        if (vamping_ && !region_armed_) return loop_start_;
+        return obs_.media_time(handle_);
     }
 
     // Advance the volume fade on the engine clock; no-op while paused.
