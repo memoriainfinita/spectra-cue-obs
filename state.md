@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-14 (sesión 101)
+last_updated: 2026-08-15 (sesión 102)
 ---
 
 # plugin spectra v0 — State
@@ -44,17 +44,14 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
   todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
   retomar si estorba en uso real
-- [ ] **Smoke de `serial`, fase 5b, pendiente desde s89**: es la única cobertura prevista de
-  `real_serial_port.cpp`, hoy **construido y sin ejecutar ni una vez** (~300 líneas de Win32:
-  `CreateFile` overlapped, DCB, `COMMTIMEOUTS`, hilo lector, enumeración por registro + SetupAPI).
-  Plan: **com0com** (par de puertos virtuales enlazados, el papel que hizo loopMIDI en s75) para datos
-  reales en las dos direcciones, y el **COM3 real de la máquina** (`Intel(R) Active Management
-  Technology - SOL (COM3)`, comprobado presente y OK en s101) para `list` y para provocar `busy` al
-  segundo `open`. Comprobar también el `timeout` de escritura con control de flujo, el cierre al
-  desactivar el plugin, y el 403 de LAN (`serial` es solo-loopback por `bridge_routes.cpp:127`).
-  **com0com NO está instalado** (verificado en s101: `Get-PnpDevice -Class Ports` sólo devuelve el
-  COM3 de Intel AMT), así que el bloque empieza por instalarlo. Los otros tres smokes que compartían
-  esta entrada se cerraron en s101
+- [ ] **Un `open` de puerto serie que falla deja el puerto bloqueado en la tabla de la
+  capacidad** (s102, medido en vivo). `do_open` registra el puerto antes de abrirlo
+  (`serial_capability.cpp:158`) y el evento `closed` sólo pone `opened=false` (`:128`): la fila
+  se queda. Demostrado en el orden que lo prueba: con el dispositivo **genuinamente libre**
+  (otro proceso pudo abrirlo), el host seguía contestando `busy` desde su tabla, y sólo se
+  liberó al cerrar el ref cuyo `open` nunca triunfó. El plugin no tiene señal de que deba
+  limpiar: lo único que se le dijo fue `closed`, que se lee como "ya está cerrado". Afecta a
+  toda la máquina, porque la exclusividad es por dispositivo y no por dueño
 - [ ] **La duración declarada de una cue con bucles no coincide con la real** (s101, sin
   diagnosticar). Medido dos veces en la cue 3 del tour, antes y después de arreglar sus puntos:
   **1900 declarado / 2820 medido**, y con los números nuevos **7000 declarado / ~9500 medido**. La
@@ -119,6 +116,46 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-15 — Sesión 102: `real_serial_port.cpp` ejecuta por primera vez, 37 comprobaciones
+
+Último de los cuatro smokes en vivo que quedaban. Los 23 test cases de
+`test_serial_capability.cpp` ya cubren la capacidad entera contra el fake, así que el smoke no
+mide nada de eso: sólo lo que hay bajo la costura, que nunca había corrido.
+
+- **Secure Boot apagado es lo que hizo esto posible** (`UEFISecureBootEnabled: 0`, HVCI sin
+  correr): la build firmada de com0com es de 2016 con firma cruzada, y con Secure Boot activo
+  no habría cargado. La firma no es del autor del proyecto sino de un tercero, *CyberCircuits*;
+  válida por el sello de tiempo, con el certificado expirado en 2018.
+- **El instalador creó dos pares, y sirven para cosas distintas**: COM4/COM5 queda en la clase
+  `Ports` estándar y obtiene friendly name, CNCA0/CNCB0 queda en la clase propia de com0com y
+  ejercita la rama de fallback (`info.name = info.path`). Yo había predicho que com0com no
+  entraría en `Ports`, y era falso.
+- **El par se verificó antes de construir nada encima**: datos en las dos direcciones, cruce
+  RTS→CTS afirmado en **los dos estados** (no sólo el alto), y una escritura con CTS bajo
+  bloqueando 3015 ms contra un WriteTimeout de 3000.
+- **El `busy` que pedía el TODO no llega a Win32.** `serial_capability.cpp:151` contesta desde
+  su propia tabla antes de tocar el sistema, y el fake ya lo cubría. La rama de
+  `open_error_name` sólo se abre con el puerto tomado por **otro proceso**, y entonces la forma
+  es otra: `open` devuelve ok y el fallo llega como evento `closed`.
+- **`list` ofrece puertos que `open` rechaza**: CNCA0 y CNCB0 salen en la lista porque
+  `SERIALCOMM` los registra, y abrirlos da `bad_args` por el prefijo que exige `valid_com_path`.
+- **La cota de escritura documentada es real**: 2014-2019 ms para 7 bytes contra los 2007 que
+  dan `kWriteConstMs` + 1 ms/byte.
+- **Y esa escritura congela el bridge entero.** `caps_.dispatch` corre inline en el hilo de Qt
+  (`bridge_server.cpp:294`), sin el `engine_.post` que sí usan los comandos (`:338`). Una
+  petición lanzada 200 ms dentro de una escritura de 2019 ms tardó **1816 ms**: exactamente lo
+  que le quedaba a la escritura. No es como el modal de s95, que sí seguía atendiendo.
+- **El agrupado de lecturas se midió por primera vez**: 200 bytes de golpe llegaron como **1
+  evento**. La afirmación de `real_serial_port.cpp:17-19` se sostiene.
+- **El cierre al desactivar se afirmó desde fuera del panel**, con otro proceso intentando
+  tomar el puerto, y en los dos estados: `denied` mientras el plugin lo tenía, `ok` después.
+- **Sale un defecto nuevo**, en el TODO: un `open` fallido deja el puerto bloqueado en la tabla.
+- **Sin cubrir**: la rama `denied` de `open_error_name`, que no se pudo provocar con estos
+  dispositivos.
+- **Cero archivos de producción tocados**: tres nuevos en `tools/debug`
+  (`smoke_serial_live.py`, `serial_far_end.ps1`, `fixtures/serial-live-plugin/`).
+- **OBS está instalado por Steam** (`steamapps\common\OBS Studio`), no en Program Files.
 
 ### 2026-08-14 — Sesión 101: tres de los cuatro smokes en vivo cerrados, y cinco cues del tour mentían
 

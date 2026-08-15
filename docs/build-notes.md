@@ -129,7 +129,10 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
 
 Método del precedente (sesiones 16 y 32), la única vía para bugs específicos del CEF de OBS:
 - Relanzar OBS con el flag: `obs64.exe --disable-updater --remote-debugging-port=9222` (CWD en
-  `...\bin\64bit`). El obs-browser expone DevTools en `:9222`.
+  `<obs>\bin\64bit`). El obs-browser expone DevTools en `:9222`.
+- **En esta máquina `<obs>` es `C:\Program Files (x86)\Steam\steamapps\common\OBS Studio`**:
+  está instalado por Steam, no en Program Files. Si se muda, sale de `InstallLocation` en la
+  clave Uninstall del registro (s102).
 - El websocket al target necesita `suppress_origin=True` (CEF 127 rechaza el handshake por Origin).
   Target por título "Spectra", url `http://127.0.0.1:<puerto-bridge>/`.
 - `host/tools/dev_server.py` muta el snapshot y emite `show_edited` para `set_button`/`set_button_grid`
@@ -172,6 +175,12 @@ macro `emit` de Qt choca con el método privado `Engine::emit`.
 `%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`
 (test-show.spectra, panel.html, audio\beep.wav, locale\en-US.ini). Cerrar OBS antes de
 recopiar (el dll queda bloqueado mientras OBS corre).
+
+Los plugins de panel (JS) son otra cosa y viven en otro sitio: se escanean desde
+`obs_module_config_path("plugins")` (`plugin_main.cpp:289`), que resuelve a
+`%APPDATA%\obs-studio\plugin_config\spectra-obs\plugins\<id>\` con `manifest.json` +
+entrypoint. Los fixtures de las sondas están en `tools/debug/fixtures/` y se copian ahí para
+correrlas (s102).
 
 Cada deploy deja un `.bak` del dll y de cada archivo UI tocado: se acumulan sin límite (en s77
 eran 70 archivos / 132 MB con un `.pdb` obsoleto de 41 MB). Cuando estorben, **mover a

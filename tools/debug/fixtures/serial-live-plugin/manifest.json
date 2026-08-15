@@ -1,0 +1,11 @@
+{
+  "id": "serial-live-plugin",
+  "name": "Serial live smoke plugin",
+  "version": "1.0.0",
+  "author": "spectra",
+  "description": "Fixture for the serial live smoke. Not a product plugin.",
+  "entrypoint": "main.mjs",
+  "api": 1,
+  "min_spectra": "0.1.0",
+  "capabilities": ["serial"]
+}
