@@ -222,9 +222,10 @@ resulta ser real.** El detalle está en su entrada del TODO; lo que no cabe all�
 - **El `auto_devamp` de la última vuelta no produce transitorio**, y el `media_ended` cae 135 ms
   antes de lo que predice la alineación. Ninguno de los dos se ha perseguido.
 
-- **Queda en la máquina**, contado y no estimado: **29 grabaciones** en `C:\Users\mykl\Videos`
-  (4,3 MB en total, de 19-20-33 a 19-50-37) y **4** `01-tour.spectra.autosave.aside-*`, uno por
-  corrida. La escena `spectra-endtest`,
+- **Queda en la máquina**, contado y no estimado: **30 grabaciones** de esta sesión en
+  `C:\Users\mykl\Videos` (4,6 MB, de 19-20-33 a 20-12-25; el directorio tiene 44 de hoy, las otras
+  14 son de s104-s106) y **5** `01-tour.spectra.autosave.aside-*`, uno por corrida. La escena
+  `spectra-endtest`,
   el routing del bus Main y la escena de programa `spectra OBS testing` quedaron restaurados.
 
 ### 2026-08-15 — Sesión 106: el host deja de abrir modales que nadie le pidió
