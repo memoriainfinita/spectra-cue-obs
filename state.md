@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-15 (sesión 103)
+last_updated: 2026-08-15 (sesión 104)
 ---
 
 # plugin spectra v0 — State
@@ -67,10 +67,36 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
     (`media_playback.h:143-145`), que reinicia desde el in-point, porque el cruce se pierde o
     porque llega un `media_ended` de más. `apply_in_point` ya documenta que un seek en vuelo puede
     disparar el detector de EOF del hilo de demux.
-  - **Siguiente paso, ya decidido**: logging temporal en `update()` — por cada `pending_ends_`
-    procesado y cada cruce de `loop_end_`, una línea con `media_time`, `region_reps_`, `vamping_`,
-    `region_armed_` y la rama tomada. Recompilar, desplegar, y correr
-    `probe_loop_duration.py repeat 5` leyendo el log contra los tiempos medidos
+  - **Pista nueva de s104, sin explotar**: el log de OBS guarda `Source spectra_audio audio is
+    lagging (over by N ms) at max audio buffering. Restarting source audio` con N = 164, 371, 613,
+    1432, 2329 y 2425 ms, y lo mismo sobre `Spectra Bus: Main`. Es el **mismo orden de magnitud**
+    que los excesos, y "Restarting source audio" es libobs interviniendo sobre la fuente en vuelo.
+    Mirarlo antes que nada al leer el log instrumentado.
+  - **La instrumentación ya está escrita** (s104) y gateada por `SPECTRA_LOOP_DEBUG=<ruta>`: sin la
+    variable no abre archivo, y la suite de host sigue en 2509/519. Emite `media_ended`,
+    `end:restart`/`end:restarted`/`end:finish`, `crossing`, `auto_devamp`, `out_point`, `seek_file`
+    **con la posición antes y después del seek**, y `stale:begin`/`stale:end` con el número de
+    ticks — esa pareja es la firma del seek perdido que se sospecha.
+  - **Siguiente paso**: recompilar el dll del plugin, desplegarlo, y correr
+    `probe_loop_duration.py repeat 5` con la variable puesta, leyendo el log contra los tiempos
+    medidos. **El dll no se recompiló en s104.**
+- [ ] **El final de una cue corta el audio a amplitud plena, y eso sí sale por la emisión** (s104).
+  Medido sobre un tono de control con rampa de bajada de 10 ms en el propio archivo, grabando la
+  mezcla de salida: nivel 8000 hasta 33,110 s, 31 cinco ms después, 0 a partir de ahí. **La rampa
+  del archivo no aparece en la salida**, y en su lugar hay ~80 ms de audio extra a nivel pleno
+  pasado el final natural del medio. Le pasa a cualquier cue que acabe con señal. Sin mecanismo
+  identificado: los candidatos son el desmontaje de la fuente al terminar la cue y el
+  `is_clear_on_media_end: yes` que sale en el volcado de settings del log de OBS. Reproducible con
+  `tools/debug/obs_audio_loopback.py` grabando la mezcla en vez del loopback
+- [ ] **Clicks de monitoring: NO es un defecto de Spectra** (s104, investigado a fondo). Se deja
+  anotado porque afecta al uso principal —directo, donde el monitoring es la salida— y porque el
+  descarte costó una sesión entera. Una fuente de medios estándar de OBS clickea igual y `ffplay`
+  por el mismo dispositivo va limpio: es el hilo de monitoring de OBS quedándose sin CPU en un
+  i5-6500 de 4 hilos. **Mitigación medida**: prioridad de proceso `High` baja de 9 y 7 clicks por
+  30 s a 1, 2 y 2 — ACTA [15], porque OBS ignora su propio `ProcessPriority`. Menos
+  monitorizaciones simultáneas también baja. **Queda un residuo de 1-2 por cada 30 s**, que para un
+  espectáculo no es cero; si hace falta garantía, la salida no debería depender del monitoring de
+  OBS. Sin probar: Game Bar/Game DVR apagados, y hardware de audio dedicado
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -129,6 +155,69 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-15 — Sesión 104: los clicks no eran de Spectra, y el medidor que lo demostró
+
+Petición del usuario al abrir el TODO del bucle: "a veces oigo artefactos y clicks, a ver si algo
+está haciendo que no se reproduzcan los archivos correctamente". Resultó ser un asunto aparte del
+bucle, y el que más importa para su uso principal, que es directo: **el monitoring de OBS es la
+salida del espectáculo, no un accesorio**.
+
+- **La cadena de descartes, cada eslabón con su medición.** No es el material: los tres wav de
+  ejemplo están limpios a nivel de muestra, con las fronteras de nota en cruce por cero exacto y
+  paso de wrap de 0-1 — aunque su envolvente de pico es plana de principio a fin, o sea tonos con
+  puerta dura sin ataque ni caída. No es el remuestreo: OBS va a 48000 y los ejemplos a 44100,
+  pero un tono generado a 48000 clickea igual. No es el dispositivo ni el driver: `ffplay` del
+  mismo archivo por el mismo dispositivo suena limpio. **No es Spectra: una fuente de medios
+  estándar de OBS, sin plugin y sin bus, clickea igual.** Y no es la mezcla de salida: la
+  grabación directa de una reproducción monitorizada salió impecable.
+- **La arquitectura del bus fue la hipótesis principal y cayó.** `spectra_bus` es una fuente
+  asíncrona propia: los miembros entregan por `obs_source_add_audio_capture_callback`, el miembro
+  reloj mezcla los rings y reinyecta con `obs_source_output_audio` usando **el timestamp y el
+  tamaño de bloque del miembro** (`real_obs_backend.cpp:626-631`), con la ruta directa silenciada
+  y monitoring `NONE` en el miembro (`:451-452`). Explicaba bien la asimetría medida. La descartó
+  la fuente estándar de OBS, no la lectura del código.
+- **Dejar de preguntar al oído fue lo que desbloqueó la sesión.** El rig: una fuente
+  `wasapi_output_capture` del dispositivo por defecto con monitoring `NONE` captura por loopback
+  lo que suena; la fuente bajo prueba en `MONITOR_ONLY` para que no llegue a la mezcla; OBS graba
+  disparado por obs-websocket; y un detector de segunda diferencia cuenta los transitorios, que
+  sobre un seno puro destacan ~200 veces sobre el suelo.
+- **Cifras, todas con el mismo suelo (mediana 18, p95 19)**: colección vacía con una sola
+  monitorización y prioridad Normal, **9 y 7** clicks por 30 s; con prioridad **High**, **1, 2 y
+  2**; colección real del usuario con prioridad Normal, **5**.
+- **La causa es planificación de CPU**, y lo confirmó el usuario desde fuera: los clicks aparecen
+  siempre al abrir o minimizar otra aplicación. La máquina es un HP EliteDesk 800 G3 DM con un
+  i5-6500 de **4 núcleos y 4 hilos**. El log de OBS añade `Running as administrator: false` y Game
+  Bar / Game DVR encendidos.
+- **OBS ignora su propio `ProcessPriority`.** Estaba en `global.ini`; la hipótesis del usuario
+  —que la instalación por Steam leyese otro archivo— llevó a `user.ini`, que es donde OBS 30+
+  guarda los ajustes de usuario. Puesto en los dos, el proceso sigue arrancando en `Normal`. No es
+  modo portable: el cambio de `MonitoringDeviceId` en `basic.ini` sí surtió efecto. Subirla en
+  caliente funciona y no persiste, así que queda un lanzador en ACTA [15].
+- **Dos tomas se perdieron por defectos del propio rig, y las dos dejaron firma en el suelo.** Una
+  se contaminó con un vídeo de YouTube sonando a la vez (suelo 18/243 en vez de 18/19). La otra
+  salió muda porque apunté el monitoring de OBS a un dispositivo explícito mientras el loopback
+  seguía escuchando el de por defecto — y ahí **cero clicks no era éxito**. El medidor avisa ahora
+  de la toma muda.
+- **Herramientas nuevas, verificadas contra tomas conocidas**: `tools/debug/audio_click_meter.py`
+  (reproduce el 7 y el 1 de las tomas de hoy) y `tools/debug/obs_audio_loopback.py` (corre entero
+  y borra lo que crea). Los límites están escritos en sus cabeceras: el loopback captura todo el
+  dispositivo, la grabación es AAC, y el detector presupone material simple.
+- **Sale un defecto nuevo, ese sí nuestro y sí en la salida**: el corte a amplitud plena al final
+  de cue. Está en el TODO.
+- **Y una pista para el bug del bucle**, sin explotar: el log de OBS guarda entre las 12:36 y las
+  12:40 retrasos de 164, 371, 613, 1432, 2329 y 2425 ms con `at max audio buffering. Restarting
+  source audio`, sobre `spectra_audio` y `Spectra Bus: Main`. Mismo orden de magnitud que los
+  excesos medidos en s103.
+- **Instrumentación del bucle escrita y sin desplegar**: `media_playback.h` emite `media_ended`,
+  `end:restart`/`end:restarted`/`end:finish`, `crossing`, `auto_devamp`, `out_point`, `seek_file`
+  (con posición antes y después del seek) y `stale:begin`/`stale:end` con el número de ticks.
+  Gateada por `SPECTRA_LOOP_DEBUG`: sin la variable no abre archivo. Suite host **2509/519**,
+  idéntica a la baseline. **El dll del plugin no se ha recompilado ni desplegado.**
+- **Configuración del usuario que queda tocada**: `ProcessPriority=High` en `global.ini` y en
+  `user.ini` (inocuo, OBS los ignora), backups `.2026-08-15.bak` de los tres ini, y la colección
+  de escenas `spectra-audio-test` creada y no borrada. "Sin Título" restaurada y verificada con
+  sus 12 fuentes.
 
 ### 2026-08-15 — Sesión 103: el dispositivo que un `open` fallido dejaba bloqueado
 
