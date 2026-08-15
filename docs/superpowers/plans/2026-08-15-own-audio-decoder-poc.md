@@ -34,6 +34,20 @@ El razonamiento entero del spec (descartar los caminos 1 y 4 de s107, elegir la 
 **Interfaces:**
 - Produces: veredicto A0 (verde/rojo) por cada una de las siete filas de la tabla "Lo leído en las fuentes de OBS" del spec.
 
+- [ ] **Step 0: Poner a salvo las sondas de s107**
+
+Viven en el scratchpad de aquella sesión, que es temporal y se limpia. La tarea 10 las necesita.
+
+```bash
+mkdir -p poc/tools
+cp "C:/Users/mykl/AppData/Local/Temp/claude/C--Users-mykl-OneDrive-Scriptorium-DOCS-CODING-GIT-plugin-spectra-v0/21028acc-39b7-40b8-8908-be1ead23c3b4/scratchpad/probe_loop_seam_audible.py" poc/tools/
+cp "C:/Users/mykl/AppData/Local/Temp/claude/C--Users-mykl-OneDrive-Scriptorium-DOCS-CODING-GIT-plugin-spectra-v0/21028acc-39b7-40b8-8908-be1ead23c3b4/scratchpad/probe_cue_tail_pcm.py" poc/tools/
+```
+
+Si esas rutas ya no existen, la sonda de la costura se reconstruye desde cero en la tarea 10: es
+`obs_audio_loopback.py` (ya en el repo) más el disparo de la fuente, y el PoC no necesita conducir
+ninguna cue.
+
 - [ ] **Step 1: Traer las fuentes de la etiqueta 32.1.1**
 
 ```bash
@@ -232,7 +246,7 @@ Lo que el bucle **debería** entregar, calculado desde el archivo original, inde
 
 ```python
 # poc/tools/test_expected_loop.py
-import os, tempfile, array
+import os, tempfile, array, wave
 from make_material import make_material
 from expected_loop import expected_concat, entry_offsets
 
@@ -249,12 +263,18 @@ def test_each_loop_starts_with_the_head_mark():
         for off in entry_offsets(1000, 3000, 3, 48000):
             assert abs(out[off]) < 64, f"la vuelta en {off} no arranca en cruce por cero"
 
-def test_the_seam_is_a_real_discontinuity_of_content_not_of_phase():
+def test_the_seam_joins_the_last_region_sample_to_the_first():
+    # The invariant that matters: the sample before a seam is the last sample of
+    # the region and the one after it is the first. Asserting that both are near
+    # zero would only restate that the tones cross zero at segment borders, and
+    # would pass on a concatenation that joined the wrong places.
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "m.wav"); make_material(p, 48000, "wav")
+        w = wave.open(p); src = array.array("h"); src.frombytes(w.readframes(w.getnframes()))
         out = expected_concat(p, 1000, 3000, 2)
         off = entry_offsets(1000, 3000, 2, 48000)[1]
-        assert abs(out[off - 1]) < 700 and abs(out[off]) < 700
+        assert out[off - 1] == src[144000 - 1]   # last sample of the region
+        assert out[off] == src[48000]            # first sample of the region
 ```
 
 - [ ] **Step 2: Correr para verificar que falla**
@@ -351,6 +371,26 @@ def test_a_shifted_entry_is_reported_per_loop():
         assert not r.exact
         assert r.per_loop_offset == [48, 48, 48]
 
+def test_a_longer_derivation_still_reports_exact_over_the_prefix():
+    # A real take runs for as long as OBS is open, so the derivation always has
+    # more loops than the ones being judged.
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, "m.wav"); make_material(src, 48000, "wav")
+        der = os.path.join(d, "d.wav")
+        _write(der, expected_concat(src, 1000, 3000, 7))
+        r = compare(der, src, 1000, 3000, 3)
+        assert r.exact
+        assert r.short_by == 0
+
+def test_a_derivation_that_stopped_early_is_reported_short_not_wrong():
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, "m.wav"); make_material(src, 48000, "wav")
+        der = os.path.join(d, "d.wav")
+        _write(der, expected_concat(src, 1000, 3000, 2))
+        r = compare(der, src, 1000, 3000, 5)
+        assert not r.exact
+        assert r.short_by == 48000 * 2 * 3
+
 def test_a_dropped_block_is_caught_even_though_entries_look_right():
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "m.wav"); make_material(src, 48000, "wav")
@@ -384,6 +424,7 @@ class Report:
     exact: bool
     per_loop_offset: list = field(default_factory=list)
     first_mismatch: int = None
+    short_by: int = 0   # derivation did not reach the requested number of loops
 
 def _read(path):
     w = wave.open(path)
@@ -404,15 +445,24 @@ def _find_offset(derived, expected, at, window):
     return best
 
 def compare(derived_path, source_path, loop_start_ms, loop_end_ms, loops):
+    """Judges the first `loops` turns of the derivation.
+
+    The derivation keeps growing for as long as OBS is open, so requiring equal
+    lengths would fail every real take. What is required is that the derivation
+    reaches the expected length and agrees with it over that prefix.
+    """
     derived, rate = _read(derived_path)
     expected = expected_concat(source_path, loop_start_ms, loop_end_ms, loops)
     offsets = entry_offsets(loop_start_ms, loop_end_ms, loops, rate)
+    if len(derived) < len(expected):
+        return Report(exact=False, per_loop_offset=[], first_mismatch=None,
+                      short_by=len(expected) - len(derived))
     first = None
-    for i in range(min(len(derived), len(expected))):
+    for i in range(len(expected)):
         if derived[i] != expected[i]:
             first = i
             break
-    if first is None and len(derived) == len(expected):
+    if first is None:
         return Report(exact=True, per_loop_offset=[0] * loops)
     per_loop = [_find_offset(derived, expected, at, rate // 100) for at in offsets]
     return Report(exact=False, per_loop_offset=per_loop, first_mismatch=first)
@@ -719,7 +769,7 @@ find_library(SWRESAMPLE_LIBRARY swresample REQUIRED)
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${FFMPEG_INCLUDE_DIR})
 target_link_libraries(
   ${CMAKE_PROJECT_NAME}
-  PRIVATE ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY} ${SWRESAMPLE_LIBRARY}
+  PRIVATE ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY} ${SWRESAMPLE_LIBRARY} winmm
 )
 ```
 
@@ -908,6 +958,9 @@ void poc_audio_register();
 #include <util/platform.h>
 #include <util/threading.h>
 
+#include <windows.h>
+#include <timeapi.h>   // timeBeginPeriod; link winmm
+
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -959,33 +1012,56 @@ void patch_wav_sizes(std::FILE* f) {
 }
 
 void clock_thread(PocSource* s) {
+    // A block at 48 kHz is 21.3 ms, and the Windows scheduler's default timer
+    // granularity is ~15.6 ms: without raising it, the sleep quantises to the
+    // wrong grid and A1 would fail for a reason that has nothing to do with
+    // OBS. Raised for the life of the thread and dropped on exit.
+    timeBeginPeriod(1);
     const std::uint64_t block_ns = kBlock * 1000000000ULL / s->out_rate;
     s->anchor = os_gettime_ns();
-    std::vector<float> raw(kBlock * 2);
+    // Sized for the worst case: a file rate above the mix rate needs more input
+    // frames than a block. kBlock*2 would already overflow at 96 kHz.
+    std::vector<float> raw(kBlock * s->file.rate / s->out_rate + kBlock);
     while (s->run.load()) {
         // The timestamp comes from a single anchor plus the block number, never
         // from accumulating how long each sleep actually took: accumulating
         // measures our own drift and blames OBS for it.
         const std::uint64_t ts = s->anchor + s->blocks * block_ns;
 
-        if (s->resampler->passthrough()) {
-            s->reader->fill(s->block.data(), kBlock);
-        } else {
-            std::size_t got = 0;
-            // Fill in file-rate samples, then resample. Concatenation happens in
-            // the file domain so the loop points stay on whole file samples.
-            const std::size_t need = kBlock * s->file.rate / s->out_rate + 2;
-            s->reader->fill(raw.data(), need);
-            got = s->resampler->process(raw.data(), need, s->block.data(), kBlock);
-            for (std::size_t i = got; i < kBlock; ++i) s->block[i] = 0.0f;
-        }
+        // Fill in file-rate samples first, always. Concatenation happens in the
+        // file domain so the loop points stay on whole file samples; the
+        // resampler runs after, and its state is never reset at a seam.
+        const std::size_t need = s->resampler->passthrough()
+                                     ? kBlock
+                                     : kBlock * s->file.rate / s->out_rate + 2;
+        s->reader->fill(raw.data(), need);
 
+        // The derivation is taken HERE, before the resampler, so it is in the
+        // file's sample domain -- which is what "sample accuracy" means in this
+        // bench, and the only domain where an exact comparison is possible. A
+        // tap after the resampler could not be compared sample to sample with
+        // the source at a different rate.
         if (s->derive) {
-            for (std::size_t i = 0; i < kBlock; ++i) {
-                float v = s->block[i];
-                std::int16_t q = static_cast<std::int16_t>(v * 32767.0f);
+            for (std::size_t i = 0; i < need; ++i) {
+                std::int16_t q = static_cast<std::int16_t>(raw[i] * 32767.0f);
                 std::fwrite(&q, 2, 1, s->derive);
             }
+        }
+
+        if (s->resampler->passthrough()) {
+            for (std::size_t i = 0; i < kBlock; ++i) s->block[i] = raw[i];
+        } else {
+            std::size_t got = s->resampler->process(raw.data(), need, s->block.data(), kBlock);
+            for (std::size_t i = got; i < kBlock; ++i) s->block[i] = 0.0f;
+        }
+        // Patch the wav sizes every few seconds, not only on destroy: if OBS is
+        // killed instead of closed, an unpatched header leaves the derivation
+        // unreadable and the whole take is lost.
+        if (s->derive && (s->blocks % 256) == 0) {
+            long here = std::ftell(s->derive);
+            patch_wav_sizes(s->derive);
+            std::fseek(s->derive, here, SEEK_SET);
+            std::fflush(s->derive);
         }
         if (s->trace) {
             std::fprintf(s->trace, "%llu %llu %lld\n",
@@ -1009,6 +1085,7 @@ void clock_thread(PocSource* s) {
         const std::uint64_t now = os_gettime_ns();
         if (next > now) os_sleepto_ns(next);
     }
+    timeEndPeriod(1);
 }
 
 void* create(obs_data_t*, obs_source_t* source) {
@@ -1024,7 +1101,8 @@ void* create(obs_data_t*, obs_source_t* source) {
     s->block.resize(kBlock);
     if (const char* d = getenv("SPECTRA_POC_DERIVE")) {
         s->derive = fopen(d, "wb");
-        if (s->derive) write_wav_header(s->derive, s->out_rate);
+        // File rate, not out rate: the tap is taken before the resampler.
+        if (s->derive) write_wav_header(s->derive, s->file.rate);
     }
     if (const char* t = getenv("SPECTRA_POC_TRACE")) s->trace = fopen(t, "w");
     s->run.store(true);
@@ -1166,7 +1244,10 @@ Y en `obs_module_post_load`, sustituyendo el bloque de S1 cuando `SPECTRA_POC_BU
 
 ```cpp
 if (getenv("SPECTRA_POC_BUS")) {
-    g_bus = obs_source_create("spectra_poc_audio", "spectra-poc-bus", nullptr, nullptr);
+    obs_data_t* bus_settings = obs_data_create();
+    obs_data_set_bool(bus_settings, "sink", true);
+    g_bus = obs_source_create("spectra_poc_audio", "spectra-poc-bus", bus_settings, nullptr);
+    obs_data_release(bus_settings);
     obs_source_set_hidden(g_bus, true);
     obs_set_output_source(53, g_bus);
     obs_source_add_active_child(g_bus, poc_audio);
@@ -1181,13 +1262,30 @@ if (getenv("SPECTRA_POC_BUS")) {
 El bus reusa el mismo tipo de fuente, pero sin `SPECTRA_POC_FILE` su `create` devolvería `nullptr`. Añadir en `create` de `poc_audio_source.cpp`, antes de decodificar:
 
 ```cpp
-// A source named for the bus role is a sink: no file, no clock thread.
-const char* name = obs_source_get_name(source);
-if (name && std::string(name).find("bus") != std::string::npos) {
+// The bus role is a sink: no file, no clock thread, it only re-injects what the
+// member's capture callback hands it. Decided by settings and not by the source
+// name, because whether libobs has set the name by the time create() runs is an
+// assumption, and settings are passed in explicitly.
+if (settings && obs_data_get_bool(settings, "sink")) {
     auto* sink = new PocSource();
     sink->source = source;
     return sink;
 }
+```
+
+Eso obliga a nombrar el primer parámetro de `create`, que hasta ahora estaba sin usar:
+
+```cpp
+void* create(obs_data_t* settings, obs_source_t* source) {
+```
+
+Y a crear el bus con ese ajuste puesto:
+
+```cpp
+obs_data_t* bus_settings = obs_data_create();
+obs_data_set_bool(bus_settings, "sink", true);
+g_bus = obs_source_create("spectra_poc_audio", "spectra-poc-bus", bus_settings, nullptr);
+obs_data_release(bus_settings);
 ```
 
 - [ ] **Step 2: Compilar**
@@ -1245,12 +1343,25 @@ print('max', max(vals), 'min', min(vals))
 
 - [ ] **Step 2: A2 y A3b con la grabación por loopback**
 
-Reapuntar `probe_loop_seam_audible.py` (en el scratchpad de s107) a la fuente del PoC en vez de a una cue de Spectra, y grabar con `tools/debug/obs_audio_loopback.py`. Después:
+La sonda de s107 conduce una cue de Spectra por el bridge: abre la obra, pone los puntos de bucle y
+manda GO. **Nada de eso hace falta aquí**, porque la fuente del PoC arranca sola con OBS y ya está
+en bucle. Lo único que se reusa es la grabación:
+
+```powershell
+$env:SPECTRA_POC_DERIVE = "$env:TEMP\poc-derived.wav"
+python tools/debug/obs_audio_loopback.py --seconds 45 --out "$env:TEMP\poc-seam.wav"
+```
+
+`obs_audio_loopback.py` monta la fuente `wasapi_output_capture` con monitoring `NONE`, dispara la
+grabación por obs-websocket y borra lo que crea. Sus dos trampas están escritas en su cabecera y
+siguen aplicando: captura el dispositivo entero (silencio en la máquina durante la toma) y
+`StopRecord` contesta antes de que el muxer cierre el archivo.
 
 ```bash
 cd poc/tools && python -c "
 from locate_marks import locate
-m = locate(r'<grabacion>.wav', 48000)
+import os
+m = locate(os.path.join(os.environ['TEMP'], 'poc-seam.wav'), 48000)
 print('entradas', len(m.entries))
 print('intervalos ms', m.interval_ms)
 print('costuras s', m.seams)
@@ -1317,3 +1428,17 @@ git commit -m "docs(poc): record the fourth round, own audio decoding"
 - **El orden importa.** La tarea 1 va primero porque un A0 rojo puede reabrir los caminos 1 y 4 de s107, y eso es una decisión de diseño que no debe tomarse a mitad de la implementación.
 - **La tarea 8 paso 5 es una puerta.** Si A3a no sale exacto, el defecto es del PoC y hay que arreglarlo antes de medir en vivo: cualquier medición posterior estaría midiendo nuestro error además del de OBS.
 - **Nada de esto entra en el repo salvo `docs/poc-resultados.md`.**
+
+## Huecos corregidos en la revisión del plan
+
+| # | Hueco | Corrección |
+|---|---|---|
+| G1 | **La derivación y la referencia estaban en tasas distintas**: el tap se tomaba tras el remuestreo (48000) y `expected_concat` lee el archivo a la suya. Con material a 44100 la comparación era basura, y A5 entero no se podía medir | El tap se toma **antes** del remuestreo, en el dominio del archivo, que es donde el spec define "precisión de muestra". Cabecera del wav a `file.rate` |
+| G2 | **`compare()` exigía longitudes iguales**, pero la derivación crece mientras OBS esté abierto: toda toma real habría dado no-exacto | Juzga el prefijo de N vueltas; `short_by` distingue "se paró antes" de "está mal". Dos tests nuevos |
+| G3 | El sink del bus se decidía por `obs_source_get_name` dentro de `create`, apoyándose en que libobs ya haya puesto el nombre — suposición no verificada | Se decide por un ajuste `sink` pasado explícitamente en las settings |
+| G4 | **Granularidad del temporizador de Windows**: bloques de 21,3 ms contra un `sleep` de ~15,6 ms de resolución. A1 podía fallar por el planificador y no por OBS | `timeBeginPeriod(1)` mientras el hilo vive, y `winmm` enlazado |
+| G5 | **Un test mentía sobre lo que comprobaba**: decía verificar discontinuidad de contenido y solo afirmaba que dos muestras estaban cerca de cero, cosa que pasa en cualquier concatenación mal hecha | Afirma la invariante real: la muestra anterior a la costura es la última de la región y la siguiente es la primera |
+| G6 | Si OBS moría sin cerrar limpio, la cabecera del wav derivado quedaba sin parchear y la toma entera se perdía | Se parchea cada 256 bloques (~5,5 s) además de al destruir |
+| G7 | Las sondas de s107 vivían solo en un scratchpad temporal | Paso 0 de la tarea 1 las copia, con alternativa escrita si ya no están |
+| G8 | `<grabacion>.wav` era un marcador de posición, y "reapuntar la sonda" no decía cómo | Comandos concretos. Y sale que **la sonda de s107 no hace falta**: conducía una cue por el bridge, y la fuente del PoC arranca sola en bucle |
+| G9 | El búfer de entrada estaba dimensionado a `kBlock*2`, que desborda con un archivo a 96 kHz | Dimensionado por la razón de tasas |
