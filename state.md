@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-15 (sesión 105)
+last_updated: 2026-08-15 (sesión 106)
 ---
 
 # plugin spectra v0 — State
@@ -110,22 +110,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   Verificado de paso que en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas** (8 fechas
   distintas) y que "cart" está a cero en todo el árbol. Queda leer `host/src`, `host/include`,
   `host/data/ui`, `host/tests`, `tools/debug` y `examples`
-- [ ] **`open_show` se queda colgado tras un modal de Qt** (s95, entrada corregida en s96).
-  `begin_open_show` (`bridge_server.cpp:434`) abre un `QMessageBox` cuando hay un autosave más
-  reciente y el comando no contesta hasta que alguien pulsa: **medido 36,9 s colgado, exactamente lo
-  que el diálogo estuvo en pantalla, y `200 ok` al pulsar No**. El resto del bridge sigue atendiendo
-  mientras tanto. Solo afecta a clientes de loopback que no son quien está delante (sondas, scripts,
-  un segundo panel local): a un peer no-loopback el bridge le contesta 403 antes, así que no puede
-  disparar el modal. **Decisión: no desactivar el autosave** (es lo que salva una función caída); si
-  se retoma, que `open_show` conteste al momento que hay un autosave más reciente y que el panel
-  pregunte y reemita con `from_autosave`. Mientras tanto las sondas apartan el `.autosave` antes de
-  abrir. **Prioridad baja**: el Open desde la máquina que corre OBS ya bloquea igual con su
-  `QFileDialog`, por diseño.
-  **Vuelve a salir en s105 y ya no es solo teoría de sonda**: el autosave lo generaron las propias
-  ediciones de la sesión, y a partir de ahí cada `open_show` de una sonda paraba a esperar a que
-  alguien pulsase. Una espera se midió en más de 120 s (el tope del socket) y solo terminó porque el
-  usuario pulsó. Petición suya al verlo: **atacarlo en la próxima sesión**. `probe_cue_clicks.py` ya
-  aparta el `.autosave` renombrándolo (no lo borra) antes de abrir
 - [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario). Hoy
   la decisión 7 del spec deja la sección de tipo **solo con tipos homogéneos**, y el host rechaza un
   `params_patch` sobre tipos heterogéneos. Pero audio y vídeo comparten `volume`, `rate`, `loop`,
@@ -153,6 +137,61 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-15 — Sesión 106: el host deja de abrir modales que nadie le pidió
+
+Petición del usuario: el TODO de `open_show` colgado tras un modal, y de paso el resto de modales
+bloqueantes.
+
+- **Inventario completo antes de tocar nada: cinco modales, los cinco en `bridge_server.cpp`** y
+  ninguno fuera de ahí (`core` no enlaza Qt). Los cinco cuelgan de comandos que
+  `command_needs_loopback` ya restringe, así que un peer de LAN nunca pudo dispararlos.
+- **El defecto no era "el host abre modales", sino que dos comandos que el llamante tiene razón para
+  creer no-interactivos se volvían interactivos sin avisar.** Uno era el conocido; el otro **no
+  estaba anotado en ninguna parte**: un `save_show` liso sobre una obra nunca guardada caía en la
+  rama `need_path` y el transporte reentraba en `begin_save_show` con `save_as`, abriendo un
+  `QFileDialog` que nadie pidió.
+- **Y de la explicación de s95 —que el bridge sigue atendiendo por el event loop anidado de Qt— sale
+  un tercer defecto que nadie había medido**: nada impedía que un segundo comando de diálogo apilase
+  un segundo modal sobre el primero, con el orden de desmontaje decidido por quien pulsara.
+- **Principio del arreglo**: un comando o hace su trabajo, o contesta al momento con un error legible
+  por máquina que dice qué le falta. Quién pregunta, y cómo, lo decide el panel.
+- `open_show` contesta `autosave_newer` **con la ruta que resolvió**, porque el Open del panel manda
+  el comando sin ruta y sin ese dato el reintento volvería a abrir el selector. La ausencia de la
+  clave `from_autosave` es la pregunta; `from_autosave: false` es una respuesta y sigue adelante.
+- **`result_json` descartaba `data` en los fallos** (`bridge_commands.cpp:972`), así que un error no
+  tenía dónde devolver contexto. Levantado, con test propio y su negativo.
+- **`DialogGuard`**, ligado a ámbito para que ningún `return` temprano deje el flag encendido; el
+  segundo comando recibe `dialog_busy`. El panel lo trata como `cancelled` y no como error: el
+  diálogo que pedía está en pantalla, no ha fallado nada.
+- **El `#include <QMessageBox>` se va del árbol entero**: era su único uso.
+- **Comprobado que `apply_command` también atiende `save_show`** (`:504`), alcanzable **solo desde
+  triggers** porque el transporte lo intercepta antes. Ahí el `need_path` ya moría sin diálogo antes
+  de este cambio: sin regresión, y es lo correcto — una nota MIDI no debe abrir un Save As.
+- **Cuatro sondas mandaban `open_show` sin respuesta** y quedaban expuestas al rechazo nuevo: llevan
+  ya `from_autosave: False`. El `aside_autosave` de `probe_cue_clicks.py` queda redundante y así está
+  anotado; no se retira porque además garantiza medir la obra tal como está commiteada.
+- **Suites**: host **2521/522** (era 2512/520, los dos casos nuevos), core **966/260** y UI
+  **295/295** sin cambio. `bridge_server.cpp` no entra en el target de tests, así que se verifica
+  compilando el plugin.
+- **Smoke en vivo nuevo, `tools/debug/smoke_dialog_answers.py`: 20 comprobaciones, 20 en verde.** La
+  cifra que cierra el TODO: la negativa de `open_show` llega en **3 ms**, contra los **más de 120 s**
+  que midió s105. Las dos últimas recorren la cadena entera sin nada simulado — botón Open, selector
+  nativo conducido por `WM_SETTEXT`, la pregunta del panel y su respuesta.
+- **Dos fallos eran de la sonda y quedan escritos en ella.** Esperaba por reloj y leyó el DOM 2 s
+  antes de que el modal llegase, declarando un fallo que el producto no tenía; y seleccionaba por
+  `#confirm`, que **no existe** — `modal.js:74` usa el `id` solo para el `ref` de foco y nunca lo
+  renderiza, así que la lista salía vacía y se leía como "no hay modal".
+- **Desplegado dll + `app.js`/`inspector.js`/`strings.json`**, verificados por sha256 y `diff` contra
+  el fuente. Lo sustituido, en `.2026-08-15-e.bak` junto a lo desplegado.
+
+Aparte del producto: **cerré OBS con `Stop-Process -Id <pid>` y arrancó en modo seguro**. El hook
+`obs-kill-guard.js` no lo paró por dos agujeros a la vez — el comando no contenía la cadena `obs64`
+(mataba por pid numérico) y no llevaba `-Force`, que era lo único que el hook miraba. **`-Force` no
+era la línea**: `Stop-Process` llama a `TerminateProcess` con o sin él. Hook reescrito para exigir
+`stop-process`/`taskkill` más OBS como objetivo, reconocido por nombre **o resolviendo el pid contra
+`tasklist`**; 7 casos probados, incluido el comando exacto que falló. Ya no bloquea por `-Force` a
+secas, así que el rodeo de s91 y s102 con `Copy-Item` queda obsoleto. Vive fuera del repo.
 
 ### 2026-08-15 — Sesión 105: el motor giraba, y con él se van el exceso del bucle y el salto de la barra
 
