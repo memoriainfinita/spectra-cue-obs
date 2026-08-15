@@ -49,12 +49,28 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   comandos (`:338`). Medido: una petición lanzada dentro de una escritura de 2011 ms tardó
   1810 ms. La cota de escritura es de diseño (`kWriteConstMs` 2000 + 1 ms/byte); lo que no es de
   diseño es que se la coma el bridge
-- [ ] **La duración declarada de una cue con bucles no coincide con la real** (s101, sin
-  diagnosticar). Medido dos veces en la cue 3 del tour, antes y después de arreglar sus puntos:
-  **1900 declarado / 2820 medido**, y con los números nuevos **7000 declarado / ~9500 medido**. La
-  segunda medida es con muestreo de 500 ms, así que la cifra exacta no es firme; el signo y el orden
-  de magnitud sí. Afecta a la columna Duration, que es lo que se lee en pantalla antes de disparar.
-  Mirar `duration_of_cue` y el conteo de `loop_count` (¿3 repeticiones adicionales o 3 pasadas?)
+- [ ] **La duración declarada de una cue con bucles no coincide con la real, y el exceso es una
+  carrera** (s101, medido a fondo en s103, sin causa todavía). Afecta a la columna Duration, que es
+  lo que se lee en pantalla antes de disparar. **La fórmula está descartada por aritmética**: con la
+  cue 3 del tour (`bed.wav` 4000, in 0, out 4000, región 1000–2500, `loop_count` 3),
+  `finite_loop_duration` da `window + (loop_count-1)*(le-ls)` = 7000, y el recorrido de
+  `MediaPlayback::update` — `media_in`→`loop_end`, luego `loop_count-1` pasadas de la región, luego
+  la cola — suma exactamente lo mismo. Medido con `tools/debug/probe_loop_duration.py`:
+  - **Con 0 y con 1 salto, declarado y real coinciden**: `loop_count` 1 → 4000/3693,
+    `loop_count` 2 → 5500/5488.
+  - **Con 2 saltos se dispara, y no es reproducible**: la misma entrada dio 9019, 17467, 20561 y
+    29857 ms contra 7000 declarados. El ~9500 de s101 es el extremo bueno de ese rango.
+  - **No escala con la duración del archivo**: beds de 2, 4 y 10 s con la misma región de 1000 ms y
+    el mismo `loop_count`; con el de 10 s una corrida salió clavada (−280 ms) y otra se fue +12079.
+    Descarta a la vez "una pasada entera de más" y "el `seek` cuesta un fijo".
+  - Sospecha viva, sin evidencia: la vuelta se cierra por la rama `region_eof`
+    (`media_playback.h:143-145`), que reinicia desde el in-point, porque el cruce se pierde o
+    porque llega un `media_ended` de más. `apply_in_point` ya documenta que un seek en vuelo puede
+    disparar el detector de EOF del hilo de demux.
+  - **Siguiente paso, ya decidido**: logging temporal en `update()` — por cada `pending_ends_`
+    procesado y cada cruce de `loop_end_`, una línea con `media_time`, `region_reps_`, `vamping_`,
+    `region_armed_` y la rama tomada. Recompilar, desplegar, y correr
+    `probe_loop_duration.py repeat 5` leyendo el log contra los tiempos medidos
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -138,6 +154,23 @@ Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2
   de com0com no se desenchufa.
 - Suite host **2509/519**, era 2507/518.
 - Lo sustituido, en `spectra-obs.dll.2026-08-15.bak` junto al desplegado.
+
+Segunda parte de la sesión: el TODO de la duración con bucles, medido y no resuelto. El detalle
+está en su entrada del TODO; lo que no cabe allí:
+
+- **`tools/debug/probe_loop_duration.py`** es nuevo: barre `loop_count`, repite una configuración
+  N veces para ver dispersión, y cambia el archivo de la cue por otro para separar "pasadas de más"
+  de "coste de seek". No guarda la obra, así que `01-tour.spectra` en disco no se toca.
+- **Los beds de 2, 4 y 10 s se generaron fuera del repo** (mismo formato que `bed.wav`: mono,
+  16 bits, 44100, notas de 500 ms), porque son material de una medición y no de la obra de ejemplo.
+- **Los vúmetros de OBS se mueven y no se oye nada: es configuración, no defecto.** El monitoring
+  por defecto es `none` (`app_settings.cpp:28`) y se aplica por bus (`bus_manager.cpp:52-58`); con
+  `none` OBS manda el audio a la mezcla de emisión y no a los altavoces, y los vúmetros se mueven
+  igual. Hay que poner el bus en `monitor_and_output` para oírlo. En s101 sí se oía, así que cambió
+  entre medias.
+- **La línea de progreso a saltos que se ve en la cue 3 es el mismo fenómeno**: `region_consumed_`
+  sólo avanza cuando la vuelta se cierra por la rama que la contabiliza (`media_playback.h:150`
+  y `:169`).
 
 ### 2026-08-15 — Sesión 102: `real_serial_port.cpp` ejecuta por primera vez, 37 comprobaciones
 
