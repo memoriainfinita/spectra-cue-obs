@@ -159,17 +159,30 @@ Método del precedente (sesiones 16 y 32), la única vía para bugs específicos
 
 ### Plugin OBS (spectra-obs.dll)
 
-Reusa los deps ya descargados de la PoC en `poc/.deps/`: obs-studio 31.1.1 + obs-deps/qt6
-prebuilt 2025-07-11; configs de libobs/obs-frontend-api en `poc/.deps/cmake`. Se compila
-contra 31.1.1 y carga en el OBS 32.1.1 de Steam (validado, igual que la PoC).
+Reusa los deps ya descargados de la PoC en `poc/.deps/`: obs-studio 31.1.1 + obs-deps
+**2026-07-15** y qt6 prebuilt 2025-07-11; configs de libobs/obs-frontend-api en
+`poc/.deps/cmake`. Se compila contra 31.1.1 y carga en el OBS 32.2.1 de Steam (validado,
+igual que la PoC).
+
+**La versión de obs-deps no es libre: la elige el FFmpeg que traiga el OBS instalado.** Las
+DLL de FFmpeg llevan el major en el nombre, así que un plugin compilado contra una y cargado
+en otra falla con `LoadLibrary failed ... (126)` y OBS lo da por no cargado, sin más pista.
+Pasó el 2026-08-16: Steam actualizó OBS de 32.1.1 a 32.2.1, que pasó de FFmpeg 7.1
+(`avformat-61`, `avutil-59`, `swresample-5`) a FFmpeg 8 (`avformat-62`, `avutil-60`,
+`swresample-6`), y tumbó los dos plugins a la vez. Para comprobar contra qué enlaza un dll ya
+construido, sin herramientas: buscar `av*-NN.dll` en sus bytes.
 
 Configurar (rutas absolutas; `<repo>` = raíz del proyecto):
 
 ```
 cmake -S host -B host/build-plugin -G "Visual Studio 17 2022" -A "x64,version=10.0.22621" \
   -D BUILD_SPECTRA_PLUGIN=ON \
-  -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2025-07-11-x64;<repo>/poc/.deps/obs-deps-qt6-2025-07-11-x64;<repo>/poc/.deps"
+  -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2026-07-15-x64;<repo>/poc/.deps/obs-deps-qt6-2025-07-11-x64;<repo>/poc/.deps"
 ```
+
+Al cambiar de release de deps hay que invalidar las rutas cacheadas de FFmpeg, o CMake
+reutiliza las viejas: `-U FFMPEG_INCLUDE_DIR -U AVFORMAT_LIBRARY -U AVCODEC_LIBRARY
+-U AVUTIL_LIBRARY -U SWRESAMPLE_LIBRARY`.
 
 Compilar: `cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs`
 Salida: `host/build-plugin/RelWithDebInfo/spectra-obs.dll`

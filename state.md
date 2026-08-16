@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-16 (sesión 108)
+last_updated: 2026-08-16 (sesión 109)
 ---
 
 # plugin spectra v0 — State
@@ -21,7 +21,8 @@ last_updated: 2026-08-16 (sesión 108)
 
 ## System
 
-- OBS Studio 32.1.1
+- OBS Studio 32.2.1 (Steam actualizó desde 32.1.1 el 2026-08-16; trae FFmpeg 8, y eso obliga a la
+  release de obs-deps con la que se compilan los plugins — ver `docs/build-notes.md`)
 - Windows 10 Pro
 
 ## Build
@@ -106,8 +107,14 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   medios se pide y se lee **en milisegundos** (`obs-ffmpeg-source.c:737` y `:730`; 1 ms son 48
   muestras a 48 kHz), y además lo que se lee deriva de `next_pts`, o sea del frame decodificado por
   adelantado y no del que suena.
-  **PoC de la vía C en marcha**: spec `docs/superpowers/specs/2026-08-15-spectra-own-audio-decoder-poc-design.md`,
-  plan `docs/superpowers/plans/2026-08-15-own-audio-decoder-poc.md`. Estado en la entrada de s108.
+  **PoC de la vía C terminado y en verde (s109)**: spec
+  `docs/superpowers/specs/2026-08-15-spectra-own-audio-decoder-poc-design.md`, plan
+  `docs/superpowers/plans/2026-08-15-own-audio-decoder-poc.md`, resultados en
+  `docs/poc-resultados.md` (cuarta ronda). Los seis supuestos medidos: **A2 da 1 transitorio en
+  44,69 s y está en t=0**, con 22 costuras limpias, contra 3 por vuelta del camino actual; **A3b da
+  21 intervalos de 2000,0 ms sin deriva**, contra 1963 ms y 170 ms de error de entrada del camino
+  actual; A3a exacto a nivel de muestra; A4 cuesta 0,9 puntos de un núcleo más que un
+  `ffmpeg_source`. **Lo que queda no es medir, es decidir cómo se lleva C1 al producto.**
   **Reproducir el caso**: `tools/debug/probe_loop_seam_audible.py 5` con OBS relanzado con la
   variable de entorno puesta; el log y los transitorios se cruzan alineando el disparo (en s107 cayó
   en 3,925 s de la grabación)
@@ -198,6 +205,62 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-16 — Sesión 109: el audio del PoC nunca salió de la fuente, y OBS se actualizó por debajo
+
+Abierta para seguir el plan desde la tarea 10. Lo primero que había que arreglar según s108 —el
+dispositivo de audio— resultó no ser el problema.
+
+- **Steam actualizó OBS de 32.1.1 a 32.2.1 a la 1:00 de esta madrugada**, cinco minutos después de
+  que arrancara la sesión de s108. La 32.2.1 trae FFmpeg 8 y los dos plugins importaban FFmpeg 7.1:
+  `LoadLibrary failed ... (126)` en **los dos**, `spectra-poc` y `spectra-obs`. El plugin del
+  producto llevaba toda la mañana sin cargar y nadie lo sabía. Resuelto con obs-deps **2026-07-15**,
+  cuyas DLL coinciden una a una con las instaladas, recompilando y redesplegando los dos.
+- **A0 reverificado contra 32.2.1: 7 de 7 en verde.** Ninguna de las siete afirmaciones que sostienen
+  la vía C se movió. En `poc/tools/a0_verify.md`, con los números de línea de 32.2.1.
+- **La causa de las tomas mudas era nuestra, y de s108**: `OBSBasic::ClearSceneData()` pone a
+  `nullptr` los 64 canales de salida al cargar la colección de escenas, **después** de
+  `obs_module_post_load`, que es donde la ronda 4 armaba los suyos. La fuente seguía viva y el hilo
+  de reloj seguía entregando —por eso la derivación crecía— pero fuera de todo canal, y la mezcla
+  solo acumula desde fuentes de canal (`obs-audio.c:681`). Igual en 32.1.1, así que **las tres tomas
+  mudas de anoche tienen esta única causa**. Arreglado armando en `OBS_FRONTEND_EVENT_FINISHED_LOADING`.
+- **El camino hasta ahí pasó por dos explicaciones mías que la medida tumbó**, y las dos se retiran:
+  que el dispositivo por defecto explicaba las tomas mudas, y que el canvas principal siendo
+  `AUX_VIEW` dejaba inactivas las fuentes de canal. Lo que decidió fue disparar la fuente pública de
+  la ronda de julio (canal 57): grabó a pico 8146, o sea los canales funcionan. La diferencia no era
+  pública contra privada sino **cuándo** se arma el canal.
+- **Corrección a s108**: el log **no** daba el dispositivo de monitoring en blanco. Es una entrada de
+  tres líneas (`name:` / `id:` debajo) y un grep de una línea se come las dos siguientes. Decía
+  `Por defecto` / `default`.
+- **La cuarta ronda queda medida entera**, en `docs/poc-resultados.md`: A1, A2, A3a, A3b, A4 y A5.
+  Lo que decide: **A2 da 1 transitorio en 44,69 s y está en t=0**, con 22 costuras limpias, contra los
+  3 por vuelta que s107 midió en el camino actual. A3b da 21 intervalos de 2000,0 ms sin deriva,
+  contra los 1963 ms del camino actual. Replicado en un segundo dispositivo.
+- **Y A2 no se podía medir con el material de s108**: sus marcas de posición hacen que la costura
+  cambie de 400 a 600 Hz, y el detector mide curvatura. Con material marcado da 23 transitorios, uno
+  por costura, el mismo mecanismo que sin marcas da cero. Material sin marcas generado para esto.
+- **El usuario lo confirmó de oído** escuchando el bucle por la tele: sin artefactos salvo al iniciar.
+- **El plugin del producto funciona en 32.2.1**, medido y no supuesto: cue de audio disparada por el
+  bridge y grabada en la mezcla a pico 32749.
+- **Hallazgo de lectura sin medir**, anotado en `a0_verify.md`: en OBS 32, una fuente *Audio Output
+  Capture* que comparte dispositivo con el monitoring pone a cero los búferes de mezcla de las
+  fuentes en `MONITOR_AND_OUTPUT` (`obs-audio.c:510-553`). Trampa directa para cualquier toma de la
+  mezcla con loopback montado.
+- **El entorno se filtra entre invocaciones del arnés**: variables `SPECTRA_POC_*` de un lanzamiento
+  aparecían en el siguiente, y una toma salió en S2 sin que nadie pidiera S2. Desde entonces OBS se
+  lanza con `ProcessStartInfo` y el entorno construido a mano.
+- **Configuración del usuario tocada**: `MonitoringDeviceId` en `basic.ini` pasó de `default` a un
+  dispositivo explícito, y **queda en Synaptics** al cerrar. Backups `.2026-08-16.bak`, `-b.bak` y
+  `-c.bak` en el mismo directorio. El motivo de fijarlo: el dispositivo por defecto cambió solo dos
+  veces en nueve horas, y una toma no puede decir a qué endpoint escuchó.
+- **Queda en la máquina**: OBS **cerrado**; dll de los dos plugins redesplegados con sus `.bak` al
+  lado; obs-deps 2026-07-15 y fuentes de 32.2.1 en `poc/.deps`; **6 grabaciones** nuevas en
+  `C:\Users\mykl\Videos`; los seis `01-tour.spectra.autosave.aside-*` movidos a
+  `.archive/autosave-asides/`.
+- **Sondas del PoC tocadas**, todas en `poc/tools/` (ignorado): `record_poc.py` fija el dispositivo
+  de loopback explícitamente y lo reescribe cada corrida (`SPECTRA_LOOPBACK_DEVICE` elige
+  `synaptics` o `philips`), y se añadieron `material-48000-plain.wav` y su versión a -12 dBFS, sin
+  marcas, que son las que permiten medir A2.
 
 ### 2026-08-16 — Sesión 108: decidir la vía leyendo, y un PoC que llega hasta donde el audio calla
 

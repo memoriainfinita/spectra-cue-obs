@@ -48,6 +48,60 @@ Bug encontrado y resuelto: el filtro de color creado con id `color_filter` (v1) 
 (pero audible). OBS 32 registra la versión actual como `color_filter_v2`, con opacity
 float 0.0–1.0. Diagnóstico por log: la escena se creaba y asignaba sin errores.
 
+### Cuarta ronda (2026-08-16) — decodificar el audio nosotros
+
+Spec `superpowers/specs/2026-08-15-spectra-own-audio-decoder-poc-design.md`, plan
+`superpowers/plans/2026-08-15-own-audio-decoder-poc.md`. La pregunta: si Spectra decodifica el audio
+de una cue por su cuenta y alimenta una fuente de OBS con sus propias muestras, ¿desaparece el
+artefacto del punto de bucle que s107 midió en el camino actual?
+
+**Entorno, distinto del de las tres rondas anteriores.** Steam actualizó OBS de 32.1.1 a **32.2.1**
+el 2026-08-16 a la 1:00, durante la sesión que midió la ronda anterior. La 32.2.1 trae FFmpeg 8
+(`avformat-62`, `avutil-60`, `swresample-6`) y los dos plugins importaban FFmpeg 7.1: dejaron de
+cargar con `LoadLibrary failed ... (126)`, tanto `spectra-poc` como `spectra-obs`. Resuelto con
+obs-deps **2026-07-15**, cuyas DLL coinciden una a una con las instaladas, y recompilando los dos.
+A0 reverificado contra fuentes de 32.2.1: **7 de 7 en verde** (`poc/tools/a0_verify.md`).
+
+**El defecto que invalidó las tomas de la ronda anterior.** `OBSBasic::ClearSceneData()` pone a
+`nullptr` los 64 canales de salida, y corre al cargar la colección de escenas, o sea **después** de
+`obs_module_post_load`. La ronda 4 armaba sus canales en `post_load`, así que OBS se los llevaba un
+segundo más tarde. La fuente seguía viva y su hilo de reloj seguía entregando muestras —la
+derivación crecía— pero la mezcla solo acumula desde fuentes de canal (`obs-audio.c:681`), de modo
+que no llegaba a la mezcla ni al monitor. El código es igual en 32.1.1: **las tres tomas mudas de la
+sesión anterior tienen esta única causa**, no el dispositivo de audio. Arreglado armando los canales
+en `OBS_FRONTEND_EVENT_FINISHED_LOADING`, y confirmado por el arreglo: la misma toma que daba cero
+pasa a dar señal sostenida.
+
+| Supuesto | Resultado |
+|----------|-----------|
+| A0 — la lectura de las fuentes de OBS | 7/7 en verde contra 32.2.1 |
+| A1 — el reloj propio no deriva | Retrasos de 65 y 44 microsegundos y 6 ns en la traza; derivación creciendo a 97 KB/s exactos (48000 muestras x 2 bytes) |
+| A2 — transitorios en las costuras | **1 transitorio en 44,69 s, y está en t=0**, el arranque de la grabación. 22 costuras, ninguna con transitorio. Suelo mediana 135, p95 139 |
+| A2 — réplica en un segundo dispositivo | Misma cifra por el endpoint HDMI, con material a -12 dBFS: 1 transitorio en t=0, 22 costuras limpias, suelo 19/20 |
+| A2 — contra el camino actual | s107, material equivalente: **3 transitorios por vuelta**, 13 en ~14 s |
+| A3a — precisión de muestra | Exacto: 20 vueltas, desplazamiento 0, cero muestras distintas frente a la concatenación esperada |
+| A3b — intervalo de vuelta | 22 entradas, 21 intervalos, **todos 2000,0 ms**, sin deriva en 45 s. Resolución del localizador: ventana de 10 ms |
+| A4 — coste de CPU | Reposo 22,1% de un núcleo; `ffmpeg_source` estándar en bucle 23,4%; fuente del PoC 24,3%. El PoC cuesta ~0,9 puntos más que la fuente estándar |
+| A5 — con mp3 | Desplazamiento **0 en las 20 vueltas**, idéntico. No exacto muestra a muestra: diferencia máxima 606 y media 383 sobre amplitud 20000 (1,9%), acotada y sin crecer — ruido del códec, no desalineación |
+
+**A2 no se puede medir con el material marcado.** Su cola de 100 ms a 400 Hz empalma con su cabecera
+de 100 ms a 600 Hz, y el detector mide segunda diferencia: un cambio de frecuencia la rompe aunque el
+empalme sea perfecto. Medido: 23 transitorios, uno por costura, con el mecanismo que en material sin
+marcas da cero. Las marcas siguen haciendo falta para A3b, que pregunta *qué parte* del archivo entra.
+Material sin marcas para A2: tono constante de 480 Hz, que a 48 kHz son 100 muestras por ciclo, así
+que una región en milisegundos enteros es un número entero de ciclos y una costura correcta es
+continua por construcción.
+
+**Confirmación de oído**, del usuario, escuchando el bucle por la tele: sin artefactos salvo al
+iniciar el audio. Coincide con el recuento.
+
+**El nivel grabado depende del volumen del endpoint, no del camino.** Por Synaptics, material de
+20000 sale a 31000; por el HDMI, material de 8000 sale a 4748. Grabando la mezcla directa, el mismo
+material da 20446, que es lo correcto.
+
+**Aparte del PoC, medido en la misma sesión**: el plugin del producto funciona en 32.2.1 — cue de
+audio disparada por el bridge y grabada en la mezcla a pico 32749.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
