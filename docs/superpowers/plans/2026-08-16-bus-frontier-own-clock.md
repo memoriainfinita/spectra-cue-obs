@@ -453,7 +453,7 @@ git commit -m "feat(bench): F1 mixer, a testable copy of the product's bus mix"
 
 **Interfaces:**
 - Consumes: `LoopReader` from `poc/src/loop_reader.h:12`, whose `fill(float* out, std::size_t n)` writes exactly `n` samples and returns the seams crossed.
-- Produces: `class PullMixer` with `void add_member(int id, LoopReader* reader)`, `void remove_member(int id)`, `void mix(std::size_t frames, float* out)`, `std::size_t members() const`.
+- Produces: `class PullMixer` with `void add_member(int id, LoopReader* reader)`, `void remove_member(int id)`, `void mix(std::size_t frames, float* out)`, `std::size_t members() const`, `std::uint64_t nonzero(int id) const`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -525,10 +525,26 @@ static void test_removing_a_member_leaves_the_rest_continuous() {
     for (float v : out) CHECK(v > 0.99f && v < 1.01f);
 }
 
+// The census must count sound, not requests. A member reading silence has to be
+// distinguishable from one reading its file, or the guard that exists to catch a
+// mute member passes it through.
+static void test_nonzero_counts_sound_and_not_requests() {
+    std::vector<float> loud(64, 1.0f), mute(64, 0.0f);
+    LoopReader rl(loud.data(), loud.size(), 0, 64), rm(mute.data(), mute.size(), 0, 64);
+    PullMixer m;
+    m.add_member(0, &rl);
+    m.add_member(1, &rm);
+    std::vector<float> out(32);
+    m.mix(32, out.data());
+    CHECK_EQ(static_cast<long long>(m.nonzero(0)), 32LL);
+    CHECK_EQ(static_cast<long long>(m.nonzero(1)), 0LL);
+}
+
 int main() {
     test_mix_equals_independent_sum();
     test_alignment_holds_over_many_blocks();
     test_removing_a_member_leaves_the_rest_continuous();
+    test_nonzero_counts_sound_and_not_requests();
     std::printf("pull_mixer ok\n");
     return 0;
 }
@@ -581,14 +597,27 @@ public:
         if (scratch_.size() < frames) scratch_.resize(frames);
         for (auto& m : members_) {
             m.reader->fill(scratch_.data(), frames);
-            for (std::size_t i = 0; i < frames; ++i) out[i] += scratch_[i];
+            for (std::size_t i = 0; i < frames; ++i) {
+                out[i] += scratch_[i];
+                // Counted per member, and only when the sample is actually
+                // non-zero. Counting the frames ASKED FOR would rise identically
+                // for a member reading an empty file, and the census exists
+                // precisely to catch that member.
+                if (scratch_[i] != 0.0f) ++m.nonzero;
+            }
         }
     }
 
     std::size_t members() const { return members_.size(); }
 
+    std::uint64_t nonzero(int id) const {
+        for (const auto& m : members_)
+            if (m.id == id) return m.nonzero;
+        return 0;
+    }
+
 private:
-    struct Entry { int id; LoopReader* reader; };
+    struct Entry { int id; LoopReader* reader; std::uint64_t nonzero{0}; };
     std::vector<Entry> members_;
     std::vector<float> scratch_;
 };
@@ -714,10 +743,16 @@ git commit -m "feat(bench): name the members that delivered nothing"
 ### Task 6: Round 6 in the plugin — N members, one bus, both frontiers
 
 **Files:**
+- Create: `poc/src/wav_out.h`
 - Create: `poc/src/round6.h`
 - Create: `poc/src/round6.cpp`
+- Modify: `poc/src/poc_audio_source.cpp:51-82` (move the two wav helpers out, include the new header)
 - Modify: `poc/CMakeLists.txt` (add `src/round6.cpp` to the plugin target sources)
 - Modify: `poc/src/plugin-main.cpp:873-890` (dispatch into round 6 before round 4/5)
+
+**`write_wav_header` and `patch_wav_sizes` live in an anonymous namespace inside `poc_audio_source.cpp` (`:52`, `:72`), so `round6.cpp` cannot call them.** Move both verbatim into `poc/src/wav_out.h` as `inline`, include it from both files, and change nothing about their behaviour: the header they write is what every analyzer in `tools/audio_bench/` already reads.
+
+**Where round 6 is armed is already correct and must not be moved.** `poc_round4_start` is called from `poc_frontend_event` on `OBS_FRONTEND_EVENT_FINISHED_LOADING` (`poc/src/plugin-main.cpp:1060-1063`), never from `obs_module_post_load`. That is the s109 fix: `OBSBasic::ClearSceneData()` nulls all 64 output channels when the scene collection loads, which is after `post_load`, and the mix only accumulates from channel sources. Dispatching round 6 from inside `poc_round4_start` inherits the right moment for free.
 
 **Interfaces:**
 - Consumes: `PushMixer` (Task 3), `PullMixer` (Task 4), `decode_to_ram` and `Resampler` from `poc/src/decode_to_ram.h:16,22`, `LoopReader` from `poc/src/loop_reader.h:12`, `stamp_for` from `poc/src/producer.h`.
@@ -770,7 +805,10 @@ struct Round6 {
     std::vector<std::unique_ptr<LoopReader>> readers;
     std::vector<std::thread> threads;       // F1 only; empty in F2
     std::thread bus_thread;                 // F2 only
-    std::vector<std::atomic<std::uint64_t>> delivered;   // per member, for the census
+    // std::atomic is neither copyable nor movable, so a vector of them cannot be
+    // resized after the fact: allocated once, when N is known.
+    std::unique_ptr<std::atomic<std::uint64_t>[]> sounded;   // non-zero samples per member
+    int n_members{0};
     PushMixer push_mixer{kRate};
     PullMixer pull_mixer;
     std::atomic<bool> run{false};
@@ -816,7 +854,12 @@ void f2_bus_thread(Round6* r) {
     r->anchor = os_gettime_ns();
     while (r->run.load()) {
         r->pull_mixer.mix(kBlock, mix.data());
-        for (auto& d : r->delivered) d.fetch_add(kBlock);
+        // Read back what each member actually contributed. Adding kBlock per
+        // member here instead would count the frames ASKED FOR and rise
+        // identically for a member reading silence -- which is the one member the
+        // census exists to name.
+        for (int i = 0; i < r->n_members; ++i)
+            r->sounded[i].store(r->pull_mixer.nonzero(i));
         emit(r, mix.data(), kBlock);
         const std::uint64_t next = r->anchor + r->blocks * block_ns;
         const std::uint64_t now = os_gettime_ns();
@@ -834,7 +877,10 @@ void f1_member_thread(Round6* r, int id) {
     std::uint64_t n = 0;
     while (r->run.load()) {
         r->readers[id]->fill(block.data(), kBlock);
-        r->delivered[id].fetch_add(kBlock);
+        std::uint64_t sounded = 0;
+        for (std::size_t i = 0; i < kBlock; ++i)
+            if (block[i] != 0.0f) ++sounded;
+        r->sounded[id].fetch_add(sounded);
         if (id == 0) {
             r->push_mixer.mix(0, block.data(), kBlock, mix.data());
             emit(r, mix.data(), kBlock);
@@ -851,7 +897,49 @@ void f1_member_thread(Round6* r, int id) {
 }  // namespace
 ```
 
-`PushMixer` is reached from several threads in F1, so guard `push` and `mix` with one mutex held only around the ring work — never across `obs_source_output_audio`. That is the same lock-order rule the product's mixer states above `destroy_bus`: build the mix under the lock, release it, then call libobs.
+`PushMixer` is reached from several threads in F1 and already carries its own mutex (Task 3). The lock never spans `obs_source_output_audio`, which is the lock-order rule the product's mixer states above `destroy_bus`.
+
+Three more pieces `round6.cpp` owns, each of which the plan would otherwise have left to be improvised:
+
+```cpp
+// 1. Refuse to run at the wrong rate. There is no resampler anywhere in the pull
+//    path: the mix is the members' file samples added together. A 44100 file
+//    would play at the wrong speed and every criterion would still produce a
+//    number. E2's sample-exact comparison only exists because file rate == mix
+//    rate, and that is a precondition, not an assumption.
+const int mix_rate = static_cast<int>(audio_output_get_sample_rate(obs_get_audio()));
+for (int i = 0; i < n; ++i) {
+    if (r->files[i]->rate != mix_rate) {
+        blog(LOG_WARNING, "[poc] round 6 refused: member %d is %d Hz, mix is %d Hz",
+             i, r->files[i]->rate, mix_rate);
+        return;
+    }
+}
+
+// 2. The census, one line per member per second. members_sounding.check_members
+//    reads this and the last line per member wins, so an append-only file with a
+//    line every second is exactly what it expects.
+void census_thread(Round6* r) {
+    while (r->run.load()) {
+        for (int i = 0; i < r->n_members; ++i)
+            std::fprintf(r->census, "%d %llu\n", i,
+                         static_cast<unsigned long long>(r->sounded[i].load()));
+        std::fflush(r->census);
+        os_sleep_ms(1000);
+    }
+}
+
+// 3. E4's number, taken at the moment the member leaves. In F1 what the leaving
+//    member's ring still held is the whole question of the parked TODO about
+//    detach_from_bus not draining, and it is unreadable a moment later.
+void stop_member(Round6* r, int id) {
+    if (r->frontier_is_f1)
+        blog(LOG_INFO, "[poc] round 6: member %d leaving with %zu samples in its ring",
+             id, r->push_mixer.ring_size(id));
+    else
+        r->pull_mixer.remove_member(id);
+}
+```
 
 Guard rails to copy verbatim from what the bench already learned:
 
@@ -1210,6 +1298,7 @@ In the `param(...)` block of `poc/tools/run_take.ps1`:
     [int]$Members = 4,
     [string]$MemberStop = "",
     [switch]$NoDerive,
+    [switch]$Control,
 ```
 
 - [ ] **Step 2: Build the environment**
@@ -1221,13 +1310,23 @@ if ($Round6) {
     $psi.EnvironmentVariables["SPECTRA_POC_ROUND6"] = $Round6
     $psi.EnvironmentVariables["SPECTRA_POC_MEMBERS"] = "$Members"
     $tones = @(400, 600, 1000, 1500)[0..($Members - 1)]
+    # -Control is E3's floor: the long material, played once. An inverted region
+    # (end <= start) disables looping in LoopReader (poc/src/loop_reader.h:19), so
+    # the take has no region seam, and 90 s of material means no file-end seam
+    # either. Without both, the control brings along the thing it is measuring.
+    $stem = if ($Control) { "control" } else { "member" }
     $files = $tones | ForEach-Object -Begin { $i = 0 } -Process {
-        $p = Join-Path $tools ("member-{0}-{1}hz.wav" -f $i, $_); $i++; $p
+        $p = Join-Path $tools ("{0}-{1}-{2}hz.wav" -f $stem, $i, $_); $i++; $p
     }
     $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_FILES"] = ($files -join ";")
-    # Regions of different lengths, none a multiple of another, all whole 10 ms
-    # steps so every tone is a whole number of cycles across the seam.
-    $regions = @("1000-3000", "1000-2500", "0-4000", "500-2000")[0..($Members - 1)]
+    # Spans 2000, 1500, 1300 and 1100 ms: pairwise non-multiple, so no two
+    # members' seams ever land together, and every span is a whole number of
+    # cycles of that member's tone (96000/120, 72000/80, 62400/48, 52800/32).
+    # An earlier draft used 1500 for members 1 and 3 and 2000/4000 for 0 and 2 --
+    # equal and multiple spans, whose seams coincide, which is the easy case the
+    # spec went out of its way to exclude.
+    $regions = @("1000-3000", "1000-2500", "500-1800", "500-1600")[0..($Members - 1)]
+    if ($Control) { $regions = @("0-0") * $Members }
     $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_REGIONS"] = ($regions -join ";")
     $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_CENSUS"] = "$tracebase.census"
     if ($MemberStop) { $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_STOP_MS"] = $MemberStop }
@@ -1292,7 +1391,13 @@ foreach ($f in "F1", "F2") { ./run_take.ps1 -Round6 $f -Members 4 -Seconds 600 -
 ./run_take.ps1 -Round6 F2 -Members 4 -Seconds 60 -Label e4-F2        -MemberStop "1@20000"
 ```
 
-For E3's control, run the same 60 s takes with the `control-*` material and no region, by pointing `SPECTRA_POC_MEMBER_FILES` at the control files and every region at `0-0` (an inverted region disables looping in `LoopReader`, `poc/src/loop_reader.h:19`).
+For E3's control:
+
+```powershell
+foreach ($f in "F1", "F2") {
+  ./run_take.ps1 -Round6 $f -Members 4 -Seconds 60 -Label "e3ctl-$f" -Control
+}
+```
 
 - [ ] **Step 3: Discard invalid takes before analysing any of them**
 
