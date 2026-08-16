@@ -42,8 +42,10 @@ CMake + VS 2022.
 - **Ninguna toma vale contra un dll que no sea el de la compilación en curso.** Antes de cada tanda
   de medición: comparar sha256 del construido con el desplegado, y la fecha del desplegado con la
   del `.cpp` más reciente. Una sesión entera se midió con un plugin que ni siquiera cargaba (s109)
-- **Antes de cada commit, las tres suites**: `poc-tests.exe`, `poc-decode-tests.exe` (con
-  `POC_MATERIAL_DIR` y los deps en el PATH) y los `test_*.py` de `poc/tools`
+- **Antes de cada commit, las cuatro suites**: `poc-tests.exe`, `poc-decode-tests.exe` (con
+  `POC_MATERIAL_DIR` y los deps en el PATH), `poc-wasapi-tests.exe` (añadida en la Task 3: un
+  ejecutable por dominio, como los otros dos, porque cada archivo de test aquí tiene su propio
+  `main`) y los `test_*.py` de `poc/tools`
 - **Nada se sobreescribe sin archivar.** El material del banco es la evidencia de lo ya medido: antes
   de regenerarlo, copia con fecha al lado
 

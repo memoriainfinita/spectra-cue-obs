@@ -37,12 +37,15 @@ endif()
 target_sources(
   ${CMAKE_PROJECT_NAME}
   PRIVATE src/plugin-main.cpp src/browser-panel.hpp src/decode_to_ram.cpp src/poc_audio_source.cpp
+          src/wasapi_output.cpp
 )
 
 # FFmpeg from the prebuilt obs-deps already on CMAKE_PREFIX_PATH. OBS loads the
-# same DLLs in-process, so nothing new ships. winmm is for the timer resolution
-# the clock thread raises: a block is 21.3 ms and the default scheduler
-# granularity is ~15.6 ms.
+# same DLLs in-process, so nothing new ships. winmm is kept because the clock
+# thread calls timeBeginPeriod; libobs already raises the process timer to 1 ms
+# in its own DllMain (platform-windows.c:785), so the call is refcounted
+# insurance and not the reason the resolution is high. ole32 is COM for the
+# device enumerator, avrt is MMCSS.
 find_path(FFMPEG_INCLUDE_DIR libavformat/avformat.h REQUIRED)
 find_library(AVFORMAT_LIBRARY avformat REQUIRED)
 find_library(AVCODEC_LIBRARY avcodec REQUIRED)
@@ -51,7 +54,8 @@ find_library(SWRESAMPLE_LIBRARY swresample REQUIRED)
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${FFMPEG_INCLUDE_DIR})
 target_link_libraries(
   ${CMAKE_PROJECT_NAME}
-  PRIVATE ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY} ${SWRESAMPLE_LIBRARY} winmm
+  PRIVATE ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY} ${SWRESAMPLE_LIBRARY} winmm ole32
+          avrt
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
@@ -61,6 +65,27 @@ set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_nam
 add_executable(poc-tests tests/test_loop_reader.cpp)
 target_include_directories(poc-tests PRIVATE src)
 set_target_properties(poc-tests PROPERTIES CXX_STANDARD 17)
+
+# The device path's sample conversion, alone. One executable per domain, like
+# the two above: the header forward-declares its COM interfaces, so this builds
+# without windows.h and a quantisation defect is visible without a device.
+add_executable(poc-wasapi-tests tests/test_wasapi_format.cpp)
+target_include_directories(poc-wasapi-tests PRIVATE src tests)
+set_target_properties(poc-wasapi-tests PROPERTIES CXX_STANDARD 17)
+
+# The device path outside OBS, so what an endpoint accepts can be answered
+# without a scene collection, a monitoring chain or a plugin load.
+add_executable(
+  wasapi-manual
+  tests/wasapi_manual.cpp src/wasapi_output.cpp src/decode_to_ram.cpp
+)
+target_include_directories(wasapi-manual PRIVATE src ${FFMPEG_INCLUDE_DIR})
+target_link_libraries(
+  wasapi-manual
+  PRIVATE ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY} ${SWRESAMPLE_LIBRARY} ole32
+          avrt
+)
+set_target_properties(wasapi-manual PROPERTIES CXX_STANDARD 17)
 
 # Decoding needs FFmpeg but still not libobs, so a decoder defect is visible
 # without launching OBS at all.
