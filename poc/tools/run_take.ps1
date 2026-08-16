@@ -13,7 +13,14 @@
 #
 # Usage:
 #   .\run_take.ps1 -Instances 4 -Label r5-n4
+#   .\run_take.ps1 -Round4 -Label c1             # round 4: the C1 path
 #   .\run_take.ps1 -Instances 0 -Label idle      # no round 4/5 at all
+#
+# Round 4 and round 5 are different paths, and the switch is which variable is
+# set: SPECTRA_POC_INSTANCES selects round 5, whose instances are indexed from
+# ONE, and its absence selects round 4, which is index zero. Only index zero
+# writes a derivation. Asking for -Instances 1 to get "one instance of the loop"
+# silently ran round 5 and produced no derivation at all (s114).
 param(
     [int]$Instances = 0,
     [string]$Label = "take",
@@ -28,7 +35,12 @@ param(
     [string]$Device = "",
     [switch]$Exclusive,
     [switch]$Armed,
-    [string]$Mmcss = ""
+    [string]$Mmcss = "",
+    # Derivation path. What the PoC handed over, before its resampler, so it can
+    # be read by the same analyzers as the product's bus tap (s114).
+    [string]$Derive = "",
+    # Round 4 (the C1 path) instead of round 5. See the note in the header.
+    [switch]$Round4
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,14 +64,19 @@ $psi.UseShellExecute = $false
 foreach ($e in [System.Environment]::GetEnvironmentVariables("Process").GetEnumerator()) {
     if ($e.Key -notlike "SPECTRA_*") { $psi.EnvironmentVariables[$e.Key] = [string]$e.Value }
 }
-if ($Instances -gt 0) {
+if ($Instances -gt 0 -or $Round4) {
     $psi.EnvironmentVariables["SPECTRA_POC_FILE"] = Join-Path $tools $Material
-    $psi.EnvironmentVariables["SPECTRA_POC_INSTANCES"] = "$Instances"
+    # Absent for round 4: its presence is what selects round 5.
+    if ($Instances -gt 0) { $psi.EnvironmentVariables["SPECTRA_POC_INSTANCES"] = "$Instances" }
     $psi.EnvironmentVariables["SPECTRA_POC_TRACE"] = $tracebase
     if ($Device) { $psi.EnvironmentVariables["SPECTRA_POC_DEVICE"] = $Device }
     if ($Exclusive) { $psi.EnvironmentVariables["SPECTRA_POC_EXCLUSIVE"] = "1" }
     if ($Armed) { $psi.EnvironmentVariables["SPECTRA_POC_ARMED"] = "1" }
     if ($Mmcss) { $psi.EnvironmentVariables["SPECTRA_POC_MMCSS"] = $Mmcss }
+    if ($Derive) {
+        Remove-Item $Derive -Force -ErrorAction SilentlyContinue
+        $psi.EnvironmentVariables["SPECTRA_POC_DERIVE"] = $Derive
+    }
 }
 
 # The logs that exist BEFORE the launch. Without this the wait below matches the
@@ -79,7 +96,9 @@ $log = $null
 # "Loaded scenes:" is written by the scene-collection load, which is the same
 # event that arms the round-5 channels: for the idle take it marks the same
 # moment the plugin line marks for the others.
-$want = if ($Instances -gt 0) { "\[poc\] round 5: $Instances instances" } else { "Loaded scenes:" }
+$want = if ($Instances -gt 0) { "\[poc\] round 5: $Instances instances" }
+        elseif ($Round4) { "\[poc\] round 4 started" }
+        else { "Loaded scenes:" }
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 500
     $log = Get-ChildItem $logdir -Filter *.txt |
@@ -126,6 +145,13 @@ $text = Get-Content $log.FullName
 $buf = ($text | Select-String -Pattern "adding \d+ milliseconds of audio buffering").Count
 $restart = ($text | Select-String -Pattern "Restarting source audio").Count
 "[$Label] log: 'adding N milliseconds' x$buf, 'Restarting source audio' x$restart"
+if ($Derive) {
+    if (Test-Path $Derive) {
+        "[$Label] derived: $Derive  $([math]::Round((Get-Item $Derive).Length/1KB)) KB"
+    } else {
+        "[$Label] NO DERIVATION -- the tap never wrote; nothing to measure"
+    }
+}
 $traces = Get-ChildItem "$tracebase*" -ErrorAction SilentlyContinue
 "[$Label] traces: $($traces.Count) file(s)"
 foreach ($t in $traces) { "  $($t.Name)  $([math]::Round($t.Length/1KB)) KB" }

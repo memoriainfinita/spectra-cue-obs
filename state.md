@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-16 (sesión 113)
+last_updated: 2026-08-16 (sesión 114)
 ---
 
 # plugin spectra v0 — State
@@ -34,36 +34,28 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **Brainstorming: salir de OBS, ahora con los números encima** (planteado por el usuario en
-  s110, medido en s113, **sin decidir nada**). La tensión, con sus palabras: hay que ser
-  independientes, pero no queríamos tener que hacer motor propio. **Es el siguiente paso del orden
-  decidido en s112**, y ya no es opinión:
-  - **Lo que la salida propia NO compra en esta máquina** (s113): clicks cero por los dos caminos, y
-    latencia mediana 10 ms **peor** que el monitoring de OBS en compartido
-  - **Lo que sí compra**: tres veces menos dispersión de disparo (6,09 ms contra 18,50), control del
-    búfer, y deriva despreciable (0,117 ppm)
-  - **El argumento principal sigue siendo el búfer global monótono**, que es independiente de la
-    máquina, y no B2
-  - **Coste nuevo, medido**: en exclusivo el endpoint es exclusivo de verdad —OBS no puede sonar por
-    él— y en esta máquina solo acepta int16
-  - **ASIO nativo entra aquí** (pregunta del usuario en s113). ASIO4ALL no: es envoltorio de WDM/KS y
-    no acorta el camino frente a WASAPI exclusivo. ASIO nativo sí importa para interfaces
-    profesionales, y arrastra la licencia del SDK de Steinberg contra la GPL-3.0 de este proyecto:
-    **sin verificar**, verificarlo por código y fuentes antes de usarlo como argumento
 - [ ] **Llevar C1 al producto**, con la pregunta 3 (streaming desde disco, tareas 9-13 del plan de la
   ronda 5) y las preguntas baratas dentro. Spec y tareas **valen tal cual**, solo cambian de momento
-  (decisión s112). Es lo que arregla el bucle roto del producto
-- [ ] **Sacar la suite de pruebas de `poc/`** (petición del usuario en s113: que sirva como
-  herramienta de desarrollo de la app, no del banco). Reutilizable hoy y sin nada del PoC dentro:
-  `WasapiOutput`, `LoopbackProbe`, `producer.h`, `transport.h`, `analyze_trace.py`,
-  `compare_derived.py`, `expected_loop.py`, `locate_marks.py`, `make_material.py`, y el runner
-  `run_tests.ps1`. **Hacerlo al cerrar la ronda y no antes**: mover archivos a mitad de una tanda de
-  medición rompe la comparabilidad que el plan protege
+  (decisión s112). Es lo que arregla el bucle roto del producto.
+  **Requisito añadido en s114**: C1 entrega a través de una **interfaz de sumidero de audio**, con
+  `obs_source_output_audio` como primera implementación y `WasapiOutput` (escrita y medida en s113)
+  como segunda. Motivo: mantiene barata la salida de OBS el día que se reabra, en vez de dejarla
+  como decisión estratégica pendiente
+- [ ] **Sacar de `poc/` lo que queda de la suite** (petición del usuario en s113: que sirva como
+  herramienta de desarrollo de la app, no del banco). **Los cinco analizadores de Python ya salieron
+  en s114** a `tools/audio_bench/`, con sus tests, porque el arnés del producto los consume. Queda
+  dentro lo de C++ —`WasapiOutput`, `LoopbackProbe`, `producer.h`, `transport.h`— y el runner
+  `run_tests.ps1`, que hoy orquesta las seis suites de C++ del banco. **No moverlo a mitad de una
+  tanda de medición**: rompe la comparabilidad
 - [ ] **El bucle del producto sigue roto hasta que C1 aterrice**: `pause`/`seek`/`resume`
-  reinicia el audio de la fuente en cada vuelta y toca 1170→3048 en vez de 1000→3000
-  (medido s105-s107). Vía C decidida y PoC en verde (`docs/poc-resultados.md`); orden de
-  ejecución en el TODO de la quinta ronda. La instrumentación `SPECTRA_LOOP_DEBUG`
-  (`media_playback.h`) sigue puesta, gateada: retirarla al cerrar. Detalle íntegro en
+  reinicia el audio de la fuente en cada vuelta. **Diagnóstico corregido en s114 midiendo la
+  derivación**: no entra tarde, **sale pronto**. Toca **1000→2962**, con 38 ms menos de región por
+  vuelta y periodo de 1963,0 ms contra los 2000,0 de C1. El `1170→3048` de s105-s107 venía de
+  `media_time()`, que reporta el frame decodificado por adelantado. El error es **determinista**:
+  dos tomas idénticas hasta el último dígito. Vía C decidida y PoC en verde
+  (`docs/poc-resultados.md`, sexta tanda). La instrumentación `SPECTRA_LOOP_DEBUG`
+  (`media_playback.h`) y el grifo `SPECTRA_DERIVE` (`real_obs_backend.cpp`) siguen puestos, los dos
+  gateados: decidir al cerrar cuál se retira y cuál se queda como herramienta. Detalle histórico en
   `.archive/state-todo-archive-2026-08-16-s112.md`
 - [ ] **Una escritura serie congela el bridge entero** (s102, remedido en s103). `caps_.dispatch`
   corre inline en el hilo de Qt (`bridge_server.cpp:294`), sin el `engine_.post` que sí usan los
@@ -103,6 +95,18 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — aparcado
 
+- [ ] **Salir de OBS — APARCADO hasta el final del proyecto** (decisión del usuario en s114). El
+  proyecto se termina dentro de OBS, **por el vídeo**: OBS es la capa de salida desde s62
+  (multi-device descartado), y una salida propia solo de audio deja el producto con dos relojes y
+  una frontera nueva que mantener, sin ser independiente. Los números de s113 no lo contradicen:
+  clicks empatados, latencia 10 ms peor, y lo único claro a favor es la dispersión de disparo
+  (6,09 contra 18,50 ms). El argumento fuerte —el búfer global monótono— **se encoge con C1**: hoy
+  el bucle mete un `Restarting source audio` por vuelta y clava el búfer en el tope de 960 ms,
+  mientras que A1 midió **un** evento en 649 s por el camino del PoC.
+  **Qué lo reabriría**: que el búfer monótono siga mordiendo con C1 ya en el producto, o que
+  aparezca necesidad de interfaz profesional.
+  **Aparcado con él**: la licencia del SDK de Steinberg (ASIO nativo) contra la GPL-3.0 de este
+  proyecto, que sigue **sin verificar**. ASIO4ALL ya descartado en s113 (envoltorio de WDM/KS)
 - [ ] **Un miembro que se va del bus sin reloj se lleva su anillo lleno** (s107, leído y **no
   medido**). `detach_from_bus` (`real_obs_backend.cpp:455`; puntero corregido en s112) destruye el `Member` sin drenar su
   `ring`, así que lo que quedase pendiente de mezclar no suena nunca. Solo afecta a miembros
@@ -141,6 +145,9 @@ Dropdown, cerrados; texto literal en `.archive/state-todo-archive-2026-08-16-s11
 Quinta ronda del PoC, cerrada en s113: preguntas 1 y 2 medidas, resultados en
 `docs/poc-resultados.md`. La 3 sigue viva dentro del TODO de C1-al-producto.
 
+Sexta tanda, s114: producto contra C1 con el mismo instrumento y el mismo día. Cierra la duda de si
+los números de s107 eran comparables con los del PoC. No lo eran, y el diagnóstico cambió.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -151,6 +158,50 @@ Quinta ronda del PoC, cerrada en s113: preguntas 1 y 2 medidas, resultados en
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-16 — Sesión 114: el proyecto se termina en OBS, y el defecto del bucle era el contrario
+
+Petición: repasar los frentes activos. Decidido terminar el proyecto dentro de OBS, y medido el
+camino actual contra C1 con el mismo instrumento. Commits: `907a6b0` (analizadores fuera del PoC),
+`81b744b` (grifo de derivación), `86d86a4` (arnés del producto). Números en `docs/poc-resultados.md`,
+sexta tanda.
+
+- **Decisión del usuario: salir de OBS se aparca hasta el final del proyecto**, por el vídeo. Una
+  salida propia solo de audio deja el producto con dos relojes y una frontera nueva sin ser
+  independiente, y OBS es la capa de salida desde s62. El TODO pasa a aparcado con las condiciones
+  que lo reabrirían escritas, y arrastra consigo la verificación de la licencia de ASIO.
+- **Requisito nuevo para C1**: entregar a través de una interfaz de sumidero, con
+  `obs_source_output_audio` como primera implementación y `WasapiOutput` como segunda. Mantiene
+  barata la salida el día que se reabra, en vez de dejarla como decisión pendiente.
+- **El defecto del bucle es salir pronto, no entrar tarde.** Medido sobre la derivación: las marcas
+  de entrada están íntegras en todas las vueltas y las de salida cortadas 38 ms. La región que suena
+  es **1000→2962**. El `1170→3048` de s107 salía de `media_time()`, que reporta el frame decodificado
+  por adelantado; el spec de la cuarta ronda ya lo marcó como sospechoso y lo dejó sin medir.
+- **Producto 1963,0 ms de periodo contra 2000,0 de C1**, con 8 reinicios de audio contra 0. Cuatro
+  tomas alternadas el mismo día, misma versión de OBS, mismo material, mismo analizador. **Las dos
+  tomas de cada camino salen idénticas hasta el último dígito**, así que el defecto es determinista.
+- **El grifo de derivación entra en el producto** (`real_obs_backend.cpp`, gateado por
+  `SPECTRA_DERIVE`): el bus ya entrega su mezcla con `obs_source_output_audio` en código nuestro, que
+  es el mismo punto donde deriva el PoC. Sin eso, la comparación seguía siendo log en milisegundos
+  contra derivación en muestras.
+- **Los cinco analizadores de Python salen de `poc/` a `tools/audio_bench/`**, con sus tests. Salen
+  ahora, y no al final, porque el arnés del producto los consume. **El TODO no queda cerrado**: las
+  piezas de C++ (`WasapiOutput`, `LoopbackProbe`, `producer.h`, `transport.h`) y el runner siguen
+  dentro. Corrección al registro: esos archivos **sí estaban en git** desde s110; la razón para
+  moverlos era la dependencia, no el riesgo de pérdida.
+- **Ocho defectos encontrados construyendo el instrumento**, cinco del banco por tests, dos del arnés
+  corriéndolo y uno de método. El de método habría invalidado la tanda entera: `-Instances 1` corre
+  la **ronda 5**, no C1, y no deriva. Detalle en `docs/poc-resultados.md`.
+- **Vía D anotada, sin evaluar** (pregunta del usuario): preparar el material ya concatenado en vez
+  de saltar. Para bucle finito, un temporal con las N repeticiones; para infinito, recortar la región
+  y usar el bucle nativo, que el código ya usa cuando no hay in-point. Sin seek, no hay salto que
+  fallar. Pegas conocidas: recodificar comprimidos reintroduce retardo y relleno, cambiar los puntos
+  en vivo obliga a regenerar, y la cola posterior no está en el recorte. **Entra en el brainstorming
+  de C1**, no antes.
+- **Queda en la máquina**: OBS **cerrado**; dll del producto desplegado (19:34) con `.s114.bak` al
+  lado; cuatro derivaciones y cuatro logs de toma en `%TEMP%`; autosaves de `01-tour` apartados por
+  el arnés; **cero grabaciones nuevas en Videos**, porque la derivación no pasa por OBS.
+- **Sin hacer**: el brainstorming de C1 al producto, que es lo que abre la próxima sesión.
 
 ### 2026-08-16 — Sesión 113: la salida propia mide, y no compra lo que se esperaba
 

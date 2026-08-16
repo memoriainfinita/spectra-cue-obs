@@ -273,6 +273,78 @@ dispositivo**: exige endpoint dedicado. Es una restricción de producto, no del 
 - **El analizador multiplicaba bloques por 1024** para dar la duración, y con el dispositivo mandando
   los bloques son de 480 y 1056: daba 1281 s de audio para una toma de 600 s.
 
+### Sexta tanda (s114, 2026-08-16) — producto contra C1, medidos el mismo día
+
+Motivo: los números del camino actual venían de s107, tomados contra OBS 32.1.1 y con un arnés sin
+ninguna de las protecciones que el banco aprendió después. Compararlos con los de C1 comparaba dos
+métodos tanto como dos caminos.
+
+Cuatro tomas alternadas producto / PoC. OBS 32.2.1, relanzado limpio en cada toma. Material
+`material-48000.wav`, región 1000-3000 ms. Mezcla verificada a **48000 en los cuatro logs**, igual
+que el material: sin remuestreo en medio. Analizador `tools/audio_bench/derived_marks`, el mismo
+para los cuatro.
+
+| | Producto | PoC C1 |
+|---|---|---|
+| Marca de entrada (100 ms intactos) | 99, 99, 97, 98, 97 | 99, 98, 98, 98, 98, 98, 98 |
+| Marca de salida (100 ms intactos) | 85, **62, 62, 62**, 101 | 99, 99, 99, 99, 99, 99 |
+| Periodo (región = 2000,0 ms) | 1987,0 · **1962,0 · 1963,0 · 1963,0** | **2000,0** × 5 |
+| `Restarting source audio` | 8 | 0 |
+| `adding N milliseconds` | 1 | 0 |
+
+Las dos tomas de cada camino dan resultados **idénticos hasta el último dígito**.
+
+- **El defecto es salir pronto, no entrar tarde.** Las marcas de entrada están íntegras en todas las
+  vueltas; las de salida están cortadas 38 ms. La región que suena es **1000→2962**, no 1170→3048.
+- **Corrige el diagnóstico de s107.** Aquel 1170 se leyó de `media_time()`, que deriva de `next_pts`
+  — el frame decodificado por adelantado, no el que suena. El spec de la cuarta ronda ya marcó esa
+  lectura como sospechosa y la dejó sin medir. La derivación mide lo entregado.
+- **Es determinista**: los mismos 85/62/62/62 en las dos tomas. No es jitter del tick del motor, que
+  habría variado entre tomas.
+- Los 1963 ms reproducen el 1,963 s de s107, con el mecanismo ahora visible.
+
+Límites de esta tanda, declarados:
+
+- Un material, una tasa, una máquina, una versión de OBS.
+- Determinista **para este archivo**. El spec advierte que el sesgo de la vía A depende del archivo y
+  del códec; con un solo material no se puede saber si sería compensable en general.
+- El producto corrió con bucle finito de 5 y el PoC con bucle infinito. La última salida íntegra del
+  producto es artefacto de esa diferencia, no un resultado.
+- Las browser sources de jamming del usuario estaban cargadas en las cuatro tomas por igual, y entran
+  en los recuentos de búfer y reinicios.
+
+#### Defectos encontrados construyendo el instrumento
+
+Cinco del banco, todos por tests y ninguno visible leyendo:
+
+- El correlador de `compare_derived` **recortaba en silencio**: reportó 460 para un desplazamiento
+  real de 8160 muestras. Y ensanchar la ventana no lo arregla, lo empeora: dio −14340, que son 225
+  periodos exactos del tono de cuerpo. Su alcance queda fijado por un test.
+- El detector de banda disparaba al **empezar a solapar** la marca, situando el borde hasta una
+  ventana antes. Mide el cruce del 50%, cuyo sesgo es constante.
+- La banda de cabecera (600 Hz) disparaba **dentro de la marca de cola**: un tono puro de 400 Hz fuga
+  más al bin de 600 que al de 480. La medida se toma contra los tres tonos.
+- Una **costura se leía como marca**, 7 detecciones para 4 vueltas: una discontinuidad tiene energía
+  en todas las bandas.
+- Sin **calibrar contra una marca intacta**, el sesgo del propio analizador se leería como el
+  hallazgo. La calibración es la primera comprobación de la suite.
+
+Dos del arnés, encontrados corriéndolo:
+
+- La derivación fue a parar a un **flujo alternativo de NTFS**: el bus se llama `Spectra Bus: Main` y
+  los dos puntos en una ruta de Windows abren un stream. Quedó un archivo de cero bytes, que se lee
+  igual que un grifo que nunca escribió.
+- El arnés conectaba con la línea `spectra: bridge on`, que se escribe **antes** de que cargue el
+  panel CEF. Esperar al target de CDP arregla la carrera y además deja que OBS termine de arrancar,
+  que es lo que le permite atender el cierre.
+
+Uno de método, que habría invalidado la comparación entera:
+
+- `-Instances 1` **no da "una instancia del camino C1"**: `SPECTRA_POC_INSTANCES` selecciona la ronda
+  5, cuyas instancias se indexan desde **uno**, y solo el índice cero escribe derivación. La ausencia
+  de esa variable es lo que selecciona la ronda 4, que es C1. La primera toma corrió el camino
+  equivocado sin derivar. `run_take.ps1` tiene ahora `-Round4`.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
