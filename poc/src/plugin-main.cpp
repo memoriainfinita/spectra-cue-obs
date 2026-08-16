@@ -692,6 +692,12 @@ static QByteArray poc_bus_scenevol(void)
 	return "{\"ok\":true,\"scenevol\":\"volumen de escena alternando 100/10 cada 1s\"}";
 }
 
+/* Defined below, next to the round 4/5 sources they act on. Declared here
+   because the HTTP server is written before them. */
+static QByteArray poc_go(void);
+static QByteArray poc_transport_simple(const char *what);
+static QByteArray poc_seek(const QByteArray &req);
+
 static void poc_start_http_server(void)
 {
 	http_server = new QTcpServer();
@@ -701,7 +707,17 @@ static void poc_start_http_server(void)
 			QObject::connect(sock, &QTcpSocket::readyRead, [sock]() {
 				QByteArray req = sock->readAll();
 				QByteArray body = "{\"ok\":false}";
-				if (req.startsWith("GET /play")) {
+				if (req.startsWith("GET /go")) {
+					body = poc_go();
+				} else if (req.startsWith("GET /pause")) {
+					body = poc_transport_simple("pause");
+				} else if (req.startsWith("GET /resume")) {
+					body = poc_transport_simple("resume");
+				} else if (req.startsWith("GET /stop")) {
+					body = poc_transport_simple("stop");
+				} else if (req.startsWith("GET /seek")) {
+					body = poc_seek(req);
+				} else if (req.startsWith("GET /play")) {
 					poc_play_sound();
 					body = "{\"ok\":true}";
 				} else if (req.startsWith("GET /image")) {
@@ -939,6 +955,58 @@ static void poc_round4_start(void)
 	   inside create() meant pushing audio into a source libobs had not
 	   finished building. */
 	poc_audio_start(round4_member);
+}
+
+/* Round 5, question 2: the transport. The source under test is whichever one
+   the run created -- the round 4 member, or the first round 5 instance -- so a
+   GO means the same thing in either configuration. */
+static obs_source_t *poc_transport_target(void)
+{
+	if (round4_member)
+		return round4_member;
+	if (!round5_instances.empty())
+		return round5_instances.front();
+	return nullptr;
+}
+
+static QByteArray poc_go(void)
+{
+	obs_source_t *target = poc_transport_target();
+	if (!target)
+		return "{\"ok\":false,\"go\":\"no hay fuente del PoC en esta corrida\"}";
+	/* The stamp is taken inside poc_audio_go, before the reader is touched.
+	   Reporting it is the whole point: the probe subtracts it from the QPC of
+	   the first sample over the threshold, and both come from the same clock. */
+	const unsigned long long go_ns = poc_audio_go(target);
+	obs_log(LOG_INFO, "[poc] GO at %llu", go_ns);
+	return "{\"ok\":true,\"go_ns\":" + QByteArray::number((qulonglong)go_ns) + "}";
+}
+
+static QByteArray poc_transport_simple(const char *what)
+{
+	obs_source_t *target = poc_transport_target();
+	if (!target)
+		return "{\"ok\":false}";
+	if (!strcmp(what, "pause"))
+		poc_audio_pause(target);
+	else if (!strcmp(what, "resume"))
+		poc_audio_resume(target);
+	else
+		poc_audio_stop(target);
+	obs_log(LOG_INFO, "[poc] transport: %s", what);
+	return QByteArray("{\"ok\":true,\"transport\":\"") + what + "\"}";
+}
+
+static QByteArray poc_seek(const QByteArray &req)
+{
+	obs_source_t *target = poc_transport_target();
+	if (!target)
+		return "{\"ok\":false}";
+	const int q = req.indexOf("ms=");
+	const int ms = q >= 0 ? req.mid(q + 3).split(' ')[0].split('&')[0].toInt() : 0;
+	poc_audio_seek(target, ms);
+	obs_log(LOG_INFO, "[poc] seek to %d ms", ms);
+	return "{\"ok\":true,\"seek_ms\":" + QByteArray::number(ms) + "}";
 }
 
 static void poc_round4_stop(void)

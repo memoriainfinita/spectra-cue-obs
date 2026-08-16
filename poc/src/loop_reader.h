@@ -33,6 +33,10 @@ public:
     std::size_t loops_done() const { return loops_done_; }
     std::size_t cursor() const { return cursor_; }
 
+    // Jump to a file sample. The cheap questions of round 5 ask where a seek
+    // lands, and the only way to answer that is to say where it was sent.
+    void seek(std::size_t frame) { cursor_ = frame; }
+
 private:
     const float* data_;
     std::size_t frames_;

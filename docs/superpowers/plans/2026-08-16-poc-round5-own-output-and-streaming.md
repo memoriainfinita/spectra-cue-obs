@@ -42,10 +42,12 @@ CMake + VS 2022.
 - **Ninguna toma vale contra un dll que no sea el de la compilación en curso.** Antes de cada tanda
   de medición: comparar sha256 del construido con el desplegado, y la fecha del desplegado con la
   del `.cpp` más reciente. Una sesión entera se midió con un plugin que ni siquiera cargaba (s109)
-- **Antes de cada commit, las cuatro suites**: `poc-tests.exe`, `poc-decode-tests.exe` (con
-  `POC_MATERIAL_DIR` y los deps en el PATH), `poc-wasapi-tests.exe` (añadida en la Task 3: un
-  ejecutable por dominio, como los otros dos, porque cada archivo de test aquí tiene su propio
-  `main`) y los `test_*.py` de `poc/tools`
+- **Antes de cada commit, todas las suites, con `poc/tools/run_tests.ps1`** (s113). Compila, genera
+  el material si falta, corre los ejecutables de C++ y `pytest`, y sale distinto de cero si alguno
+  falla. Un ejecutable por dominio, porque cada archivo de test aquí tiene su propio `main`:
+  `poc-tests`, `poc-decode-tests`, `poc-wasapi-tests`, `poc-loopback-tests`, `poc-producer-tests`,
+  `poc-transport-tests`, más los `test_*.py` de `poc/tools`. **Al añadir una suite hay que añadirla
+  al runner**: la de `producer` ya se quedó fuera una vez y el verde salió parcial
 - **Nada se sobreescribe sin archivar.** El material del banco es la evidencia de lo ya medido: antes
   de regenerarlo, copia con fecha al lado
 
@@ -709,11 +711,15 @@ servidor HTTP, y lo lee el hilo productor. El salto entre los dos hilos es laten
 dentro de la cifra.
 
 **La pausa no es parar el flujo, y eso hay que implementarlo aquí y no en la tarea que la mide.** Con
-el dispositivo mandando, el cliente sigue pidiendo tramas: pausar es entregar silencio. Y al
-reanudar hay que **reanclar**, porque la marca sale de tramas acumuladas a tasa nominal y una pausa
-de dos segundos dejaría la marca dos segundos por detrás del reloj — que es exactamente el error que
-comete OBS al reanclar `base_ts` en `reset_ts()`, y el que produjo el defecto del que salió toda esta
-vía.
+el dispositivo mandando, el cliente sigue pidiendo tramas: pausar es entregar silencio.
+
+**Corregido al implementar (s113): reanclar al reanudar contaría la pausa dos veces.** El plan pedía
+reanclar porque la marca sale de tramas acumuladas; pero las tramas de silencio de la pausa **también
+se entregan y también cuentan**, así que la marca sigue el reloj de pared por sí sola. Lo que hace
+falta son **dos contadores**: tramas entregadas, que mandan la marca y avanzan siempre, y el cursor
+del lector, que solo avanza mientras suena. El error de OBS es precisamente confundirlos y reanclar
+`base_ts` en `reset_ts()`. Los tests afirman ahora la propiedad —tras una pausa de dos segundos la
+marca está en el reloj de pared, y el cursor no se ha movido— y no el mecanismo.
 
 ```cpp
 static void resume_re_anchors_instead_of_carrying_the_pause_forward() {

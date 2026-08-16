@@ -77,6 +77,14 @@ add_executable(poc-loopback-tests tests/test_loopback_probe.cpp)
 target_include_directories(poc-loopback-tests PRIVATE src tests)
 set_target_properties(poc-loopback-tests PROPERTIES CXX_STANDARD 17)
 
+add_executable(poc-producer-tests tests/test_producer.cpp)
+target_include_directories(poc-producer-tests PRIVATE src tests)
+set_target_properties(poc-producer-tests PROPERTIES CXX_STANDARD 17)
+
+add_executable(poc-transport-tests tests/test_transport.cpp)
+target_include_directories(poc-transport-tests PRIVATE src tests)
+set_target_properties(poc-transport-tests PROPERTIES CXX_STANDARD 17)
+
 # The device path outside OBS, so what an endpoint accepts can be answered
 # without a scene collection, a monitoring chain or a plugin load.
 add_executable(

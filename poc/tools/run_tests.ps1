@@ -46,7 +46,9 @@ $suites = @(
     @{ Name = "loop_reader";     Exe = "poc-tests.exe" },
     @{ Name = "decode_to_ram";   Exe = "poc-decode-tests.exe" },
     @{ Name = "wasapi_format";   Exe = "poc-wasapi-tests.exe" },
-    @{ Name = "loopback_probe";  Exe = "poc-loopback-tests.exe" }
+    @{ Name = "loopback_probe";  Exe = "poc-loopback-tests.exe" },
+    @{ Name = "producer";        Exe = "poc-producer-tests.exe" },
+    @{ Name = "transport";       Exe = "poc-transport-tests.exe" }
 )
 
 foreach ($s in $suites) {
