@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0
+#include "push_mixer.h"
+
+#include <vector>
+
+#include "check.h"
+
+// A member whose ring is full contributes its whole block: the mix is the sum.
+static void test_full_ring_sums_exactly() {
+    PushMixer m(48000);
+    m.add_member(0);
+    m.add_member(1);
+    std::vector<float> clock(8, 0.25f), other(8, 0.5f), out(8, 0.0f);
+    m.push(1, other.data(), other.size());
+    m.mix(0, clock.data(), clock.size(), out.data());
+    for (float v : out) CHECK(v > 0.749f && v < 0.751f);
+}
+
+// A short ring is the first behaviour of the spec's E2 section: fewer samples
+// are added now and the rest land in the NEXT block, so the member is displaced
+// backwards for good. The second block must therefore start with the samples the
+// first one could not take.
+static void test_short_ring_displaces_the_member_permanently() {
+    PushMixer m(48000);
+    m.add_member(0);
+    m.add_member(1);
+    std::vector<float> clock(4, 0.0f), out(4, 0.0f);
+    const float first[2] = {1.0f, 1.0f};
+    m.push(1, first, 2);
+    m.mix(0, clock.data(), 4, out.data());
+    CHECK(out[0] > 0.99f);
+    CHECK(out[1] > 0.99f);
+    CHECK_EQ(static_cast<int>(out[2]), 0);
+    CHECK_EQ(static_cast<int>(out[3]), 0);
+    const float second[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    m.push(1, second, 4);
+    m.mix(0, clock.data(), 4, out.data());
+    CHECK(out[0] > 0.99f);   // the delayed samples, not silence
+}
+
+// The second behaviour: the ring is capped at one second and the OLDEST samples
+// are dropped, which is a jump forward in that member's content.
+static void test_ring_cap_drops_the_oldest() {
+    PushMixer m(8);          // one-second cap = 8 samples
+    m.add_member(0);
+    m.add_member(1);
+    const float ramp[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    m.push(1, ramp, 12);
+    CHECK_EQ(static_cast<long long>(m.ring_size(1)), 8LL);
+    std::vector<float> clock(4, 0.0f), out(4, 0.0f);
+    m.mix(0, clock.data(), 4, out.data());
+    CHECK_EQ(static_cast<int>(out[0]), 5);   // 1..4 were dropped
+}
+
+// One "ok <name>" line per test: run_tests.ps1 counts those lines and reports
+// them as the suite's check count (tools/run_tests.ps1:69). A suite that only
+// prints a summary reports zero checks, which reads exactly like a suite that
+// checks nothing -- the state s108 was actually in.
+int main() {
+    test_full_ring_sums_exactly();
+    std::printf("ok full_ring_sums_exactly\n");
+    test_short_ring_displaces_the_member_permanently();
+    std::printf("ok short_ring_displaces_the_member_permanently\n");
+    test_ring_cap_drops_the_oldest();
+    std::printf("ok ring_cap_drops_the_oldest\n");
+    std::printf("all push_mixer tests passed\n");
+    return 0;
+}

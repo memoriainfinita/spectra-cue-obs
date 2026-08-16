@@ -85,6 +85,13 @@ add_executable(poc-transport-tests tests/test_transport.cpp)
 target_include_directories(poc-transport-tests PRIVATE src tests)
 set_target_properties(poc-transport-tests PROPERTIES CXX_STANDARD 17)
 
+# The two bus mixers of round 6, testable without libobs. F1 is a copy of the
+# product's mixer, so what these pin down is the two behaviours the measurement
+# is about: a short ring displaces a member, a full one drops its oldest samples.
+add_executable(poc-push-mixer-tests tests/test_push_mixer.cpp)
+target_include_directories(poc-push-mixer-tests PRIVATE src tests)
+set_target_properties(poc-push-mixer-tests PROPERTIES CXX_STANDARD 17)
+
 # The device path outside OBS, so what an endpoint accepts can be answered
 # without a scene collection, a monitoring chain or a plugin load.
 add_executable(

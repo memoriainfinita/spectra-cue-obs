@@ -53,7 +53,8 @@ $suites = @(
     @{ Name = "wasapi_format";   Exe = "poc-wasapi-tests.exe" },
     @{ Name = "loopback_probe";  Exe = "poc-loopback-tests.exe" },
     @{ Name = "producer";        Exe = "poc-producer-tests.exe" },
-    @{ Name = "transport";       Exe = "poc-transport-tests.exe" }
+    @{ Name = "transport";       Exe = "poc-transport-tests.exe" },
+    @{ Name = "push_mixer";      Exe = "poc-push-mixer-tests.exe" }
 )
 
 foreach ($s in $suites) {
