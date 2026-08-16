@@ -15,6 +15,7 @@
 #include <thread>
 #include <vector>
 
+#include <spectra_host/derivation_tap.h>
 #include <spectra_host/obs_backend.h>
 
 namespace spectra::host {
@@ -107,6 +108,10 @@ private:
         std::function<void(float, bool)> on_level;
         std::vector<std::unique_ptr<Member>> members;
         std::atomic<float> balance{0.0f};   // read by the audio thread mix
+        // Bench instrumentation, gated by SPECTRA_DERIVE. Unset, no file is
+        // opened and the mix path is unchanged. Written only by the clock
+        // member's callback, of which there is one per bus.
+        std::unique_ptr<DerivationTap> tap;
     };
     struct CaptureCtx { RealObsBackend* self; BusState* bus; Member* member; std::atomic<float> gain{1.0f}; };
 

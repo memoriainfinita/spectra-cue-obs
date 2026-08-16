@@ -376,6 +376,11 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
     signal_handler_t* sh = obs_source_get_signal_handler(source);
     signal_handler_connect(sh, "volume", on_bus_volume, bus.get());
     signal_handler_connect(sh, "mute", on_bus_mute, bus.get());
+    if (const char* base = std::getenv("SPECTRA_DERIVE"); base && *base) {
+        auto t = std::make_unique<DerivationTap>(
+            std::string(base) + "-" + name + ".wav", static_cast<int>(mix_rate_));
+        if (*t) bus->tap = std::move(t);
+    }
     SourceHandle h{source};
     {
         std::lock_guard<std::mutex> lk(bus_mx_);
@@ -628,6 +633,10 @@ void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
     out.samples_per_sec = ctx->self->mix_rate_;
     out.speakers = static_cast<enum speaker_layout>(chans);
     out.timestamp = audio->timestamp;
+    // Tapped here, on the same side of obs_source_output_audio as the PoC tap,
+    // so the two paths are comparable sample for sample. Channel 0: the bench
+    // analyzers read a flat mono array.
+    if (ctx->bus->tap) ctx->bus->tap->write(mix[0].data(), frames);
     obs_source_output_audio(ctx->bus->source, &out);
 }
 
