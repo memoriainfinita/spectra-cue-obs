@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-16 (sesión 110)
+last_updated: 2026-08-16 (sesión 112)
 ---
 
 # plugin spectra v0 — State
@@ -151,6 +151,47 @@ Dropdown, cerrados; texto literal en `.archive/state-todo-archive-2026-08-16-s11
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-16 — Sesión 112: supervisión contra el slop, triaje del TODO y saneo de memorias
+
+Petición: revisar si las dos sesiones de plan para el audio habían caído en una trampa conceptual;
+después, triar todos los TODOs y revisar las memorias. Cero código de producto tocado. Commits:
+`c4d3029` (recorte de la ronda 5), `bab2155` (triaje), `cf46e55` (archivado de History).
+
+- **Veredicto sobre spec y plan de la ronda 5: no son slop** — origen por afirmación, huecos con
+  número de línea, regla de decisión de B2 escrita antes de mirar. **La trampa era de secuencia, no
+  de vía**: "cómo se lleva C1 al producto" (cierre de la ronda 4) llevaba dos rondas aplazándose
+  mientras el PoC crecía hacia preguntas de una decisión aparcada, y el producto sigue enviando el
+  camino roto del bucle.
+- **Ronda 5 recortada a las tareas 1-8** (pregunta 2, B1-B4). La pregunta 3 (streaming, tareas
+  9-13) es derisking de C1, ortogonal a la decisión estratégica —leer de disco es igual de difícil
+  dentro o fuera de OBS— y pasa al plan de C1-al-producto. Orden decidido: medir B → brainstorming
+  de salir de OBS, con el **búfer monótono como argumento principal** (independiente de la máquina)
+  y B2 como dato de este i5-6500 —el residuo de clicks es inanición de CPU y no puede cargar solo
+  la decisión— → plan de C1 al producto con streaming y baratas dentro.
+- **TODO triado: de 15 entradas planas a 6 frentes activos y 6 aparcados.** Cerrados tres que no
+  eran acciones: clicks de monitoring (investigación concluida; su resto accionable es B2), búfer
+  monótono (la regla ya vive en el plan de la ronda 5 y en `run_take.ps1`; el argumento, en el
+  orden de arriba) y la búsqueda por escritura del `Dropdown` (limitación aceptada en s81, cerrada
+  por decisión). El TODO gigante del bucle —90 líneas que violaban la regla de s100— queda en 6
+  líneas; su texto íntegro, con los otros tres, en
+  `.archive/state-todo-archive-2026-08-16-s112.md`, extraído por script y verificado. El anillo del
+  bus queda aparcado "tras C1" con el puntero corregido (`detach_from_bus` está en
+  `real_obs_backend.cpp:455`, no 473-481).
+- **Verificado vigente antes de triar**: `caps_.dispatch` sigue inline en el hilo de Qt mientras
+  los comandos usan `engine_.post`; `detach_from_bus` sigue sin drenar; `SPECTRA_LOOP_DEBUG` sigue
+  en `media_playback.h`.
+- **Memorias revisadas (19): cuatro correcciones.** La grave: el índice `MEMORY.md` decía "puerto
+  efímero" para el bridge cuando está fijo en 4470 desde s69. Además: cita podrida en
+  `spectra-i-close-obs` (`poc-resultados.md:63` ya habla de FFmpeg; repuntada a `run_take.ps1`),
+  consejo desfasado de lanzar con `&`, y el hook de `gap-hunt` sin la tercera pasada de s111.
+  Verificado en verde: las dos listas de loopback de la receta coinciden literalmente con
+  `bridge_routes.cpp:121-139`, y `obs-kill-guard.js` existe.
+- **History 98-107 archivadas por concatenación** (575 líneas a `.archive/state-history-2026-08.md`,
+  tres pruebas de reconstrucción en verde): 14 sesiones de History para 4 días desbordaban la
+  política de archivado. Lección para adelante, de dos punteros podridos en un día: los números
+  viven en `poc-resultados.md`/specs y History apunta; y símbolo antes que número de línea.
+- **Sin hacer**: las tareas 1-8 del plan. La próxima sesión empieza por la tarea 1.
 
 ### 2026-08-16 — Sesión 111: ocho relojes conviven, y treinta huecos antes de escribir código
 
