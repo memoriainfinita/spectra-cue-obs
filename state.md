@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-16 (sesión 109)
+last_updated: 2026-08-16 (sesión 110)
 ---
 
 # plugin spectra v0 — State
@@ -118,6 +118,40 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   **Reproducir el caso**: `tools/debug/probe_loop_seam_audible.py 5` con OBS relanzado con la
   variable de entorno puesta; el log y los transitorios se cruzan alineando el disparo (en s107 cayó
   en 3,925 s de la grabación)
+  **Prior art recogido en s110**: `docs/prior-art-audio-obs.md`. Lo que decide: nadie en OBS
+  decodifica su propio audio de archivo (los dos plugins equivalentes envuelven `ffmpeg_source`), el
+  reloj del PoC es práctica establecida, el defecto del bucle está abierto y sin atender aguas
+  arriba, y la deriva de reloj es requisito de C2 y no de C1.
+- [ ] **Quinta ronda del PoC: lo que hoy son supuestos de C1** (decidido en s110). El banco del PoC
+  responde estas preguntas mucho más barato que el producto. Orden recomendado, por lo que descarta
+  cada una:
+  1. **N fuentes a la vez**, cada una con su hilo de reloj, en esta máquina de 4 hilos. Si sale mal
+     mata "un hilo por cue" y obliga a un solo hilo mezclador. Es la decisión de arquitectura más
+     cara de revertir después, y el PoC solo midió **una** fuente. Coste bajo: instanciar la fuente
+     4 y 8 veces y releer la traza
+  2. **Salida propia al dispositivo** (WASAPI compartido y exclusivo) contra la misma señal por el
+     monitoring de OBS, más **latencia de GO a sonido** por las dos cadenas. Mide si el residuo de
+     1-2 clicks por 30 s desaparece, o sea si independizarse del audio de OBS compra lo que creemos.
+     La latencia de disparo **no se ha medido nunca**. Las dos alimentan la pregunta de abajo
+  3. **Streaming desde disco** en vez de archivo entero en RAM. Es el hueco declarado del PoC (A4 es
+     un suelo). 20 cues de 5 min en float estéreo son ~1,1 GB si se cargan todas. Coste medio, y es
+     código que C1 va a necesitar igualmente
+  Más baratas, para la tanda que toque: corrida de **2-3 horas** en vez de 10 minutos (duración real
+  de un show, y con el búfer global monótono un solo pico deja la latencia puesta); **retrigger y
+  salto mientras suena** (todo el defecto nació de un reinicio); **pausa y resume del motor propio**
+  (con ancla más número de bloque, una pausa deja hueco y hay que reanclar — el mismo error que
+  comete OBS); **matriz de formatos** (flac, 44.1 → 48 cruzando la costura, wav de 24 bits: los
+  ejemplos del repo son 44100 y OBS mezcla a 48000, así que el caso real remuestrea en cada vuelta).
+  **Aviso**: `poc/` está en `.gitignore`. Si va a ser el banco de tres rondas más, deja de ser un
+  experimento de usar y tirar y hay que decidir si se preserva
+- [ ] **Salir de OBS sin escribir un motor propio de audio y vídeo** (planteado por el usuario en
+  s110 a la vista del prior art, **sin decidir nada**). La tensión, con sus palabras: hay que ser
+  independientes, pero no queríamos tener que hacer motor propio. Lo que la aporta el prior art:
+  ningún actor establecido hace pasar el audio del espectáculo por el compositor —la propia
+  documentación de QLab enruta a OBS por dispositivo virtual—, y dentro de OBS hay ya plugins que
+  montan mezclador propio y salida a dispositivo por ASIO/WASAPI. La ronda 2 del PoC (arriba) es lo
+  que convierte esta conversación en números en vez de opinión. Retomar **con brainstorming**, no
+  con implementación
 - [ ] **El búfer de audio global de OBS es monótono, y eso invalida el log como criterio** (s108,
   leído en 31.1.1 y reverificado en 32.1.1). `total_buffering_ticks` **no se asigna a 0 en ningún
   punto de `libobs/`**: solo `buffering_wait_ticks` decrece (`obs-audio.c:623`). Dos consecuencias:
@@ -205,6 +239,42 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-16 — Sesión 110: qué han hecho otros, y nadie ha hecho esto
+
+Sesión de lectura y búsqueda. **Cero código tocado, cero mediciones nuevas.** Sale
+`docs/prior-art-audio-obs.md`, con los orígenes de cada afirmación.
+
+- **Nadie en el ecosistema de OBS decodifica su propio audio de archivo para reproducir cues.** De 89
+  plugins de terceros que llaman `obs_source_output_audio` (848 resultados en total, el resto forks
+  de libobs), los dos que hacen lo mismo que Spectra **envuelven `ffmpeg_source`**: `obs-soundboard`
+  —de un contribuidor del core— lo pone en el **canal 63** con `obs_source_media_restart`, que es
+  literalmente la primera ronda de nuestro PoC en el canal 62; y `media-playlist-source` lo crea
+  privado y reemite su audio, **desde el tick de gráficos**.
+- **El reloj del PoC no es invención nuestra**: `obs-gstreamer` estampa `bloque × frames/rate` desde
+  un ancla cuando no usa los PTS del pipeline. Ancla más número de bloque, la pieza 3 del spec.
+- **La deriva de reloj tiene dos implementaciones independientes en el ecosistema** (`atkAudio` y el
+  filtro de norihiro, este último existe solo para eso). No hace falta en C1 —nuestro reloj y el de
+  OBS salen los dos del reloj del SO, y A1 lo midió— y es requisito en C2 por el cristal del
+  dispositivo. Es un coste de C2 que el PoC no tocó.
+- **Esperar arreglo aguas arriba no es plan.** El issue del mp3 en bucle con medio segundo muerto
+  está abierto **sin respuesta de mantenedores**; el `.aac` directamente no puede hacer bucle. Y en
+  el PR que hizo la mezcla robusta frente a fuentes retrasadas (2021), **jp9000 lamenta el diseño de
+  búfer dinámico y dice que una latencia fija habría sido preferible**: el búfer monótono de s108 es
+  deuda reconocida por su autor.
+- **A5 queda explicado, no solo medido**: el mp3 no tiene forma estándar de declarar retardo de
+  codificador y relleno, el AAC necesita `iTunSMPB` o `edts`, y FFmpeg lo transporta como
+  `AV_PKT_DATA_SKIP_SAMPLES`. Retardos típicos de 1024 a 2112 muestras. Desplazamiento 0 en las 20
+  vueltas significa que FFmpeg ya aplica el recorte y lo aplica igual siempre. C1 tiene que declarar
+  la política.
+- **La vía B tiene nombre fuera de aquí**: dos decodificadores alternándose en la costura es técnica
+  documentada en literatura de patentes.
+- **"OBS Cue Stack" no existe.** Salió en un listicle SEO y no está ni en el directorio de plugins de
+  OBS ni en GitHub. Lo anoto porque parecía competencia directa. Lo que sí hay es una petición
+  abierta en `ideas.obsproject.com` (octubre 2025) pidiendo una lista de cues tipo QLab, sin nada que
+  la sirva.
+- **Sin hacer, y es lo que abre la próxima sesión**: las tres rondas nuevas del PoC y la pregunta de
+  salir de OBS, las dos en TODO.
 
 ### 2026-08-16 — Sesión 109: el audio del PoC nunca salió de la fuente, y OBS se actualizó por debajo
 
