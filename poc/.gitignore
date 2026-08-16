@@ -1,0 +1,37 @@
+# Exclude everything
+/*
+
+# Except for default project files
+!/.github
+!/build-aux
+!/cmake
+!/data
+!/src
+!/tests
+!/tools
+!.clang-format
+!.gersemirc
+!.gitignore
+!buildspec.json
+!CMakeLists.txt
+!CMakePresets.json
+!LICENSE
+!README.md
+
+# Exclude lock files
+*.lock.json
+
+# Exclude macOS legacy resource forks
+.DS_Store
+
+# Exclude CMake build number cache
+/cmake/.CMakeBuildNumber
+
+build_x64/
+.deps/
+
+# Bench output, reproducible from tools/make_material.py — the generator is tracked, not its output
+/tools/*.wav
+/tools/*.mp3
+/tools/last_mix_take.txt
+__pycache__/

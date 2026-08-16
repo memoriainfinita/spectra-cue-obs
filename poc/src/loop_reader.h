@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include <cstddef>
+
+// Region loop by sample index.
+//
+// A block is always filled completely: when the cursor reaches loop_end it
+// continues from loop_start inside the same block, so the seam never falls
+// between two blocks. There is no gap to cover and no seek to wait for, which
+// is the whole reason this bench exists -- the current path asks the media
+// source to seek in milliseconds and cannot observe where it landed.
+class LoopReader {
+public:
+    LoopReader(const float* data, std::size_t frames, std::size_t loop_start, std::size_t loop_end)
+        : data_(data), frames_(frames), start_(loop_start), end_(loop_end) {}
+
+    // Writes exactly n samples. Returns how many seams were crossed.
+    std::size_t fill(float* out, std::size_t n) {
+        const bool looping = end_ > start_;
+        std::size_t seams = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (looping && cursor_ >= end_) {
+                cursor_ = start_;
+                ++loops_done_;
+                ++seams;
+            }
+            out[i] = cursor_ < frames_ ? data_[cursor_] : 0.0f;
+            ++cursor_;
+        }
+        return seams;
+    }
+
+    std::size_t loops_done() const { return loops_done_; }
+    std::size_t cursor() const { return cursor_; }
+
+private:
+    const float* data_;
+    std::size_t frames_;
+    std::size_t start_;
+    std::size_t end_;
+    std::size_t cursor_{0};
+    std::size_t loops_done_{0};
+};
