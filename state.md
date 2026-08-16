@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-16 (sesión 114)
+last_updated: 2026-08-17 (sesión 115)
 ---
 
 # plugin spectra v0 — State
@@ -34,13 +34,23 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
+- [ ] **Tomar la tanda de la frontera del bus** (tarea 10 del plan, la única sin hacer). Spec
+  `docs/superpowers/specs/2026-08-16-bus-frontier-own-clock-design.md`, plan
+  `docs/superpowers/plans/2026-08-16-bus-frontier-own-clock.md`. El banco está construido y en verde;
+  faltan las **17 tomas** con OBS y el registro en `docs/poc-resultados.md`. Mientras se mide, ni
+  compilar ni correr tests
 - [ ] **Llevar C1 al producto**, con la pregunta 3 (streaming desde disco, tareas 9-13 del plan de la
   ronda 5) y las preguntas baratas dentro. Spec y tareas **valen tal cual**, solo cambian de momento
   (decisión s112). Es lo que arregla el bucle roto del producto.
   **Requisito añadido en s114**: C1 entrega a través de una **interfaz de sumidero de audio**, con
   `obs_source_output_audio` como primera implementación y `WasapiOutput` (escrita y medida en s113)
   como segunda. Motivo: mantiene barata la salida de OBS el día que se reabra, en vez de dejarla
-  como decisión estratégica pendiente
+  como decisión estratégica pendiente.
+  **Bloqueado hasta la tanda de la frontera** (decisión del usuario en s115): el requisito del
+  sumidero admite dos lecturas incompatibles y una no tiene ninguna medida detrás.
+  **Requisito nuevo, de la tercera pasada del spec**: el decodificador tiene que producir N canales.
+  La tanda corre en mono y deja sin probar el camino por canal del mezclador y el panorama por
+  miembro
 - [ ] **Sacar de `poc/` lo que queda de la suite** (petición del usuario en s113: que sirva como
   herramienta de desarrollo de la app, no del banco). **Los cinco analizadores de Python ya salieron
   en s114** a `tools/audio_bench/`, con sus tests, porque el arnés del producto los consume. Queda
@@ -158,6 +168,56 @@ los números de s107 eran comparables con los del PoC. No lo eran, y el diagnós
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-17 — Sesión 115: la frontera del bus, y un banco que la mide
+
+Petición: abrir el brainstorming de C1 al producto. Salió que el requisito del sumidero de s114
+admite dos lecturas incompatibles, el usuario decidió medir antes de diseñar, y la sesión construyó
+el banco entero. Commits: `23653c2` (spec), `0ea8ac5` + `6d63bbd` (plan), `7beb5b5`, `f659002`,
+`383d978`, `15233e6`, `197633a`, `467582f`, `add6373`, `3dc411d`, `b6f08c6` (tareas 1-9).
+
+- **La pregunta que nadie había medido**: el mezclador de bus del producto con miembros gobernados
+  por nuestro reloj. El bus de la ronda 4 **no mezcla** (`round4_member_audio` reemite), y el spec de
+  la ronda 5 lo declaró fuera de alcance. Dos fronteras: **F1**, la cue como fuente de OBS; **F2**, la
+  cue entregando directa al bus.
+- **Recomendación F2, y la tanda mide las dos** para poder refutarla. F1 no es un empate: es la red,
+  ya en verde desde S2.
+- **El hueco que cambió el diseño de F2**, encontrado releyendo `on_member_audio` línea a línea: el
+  mezclador consume `min(frames, ring.size())` (`real_obs_backend.cpp:607`), así que un anillo corto
+  **desplaza al miembro para siempre** y uno largo salta al llegar al tope de ~1 s (`:592`). Hoy no se
+  ve porque todos los miembros cabalgan el reloj de audio de OBS. Un F2 con anillos lo heredaba
+  entero. F2 pasa a ser **por tirón**: el reloj del bus pide `frames` exactas a cada lector, sin hilo
+  por cue y sin anillo. Efecto lateral: **con tirón no hace falta un hilo por cue**, que era la
+  decisión que la pregunta 1 de la ronda 5 fue a proteger.
+- **E2 pasa a ser asimétrico** por lo anterior: binario en F2, magnitud en F1. Y el resultado esperado
+  de F1 deja de ser un suspenso para ser el argumento cuantificado a favor de F2.
+- **E1 tampoco medía lo mismo en las dos**: en F1 el bus emite con `audio->timestamp` de OBS
+  (`:635`), así que la tercera columna de la traza compara el reloj de OBS contra el del sistema, no
+  deriva nuestra. Partido, con instrumento declarado por lado.
+- **Quince huecos tapados en spec y plan antes de escribir código**, en dos batidas cada uno. Los que
+  habrían dado resultado falso: sumar cuantizaciones en vez de cuantizar la suma (clase del
+  32767/32768 de s108); dos miembros con la misma longitud de región, cuyas costuras coinciden, que
+  es el caso fácil que el spec excluye; E5 compartiendo toma con la derivación puesta, que es lo que
+  A4 prohíbe; y el censo contando **frames pedidos** en vez de muestras no nulas, que sube igual para
+  un miembro que lee silencio.
+- **Nueve tareas hechas y en verde**: material por miembro (4 tonos, sin marcas), `expected_mix`,
+  `PushMixer` (copia de `on_member_audio`), `PullMixer`, censo, ronda 6 en el plugin, `member_drift`,
+  `seam_transients` y el arnés. Ocho suites de C++ con 41 checks y 65 tests de pytest.
+- **`PushMixer::remove_member` devuelve lo que el anillo tenía**, que es la cifra que el TODO
+  aparcado del anillo lleva pidiendo desde s107 y que es ilegible un instante después.
+- **Tres defectos encontrados ejecutando el plan**, no leyéndolo: `PASS push_mixer 0 checks`, porque
+  el runner cuenta líneas `ok ` y mi plantilla solo imprimía un resumen —el estado exacto en que
+  estuvo el banco en s108—; `plugin-support.h` tiene que ir **después** de los headers de OBS o las
+  dos declaraciones de `blogva` discrepan en linkage; y el arnés esperaba `Loaded scenes:` para una
+  toma de ronda 6, línea que se escribe antes de que la ronda arranque.
+- **Dos errores míos en tests, corregidos midiendo**: la convención de fase de `member_drift` (a la
+  bandeja de un seno le falta un cuarto de vuelta, verificado contra desplazamientos conocidos de 0,
+  20, 40 y 60), y la primera costura de una región 1000-3000, que cae en la muestra **144000** y no en
+  la 48000 — la 48000 es la entrada a la región, donde la señal es contigua.
+- **Queda en la máquina**: OBS **cerrado**, no se lanzó en toda la sesión; el dll del PoC
+  recompilado en `poc/build_x64` pero **sin desplegar**; ocho wav nuevos de material en `poc/tools/`
+  (11,5 MB de miembros y 34 MB de controles); cero grabaciones, cero tomas.
+- **Sin hacer**: la tarea 10, que son las 17 tomas y el registro. Es lo que abre la próxima sesión.
 
 ### 2026-08-16 — Sesión 114: el proyecto se termina en OBS, y el defecto del bucle era el contrario
 
