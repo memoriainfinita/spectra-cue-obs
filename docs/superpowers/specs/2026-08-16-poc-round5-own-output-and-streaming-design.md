@@ -71,32 +71,81 @@ reloj es el de hoy. Sin eso, la comparación con lo ya medido se pierde.
 
 ### La deriva se mide con la traza que ya existe
 
-La marca de tiempo se sigue estampando como ancla más número de bloque, sin cambio. Con el
-dispositivo mandando, esa marca y el reloj del sistema se separan al ritmo del cristal del
-dispositivo — y la tercera columna de la traza es exactamente esa separación
-(`poc_audio_source.cpp`, `os_gettime_ns() - ts`). **No hay que construir instrumento nuevo para el
-coste de C2**: `analyze_trace.py` ya lo lee, y su veredicto `growing` pasa de ser un fallo a ser la
-medida.
+La marca de tiempo se sigue estampando como ancla más número de bloque **a tasa nominal**, sin
+cambio. Con el dispositivo mandando, los bloques se producen al ritmo de su cristal mientras la
+marca avanza a 48000 exactos, así que la separación entre marca y reloj del sistema crece de forma
+lineal — y la tercera columna de la traza es exactamente esa separación (`poc_audio_source.cpp`,
+`os_gettime_ns() - ts`). El instrumento ya está puesto y su veredicto `growing` pasa de ser un fallo
+a ser la medida.
 
-### Por qué hace falta el `/go`
+**Pero la traza sola no distingue deriva de retraso**, y las dos crecen. La deriva es una recta con
+pendiente constante; el retraso son picos y una mediana que sube por contención. Separarlas pide la
+**pendiente por mínimos cuadrados sobre la corrida entera, en ms/min**, más la mediana por ventanas
+que ya hay para ver si además hay retraso encima. `analyze_trace.py` **no calcula pendiente hoy**:
+solo compara la mediana de la primera ventana con la de la última y decide un booleano contra un
+umbral de un bloque. Sin ese añadido B1 no puede dar una cifra, y es trabajo del plan.
+
+**Modo de fallo esperado, para que no se lea como defecto del banco**: al separarse la marca del
+reloj del sistema, OBS acabará bufereando y puede reiniciar el audio de la fuente. Esas líneas del
+log son **parte del resultado de B1**, no un fallo de la toma. La toma solo es inválida si aparecen
+**antes** de arrancar la reproducción.
+
+### Por qué hace falta el `/go`, y qué sella exactamente
 
 Hoy la fuente arranca sola al cargar la colección de escenas y ya está sonando cuando alguien mira.
 Sin un disparo sellado no hay latencia que medir.
+
+**Dónde empieza el cronómetro**: en la primera línea del manejador de `/go`, dentro del proceso. Lo
+que queda fuera es el salto del panel al plugin, que la primera ronda ya midió aparte (round-trip de
+6,4 ms por el mismo servidor). B3 mide del plugin al dispositivo, y así se declara.
+
+**Y la latencia no se puede publicar sin la profundidad del búfer.** Con el dispositivo mandando, el
+cliente ya está entregando silencio antes del GO, así que lo que se ha encolado por delante tiene
+que sonar antes que la primera muestra de la cue: la latencia **es** esa profundidad más el camino.
+Una cifra de latencia sin decir con cuánto se buferea no significa nada, y la profundidad es un
+mando que elegimos. Cada medida de B3 se publica con su profundidad al lado, y se toma al menos en
+dos profundidades para ver la recta.
 
 ### Criterios
 
 | # | Pregunta | Criterio |
 |---|---|---|
-| B1 | ¿Cuánto deriva el dispositivo contra el reloj de mezcla de OBS? | Corrida de 10 min con el dispositivo mandando: separación marca-reloj en ms/min, más recuento de `adding N milliseconds` y `Restarting source audio`. **Sin umbral de aprobado**: es la cifra que C2 necesita y hoy no existe |
+| B1 | ¿Cuánto deriva el dispositivo contra el reloj de mezcla de OBS? | Corrida de 10 min con el dispositivo mandando: **pendiente en ms/min por mínimos cuadrados** sobre la traza entera, más la mediana por ventanas y el recuento de `adding N milliseconds` y `Restarting source audio`. **Sin umbral de aprobado**: es la cifra que C2 necesita y hoy no existe |
 | B2 | ¿Desaparece el residuo de clicks al sacar nosotros? | Transitorios por 30 s en nuestra salida compartida contra el monitoring de OBS, misma señal, mismo endpoint, tomas consecutivas. Se compara contra el residuo conocido de 1-2 por 30 s (s105) |
-| B3 | ¿Cuánto tarda un GO en sonar? | Mediana de 10 disparos por cadena |
+| B3 | ¿Cuánto tarda un GO en sonar? | Mediana de 10 disparos por cadena, **cada cifra con su profundidad de búfer al lado**, y en dos profundidades |
 | B4 | ¿Y en exclusivo? | Primero, si el loopback lo oye. Si sale mudo, la latencia se declara **como modelo** desde `GetStreamLatency` y el reloj del flujo, marcada como no observada, más confirmación de oído del usuario |
 
-El material y el detector son los de la cuarta ronda: `material-48000-plain.wav` (480 Hz, 100
-muestras por ciclo a 48 kHz, así que una región en milisegundos enteros es un número entero de
-ciclos y una costura correcta es continua por construcción) y el detector de segunda diferencia de
+### Material, y por qué B2 y B3 no pueden compartirlo
+
+B2 usa el material de la cuarta ronda: `material-48000-plain.wav` (480 Hz, 100 muestras por ciclo a
+48 kHz, así que una región en milisegundos enteros es un número entero de ciclos y una costura
+correcta es continua por construcción) y el detector de segunda diferencia de
 `probe_loop_seam_audible.py`. El material marcado no sirve para contar transitorios: su cambio de
 frecuencia en la costura rompe el detector aunque el empalme sea perfecto (medido en s109).
+
+**B3 necesita material propio.** Un tono continuo no tiene ataque que localizar: la primera muestra
+sobre umbral de una senoide que empieza en fase 0 depende del umbral y no del instante. B3 usa un
+material que empieza en **silencio y salta a amplitud plena**, y el umbral se fija por encima del
+suelo **medido en esa misma toma**, no por un número fijo — el suelo depende del endpoint (mediana
+135 por Synaptics y 19 por HDMI en la cuarta ronda).
+
+### Configuración de toma, y qué invalida una toma
+
+Cada toma tiene **una sola cadena de salida activa**. En la toma de nuestra salida, el monitoring de
+OBS va a `NONE`; en la toma del monitoring, nuestra salida no se abre. Con las dos abiertas la
+grabación contiene la suma y el recuento no distingue de dónde viene cada transitorio.
+
+El loopback captura **el dispositivo entero**, así que la máquina tiene que estar en silencio la
+toma completa (la trampa heredada de s104, ya escrita en `record_poc.py`). Una toma es inválida si:
+
+- sale muda, o su pico no despega del suelo — cero transitorios sobre silencio es un fallo, no un
+  aprobado;
+- hay líneas `adding N milliseconds` **antes** de arrancar la reproducción;
+- suena algo más en la máquina.
+
+**Grabar la mezcla de OBS no sustituye a observar el dispositivo.** La mezcla contiene lo que le
+entregamos a `obs_source_output_audio`, o sea nuestras muestras **antes** del dispositivo: no puede
+decir nada de lo que sale por él. Es por lo que el exclusivo se queda sin observación directa.
 
 ## Diseño de la pregunta 3
 
@@ -110,10 +159,28 @@ lectura de disco, anillo acotado y pre-carga antes del GO. El `LoopReader` de ho
 | D1 | ¿Sigue sin haber transitorios en las costuras? | A2 reproducido: transitorios por corrida contra los de la cuarta ronda (1 en 44,69 s, y en t=0) |
 | D2 | ¿Siguen entrando las muestras correctas? | A3a reproducido por derivación: desplazamiento 0 y cero muestras distintas frente a la concatenación esperada |
 | D3 | ¿Sigue sin derivar la vuelta? | A3b reproducido: intervalos de 2000,0 ms |
-| D4 | ¿Está acotada la memoria, y no cuesta más retraso? | Memoria del proceso acotada en una corrida larga, y retraso de traza no peor que el medido hoy |
+| D4 | ¿Está acotada la memoria, y no cuesta más retraso? | Tamaño del anillo **declarado en bytes** y comprobado, y el conjunto de trabajo del proceso sin crecer entre la primera y la última hora de la corrida larga. Retraso de traza no peor que el medido hoy |
+
+**Se mide sobre el productor de la cuarta ronda, no sobre el dirigido por el dispositivo.** Es la
+única forma de que la única variable sea RAM contra disco: montarlo encima de la pregunta 2 dejaría
+dos cambios sueltos a la vez y ninguna diferencia sería atribuible.
 
 **Caso forzado, y es el que decide**: una región de bucle cuyo final caiga a mitad del anillo. Es
 donde un lector incremental se rompe, y un banco que solo pruebe regiones alineadas no lo vería.
+
+**"Acotada" no se mide sobre el proceso a secas.** La memoria de OBS se mueve por su cuenta, así que
+el criterio es el tamaño del anillo declarado y verificado, más la ausencia de crecimiento sostenido
+del conjunto de trabajo en la corrida larga. Un pico del proceso no invalida nada por sí solo.
+
+**La derivación no puede estar puesta en la corrida larga**: escribe 97 KB/s, que en tres horas es
+~1 GB. D2 se mide en corridas cortas con derivación; la larga corre sin ella, con la traza y el log
+como único registro.
+
+**La matriz de formatos tiene un límite conocido en D2**: el grifo de la derivación cuantiza a int16
+(`v * 32768` en `poc_audio_source.cpp`), así que con material de 24 bits la comparación exacta
+muestra a muestra no es posible por esa vía. O se ensancha el grifo a float, o D2 se declara no
+aplicable para 24 bits. **Decidirlo es del plan**, y no se puede dejar sin decidir: si se deja, la
+fila de 24 bits saldrá "exacta" comparando dos cuantizaciones.
 
 ## Las baratas, repartidas en tomas que ya hay que hacer
 
@@ -123,6 +190,14 @@ donde un lector incremental se rompe, y un banco que solo pruebe regiones alinea
 | Retrigger y salto mientras suena | Con el endpoint `/go`, que es el mismo mecanismo |
 | Pausa y resume del motor propio | Ídem. Con ancla más número de bloque, una pausa deja hueco y hay que reanclar: el mismo error que comete OBS |
 | Matriz de formatos (flac, 44.1 cruzando la costura, wav de 24 bits) | Contra el lector de streaming, que es donde el remuestreo por vuelta duele |
+
+## Un solo binario, tres productores
+
+Nada se sustituye: el productor de la cuarta ronda (nuestro reloj), el dirigido por el dispositivo y
+el lector de streaming conviven en el mismo dll y se eligen por variable de entorno, como ya se
+eligen S1, S2, el control y el número de instancias. Dos razones, las dos medidas en este banco: una
+toma tiene que poder compararse con la de la ronda anterior sin recompilar, y las tomas de esta
+ronda se cruzan entre sí — D corre sobre el productor de la ronda 4 mientras B corre sobre el nuevo.
 
 ## Fuera de alcance
 
@@ -141,3 +216,21 @@ donde un lector incremental se rompe, y un banco que solo pruebe regiones alinea
 - OBS relanzado limpio en cada toma, y comprobado que no hay líneas `adding N milliseconds` desde el
   arranque: el búfer global es monótono y una toma sobre una sesión que ya bufereó no puede hablar
   de búfer (s108)
+
+## Segunda pasada: los huecos que se taparon
+
+Ocho, buscados por escenarios y no por líneas. Cinco impedían que un criterio decidiera nada:
+
+| # | Hueco | Estaba en |
+|---|---|---|
+| 1 | La traza mide deriva **y** retraso, y las dos crecen. Sin pendiente por mínimos cuadrados no se separan, y `analyze_trace.py` no la calcula | B1 |
+| 2 | Una latencia sin la profundidad del búfer al lado no significa nada, y la profundidad es un mando nuestro | B3 |
+| 3 | Un tono continuo no tiene ataque que localizar: B3 necesita material que salte de silencio a amplitud plena, y umbral contra el suelo de esa misma toma | B3 |
+| 4 | Con las dos cadenas abiertas a la vez, la grabación es la suma y el recuento no atribuye nada | B2 |
+| 5 | Montar el streaming encima del productor nuevo dejaba dos variables sueltas: D corre sobre el productor de la ronda 4 | D |
+| 6 | "Memoria acotada" no era medible sobre el proceso a secas | D4 |
+| 7 | La derivación en una corrida de tres horas escribe ~1 GB | D4 y la corrida larga |
+| 8 | El grifo de la derivación cuantiza a int16, así que la fila de 24 bits saldría "exacta" comparando dos cuantizaciones | D2 |
+
+Y dos que no eran criterios pero habrían costado una toma: que las líneas de búfer de OBS en B1 son
+**parte del resultado** y no un fallo, y que grabar la mezcla no sustituye a observar el dispositivo.
