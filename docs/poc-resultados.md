@@ -157,6 +157,122 @@ anterior, porque el marcador de la toma en reposo ya estaba en él, y reportaba 
 corrida como propios. Y una sola ventana de CPU no era legible: leyó 26,6% para dos instancias y
 32,3% para una, que no es una medida de N sino de la dispersión.
 
+### Quinta ronda (2026-08-16) — pregunta 2: salida propia al dispositivo
+
+La pregunta: si sacar el audio nosotros al dispositivo compra lo que creemos. Tres cosas medibles —el
+residuo de clicks, la latencia de GO a sonido (**nunca medida hasta hoy**) y la deriva contra el
+reloj de mezcla de OBS— y una cuarta, el modo exclusivo, que no se puede observar.
+
+**Método.** Un productor dirigido por el evento de WASAPI entrega **el mismo bloque** al dispositivo
+y a `obs_source_output_audio`. Con `SPECTRA_POC_DEVICE` sin poner, el camino es el de la ronda 4, sin
+tocar. OBS relanzado limpio en cada toma. Grabación **por captura directa del endpoint**
+(`wasapi-manual loopback`), sin OBS de por medio: `record_poc.py` crea un `wasapi_output_capture`
+dentro de OBS, y en OBS 32 una captura que comparte dispositivo con el monitoring pone a cero los
+búferes de mezcla de las fuentes en `MONITOR_AND_OUTPUT` (`obs-audio.c:510-553`).
+
+**Lo que acepta cada endpoint, medido antes de nada** (`poc/tools/wasapi_endpoints.md`): en
+compartido float32 con búfer de 1056 tramas (22,00 ms) y `GetStreamLatency` **0,00 ms**; en exclusivo
+**int16** —float32, int32 e int24 rechazados— con búfer de 160 tramas (3,33 ms) y latencia 3,33 ms.
+Idéntico en Synaptics y en el HDMI de la tele.
+
+#### B1 — la deriva: 0,0070 ms/min
+
+Toma de 10 minutos con el dispositivo mandando, una instancia.
+
+| | medido |
+|---|---|
+| bloques / tramas | 60047 / 28.823.136 (600,5 s) |
+| veredicto | `bounded` |
+| retraso mediana | −4,007 ms |
+| primera / última ventana | −4,212 / −4,001 ms |
+| **pendiente** | **0,0070 ms/min** |
+| `adding N milliseconds` | 0 |
+| `Restarting source audio` | 0 |
+| CPU mediana | 30,1% (26,8-31,8) |
+
+**0,0070 ms/min son 0,117 ppm**, con cristales típicos entre 20 y 100 ppm: en esta máquina el reloj
+del dispositivo y el del sistema no divergen de forma apreciable en diez minutos. El retraso mediano
+**negativo** no es un defecto: la marca va 4 ms por delante del reloj de pared porque entregamos al
+búfer audio que sonará después, y esa distancia no crece (−4,212 a −4,001 de la primera a la última
+ventana). La CPU es la misma que la del hilo de reloj propio (30,3% en la toma de no-regresión).
+
+#### B2 — los clicks: cero por los dos caminos
+
+Cuatro tomas de 30 s **alternadas** (nuestra salida, monitoring de OBS, nuestra salida, monitoring),
+una sola cadena abierta en cada una, mismo endpoint, `material-48000-plain.wav` con región
+1000-3000 ms (15 costuras por toma). Cadena verificada en el log de cada toma: 1 y 3
+`device-driven thread`, 2 y 4 `clock thread` + `MONITOR_ONLY`.
+
+| Toma | Cadena | Transitorios | Suelo residual (mediana / p95) | Pico |
+|---|---|---|---|---|
+| 1 | nuestra salida | **0** | 150 / 152 | 32297 |
+| 2 | monitoring OBS | **0** | 150 / 152 | 32297 |
+| 3 | nuestra salida | **0** | 150 / 152 | 32297 |
+| 4 | monitoring OBS | **0** | 150 / 152 | 32298 |
+
+**Regla de decisión, escrita en el plan antes de mirar los números**: si nuestra cadena da 0 en las
+dos tomas y el monitoring da 1-2 por 30 s, independizarse compra el residuo; si las dos dan lo mismo
+dentro de ±1, **no lo compra en este eje**. Las dos dan 0. **No lo compra.**
+
+Lo que esto compara son **salidas**, no lectores: las dos cadenas reproducen nuestro bucle sin
+costura, así que el residuo de 1-2 clicks por 30 s del camino roto del producto no aparece en
+ninguna. La cadena de monitoring de OBS, alimentada con un lector que no reinicia, no ensucia nada.
+
+#### B3 — la latencia de GO a sonido, medida por primera vez
+
+Diez disparos por cadena, `material-48000-burst.wav`, con el lector puesto en la primera muestra del
+tono antes de cada GO. El GO se sella con `os_gettime_ns` en la primera línea del manejador; el
+sonido, con la posición QPC que el propio motor de captura da para el paquete. Mismo reloj los dos.
+
+| Cadena | Mediana | Min / max | Dispersión | Profundidad de búfer |
+|---|---|---|---|---|
+| Nuestra salida (compartido) | **42,99 ms** | 39,40 / 45,49 | **6,09 ms** | 1056 tramas (22,00 ms) |
+| Monitoring de OBS | **33,15 ms** | 27,72 / 46,22 | **18,50 ms** | pide 1 s, sin evento (`wasapi-output.c:197`) |
+
+**La nuestra es 10 ms más lenta en mediana y tres veces más consistente.** Lo primero era previsible y
+está en el mecanismo: con el dispositivo mandando hay silencio ya encolado por delante del GO, y esa
+cola es el búfer de 22 ms. Lo segundo no se había previsto y es lo que un espectáculo nota: la cadena
+de OBS varía 18,5 ms entre disparos, la nuestra 6,1.
+
+Diez de diez disparos utilizables en las dos cadenas, con suelo **0,00000** en todos.
+
+#### B4 — el exclusivo: modelo, no observación
+
+**No se puede medir por captura**, y eso está verificado y no supuesto
+(`poc/tools/verify_exclusive_deafness.md`): la captura por loopback de un flujo exclusivo no graba
+silencio, **no captura ni una trama**, porque el loopback compartido no entrega paquetes cuando el
+motor compartido no corre — que es lo que un flujo exclusivo provoca. El control en compartido, en la
+misma tanda, sí se oye (258240 tramas, pico 0,9866, 480 Hz en la grabación).
+
+Modelo, con las dos cifras medidas del endpoint: la parte de dispositivo baja de **22,00 ms** de
+búfer más el motor compartido, a **3,33 ms** de búfer con `GetStreamLatency` de 3,33 ms y sin motor
+compartido en medio. La parte común —HTTP, salto entre el hilo de Qt y el productor— no se separa con
+la instrumentación de hoy, así que **no se publica una cifra total de exclusivo**.
+
+**Medido de paso, y pesa más que el modelo**: un endpoint tomado en exclusivo rechaza a cualquier
+otro con `AUDCLNT_E_DEVICE_IN_USE`. Si la salida propia va en exclusivo, **OBS no puede sonar por ese
+dispositivo**: exige endpoint dedicado. Es una restricción de producto, no del banco.
+
+#### Lo que la pregunta 2 deja decidido
+
+- **La salida propia funciona y es estable**: diez minutos sin un evento de búfer ni un reinicio, con
+  deriva de 0,117 ppm y sin coste de CPU frente al hilo de reloj.
+- **En clicks no compra nada** en esta máquina: cero por los dos caminos.
+- **En latencia mediana tampoco**: es 10 ms más lenta que el monitoring de OBS en compartido. Lo que
+  sí compra es **estabilidad**, tres veces menos dispersión.
+- **El exclusivo no es gratis**: se lleva el dispositivo entero, y en esta máquina solo acepta int16.
+
+#### Defectos del arnés encontrados midiendo
+
+- **La ventana de suelo se solapaba con el tono** cuando el reproductor arrancaba antes que el
+  grabador: suelo y pico salían iguales y la toma se leía como muda. Pasó dos veces, en la tarea 5 y
+  en las cuatro tomas de B2, donde el veredicto automático dice "SILENT" sobre grabaciones que tienen
+  señal a −0,1 dBFS. El recuento de transitorios no depende de ese veredicto.
+- **El camino de silencio del productor no escribía traza**, así que una toma con GO y pausa empezaba
+  en el bloque 1854 con un hueco de 83 bloques — indistinguible de un hilo de reloj muerto.
+- **El analizador multiplicaba bloques por 1024** para dar la duración, y con el dispositivo mandando
+  los bloques son de 480 y 1056: daba 1281 s de audio para una toma de 600 s.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`

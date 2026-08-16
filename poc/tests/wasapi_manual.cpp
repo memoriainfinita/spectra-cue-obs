@@ -123,6 +123,10 @@ int record(const char* device_id, double seconds, const char* out_path) {
                 probe.peak() > floor * 4 && probe.peak() > 0.01f
                     ? "SOUND -- the loopback hears it"
                     : "SILENT -- nothing over the floor of this take");
+    // In the os_gettime_ns domain, from the device's own QPC position. The GO
+    // stamp is subtracted from this and nothing else: same clock, both ends.
+    std::printf("first_sound_ns: %llu\n",
+                static_cast<unsigned long long>(probe.first_sound_ns()));
 
     if (out_path && !s.empty()) {
         if (write_wav16(out_path, s, probe.rate()))

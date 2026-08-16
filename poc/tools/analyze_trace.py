@@ -28,6 +28,7 @@ class Report:
     first_window_ms: float = 0.0
     last_window_ms: float = 0.0
     slope_ms_per_min: float = 0.0
+    frames: int = 0        # delivered frames, from the fourth column when present
 
 
 def _median(xs):
@@ -67,6 +68,7 @@ def _slope_ns_per_block(lags, window):
 
 def analyze(path, window=500):
     lags = []
+    frames = 0
     with open(path) as f:
         for line in f:
             parts = line.split()
@@ -75,6 +77,10 @@ def analyze(path, window=500):
             # would report every one of those traces as empty.
             if len(parts) >= 3:
                 lags.append(int(parts[2]))
+                # Blocks are not 1024 frames when the device is in charge: 480
+                # and 1056 both appear in the same take. Multiplying blocks by
+                # 1024 reported 1281 s of audio for a 600 s run.
+                frames += int(parts[3]) if len(parts) >= 4 else 1024
     if not lags:
         return Report(blocks=0, verdict="empty", growing=False)
 
@@ -102,6 +108,7 @@ def analyze(path, window=500):
         first_window_ms=first / ns,
         last_window_ms=last / ns,
         slope_ms_per_min=slope,
+        frames=frames,
     )
 
 
@@ -109,7 +116,7 @@ if __name__ == "__main__":
     import os, sys
     p = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ["TEMP"], "poc-trace.txt")
     r = analyze(p)
-    print(f"bloques        : {r.blocks}  ({r.blocks * 1024 / 48000:.1f} s de audio)")
+    print(f"bloques        : {r.blocks}  ({r.frames / 48000:.1f} s de audio, {r.frames} tramas)")
     print(f"veredicto      : {r.verdict}")
     print(f"retraso mediana: {r.median_ms:.3f} ms")
     print(f"retraso min/max: {r.min_lag_ms:.3f} / {r.max_lag_ms:.3f} ms")

@@ -21,7 +21,14 @@ param(
     [int]$CpuSettle = 30,
     [int]$CpuWindow = 20,
     [int]$CpuRepeats = 5,
-    [string]$Material = "material-48000-plain.wav"
+    [string]$Material = "material-48000-plain.wav",
+    # Round 5 question 2: with a device id set, the producer takes its cadence
+    # from the device instead of from its own clock. Unset is the round 4 path,
+    # unchanged, which is what keeps every earlier take comparable.
+    [string]$Device = "",
+    [switch]$Exclusive,
+    [switch]$Armed,
+    [string]$Mmcss = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -49,6 +56,10 @@ if ($Instances -gt 0) {
     $psi.EnvironmentVariables["SPECTRA_POC_FILE"] = Join-Path $tools $Material
     $psi.EnvironmentVariables["SPECTRA_POC_INSTANCES"] = "$Instances"
     $psi.EnvironmentVariables["SPECTRA_POC_TRACE"] = $tracebase
+    if ($Device) { $psi.EnvironmentVariables["SPECTRA_POC_DEVICE"] = $Device }
+    if ($Exclusive) { $psi.EnvironmentVariables["SPECTRA_POC_EXCLUSIVE"] = "1" }
+    if ($Armed) { $psi.EnvironmentVariables["SPECTRA_POC_ARMED"] = "1" }
+    if ($Mmcss) { $psi.EnvironmentVariables["SPECTRA_POC_MMCSS"] = $Mmcss }
 }
 
 # The logs that exist BEFORE the launch. Without this the wait below matches the
