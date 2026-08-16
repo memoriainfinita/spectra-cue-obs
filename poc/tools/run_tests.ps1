@@ -54,7 +54,8 @@ $suites = @(
     @{ Name = "loopback_probe";  Exe = "poc-loopback-tests.exe" },
     @{ Name = "producer";        Exe = "poc-producer-tests.exe" },
     @{ Name = "transport";       Exe = "poc-transport-tests.exe" },
-    @{ Name = "push_mixer";      Exe = "poc-push-mixer-tests.exe" }
+    @{ Name = "push_mixer";      Exe = "poc-push-mixer-tests.exe" },
+    @{ Name = "pull_mixer";      Exe = "poc-pull-mixer-tests.exe" }
 )
 
 foreach ($s in $suites) {

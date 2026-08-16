@@ -92,6 +92,10 @@ add_executable(poc-push-mixer-tests tests/test_push_mixer.cpp)
 target_include_directories(poc-push-mixer-tests PRIVATE src tests)
 set_target_properties(poc-push-mixer-tests PROPERTIES CXX_STANDARD 17)
 
+add_executable(poc-pull-mixer-tests tests/test_pull_mixer.cpp)
+target_include_directories(poc-pull-mixer-tests PRIVATE src tests)
+set_target_properties(poc-pull-mixer-tests PROPERTIES CXX_STANDARD 17)
+
 # The device path outside OBS, so what an endpoint accepts can be answered
 # without a scene collection, a monitoring chain or a plugin load.
 add_executable(
