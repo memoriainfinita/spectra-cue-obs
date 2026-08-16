@@ -32,98 +32,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
-### Abierto
+### Abierto — frentes activos
 
-- [ ] Diferidos del editor de audio, grupo C: **(4) thumbnails de vídeo** y **(6) precomputar peaks
-  al importar**. Verificado en s100 que ninguno existe. Los otros cinco se cerraron entre s56 y s70
-- [ ] **Colores en hex fijo fuera del sistema de variables** (visto en s81). **Auditado entero en
-  s100**, que es lo que las cuentas parciales de s81 y s82 pedían: `styles.css` son 571 líneas,
-  `:root` define **13 variables**, y fuera de `:root` quedan **80 apariciones de 36 colores
-  distintos repartidas en 53 líneas**. No se miden contra `--panel`/`--row` ni siguen al tema.
-  Cosmético mientras el tema sea único; bloquearía cualquier trabajo de tematización
-- [ ] **El `Dropdown` no tiene búsqueda por escritura** (teclear "n" para saltar a la primera opción que
-  empiece por n), única capacidad del `<select>` nativo que la migración de s81 no replica. Afecta sobre
-  todo a las listas largas: cues (`cueOptions`) y objetos de OBS. Límite conocido y aceptado al migrar;
-  retomar si estorba en uso real
-- [ ] **Una escritura serie congela el bridge entero** (s102, remedido en s103). `caps_.dispatch`
-  corre inline en el hilo de Qt (`bridge_server.cpp:294`), sin el `engine_.post` que sí usan los
-  comandos (`:338`). Medido: una petición lanzada dentro de una escritura de 2011 ms tardó
-  1810 ms. La cota de escritura es de diseño (`kWriteConstMs` 2000 + 1 ms/byte); lo que no es de
-  diseño es que se la coma el bridge
-- [ ] **Cada salto de bucle hace que libobs reinicie el audio de la fuente** (s105). El log de OBS
-  guarda `Source <n> audio is lagging (over by N ms) at max audio buffering. Restarting source
-  audio` sobre `spectra_audio` y sobre `Spectra Bus: Main`. **Sobrevive al arreglo del giro del
-  motor** y a las duraciones ya correctas: 34 parejas en una sesión de 15 corridas más la del
-  medidor de CPU, que **coincide en número con los saltos de bucle**, con N entre 345 y 440 ms
-  (mediana 414). Lo provoca el `pause`/`seek`/`resume` de `seek_file`, no la falta de CPU: la cola
-  larga que veía s104 (1432, 2329, 2425 ms) sí era la inanición y ha desaparecido. No afecta ya a la
-  duración.
-  **Medido en s107: SÍ suena.** Tono de 480 Hz (100 muestras por ciclo a 48 kHz) con región interior
-  de 1000-3000 ms, grabando la mezcla: **13 transitorios en ~14 s**, contra 2-3 por 30 s de una cue
-  sin bucle en s105. Son periódicos con la vuelta (periodo 1,963 s) y vienen de **tres en tres**: dos
-  pegados en la costura (0 y +0,085 s) y uno a +0,89 s. Residuos de 1.900, 290 y hasta **5.757 sobre
-  un suelo de 32**. Uno de ellos trae `signal 2477` con el tono a 8.000: **es una caída de nivel, no
-  un click**, que es la firma del `Restarting source audio` y no la de un empalme de fase.
-  **Los tres quedan atribuidos en s107**, cruzando el log de `SPECTRA_LOOP_DEBUG` con los tiempos de
-  los transitorios (el disparo cae en 3,925 s de la grabación, y con ese origen las cinco vueltas
-  cuadran al milisegundo):
-  1. **el propio `seek_file`**, en el instante del comando;
-  2. **el aterrizaje del seek, ~85 ms después** (`stale:begin` → `stale:end`), con el reloj del medio
-     congelado en medio: ahí es donde el nivel se cae a `signal 90` sobre 8000;
-  3. **el reinicio de libobs, ~910 ms después**, que no tiene evento nuestro y sí lo tiene el log de
-     OBS: `adding 960 milliseconds of audio buffering (source: spectra_audio)` y luego
-     `audio is lagging (over by 910.17 ms) ... Restarting source audio`, espaciados 1,962/1,964/1,961
-     s, o sea el periodo del bucle. **910 ms es exactamente el desfase medido del tercer
-     transitorio.** La primera vuelta ya lleva el búfer al tope de 960 ms de golpe.
-  Cadena completa, nuestra en origen aunque el último eslabón lo ejecute libobs: `pause`/`seek`/
-  `resume` → discontinuidad de marca de tiempo → libobs la lee como retraso y bufferea al máximo →
-  reinicia el audio de la fuente.
-  **Y sale un defecto estructural aparte, que no estaba en ningún TODO: el bucle no reproduce la
-  región que se le pide.** Con `ls=1000 le=3000`, el log da `crossing pos=3048` (detecta el final 48
-  ms tarde) y `stale:end pos=1170` (el seek aterriza 170 ms pasado el objetivo). Toca **1170→3048**,
-  no 1000→3000. Los 1,963 s de periodo son 1878 ms de medio más los 85 de seek en vuelo. Para un
-  bucle musical, 170 ms de error en el punto de entrada no es cosmético
-  La instrumentación de s104 (`SPECTRA_LOOP_DEBUG=<ruta>`, `media_playback.h`) **se deja puesta**
-  mientras esto siga abierto; está gateada, sin la variable no abre archivo. Retirarla al cerrar.
-  **Los cuatro caminos de s107, resueltos o reordenados en s108 leyendo las fuentes de OBS**
-  (31.1.1 en `poc/.deps`, reverificado contra 32.1.1 — ver A0):
-  1. **Respondido, y no sirve.** La pausa **no** hace falta para que el seek se honre:
-     `mp_media_thread` atiende la rama `if (seek)` (`media.c:797`) **antes** del `if (pause)`
-     (`:807`). Lo único que compra la pausa es suprimir el detector de EOF durante la preparación
-     de frames (`:266`, `actively_seeking = m->seek_next_ts && m->pause`). Y **quitarla no quita la
-     discontinuidad, la mueve**: `mp_media_play_pause` pone `reset_ts = !pause`, y `reset_ts()`
-     (`:725`) reancla `base_ts`/`play_sys_ts` al reloj de pared. Sin ese reanclaje las marcas de
-     salida saltarían atrás la longitud de la región y lo absorbería `handle_ts_jump` →
-     `reset_audio_data`, o sea un hueco en vez de un reinicio. **No hubo que compilar nada.**
-  2. **Corregir solo los tiempos**: sigue vivo como vía A. Techo de decenas de ms y no determinista
-  3. **No seekear, dos instancias**: sigue vivo como vía B. No compra precisión: el punto de entrada
-     sale del mismo seek en ms
-  4. **Disuelto.** La contradicción era aparente: el `buffering: disabled` del log es el modo
-     unbuffered de la fuente asíncrona, y los 960 ms son el **búfer global del núcleo de audio**
-     (`obs-audio.c` `add_audio_buffering`; tope por defecto 45 ticks x 1024 a 48 kHz, `obs.c`). No
-     hay ajuste de fuente que tocar
-  **Vía elegida: C, decodificar nosotros el audio**, por ser la única que responde a "lo más precisa
-  posible" en vez de acercarse. El techo de las otras dos es de la API: la posición de la fuente de
-  medios se pide y se lee **en milisegundos** (`obs-ffmpeg-source.c:737` y `:730`; 1 ms son 48
-  muestras a 48 kHz), y además lo que se lee deriva de `next_pts`, o sea del frame decodificado por
-  adelantado y no del que suena.
-  **PoC de la vía C terminado y en verde (s109)**: spec
-  `docs/superpowers/specs/2026-08-15-spectra-own-audio-decoder-poc-design.md`, plan
-  `docs/superpowers/plans/2026-08-15-own-audio-decoder-poc.md`, resultados en
-  `docs/poc-resultados.md` (cuarta ronda). Los seis supuestos medidos: **A2 da 1 transitorio en
-  44,69 s y está en t=0**, con 22 costuras limpias, contra 3 por vuelta del camino actual; **A3b da
-  21 intervalos de 2000,0 ms sin deriva**, contra 1963 ms y 170 ms de error de entrada del camino
-  actual; A3a exacto a nivel de muestra. **La cifra de A4 queda retirada**: sus 0,9 puntos sobre un
-  `ffmpeg_source` no se reproducen, y s111 midió 8 puntos sobre reposo para una instancia, en cinco
-  ventanas y con el mismo reposo (22,1%). **Lo que queda no es medir, es decidir cómo se lleva C1 al
-  producto.**
-  **Reproducir el caso**: `tools/debug/probe_loop_seam_audible.py 5` con OBS relanzado con la
-  variable de entorno puesta; el log y los transitorios se cruzan alineando el disparo (en s107 cayó
-  en 3,925 s de la grabación)
-  **Prior art recogido en s110**: `docs/prior-art-audio-obs.md`. Lo que decide: nadie en OBS
-  decodifica su propio audio de archivo (los dos plugins equivalentes envuelven `ffmpeg_source`), el
-  reloj del PoC es práctica establecida, el defecto del bucle está abierto y sin atender aguas
-  arriba, y la deriva de reloj es requisito de C2 y no de C1.
 - [ ] **Quinta ronda del PoC, recortada en s112 a las tareas 1-8 (pregunta 2, B1-B4)**. Spec
   `docs/superpowers/specs/2026-08-16-poc-round5-own-output-and-streaming-design.md`, plan
   `docs/superpowers/plans/2026-08-16-poc-round5-own-output-and-streaming.md`. **La pregunta 1 se
@@ -152,24 +62,17 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   montan mezclador propio y salida a dispositivo por ASIO/WASAPI. La ronda 2 del PoC (arriba) es lo
   que convierte esta conversación en números en vez de opinión. Retomar **con brainstorming**, no
   con implementación
-- [ ] **El búfer de audio global de OBS es monótono, y eso invalida el log como criterio** (s108,
-  leído en 31.1.1 y reverificado en 32.1.1). `total_buffering_ticks` **no se asigna a 0 en ningún
-  punto de `libobs/`**: solo `buffering_wait_ticks` decrece (`obs-audio.c:623`). Dos consecuencias:
-  **un solo pico de retraso de cualquier fuente deja su latencia puesta para el resto de la sesión**
-  —medido en s108: 384 ms tras un pico a los 111 s, y siguen ahí al cerrar—; y con el tope
-  alcanzado, `add_audio_buffering` retorna sin registrar nada (`:371`), así que **la ausencia de
-  líneas en el log no prueba que nada vaya retrasado**.
-  Afecta a cómo se monta cualquier medición de audio a partir de ahora: OBS relanzado limpio por
-  toma, y comprobar que no hay líneas `adding N milliseconds` desde el arranque antes de empezar.
-  No es API: `total_buffering_ticks` es interno de `obs_core_audio` y no se puede leer.
-  Refuerza el argumento de C2 (salida propia al dispositivo), que hoy está fuera de alcance
-- [ ] **Un miembro que se va del bus sin reloj se lleva su anillo lleno** (s107, leído y **no
-  medido**). `detach_from_bus` (`real_obs_backend.cpp:473-481`) destruye el `Member` sin drenar su
-  `ring`, así que lo que quedase pendiente de mezclar no suena nunca. Solo afecta a miembros
-  no-reloj —el reloj se alimenta de `audio->data` (`:599`)—, o sea a partir de dos cues en un bus.
-  El propio código ya conoce el retraso acumulado del anillo: al promover un superviviente a reloj
-  lo limpia "so the mix resumes without accumulated latency". Falta decidir si el anillo llega a
-  acumular algo en operación normal, donde miembro y reloj entregan al mismo ritmo
+- [ ] **El bucle del producto sigue roto hasta que C1 aterrice**: `pause`/`seek`/`resume`
+  reinicia el audio de la fuente en cada vuelta y toca 1170→3048 en vez de 1000→3000
+  (medido s105-s107). Vía C decidida y PoC en verde (`docs/poc-resultados.md`); orden de
+  ejecución en el TODO de la quinta ronda. La instrumentación `SPECTRA_LOOP_DEBUG`
+  (`media_playback.h`) sigue puesta, gateada: retirarla al cerrar. Detalle íntegro en
+  `.archive/state-todo-archive-2026-08-16-s112.md`
+- [ ] **Una escritura serie congela el bridge entero** (s102, remedido en s103). `caps_.dispatch`
+  corre inline en el hilo de Qt (`bridge_server.cpp:294`), sin el `engine_.post` que sí usan los
+  comandos (`:338`). Medido: una petición lanzada dentro de una escritura de 2011 ms tardó
+  1810 ms. La cota de escritura es de diseño (`kWriteConstMs` 2000 + 1 ms/byte); lo que no es de
+  diseño es que se la coma el bridge
 - [ ] **Revisar qué alcanza el puerto de depuración y si está bien documentado** (petición s104).
   Dos preguntas: si por CDP (`--remote-debugging-port=9222`, target por título "Spectra") se llega
   a todo lo que hace falta para conducir y sondear, y si lo que hay escrito basta para no
@@ -180,18 +83,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   destruye fuentes. Se resolvió con obs-websocket, que es una dependencia externa y **estaba sin
   autenticación**. Decidir si eso es un hueco a cubrir o una frontera deliberada, y dejarlo escrito
   donde toque (`docs/build-notes.md` documenta hoy el flag y las trampas de CDP, no el alcance)
-- [ ] **Clicks de monitoring: NO es un defecto de Spectra** (s104, investigado a fondo). Se deja
-  anotado porque afecta al uso principal —directo, donde el monitoring es la salida— y porque el
-  descarte costó una sesión entera. Una fuente de medios estándar de OBS clickea igual y `ffplay`
-  por el mismo dispositivo va limpio: es el hilo de monitoring de OBS quedándose sin CPU en un
-  i5-6500 de 4 hilos. **Mitigación medida**: prioridad de proceso `High` baja de 9 y 7 clicks por
-  30 s a 1, 2 y 2 — ACTA [15], porque OBS ignora su propio `ProcessPriority`. Menos
-  monitorizaciones simultáneas también baja. **Queda un residuo de 1-2 por cada 30 s**, que para un
-  espectáculo no es cero; si hace falta garantía, la salida no debería depender del monitoring de
-  OBS. Sin probar: Game Bar/Game DVR apagados, y hardware de audio dedicado.
-  **Reforzado en s105 midiendo por fin el camino propio de Spectra** (cue → bus → monitor,
-  `probe_cue_clicks.py`): 2, 3 y 2 por 30 s con prioridad **Normal**, contra 9 y 7 de la fuente
-  estándar en esa misma prioridad. El residuo es del monitoring de OBS, no del plugin
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -212,6 +103,24 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   Verificado de paso que en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas** (8 fechas
   distintas) y que "cart" está a cero en todo el árbol. Queda leer `host/src`, `host/include`,
   `host/data/ui`, `host/tests`, `tools/debug` y `examples`
+
+### Abierto — aparcado
+
+- [ ] **Un miembro que se va del bus sin reloj se lleva su anillo lleno** (s107, leído y **no
+  medido**). `detach_from_bus` (`real_obs_backend.cpp:455`; puntero corregido en s112) destruye el `Member` sin drenar su
+  `ring`, así que lo que quedase pendiente de mezclar no suena nunca. Solo afecta a miembros
+  no-reloj —el reloj se alimenta de `audio->data` (`:599`)—, o sea a partir de dos cues en un bus.
+  El propio código ya conoce el retraso acumulado del anillo: al promover un superviviente a reloj
+  lo limpia "so the mix resumes without accumulated latency". Falta decidir si el anillo llega a
+  acumular algo en operación normal, donde miembro y reloj entregan al mismo ritmo
+  **Aparcado en s112 hasta que C1 aterrice**: ese código puede reescribirse con la salida propia
+- [ ] Diferidos del editor de audio, grupo C: **(4) thumbnails de vídeo** y **(6) precomputar peaks
+  al importar**. Verificado en s100 que ninguno existe. Los otros cinco se cerraron entre s56 y s70
+- [ ] **Colores en hex fijo fuera del sistema de variables** (visto en s81). **Auditado entero en
+  s100**, que es lo que las cuentas parciales de s81 y s82 pedían: `styles.css` son 571 líneas,
+  `:root` define **13 variables**, y fuera de `:root` quedan **80 apariciones de 36 colores
+  distintos repartidas en 53 líneas**. No se miden contra `--panel`/`--row` ni siguen al tema.
+  Cosmético mientras el tema sea único; bloquearía cualquier trabajo de tematización
 - [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario). Hoy
   la decisión 7 del spec deja la sección de tipo **solo con tipos homogéneos**, y el host rechaza un
   `params_patch` sobre tipos heterogéneos. Pero audio y vídeo comparten `volume`, `rate`, `loop`,
@@ -228,6 +137,9 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos:
 `.archive/state-todo-closed-2026-08.md`. El detalle de cada una está en History.
+
+Triaje de s112: clicks de monitoring, búfer global monótono y búsqueda por escritura del
+Dropdown, cerrados; texto literal en `.archive/state-todo-archive-2026-08-16-s112.md`.
 
 ### Regla de esta sección (sesión 100)
 
