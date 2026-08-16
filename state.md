@@ -142,8 +142,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   (con ancla más número de bloque, una pausa deja hueco y hay que reanclar — el mismo error que
   comete OBS); **matriz de formatos** (flac, 44.1 → 48 cruzando la costura, wav de 24 bits: los
   ejemplos del repo son 44100 y OBS mezcla a 48000, así que el caso real remuestrea en cada vuelta).
-  **Aviso**: `poc/` está en `.gitignore`. Si va a ser el banco de tres rondas más, deja de ser un
-  experimento de usar y tirar y hay que decidir si se preserva
+  **El banco ya está en git** (s110, `5e43b93`): 116 archivos, 1,6 MB. Fuera quedan `build_x64/`,
+  `.deps/` y el material generado, que `tools/make_material.py` reproduce
 - [ ] **Salir de OBS sin escribir un motor propio de audio y vídeo** (planteado por el usuario en
   s110 a la vista del prior art, **sin decidir nada**). La tensión, con sus palabras: hay que ser
   independientes, pero no queríamos tener que hacer motor propio. Lo que la aporta el prior art:
@@ -277,6 +277,11 @@ que encontró el prior art real fue **buscar el símbolo en el código de GitHub
   OBS ni en GitHub. Lo anoto porque parecía competencia directa. Lo que sí hay es una petición
   abierta en `ideas.obsproject.com` (octubre 2025) pidiendo una lista de cues tipo QLab, sin nada que
   la sirva.
+- **El banco del PoC entra en git** (`5e43b93`), por petición del usuario: "la documentación ha de
+  ser transparente". 116 archivos, 1,6 MB. `poc/.gitignore` ya excluía `build_x64/` y `.deps/` —tres
+  árboles de OBS y los obs-deps— pero su lista blanca **no incluía `tests/` ni `tools/`**, que es
+  justo el banco: añadidos. El material generado queda fuera porque `tools/make_material.py` lo
+  reproduce. El repo no tiene remoto, así que "no publicado" no era una restricción real.
 - **Sin hacer, y es lo que abre la próxima sesión**: las tres rondas nuevas del PoC y la pregunta de
   salir de OBS, las dos en TODO.
 
