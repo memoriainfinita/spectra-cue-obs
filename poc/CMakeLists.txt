@@ -37,7 +37,7 @@ endif()
 target_sources(
   ${CMAKE_PROJECT_NAME}
   PRIVATE src/plugin-main.cpp src/browser-panel.hpp src/decode_to_ram.cpp src/poc_audio_source.cpp
-          src/wasapi_output.cpp
+          src/wasapi_output.cpp src/loopback_probe.cpp
 )
 
 # FFmpeg from the prebuilt obs-deps already on CMAKE_PREFIX_PATH. OBS loads the
@@ -73,11 +73,15 @@ add_executable(poc-wasapi-tests tests/test_wasapi_format.cpp)
 target_include_directories(poc-wasapi-tests PRIVATE src tests)
 set_target_properties(poc-wasapi-tests PROPERTIES CXX_STANDARD 17)
 
+add_executable(poc-loopback-tests tests/test_loopback_probe.cpp)
+target_include_directories(poc-loopback-tests PRIVATE src tests)
+set_target_properties(poc-loopback-tests PROPERTIES CXX_STANDARD 17)
+
 # The device path outside OBS, so what an endpoint accepts can be answered
 # without a scene collection, a monitoring chain or a plugin load.
 add_executable(
   wasapi-manual
-  tests/wasapi_manual.cpp src/wasapi_output.cpp src/decode_to_ram.cpp
+  tests/wasapi_manual.cpp src/wasapi_output.cpp src/loopback_probe.cpp src/decode_to_ram.cpp
 )
 target_include_directories(wasapi-manual PRIVATE src ${FFMPEG_INCLUDE_DIR})
 target_link_libraries(

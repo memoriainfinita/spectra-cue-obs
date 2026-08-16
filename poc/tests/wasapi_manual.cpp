@@ -8,7 +8,10 @@
 // question that is not about it.
 #include "decode_to_ram.h"
 #include "loop_reader.h"
+#include "loopback_probe.h"
 #include "wasapi_output.h"
+
+#include <windows.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -92,14 +95,62 @@ int play(const char* device_id, bool exclusive, const char* path, double seconds
     return 0;
 }
 
+int record(const char* device_id, double seconds, const char* out_path) {
+    LoopbackProbe probe;
+    if (!probe.start(device_id, 0.05f, true)) {
+        std::fprintf(stderr, "loopback start failed: %s\n", probe.last_error());
+        return 1;
+    }
+
+    // Half a second of floor before arming, so the take is judged against its
+    // own floor and not against a number written by hand.
+    Sleep(500);
+    const float floor = probe.floor_peak();
+    probe.arm_expectation();
+
+    Sleep(static_cast<DWORD>(seconds * 1000));
+    probe.stop();
+
+    const std::vector<float>& s = probe.samples();
+    std::printf("captured      : %zu frames (%.2f s) at %d Hz\n", probe.frames_captured(),
+                1.0 * probe.frames_captured() / (probe.rate() ? probe.rate() : 1),
+                probe.rate());
+    std::printf("floor peak    : %.6f  (%.1f dBFS)\n", floor,
+                floor > 0 ? 20.0 * log10(floor) : -999.0);
+    std::printf("peak after arm: %.6f  (%.1f dBFS)\n", probe.peak(),
+                probe.peak() > 0 ? 20.0 * log10(probe.peak()) : -999.0);
+    std::printf("verdict       : %s\n",
+                probe.peak() > floor * 4 && probe.peak() > 0.01f
+                    ? "SOUND -- the loopback hears it"
+                    : "SILENT -- nothing over the floor of this take");
+
+    if (out_path && !s.empty()) {
+        if (write_wav16(out_path, s, probe.rate()))
+            std::printf("written       : %s\n", out_path);
+        else
+            std::fprintf(stderr, "cannot write %s\n", out_path);
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
         std::fprintf(stderr,
-                     "usage: wasapi_manual <device_id> shared|exclusive [file] [seconds]\n");
+                     "usage: wasapi_manual <device_id> shared|exclusive [file] [seconds]\n"
+                     "       wasapi_manual loopback <device_id> [seconds] [out.wav]\n");
         return 2;
     }
+
+    // Recording is direct: this captures the endpoint itself, with no OBS, no
+    // scene collection and no monitoring chain in the way.
+    if (std::strcmp(argv[1], "loopback") == 0) {
+        const double seconds = argc > 3 ? std::atof(argv[3]) : 10.0;
+        const char* out = argc > 4 ? argv[4] : nullptr;
+        return record(argv[2], seconds, out);
+    }
+
     const char* device_id = argv[1];
     const char* mode = argv[2];
     const char* file = argc > 3 ? argv[3] : "material-48000-plain.wav";
