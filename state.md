@@ -113,8 +113,10 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   `docs/poc-resultados.md` (cuarta ronda). Los seis supuestos medidos: **A2 da 1 transitorio en
   44,69 s y está en t=0**, con 22 costuras limpias, contra 3 por vuelta del camino actual; **A3b da
   21 intervalos de 2000,0 ms sin deriva**, contra 1963 ms y 170 ms de error de entrada del camino
-  actual; A3a exacto a nivel de muestra; A4 cuesta 0,9 puntos de un núcleo más que un
-  `ffmpeg_source`. **Lo que queda no es medir, es decidir cómo se lleva C1 al producto.**
+  actual; A3a exacto a nivel de muestra. **La cifra de A4 queda retirada**: sus 0,9 puntos sobre un
+  `ffmpeg_source` no se reproducen, y s111 midió 8 puntos sobre reposo para una instancia, en cinco
+  ventanas y con el mismo reposo (22,1%). **Lo que queda no es medir, es decidir cómo se lleva C1 al
+  producto.**
   **Reproducir el caso**: `tools/debug/probe_loop_seam_audible.py 5` con OBS relanzado con la
   variable de entorno puesta; el log y los transitorios se cruzan alineando el disparo (en s107 cayó
   en 3,925 s de la grabación)
@@ -122,28 +124,23 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   decodifica su propio audio de archivo (los dos plugins equivalentes envuelven `ffmpeg_source`), el
   reloj del PoC es práctica establecida, el defecto del bucle está abierto y sin atender aguas
   arriba, y la deriva de reloj es requisito de C2 y no de C1.
-- [ ] **Quinta ronda del PoC: lo que hoy son supuestos de C1** (decidido en s110). El banco del PoC
-  responde estas preguntas mucho más barato que el producto. Orden recomendado, por lo que descarta
-  cada una:
-  1. **N fuentes a la vez**, cada una con su hilo de reloj, en esta máquina de 4 hilos. Si sale mal
-     mata "un hilo por cue" y obliga a un solo hilo mezclador. Es la decisión de arquitectura más
-     cara de revertir después, y el PoC solo midió **una** fuente. Coste bajo: instanciar la fuente
-     4 y 8 veces y releer la traza
-  2. **Salida propia al dispositivo** (WASAPI compartido y exclusivo) contra la misma señal por el
-     monitoring de OBS, más **latencia de GO a sonido** por las dos cadenas. Mide si el residuo de
-     1-2 clicks por 30 s desaparece, o sea si independizarse del audio de OBS compra lo que creemos.
-     La latencia de disparo **no se ha medido nunca**. Las dos alimentan la pregunta de abajo
-  3. **Streaming desde disco** en vez de archivo entero en RAM. Es el hueco declarado del PoC (A4 es
-     un suelo). 20 cues de 5 min en float estéreo son ~1,1 GB si se cargan todas. Coste medio, y es
-     código que C1 va a necesitar igualmente
-  Más baratas, para la tanda que toque: corrida de **2-3 horas** en vez de 10 minutos (duración real
-  de un show, y con el búfer global monótono un solo pico deja la latencia puesta); **retrigger y
-  salto mientras suena** (todo el defecto nació de un reinicio); **pausa y resume del motor propio**
-  (con ancla más número de bloque, una pausa deja hueco y hay que reanclar — el mismo error que
-  comete OBS); **matriz de formatos** (flac, 44.1 → 48 cruzando la costura, wav de 24 bits: los
-  ejemplos del repo son 44100 y OBS mezcla a 48000, así que el caso real remuestrea en cada vuelta).
-  **El banco ya está en git** (s110, `5e43b93`): 116 archivos, 1,6 MB. Fuera quedan `build_x64/`,
-  `.deps/` y el material generado, que `tools/make_material.py` reproduce
+- [ ] **Quinta ronda del PoC, preguntas 2 y 3: listas para ejecutar**. Spec
+  `docs/superpowers/specs/2026-08-16-poc-round5-own-output-and-streaming-design.md`, plan
+  `docs/superpowers/plans/2026-08-16-poc-round5-own-output-and-streaming.md` (14 tareas). **La
+  pregunta 1 se cerró en s111**: ocho hilos de reloj conviven, resultados en `docs/poc-resultados.md`.
+  - **Pregunta 2**: salida propia al dispositivo, con el **dispositivo mandando** (un productor
+    dirigido por su evento entrega el mismo bloque al dispositivo y a OBS). Mide si el residuo de
+    1-2 clicks por 30 s desaparece, la latencia de GO a sonido —**nunca medida**— y, de regalo, la
+    deriva contra el reloj de mezcla de OBS, que es el coste de C2 que el PoC no tocó
+  - **Pregunta 3**: streaming desde disco. 20 cues de 5 min en float estéreo son ~1,1 GB si se
+    cargan todas. Se mide sobre el productor de la ronda 4, para que la única variable sea RAM
+    contra disco
+  - Las baratas van repartidas en tomas que ya hay que hacer: corrida de 2-3 horas, retrigger y
+    salto mientras suena, pausa y resume, y matriz de formatos
+  **Decidido al cerrar s111: ejecución en línea, no con subagentes.** Empezar por la tarea 1
+  - **El banco ya está en git** (s110, `5e43b93`). Fuera quedan `build_x64/`, `.deps/` y el material
+    generado — y ojo, que **`make_material.py` no reproduce hoy el material con el que se midió A2**:
+    es la tarea 1 del plan
 - [ ] **Salir de OBS sin escribir un motor propio de audio y vídeo** (planteado por el usuario en
   s110 a la vista del prior art, **sin decidir nada**). La tensión, con sus palabras: hay que ser
   independientes, pero no queríamos tener que hacer motor propio. Lo que la aporta el prior art:
@@ -239,6 +236,60 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-16 — Sesión 111: ocho relojes conviven, y treinta huecos antes de escribir código
+
+Petición: terminar lo que queda del PoC. Se cerró la pregunta 1 midiendo, y las 2 y 3 quedan con
+spec y plan. Commits: `f02a07a` (pregunta 1), `6993b1b` + `be62441` (spec), `efeb1c6` + `1f8803a` +
+`c2919c0` (plan).
+
+- **Ocho hilos de reloj conviven en esta máquina de 4 hilos.** `SPECTRA_POC_INSTANCES=N` monta N
+  fuentes privadas, una por canal desde el 40. Las ocho trazas `bounded`, medianas de 0,005 a 0,249
+  ms, y **cero** `adding N milliseconds` y **cero** `Restarting source audio` en las cuatro tomas.
+  "Un hilo por cue" sigue en pie. Detalle en `docs/poc-resultados.md`.
+- **Lo que sí escala con N es el retraso**: bloques que llegan más de un bloque tarde, del 1,1% con
+  una instancia al 3,8% con ocho.
+- **Los picos grandes no eran contención entre hilos**: caen en el **mismo número de bloque en todas
+  las instancias** (2986/3080 con N=8), o sea que se para el proceso entero.
+- **La cifra de A4 de la cuarta ronda no se reproduce y queda retirada.** Con el mismo reposo
+  (22,1%, idéntico al de s109), una instancia cuesta **8 puntos**, no 0,9. Y la CPU **no escala por
+  instancia**: cada instancia adicional son 0,6 puntos, dentro de la dispersión. El escalón de la
+  primera no tiene explicación. **La hipótesis del temporizador se cayó leyendo**: libobs ya sube la
+  resolución del proceso a 1 ms en su `DllMain` (`platform-windows.c:785`), así que nuestro
+  `timeBeginPeriod(1)` es redundante — y el comentario que lo justificaba era falso, corregido.
+- Leído de paso: **`os_sleepto_ns` gira en vacío** con `YieldProcessor` el último milisegundo de cada
+  espera (`platform-windows.c:338`). Predice un coste proporcional a N que la medida no da, así que
+  no explica el escalón.
+- **Dos defectos del arnés, encontrados midiendo**: `run_take.ps1` enganchaba el log de la toma
+  anterior —el marcador de la toma en reposo ya estaba en él— y reportaba recuentos ajenos como
+  propios; y una sola ventana de CPU no era legible (26,6% para dos instancias contra 32,3% para
+  una). Ahora son cinco ventanas y el log tiene que ser posterior al lanzamiento.
+- **`run_take.ps1` es nuevo y persiste**: relanza OBS limpio por toma, con el entorno construido a
+  mano, y espera al marcador del plugin en vez de dormir a ciegas.
+- **Hueco estructural anotado, no medido**: el bus de la ronda 4 **no mezcla** —`round4_member_audio`
+  reemite el miembro que dispare—, así que N cues propias mezclándose en un bus es una pregunta
+  distinta y sigue sin medirse. Está declarado fuera de alcance en el spec.
+- **Treinta huecos tapados en tres pasadas** sobre spec y plan, antes de escribir una línea de código
+  de las preguntas 2 y 3. Los que habrían dado un resultado falso en vez de un fallo: el dispositivo
+  **no pide 1024 tramas** y la marca se calculaba por número de bloque, lo que habría producido una
+  separación creciente indistinguible de la deriva del cristal, que es la única cifra que B1
+  produce; y `decode_to_ram` **decodifica silencio y lo declara correcto** si el formato de muestra
+  no está en su `switch`, con lo que la matriz de formatos habría comparado silencio contra silencio
+  y salido "exacta".
+- **La tercera pasada salió casi entera de leer las fuentes de OBS**, no de releer el plan: el hilo
+  de audio de OBS ya se registra en MMCSS como `"Audio"` (`media-io/audio-io.c:209`), así que un hilo
+  nuestro en `"Pro Audio"` habría medido la clase de planificación y se la habría atribuido a la
+  salida propia; y su monitoring pide un búfer de **1 segundo**, sin evento y en formato de mezcla
+  (`audio-monitoring/win32/wasapi-output.c:197`), que es la referencia que le faltaba a B3.
+- **La captura por loopback no puede oír el modo exclusivo** —toma la mezcla del motor compartido, y
+  un flujo exclusivo se lo salta—, así que la sonda de B2 grabaría silencio y se leería como cero
+  clicks. Dado por conocido y **no verificado**: verificarlo, con control en compartido, es la
+  tarea 5 del plan.
+- **Queda en la máquina**: OBS **cerrado**; dll del PoC desplegado (12:28:38) con `.2026-08-16-c.bak`
+  al lado, **una edición de comentario por detrás del fuente** (sin efecto funcional; la próxima
+  sesión recompila igual); 14 trazas de esta sesión en `%TEMP%`; **cero grabaciones nuevas**, porque
+  la pregunta 1 se mide con la traza y el log.
+- **Sin hacer**: las 14 tareas del plan. Decidido ejecutarlas **en línea**, no con subagentes.
 
 ### 2026-08-16 — Sesión 110: qué han hecho otros, y nadie ha hecho esto
 
