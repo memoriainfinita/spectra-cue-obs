@@ -47,6 +47,20 @@ public:
         }
     }
 
+    // Drop a member and report what its ring still held. The product does the
+    // same thing without reporting it: detach_from_bus destroys the Member
+    // without draining its ring (host/src/real_obs_backend.cpp:460-494), so
+    // whatever was pending never sounds. That count is E4's number, and it is
+    // unreadable a moment later.
+    std::size_t remove_member(int id) {
+        std::lock_guard<std::mutex> lk(mx_);
+        auto it = rings_.find(id);
+        if (it == rings_.end()) return 0;
+        const std::size_t left = it->second.size();
+        rings_.erase(it);
+        return left;
+    }
+
     std::size_t ring_size(int id) const {
         std::lock_guard<std::mutex> lk(mx_);
         auto it = rings_.find(id);

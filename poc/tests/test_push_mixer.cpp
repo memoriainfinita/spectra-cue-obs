@@ -52,6 +52,23 @@ static void test_ring_cap_drops_the_oldest() {
     CHECK_EQ(static_cast<int>(out[0]), 5);   // 1..4 were dropped
 }
 
+// E4's number: a member that leaves takes its ring with it, and what it held is
+// audio that never sounds. The product does exactly this and says nothing.
+static void test_removing_a_member_reports_what_its_ring_held() {
+    PushMixer m(48000);
+    m.add_member(0);
+    m.add_member(1);
+    const float pending[5] = {1, 2, 3, 4, 5};
+    m.push(1, pending, 5);
+    CHECK_EQ(static_cast<long long>(m.remove_member(1)), 5LL);
+    CHECK_EQ(static_cast<long long>(m.ring_size(1)), 0LL);
+    // Gone means gone: the next mix must not still be draining it.
+    std::vector<float> clock(4, 0.0f), out(4, 9.0f);
+    m.mix(0, clock.data(), 4, out.data());
+    for (float v : out) CHECK_EQ(static_cast<int>(v), 0);
+    CHECK_EQ(static_cast<long long>(m.remove_member(7)), 0LL);   // never existed
+}
+
 // One "ok <name>" line per test: run_tests.ps1 counts those lines and reports
 // them as the suite's check count (tools/run_tests.ps1:69). A suite that only
 // prints a summary reports zero checks, which reads exactly like a suite that
@@ -63,6 +80,8 @@ int main() {
     std::printf("ok short_ring_displaces_the_member_permanently\n");
     test_ring_cap_drops_the_oldest();
     std::printf("ok ring_cap_drops_the_oldest\n");
+    test_removing_a_member_reports_what_its_ring_held();
+    std::printf("ok removing_a_member_reports_what_its_ring_held\n");
     std::printf("all push_mixer tests passed\n");
     return 0;
 }

@@ -37,7 +37,7 @@ endif()
 target_sources(
   ${CMAKE_PROJECT_NAME}
   PRIVATE src/plugin-main.cpp src/browser-panel.hpp src/decode_to_ram.cpp src/poc_audio_source.cpp
-          src/wasapi_output.cpp src/loopback_probe.cpp
+          src/wasapi_output.cpp src/loopback_probe.cpp src/round6.cpp
 )
 
 # FFmpeg from the prebuilt obs-deps already on CMAKE_PREFIX_PATH. OBS loads the

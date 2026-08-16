@@ -31,6 +31,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "browser-panel.hpp"
 #include "poc_audio_source.h"
+#include "round6.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -872,6 +873,16 @@ static void poc_round5_multi(int n)
 
 static void poc_round4_start(void)
 {
+	/* Round 6 first, and it brings its own material: it takes one file per
+	   member, so SPECTRA_POC_FILE says nothing about whether it was asked
+	   for. Dispatching from here rather than from obs_module_post_load is
+	   deliberate -- this function runs on FINISHED_LOADING, which is the s109
+	   fix, and round 6 needs it for exactly the same reason. */
+	if (getenv("SPECTRA_POC_ROUND6")) {
+		round6_start();
+		return;
+	}
+
 	if (!getenv("SPECTRA_POC_FILE"))
 		return;   // round 4 not requested; leave the earlier rounds alone
 	if (round4_member || !round5_instances.empty())
@@ -1011,6 +1022,7 @@ static QByteArray poc_seek(const QByteArray &req)
 
 static void poc_round4_stop(void)
 {
+	round6_stop();   // no-op unless round 6 was the one that started
 	for (size_t i = 0; i < round5_instances.size(); i++) {
 		obs_set_output_source(POC_ROUND5_BASE + (int)i, nullptr);
 		obs_source_release(round5_instances[i]);
