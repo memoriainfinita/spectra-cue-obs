@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-15 (sesión 107)
+last_updated: 2026-08-16 (sesión 108)
 ---
 
 # plugin spectra v0 — State
@@ -84,22 +84,44 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   bucle musical, 170 ms de error en el punto de entrada no es cosmético
   La instrumentación de s104 (`SPECTRA_LOOP_DEBUG=<ruta>`, `media_playback.h`) **se deja puesta**
   mientras esto siga abierto; está gateada, sin la variable no abre archivo. Retirarla al cerrar.
-  **PRÓXIMA SESIÓN: brainstorming del arreglo antes de tocar código** (decisión del usuario al cerrar
-  s107). Los cuatro caminos, con lo que cuesta cada uno:
-  1. **Comprobar si sigue haciendo falta pausar para seekear.** `media_playback.h:360-362` afirma que
-     el demux solo honra el seek con el medio pausado, pero eso viene de una sesión anterior y no se
-     ha reverificado. Si hoy fuese falso, la cascada entera cae por el camino más corto. Una
-     medición, pero exige tocar C++, recompilar y desplegar
-  2. **Corregir solo los tiempos**: anticipar el cruce en vez de detectarlo tarde y compensar el
-     sobrepaso del seek. Arregla los 170 ms de región, no quita los transitorios
-  3. **No seekear**: dos instancias alternándose en la costura, como los loopers sin hueco. El
-     arreglo bueno y el caro
-  4. **Atacar el búfer**: el log de OBS dice `buffering: disabled` para la fuente y aun así le mete
-     960 ms. Entender esa contradicción podría salir barato
-  Recomendación de s107: empezar por la 1, porque puede hacer irrelevantes a las otras tres.
+  **Los cuatro caminos de s107, resueltos o reordenados en s108 leyendo las fuentes de OBS**
+  (31.1.1 en `poc/.deps`, reverificado contra 32.1.1 — ver A0):
+  1. **Respondido, y no sirve.** La pausa **no** hace falta para que el seek se honre:
+     `mp_media_thread` atiende la rama `if (seek)` (`media.c:797`) **antes** del `if (pause)`
+     (`:807`). Lo único que compra la pausa es suprimir el detector de EOF durante la preparación
+     de frames (`:266`, `actively_seeking = m->seek_next_ts && m->pause`). Y **quitarla no quita la
+     discontinuidad, la mueve**: `mp_media_play_pause` pone `reset_ts = !pause`, y `reset_ts()`
+     (`:725`) reancla `base_ts`/`play_sys_ts` al reloj de pared. Sin ese reanclaje las marcas de
+     salida saltarían atrás la longitud de la región y lo absorbería `handle_ts_jump` →
+     `reset_audio_data`, o sea un hueco en vez de un reinicio. **No hubo que compilar nada.**
+  2. **Corregir solo los tiempos**: sigue vivo como vía A. Techo de decenas de ms y no determinista
+  3. **No seekear, dos instancias**: sigue vivo como vía B. No compra precisión: el punto de entrada
+     sale del mismo seek en ms
+  4. **Disuelto.** La contradicción era aparente: el `buffering: disabled` del log es el modo
+     unbuffered de la fuente asíncrona, y los 960 ms son el **búfer global del núcleo de audio**
+     (`obs-audio.c` `add_audio_buffering`; tope por defecto 45 ticks x 1024 a 48 kHz, `obs.c`). No
+     hay ajuste de fuente que tocar
+  **Vía elegida: C, decodificar nosotros el audio**, por ser la única que responde a "lo más precisa
+  posible" en vez de acercarse. El techo de las otras dos es de la API: la posición de la fuente de
+  medios se pide y se lee **en milisegundos** (`obs-ffmpeg-source.c:737` y `:730`; 1 ms son 48
+  muestras a 48 kHz), y además lo que se lee deriva de `next_pts`, o sea del frame decodificado por
+  adelantado y no del que suena.
+  **PoC de la vía C en marcha**: spec `docs/superpowers/specs/2026-08-15-spectra-own-audio-decoder-poc-design.md`,
+  plan `docs/superpowers/plans/2026-08-15-own-audio-decoder-poc.md`. Estado en la entrada de s108.
   **Reproducir el caso**: `tools/debug/probe_loop_seam_audible.py 5` con OBS relanzado con la
   variable de entorno puesta; el log y los transitorios se cruzan alineando el disparo (en s107 cayó
   en 3,925 s de la grabación)
+- [ ] **El búfer de audio global de OBS es monótono, y eso invalida el log como criterio** (s108,
+  leído en 31.1.1 y reverificado en 32.1.1). `total_buffering_ticks` **no se asigna a 0 en ningún
+  punto de `libobs/`**: solo `buffering_wait_ticks` decrece (`obs-audio.c:623`). Dos consecuencias:
+  **un solo pico de retraso de cualquier fuente deja su latencia puesta para el resto de la sesión**
+  —medido en s108: 384 ms tras un pico a los 111 s, y siguen ahí al cerrar—; y con el tope
+  alcanzado, `add_audio_buffering` retorna sin registrar nada (`:371`), así que **la ausencia de
+  líneas en el log no prueba que nada vaya retrasado**.
+  Afecta a cómo se monta cualquier medición de audio a partir de ahora: OBS relanzado limpio por
+  toma, y comprobar que no hay líneas `adding N milliseconds` desde el arranque antes de empezar.
+  No es API: `total_buffering_ticks` es interno de `obs_core_audio` y no se puede leer.
+  Refuerza el argumento de C2 (salida propia al dispositivo), que hoy está fuera de alcance
 - [ ] **Un miembro que se va del bus sin reloj se lleva su anillo lleno** (s107, leído y **no
   medido**). `detach_from_bus` (`real_obs_backend.cpp:473-481`) destruye el `Member` sin drenar su
   `ring`, así que lo que quedase pendiente de mezclar no suena nunca. Solo afecta a miembros
@@ -176,6 +198,87 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-16 — Sesión 108: decidir la vía leyendo, y un PoC que llega hasta donde el audio calla
+
+Brainstorming pedido al cerrar s107. Commits: `e1b9be3` (spec), `e06dd2b` + `9272366` (plan).
+
+- **Dos de los cuatro caminos de s107 se resolvieron leyendo, sin compilar nada.** El árbol de OBS
+  estaba entero en `poc/.deps` y nadie lo había abierto para esto. El detalle está en el TODO del
+  bucle; lo que importa del método es que la recomendación de s107 —empezar por el camino 1, que
+  exigía tocar C++, recompilar y desplegar— se contestó con `grep`.
+- **Y el camino 1 habría empeorado las cosas**, que es lo contrario de lo que se esperaba: quitar la
+  pausa no quita la discontinuidad, la cambia de sitio.
+- **Sale un hallazgo que no era de ningún supuesto y que afecta a mediciones pasadas y futuras**: el
+  búfer de audio global de OBS nunca se reinicia. Está en su propio TODO.
+- **La app de jamming no oía clicks porque su audio no pasaba por OBS**: reproducía con
+  `new Audio(e.src).play()` (`jamming-display.html:1536`, `:1547`) dentro de una browser source. Vale
+  como evidencia de que la cadena de audio de OBS es la que ensucia; **no** vale como evidencia sobre
+  este defecto, porque `grep` de `loop` en ese archivo **no devuelve nada**: aquella app no hacía
+  bucles de región.
+- **Las dos pasadas de huecos al spec (15) y la del plan (9) encontraron cosas que no eran de estilo.**
+  Tres criterios no podían decidir nada como estaban escritos: A3 pedía precisión de muestra medida a
+  través de mezclador, monitoring, dispositivo y AAC; A2 pedía cero transitorios sobre un suelo que el
+  propio documento reconocía; y nada comprobaba que las muestras entregadas fuesen correctas y no solo
+  puntuales. De ahí sale la derivación —volcar a wav lo que se entrega, antes de que OBS lo toque—,
+  que es la pieza que luego permitió afirmar A3a. Y una afirmación mía era **falsa** ("si el miembro
+  deja de ser un `ffmpeg_source`, el reloj del bus desaparece"): no desaparece, pasa a ser el nuestro,
+  y S2 lo confirmó en vivo.
+- **A0 verde, 7/7**, contra fuentes 32.1.1 clonadas con submódulos (`shared/media-playback` es uno; sin
+  `--recurse-submodules` habría venido vacío). **Los cuatro archivos difieren entre 31.1.1 y 32.1.1**,
+  así que el `diff` que el plan proponía como primer paso da rojo en los cuatro y no dice nada: lo que
+  decidió fue verificar afirmación por afirmación.
+- **A1 pasa en las dos configuraciones.** S1 (canal directo): 30414 bloques / 648,8 s, acotado, retraso
+  mediano **0,076 ms**, ventanas 0,073 → 0,076, **un** evento de búfer (384 ms) y **cero**
+  `Restarting source audio`. S2 (miembro de bus): 30454 bloques / 649,7 s, acotado, mediana **0,132
+  ms**, ventanas 1,673 → 1,233, un evento (213 ms, atribuido al bus) y cero reinicios. El salto por el
+  bus cuesta 56 microsegundos de mediana y no introduce deriva. Contraste con el camino actual: un
+  reinicio **por vuelta** y el búfer al tope de 960 ms.
+- **La toma de S1 vale a pesar de estar sucia**: los minutos 2-3 los contaminé corriendo análisis en
+  esta misma máquina de 4 hilos, y el criterio se cumple igual.
+- **A3a exacto en S1 y en S2**: 20 vueltas con desplazamiento **0** y **cero** muestras distintas
+  frente a la concatenación esperada. El defecto que motivó todo esto —pedir 1000→3000 y tocar
+  1170→3048— no existe por este camino.
+- **A2 quedó bloqueado por un problema que no es del PoC, y lo decidió el control.** Tres tomas mudas
+  seguidas (mezcla en S2, loopback con monitor, loopback con control). Al añadir un `ffmpeg_source`
+  estándar reproduciendo el mismo archivo en la misma corrida, **también salió mudo**: no es nuestra
+  fuente. El log da `Audio monitoring device:` en blanco y el dispositivo por defecto de Windows es
+  `Philips FTV (Sonido Intel para pantallas)`, la tele por HDMI. Dos endpoints de render activos
+  (`state=1`): Synaptics HD Audio e Intel para pantallas.
+- **Sin explicar, y hay que remedirlo**: la grabación de la **mezcla** en S2 también salió muda, y ahí
+  el bus sí estaba en la mezcla y no en monitor. El dispositivo por defecto explica las dos tomas de
+  loopback, no esa.
+- **Tres defectos del PoC, corregidos en vivo, los tres reales**: la fuente tiene que ser **privada**
+  (la pública dispara `Not all sources were cleared when clearing scene data` y OBS se cierra solo
+  para evitar corrupción — lo vio el usuario en pantalla antes de que yo lo encontrara en el log); el
+  hilo de reloj **no puede arrancar dentro de `create()`**, cuando libobs aún no ha terminado de
+  construir la fuente (muertes no deterministas a 6, 15 y 40 s del mismo binario); y la derivación
+  escalaba por 32767 mientras el decodificador divide por 32768, lo que desviaba el **98%** de las
+  muestras un LSB, simétrico, y hacía parecer inexacto un bucle exacto.
+- **El arnés de tests de C++ era vacío y lo estuve reportando en verde.** `RelWithDebInfo` define
+  `NDEBUG`, así que `assert` se compila fuera: trece "ok" que no comprobaban nada, incluido un
+  decodificador que devolvía cero muestras. Lo destapó un `printf` que imprimía el valor que la línea
+  anterior acababa de declarar no vacío. Sustituido por `CHECK` en `poc/tests/check.h`. **Las suites
+  del producto no se ven afectadas**: usan Catch2, que no depende de `assert`.
+- **El comparador de derivación devolvía alias con toda confianza.** El material es periódico —la
+  marca de cabecera son 80 muestras a 600 Hz— y una sonda de tono puro correlaciona igual en cualquier
+  desplazamiento múltiplo del periodo: un desplazamiento real de 48 se leía como 32. Y por debajo
+  había un error mío mayor: medía alineación en el índice de **salida** cuando A3 pregunta por la
+  posición en el **archivo**. Son cosas distintas — una vuelta puede entrar en el momento correcto de
+  la salida reproduciendo la parte equivocada del archivo, que es literalmente el defecto de s107.
+- **El material no puede usar el mismo trío de tonos a las dos tasas**: 600 Hz son 73,5 muestras por
+  ciclo a 44100, así que toda costura clickearía por construcción y se mediría el tono en vez del
+  plugin. 480/600/400 a 48000 y 490/630/420 a 44100.
+- **Banco construido, todo en `poc/` (ignorado)**: 19 tests de Python (material, concatenación
+  esperada, comparador de derivación, localizador de marcas, analizador de traza) y 13 de C++ con 34
+  comprobaciones (lector de bucle, decodificador y remuestreador). Cero archivos del producto tocados.
+- **Queda en la máquina**: OBS corriendo con la ronda 4 en S1 más control y monitor; PoC instalado en
+  `%ProgramData%\obs-studio\plugins\spectra-poc` (dll + `data`); **3 grabaciones** nuevas en
+  `C:\Users\mykl\Videos` (00-45-14, 00-50-47, 00-55-23); fuentes de OBS 32.1.1 clonadas en
+  `poc/.deps/obs-studio-32.1.1`.
+- **Sin hacer**: A2, A3b, A4 y A5, y el registro de la cuarta ronda en `docs/poc-resultados.md`.
+  **PRÓXIMA SESIÓN**: arreglar la salida de audio (dispositivo por defecto) antes de nada, remedir la
+  toma de mezcla de S2, y seguir el plan desde la tarea 10.
 
 ### 2026-08-15 — Sesión 107: el corte del final de cue tampoco era nuestro
 
