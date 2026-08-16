@@ -39,6 +39,15 @@ def expected_layout(rate):
     ]
 
 
+def _write_wav(path, a, rate):
+    w = wave.open(path, "w")
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(rate)
+    w.writeframes(a.tobytes())
+    w.close()
+
+
 def make_material(path, rate, fmt):
     a = array.array("h")
     for start, end, hz in expected_layout(rate):
@@ -48,18 +57,38 @@ def make_material(path, rate, fmt):
         for i in range(end - start):
             a.append(int(20000 * math.sin(2 * math.pi * (i % period) / period)))
     wav_path = path if fmt == "wav" else path + ".tmp.wav"
-    w = wave.open(wav_path, "w")
-    w.setnchannels(1)
-    w.setsampwidth(2)
-    w.setframerate(rate)
-    w.writeframes(a.tobytes())
-    w.close()
+    _write_wav(wav_path, a, rate)
     if fmt == "mp3":
         subprocess.run(["ffmpeg", "-y", "-i", wav_path, "-b:a", "192k", path], check=True)
+
+
+def make_plain(path, rate, amplitude):
+    """Constant tone, no marks. The only material A2 and B2 can be counted on."""
+    t = tone_set(rate)
+    period = rate // t["body"]
+    a = array.array("h")
+    for i in range(rate * DURATION_MS // 1000):
+        a.append(int(amplitude * math.sin(2 * math.pi * (i % period) / period)))
+    _write_wav(path, a, rate)
+
+
+def make_burst(path, rate, silence_ms, tone_ms, amplitude):
+    """Silence, then full amplitude from a zero crossing. B3 needs an attack."""
+    t = tone_set(rate)
+    period = rate // t["body"]
+    a = array.array("h", [0] * (rate * silence_ms // 1000))
+    for i in range(rate * tone_ms // 1000):
+        a.append(int(amplitude * math.sin(2 * math.pi * (i % period) / period)))
+    _write_wav(path, a, rate)
 
 
 if __name__ == "__main__":
     make_material("material-44100.wav", 44100, "wav")
     make_material("material-48000.wav", 48000, "wav")
     make_material("material-44100.mp3", 44100, "mp3")
-    print("written: material-44100.wav material-48000.wav material-44100.mp3")
+    make_plain("material-48000-plain.wav", 48000, 20000)
+    make_plain("material-48000-plain-quiet.wav", 48000, 8000)
+    make_burst("material-48000-burst.wav", 48000, 500, 1500, 20000)
+    print("written: material-44100.wav material-48000.wav material-44100.mp3 "
+          "material-48000-plain.wav material-48000-plain-quiet.wav "
+          "material-48000-burst.wav")
