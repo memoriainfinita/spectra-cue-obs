@@ -192,6 +192,15 @@ def test_one_spike_does_not_create_a_slope():
     assert abs(analyze(path).slope_ms_per_min) < 0.05
 ```
 
+**Corregido al ejecutar (s113).** El test de arriba pone el pico en `lags[1500]` de 3000, el centro
+exacto, que es el único punto donde su palanca es nula: pasaba por construcción. Y el ajuste crudo
+del paso 3 **no sobrevive a las trazas reales**: da −3,06 ms/min sobre las de N=8 de s111, que no
+derivan, y un cristal a 50 ppm son 3 ms/min — el ruido quedaba justo encima de la única cifra que B1
+produce. Lo implementado es mínimos cuadrados **sobre las medianas de ventanas de 500 bloques**: la
+misma deriva sintética de 1 ms/min sigue leyéndose 1,0002, y las trazas de s111 bajan a +0,0012
+(N=1), +0,0575 (N=4) y −0,3148 (N=8). El test camina el pico por toda la corrida, y hay uno nuevo
+con la densidad de picos medida en esas trazas (37% al principio, 19% al final).
+
 - [ ] **Step 2: Run to verify they fail**
 
 Run: `cd poc/tools && python test_analyze_trace.py`

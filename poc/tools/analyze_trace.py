@@ -27,6 +27,7 @@ class Report:
     min_lag_ms: float = 0.0
     first_window_ms: float = 0.0
     last_window_ms: float = 0.0
+    slope_ms_per_min: float = 0.0
 
 
 def _median(xs):
@@ -35,12 +36,44 @@ def _median(xs):
     return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2.0
 
 
+def _least_squares_slope(ys):
+    """Slope of the best-fit line, in units of y per step of x."""
+    n = len(ys)
+    if n < 2:
+        return 0.0
+    mean_x = (n - 1) / 2.0
+    mean_y = sum(ys) / float(n)
+    num = sum((i - mean_x) * (v - mean_y) for i, v in enumerate(ys))
+    den = sum((i - mean_x) ** 2 for i in range(n))
+    return num / den if den else 0.0
+
+
+def _slope_ns_per_block(lags, window):
+    """Least squares over the window medians, not over the raw lags.
+
+    Drift is a line and lateness is spikes, and the difference of two window
+    medians cannot tell a line from a step. But least squares on the raw lags
+    cannot either: it is not resistant, and a spike far from the centre pulls
+    the line in proportion to its distance. Measured on the s111 traces, which
+    do not drift: -3.06 ms/min raw against -0.31 on window medians, and a
+    crystal at 50 ppm is 3 ms/min -- the noise sat on top of the only figure B1
+    produces. Taking the median inside each window first removes the spikes
+    without inventing a clipping threshold, and leaves a real drift untouched
+    (a synthetic 1 ms/min reads 1.0002 both ways).
+    """
+    pts = [_median(lags[i:i + window]) for i in range(0, len(lags) - window + 1, window)]
+    return _least_squares_slope(pts) / window
+
+
 def analyze(path, window=500):
     lags = []
     with open(path) as f:
         for line in f:
             parts = line.split()
-            if len(parts) == 3:
+            # Three fields or more: the device-driven producer adds the frame
+            # count as a fourth column, and a parser that demanded exactly three
+            # would report every one of those traces as empty.
+            if len(parts) >= 3:
                 lags.append(int(parts[2]))
     if not lags:
         return Report(blocks=0, verdict="empty", growing=False)
@@ -56,6 +89,9 @@ def analyze(path, window=500):
     # is looking for.
     growing = (last - first) > 21333333
 
+    # 2812.5 blocks of 1024 samples per minute at 48 kHz.
+    slope = _slope_ns_per_block(lags, w) * (60.0 * 48000.0 / 1024.0) / 1000000.0
+
     return Report(
         blocks=len(lags),
         verdict="growing" if growing else "bounded",
@@ -65,6 +101,7 @@ def analyze(path, window=500):
         min_lag_ms=min(lags) / ns,
         first_window_ms=first / ns,
         last_window_ms=last / ns,
+        slope_ms_per_min=slope,
     )
 
 
@@ -78,3 +115,4 @@ if __name__ == "__main__":
     print(f"retraso min/max: {r.min_lag_ms:.3f} / {r.max_lag_ms:.3f} ms")
     print(f"primera ventana: {r.first_window_ms:.3f} ms")
     print(f"ultima ventana : {r.last_window_ms:.3f} ms")
+    print(f"pendiente      : {r.slope_ms_per_min:.4f} ms/min")
