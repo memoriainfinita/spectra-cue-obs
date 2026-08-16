@@ -124,19 +124,22 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   decodifica su propio audio de archivo (los dos plugins equivalentes envuelven `ffmpeg_source`), el
   reloj del PoC es práctica establecida, el defecto del bucle está abierto y sin atender aguas
   arriba, y la deriva de reloj es requisito de C2 y no de C1.
-- [ ] **Quinta ronda del PoC, preguntas 2 y 3: listas para ejecutar**. Spec
+- [ ] **Quinta ronda del PoC, recortada en s112 a las tareas 1-8 (pregunta 2, B1-B4)**. Spec
   `docs/superpowers/specs/2026-08-16-poc-round5-own-output-and-streaming-design.md`, plan
-  `docs/superpowers/plans/2026-08-16-poc-round5-own-output-and-streaming.md` (14 tareas). **La
-  pregunta 1 se cerró en s111**: ocho hilos de reloj conviven, resultados en `docs/poc-resultados.md`.
+  `docs/superpowers/plans/2026-08-16-poc-round5-own-output-and-streaming.md`. **La pregunta 1 se
+  cerró en s111**: ocho hilos de reloj conviven, resultados en `docs/poc-resultados.md`.
   - **Pregunta 2**: salida propia al dispositivo, con el **dispositivo mandando** (un productor
     dirigido por su evento entrega el mismo bloque al dispositivo y a OBS). Mide si el residuo de
-    1-2 clicks por 30 s desaparece, la latencia de GO a sonido —**nunca medida**— y, de regalo, la
-    deriva contra el reloj de mezcla de OBS, que es el coste de C2 que el PoC no tocó
-  - **Pregunta 3**: streaming desde disco. 20 cues de 5 min en float estéreo son ~1,1 GB si se
-    cargan todas. Se mide sobre el productor de la ronda 4, para que la única variable sea RAM
-    contra disco
-  - Las baratas van repartidas en tomas que ya hay que hacer: corrida de 2-3 horas, retrigger y
-    salto mientras suena, pausa y resume, y matriz de formatos
+    1-2 clicks por 30 s desaparece, la latencia de GO a sonido —**nunca medida**— y la deriva
+    contra el reloj de mezcla de OBS
+  - **Pregunta 3 (streaming desde disco, tareas 9-13) sale de esta ronda** (decisión s112): es
+    derisking de C1, ortogonal a la decisión estratégica —leer de disco es igual de difícil dentro
+    o fuera de OBS—, y se lleva al plan de C1-al-producto. El spec y las tareas 9-13 valen tal
+    cual, solo cambian de momento
+  - **Orden decidido en s112**: medir B (tareas 1-8) → brainstorming aparcado de salir de OBS, con
+    el búfer monótono como argumento principal y B2 como dato de esta máquina —el residuo de clicks
+    es inanición de CPU del i5-6500 y no puede cargar solo la decisión— → plan de C1 al producto,
+    con streaming y baratas dentro
   **Decidido al cerrar s111: ejecución en línea, no con subagentes.** Empezar por la tarea 1
   - **El banco ya está en git** (s110, `5e43b93`). Fuera quedan `build_x64/`, `.deps/` y el material
     generado — y ojo, que **`make_material.py` no reproduce hoy el material con el que se midió A2**:
