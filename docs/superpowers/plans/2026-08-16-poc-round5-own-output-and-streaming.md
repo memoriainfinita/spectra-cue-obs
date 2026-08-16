@@ -39,6 +39,13 @@ CMake + VS 2022.
 - Despliegue: copiar `poc/build_x64/RelWithDebInfo/spectra-poc.dll` a
   `C:\ProgramData\obs-studio\plugins\spectra-poc\bin\64bit\`, con backup fechado al lado y sha256
   verificado. OBS tiene que estar cerrado: bloquea el dll
+- **Ninguna toma vale contra un dll que no sea el de la compilación en curso.** Antes de cada tanda
+  de medición: comparar sha256 del construido con el desplegado, y la fecha del desplegado con la
+  del `.cpp` más reciente. Una sesión entera se midió con un plugin que ni siquiera cargaba (s109)
+- **Antes de cada commit, las tres suites**: `poc-tests.exe`, `poc-decode-tests.exe` (con
+  `POC_MATERIAL_DIR` y los deps en el PATH) y los `test_*.py` de `poc/tools`
+- **Nada se sobreescribe sin archivar.** El material del banco es la evidencia de lo ya medido: antes
+  de regenerarlo, copia con fecha al lado
 
 ---
 
@@ -77,9 +84,13 @@ def test_burst_material_starts_in_true_silence():
     assert set(a[:48000 * 500 // 1000]) == {0}
     assert max(a[48000 * 500 // 1000:]) > 19000
 
-def test_quiet_plain_is_twelve_db_down():
-    make_material.make_plain(p, 48000, 5000)
-    assert 4900 < max(read_samples(p)) <= 5000
+def test_the_quiet_plain_keeps_the_amplitude_that_was_measured_with():
+    # 8000, measured on the file s109 recorded the second-device replica with.
+    # That is -12.3 dBFS of full scale, which is what "-12 dBFS" meant there --
+    # not 12 dB under the other material, which would be 5024 and would make
+    # this generator produce a file that is not the one already measured.
+    make_material.make_plain(p, 48000, 8000)
+    assert max(read_samples(p)) == 8000
 ```
 
 - [ ] **Step 2: Run to verify they fail**
@@ -112,11 +123,24 @@ def make_burst(path, rate, silence_ms, tone_ms, amplitude):
 
 Extraer `_write_wav(path, a, rate)` del cuerpo actual de `make_material` y usarlo en las tres.
 
-- [ ] **Step 4: Run tests**
+- [ ] **Step 4: Run tests, y comprobar que reproduce lo ya medido**
 
-Expected: PASS. Después regenerar el material y comprobar contra los bytes ya existentes:
-`python make_material.py` y `fc /b material-48000-plain.wav` contra el de s109 — tienen que ser
-idénticos, o el guion no reproduce lo que se midió.
+Expected: PASS.
+
+Archivar primero, porque estos archivos son la evidencia de A2 y de su réplica:
+
+```powershell
+Copy-Item material-48000-plain.wav material-48000-plain.wav.s109.bak
+Copy-Item material-48000-plain-quiet.wav material-48000-plain-quiet.wav.s109.bak
+```
+
+Regenerar con `python make_material.py` y comparar byte a byte con `fc /b` contra los `.s109.bak`.
+
+**Si difieren, el guion no reproduce lo que se midió y el que manda es el archivo, no el guion**:
+restaurar desde el backup, averiguar en qué difiere el generador, y arreglar el generador. Publicar
+un material distinto bajo el mismo nombre invalidaría en silencio la comparación con la cuarta
+ronda. Datos verificados hoy, contra los que tiene que cuadrar: 240000 muestras, 48000 Hz, 16 bits,
+pico 20000 el normal y 8000 el silencioso, y los dos exactamente periódicos cada 100 muestras.
 
 - [ ] **Step 5: Commit**
 
@@ -151,6 +175,14 @@ def test_a_linear_drift_is_reported_in_ms_per_minute():
     path = write_trace([(i, int(i * 1e6 / 2812)) for i in range(blocks)])
     assert 0.9 < analyze(path).slope_ms_per_min < 1.1
 
+def test_a_fourth_column_does_not_empty_the_report():
+    # Task 6 adds the delivered frame count as a fourth column. The parser
+    # requires exactly three fields today, so every line would be skipped and
+    # the report would come back "empty" -- which reads as a dead clock thread,
+    # not as a parser that stopped matching.
+    path = write_raw("0 1000 500000 1024\n1 1021 500000 512\n")
+    assert analyze(path).blocks == 2
+
 def test_one_spike_does_not_create_a_slope():
     # Lateness is spikes; drift is a line. Least squares over the whole run,
     # not a difference of two window medians, is what tells them apart.
@@ -181,6 +213,8 @@ def _slope_ns_per_block(lags):
     den = sum((i - mean_x) ** 2 for i in range(n))
     return num / den if den else 0.0
 ```
+
+Y el parser pasa de `len(parts) == 3` a `len(parts) >= 3`, tomando los tres primeros campos.
 
 En `analyze`, con el bloque de 1024 muestras a 48 kHz (21,333 ms), o sea 2812,5 bloques por minuto:
 
@@ -337,44 +371,7 @@ git commit -m "feat(poc): WASAPI render client, shared and exclusive, with forma
 
 ---
 
-### Task 4: Verificar el obstáculo antes de construir encima
-
-El spec lo da por conocido y **no por verificado**: si la captura por loopback no oye un flujo
-exclusivo, la sonda de B2 grabaría silencio y se leería como cero clicks. Un aprobado falso.
-
-**Files:**
-- Create: `poc/tools/verify_exclusive_deafness.md` (el resultado, con su método)
-
-- [ ] **Step 1: Montar la toma**
-
-Con OBS **cerrado** (esto no necesita OBS): `wasapi_manual.exe <synaptics> exclusive` reproduciendo,
-y en paralelo una captura loopback del mismo endpoint. La captura puede ser el propio
-`wasapi_manual.exe` en un segundo modo `loopback <id> <segundos> <salida.wav>`, para no depender de
-OBS.
-
-- [ ] **Step 2: El control, que es lo que hace válida la toma**
-
-La misma pareja en **compartido**. Si el loopback tampoco oyera el compartido, la sonda está rota y
-no se ha aprendido nada del exclusivo.
-
-Expected: compartido con señal (pico claro sobre el suelo), exclusivo mudo.
-
-- [ ] **Step 3: Escribir el resultado**
-
-En `verify_exclusive_deafness.md`: los dos picos, el suelo de cada toma, y la conclusión. Si el
-exclusivo **sí** se oyera, B4 deja de ser un modelo y pasa a medirse igual que B2: decirlo ahí y
-corregir el spec.
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add poc/tools/verify_exclusive_deafness.md
-git commit -m "docs(poc): verify whether loopback capture can hear an exclusive stream"
-```
-
----
-
-### Task 5: La sonda de latencia
+### Task 4: La sonda de latencia
 
 **Files:**
 - Create: `poc/src/loopback_probe.h`, `poc/src/loopback_probe.cpp`
@@ -389,11 +386,18 @@ git commit -m "docs(poc): verify whether loopback capture can hear an exclusive 
   public:
       bool start(const char* device_id, float threshold);
       std::uint64_t first_sound_ns() const;
-      float floor_peak() const;    // pico observado antes del disparo: el suelo de esta toma
+      // Pico observado entre start() y arm_expectation(): el suelo DE ESTA toma.
+      // El umbral se fija contra el, no contra un numero escrito a mano: el suelo
+      // depende del endpoint (mediana 135 por Synaptics y 19 por HDMI en la ronda 4).
+      float floor_peak() const;
+      void arm_expectation();      // cierra la ventana de suelo y empieza a buscar
       void stop();
   };
   std::uint64_t qpc100_to_ns(std::uint64_t qpc100);
   ```
+- **El formato de la captura no se elige**: el loopback en compartido entrega el formato de mezcla
+  del motor (`GetMixFormat`), normalmente float32 pero no garantizado. Si no es float, se convierte
+  antes de comparar con el umbral, o el umbral significa otra cosa según el endpoint.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -450,6 +454,55 @@ git commit -m "feat(poc): in-process loopback probe timestamped from the device 
 
 ---
 
+### Task 5: Verificar el obstáculo antes de construir encima
+
+El spec lo da por conocido y **no por verificado**: si la captura por loopback no oye un flujo
+exclusivo, la sonda de B2 grabaría silencio y se leería como cero clicks. Un aprobado falso.
+
+Va **después** de la sonda y no antes, porque verificarlo necesita capturar: sin `LoopbackProbe` no
+hay con qué escuchar. Y va **antes** que todo lo que se apoya en ello.
+
+**Files:**
+- Modify: `poc/tests/wasapi_manual.cpp` (modo `loopback`, sobre `LoopbackProbe`)
+- Create: `poc/tools/verify_exclusive_deafness.md` (el resultado, con su método)
+
+**Interfaces:**
+- Consumes: `WasapiOutput` (Task 3), `LoopbackProbe` (Task 4)
+
+- [ ] **Step 1: El modo `loopback` del arnés**
+
+`wasapi_manual.exe loopback <device_id> <segundos> <salida.wav>`: abre `LoopbackProbe` sobre el
+endpoint, vuelca lo capturado a wav e imprime el pico. Sin OBS: esta comprobación no lo necesita, y
+meterlo añadiría su cadena de monitoring a una pregunta que no va de eso.
+
+- [ ] **Step 2: La toma de exclusivo**
+
+Dos procesos: `wasapi_manual.exe <synaptics> exclusive` reproduciendo
+`material-48000-plain.wav`, y `wasapi_manual.exe loopback <synaptics> 10 excl.wav`.
+
+- [ ] **Step 3: El control, que es lo que hace válida la toma**
+
+La misma pareja en **compartido**, en la misma tanda. Si el loopback tampoco oyera el compartido, la
+sonda está rota y no se ha aprendido nada del exclusivo: sin este control, "no se oye" no distingue
+entre las dos cosas.
+
+Expected: compartido con pico claro sobre el suelo, exclusivo mudo.
+
+- [ ] **Step 4: Escribir el resultado**
+
+En `verify_exclusive_deafness.md`: los dos picos, el suelo de cada toma, el formato negociado en cada
+modo y la conclusión. Si el exclusivo **sí** se oyera, B4 deja de ser un modelo y pasa a medirse
+igual que B2: escribirlo ahí y corregir el spec en la misma tarea.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add poc/tests/wasapi_manual.cpp poc/tools/verify_exclusive_deafness.md
+git commit -m "docs(poc): verify whether loopback capture can hear an exclusive stream"
+```
+
+---
+
 ### Task 6: El productor dirigido por el dispositivo
 
 **Files:**
@@ -462,29 +515,51 @@ git commit -m "feat(poc): in-process loopback probe timestamped from the device 
 
 - [ ] **Step 1: El test que falla, y corre sin OBS**
 
-El productor entero necesita dispositivo, pero la regla que decide sí se prueba offline: **un solo
-bloque, dos consumidores**. Un doble del dispositivo y un doble del sumidero de OBS reciben el mismo
-puntero y el mismo contenido:
+El productor entero necesita dispositivo, pero las dos reglas que deciden sí se prueban offline.
+
+**El dispositivo no pide 1024 tramas.** En compartido, `writable_frames()` es
+`buffer_frames - GetCurrentPadding()` y cambia en cada evento; en exclusivo es el búfer entero, que
+sale del periodo del dispositivo y tampoco es 1024. El productor de la ronda 4 entrega bloques fijos
+y estampa `ancla + nº de bloque × periodo de bloque`. **Con tramas variables esa fórmula miente**, y
+miente justo en la columna con la que se mide B1: la separación entre marca y reloj crecería por
+contar mal las tramas y se leería como deriva del cristal. La marca pasa a salir de las **tramas
+acumuladas**, que con bloques fijos da exactamente lo mismo de hoy.
 
 ```cpp
-static void the_same_block_goes_to_the_device_and_to_obs() {
+static void the_same_samples_go_to_the_device_and_to_obs() {
     FakeDevice dev; FakeSink obs;
-    produce_one_block(&dev, &obs, reader, 1024);
-    CHECK(dev.frames == 1024);
-    CHECK(obs.frames == 1024);
-    CHECK(memcmp(dev.data, obs.data, 1024 * sizeof(float)) == 0);
-    printf("ok the_same_block_goes_to_the_device_and_to_obs\n");
+    produce(&dev, &obs, reader, 512);      // NOT 1024: the device sets the size
+    CHECK(dev.frames == 512);
+    CHECK(obs.frames == 512);
+    CHECK(memcmp(dev.data, obs.data, 512 * sizeof(float)) == 0);
+    printf("ok the_same_samples_go_to_the_device_and_to_obs\n");
 }
 
-static void the_timestamp_stays_on_the_nominal_rate() {
-    // Anchor plus block number at 48000 exactly, even though the device asks at
-    // its own crystal's pace. That divergence IS the measurement of B1: stamping
-    // from the wall clock instead would hide the drift being measured.
+static void the_timestamp_counts_frames_not_blocks() {
+    // Anchor plus accumulated frames at the nominal rate, even though the device
+    // asks at its own crystal's pace. That divergence IS the B1 measurement;
+    // stamping from the wall clock would hide the very thing being measured.
+    // Counting blocks instead of frames would ALSO look like drift as soon as
+    // the device stops asking for 1024 at a time, which it does.
     CHECK(stamp_for(1000, 0, 48000) == 1000);
-    CHECK(stamp_for(1000, 1, 48000) == 1000 + 21333333);
-    printf("ok the_timestamp_stays_on_the_nominal_rate\n");
+    CHECK(stamp_for(1000, 1024, 48000) == 1000 + 21333333);
+    CHECK(stamp_for(1000, 512, 48000) == 1000 + 10666666);
+    printf("ok the_timestamp_counts_frames_not_blocks\n");
+}
+
+static void an_odd_frame_count_does_not_accumulate_rounding() {
+    // 480 frames is 10 ms exactly; 100 of them must land on 1 s, not near it.
+    std::uint64_t t = 0;
+    for (int i = 0; i < 100; i++) t = stamp_for(0, 480 * (i + 1), 48000);
+    CHECK(t == 1000000000ULL);
+    printf("ok an_odd_frame_count_does_not_accumulate_rounding\n");
 }
 ```
+
+`stamp_for(anchor, frames, rate)` calcula `anchor + frames * 1000000000 / rate` en enteros de 64
+bits, sin acumular por pasos: acumular redondeos por bloque es otra deriva falsa. La traza gana una
+columna con las tramas entregadas, y `analyze_trace.py` sigue leyendo la tercera columna como hasta
+ahora.
 
 - [ ] **Step 2: Run to verify they fail**
 
@@ -521,6 +596,12 @@ git commit -m "feat(poc): device-driven producer, one block to the device and to
 **Interfaces:**
 - Produces: `GET /go`, `GET /stop`, `GET /pause`, `GET /seek?ms=N`; la respuesta de `/go` lleva
   `{"ok":true,"go_ns":<uint64>}`
+- Produces: variable de entorno `SPECTRA_POC_ARMED=1`
+
+**Arrancar en silencio a la espera de un GO es opcional y por defecto está apagado.** Con
+`SPECTRA_POC_ARMED` sin poner, la fuente arranca sola como hasta hoy. Sin esa puerta, toda toma
+anterior dejaría de ser comparable: las de la ronda 4 y las de la pregunta 1 miden una fuente que ya
+está sonando cuando OBS termina de cargar, y una que espera disparo no mide lo mismo.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -543,7 +624,21 @@ static void go_is_stamped_before_anything_else_happens() {
     CHECK(s.go_ns == t);
     printf("ok go_is_stamped_before_anything_else_happens\n");
 }
+
+static void without_the_arm_flag_the_source_plays_from_the_start() {
+    // The default path must stay exactly as round 4 measured it, or nothing
+    // taken before this task can be compared with anything taken after it.
+    PocSource s; create_without_arm(&s);
+    float block[1024];
+    produce_into(&s, block, 1024);
+    CHECK(!all_zero(block, 1024));
+    printf("ok without_the_arm_flag_the_source_plays_from_the_start\n");
+}
 ```
+
+El sello vive en un `std::atomic<std::uint64_t>`: lo escribe el hilo de Qt, que es donde corre el
+servidor HTTP, y lo lee el hilo productor. El salto entre los dos hilos es latencia real y cuenta
+dentro de la cifra.
 
 - [ ] **Step 2: Run to verify they fail**
 
@@ -584,9 +679,20 @@ aparecen antes de arrancar la reproducción.
 
 - [ ] **Step 2: B2 — los clicks, cuatro tomas de 30 s**
 
-Dos por nuestra salida compartida y dos por el monitoring de OBS, alternadas, mismo endpoint, una
-sola cadena abierta en cada una. Contar con el detector de `probe_loop_seam_audible.py`. Validar cada
-toma contra su suelo antes de contar.
+Dos por nuestra salida compartida y dos por el monitoring de OBS, **alternadas** —A, B, A, B, no dos
+y dos—, mismo endpoint, una sola cadena abierta en cada una: en la nuestra, monitoring de OBS a
+`NONE`; en la de OBS, `SPECTRA_POC_DEVICE` sin poner.
+
+Graba `record_poc.py`, que ya crea el `wasapi_output_capture` sobre el endpoint explícito y usa la
+grabación de OBS. Sirve para las dos cadenas porque captura **el dispositivo**, no la mezcla: es
+justo lo que hace falta para ver lo que sale por él.
+
+Validar cada toma contra su propio suelo **antes** de contar: una toma cuyo pico no despegue del
+suelo es un fallo, no un cero.
+
+**Regla de decisión, escrita antes de mirar los números**: si nuestra cadena da 0 en las dos tomas y
+el monitoring da 1-2 por 30 s, independizarse compra el residuo. Si las dos dan lo mismo dentro de
+±1, no lo compra **en este eje**, y la razón para salir de OBS tendrá que venir de otro sitio.
 
 - [ ] **Step 3: B3 — la latencia, dos profundidades**
 
@@ -595,7 +701,7 @@ dispersión **con la profundidad de búfer al lado**, y el formato negociado.
 
 - [ ] **Step 4: B4 — el exclusivo**
 
-Según lo que dijera Task 4. Si el loopback está sordo: latencia por `GetStreamLatency` más el búfer,
+Según lo que dijera la Task 5. Si el loopback está sordo: latencia por `GetStreamLatency` más el búfer,
 declarada **como modelo y no como observación**, y confirmación de oído del usuario.
 
 - [ ] **Step 5: Escribir los resultados y commit**
@@ -637,9 +743,17 @@ Expected: FAIL, `_read` solo entiende `array("h")`
 
 - [ ] **Step 3: Implement**
 
-El grifo escribe wav IEEE float (formato 3, 32 bits) y `_read` devuelve floats para ese formato y
-enteros normalizados para los demás, de modo que las tomas de int16 ya hechas siguen comparándose
-igual.
+El grifo escribe wav IEEE float (formato 3, 32 bits). `_read` devuelve **siempre float normalizado**:
+tal cual si el wav ya es float, dividido por 32768 si es de 16 bits y por 8388608 si es de 24. Sin
+esa regla escrita, comparar una derivación en float contra un origen entero da desigual en todas las
+muestras y D2 fallaría por la unidad, no por el contenido.
+
+La comparación sigue siendo exacta y no aproximada: un entero de 24 bits cabe sin pérdida en la
+mantisa de 24 bits de un float32, así que `==` sigue valiendo y no hace falta tolerancia. Para 32
+bits enteros dejaría de ser cierto, y no hay material de 32 bits en la matriz.
+
+Las tomas de int16 ya hechas siguen comparándose igual: las dos partes se normalizan por el mismo
+divisor.
 
 - [ ] **Step 4: Run tests**
 
@@ -706,10 +820,14 @@ static void a_seam_landing_mid_ring_is_still_seamless() {
 }
 
 static void a_region_shorter_than_the_ring_still_loops() {
-    StreamingFile disk; disk.open(material, ls, ls + 500, 8192, 4096);
+    // The region starts at 0 on purpose. With a region at ls=48000 the reader
+    // plays the whole lead-in first -- 48000 samples -- and a 4000-sample fill
+    // would cross no seam at all, so an assertion on loops_done would be
+    // counting the lead-in, not the loop.
+    StreamingFile disk; disk.open(material, 0, 500, 8192, 4096);
     std::vector<float> out(4000);
     disk.fill(out.data(), out.size());
-    CHECK(disk.loops_done() == 7);      // 4000 / 500, minus the partial turn
+    CHECK(disk.loops_done() == 7);   // crossings at 500, 1000 ... 3500; 4000 is not reached
     CHECK(!disk.underran());
     printf("ok a_region_shorter_than_the_ring_still_loops\n");
 }
@@ -719,7 +837,23 @@ static void memory_is_the_declared_ring_and_not_the_file() {
     CHECK(disk.ring_bytes() == 8192 * sizeof(float));
     printf("ok memory_is_the_declared_ring_and_not_the_file\n");
 }
+
+static void fill_before_the_preroll_is_ready_does_not_hand_out_zeros() {
+    // open() returns once preroll_frames are in the ring. Without that, the
+    // first GO of every cue would underrun by construction and the whole
+    // measurement would be about disk latency instead of the loop.
+    StreamingFile disk;
+    CHECK(disk.open(material, ls, le, 8192, 4096));
+    std::vector<float> out(4096);
+    disk.fill(out.data(), out.size());
+    CHECK(!disk.underran());
+    CHECK(!all_zero(out.data(), out.size()));
+    printf("ok fill_before_the_preroll_is_ready_does_not_hand_out_zeros\n");
+}
 ```
+
+`matches_expected_concat(out, path, ls, le)` es el equivalente en C++ de `expected_loop.py`: decodifica
+el archivo a RAM y compara contra la concatenación de la región. Vive en el propio archivo de tests.
 
 - [ ] **Step 2: Run to verify they fail**
 
@@ -811,6 +945,12 @@ no exactitud de muestra, porque el ruido del códec no es desalineación.
 trabajo del proceso muestreado cada minuto. Criterio de D4: anillo del tamaño declarado, y sin
 crecimiento sostenido del conjunto de trabajo entre la primera y la última hora.
 
+**No cabe en `run_take.ps1`**, que espera en primer plano y con eso agotaría cualquier plazo del
+arnés. La corrida larga se monta distinto: lanzar OBS y volver, un muestreador aparte que escribe
+`tiempo, working set, CPU` a csv cada minuto, y **leer los resultados al final, sin sondear en
+vivo**. Al terminar, comprobar antes que nada que la traza llegó hasta el final: una corrida de tres
+horas que murió a los veinte minutos se lee igual de bien y no dice lo mismo.
+
 - [ ] **Step 4: Escribir resultados y commit**
 
 ```bash
@@ -866,13 +1006,32 @@ git commit -m "docs(state): round 5 of the PoC closed"
 
 ## Autorrevisión
 
-**Cobertura del spec**: B1 → Tasks 2, 6, 8. B2 → Tasks 1, 3, 8. B3 → Tasks 1, 5, 7, 8. B4 → Tasks 3,
-4, 8. D1-D3 → Tasks 9, 10, 12. D4 → Tasks 10, 12. Un solo binario tres productores → Task 6.
-Preguntas baratas → Tasks 11, 12, 13. El obstáculo del exclusivo → Task 4, que va antes de todo lo
-que se apoya en él.
+**Cobertura del spec**: B1 → Tasks 2, 6, 8. B2 → Tasks 1, 3, 8. B3 → Tasks 1, 4, 7, 8. B4 → Tasks 3,
+5, 8. D1-D3 → Tasks 9, 10, 12. D4 → Tasks 10, 12. Un solo binario tres productores → Tasks 6 y 7.
+Preguntas baratas → Tasks 11, 12, 13. El obstáculo del exclusivo → Task 5, antes de todo lo que se
+apoya en él y después de la sonda, que es con lo que se verifica.
 
 **Lo que el plan añade al spec y no estaba**: que el material del banco dejó de ser reproducible en
 s109 (Task 1). Se descubrió leyendo `make_material.py` contra los archivos que hay en el disco.
 
 **Decisión que el spec dejaba abierta y aquí queda cerrada**: el grifo de la derivación **se ensancha
 a float** (Task 9) en vez de declarar D2 no aplicable para 24 bits.
+
+## Segunda pasada sobre el plan: diez huecos
+
+| # | Hueco | Dónde |
+|---|---|---|
+| 1 | **La verificación del obstáculo usaba una captura que aún no existía.** Task 4 y Task 5 estaban en el orden inverso a su dependencia | Tasks 4 y 5, intercambiadas |
+| 2 | **El dispositivo no pide 1024 tramas**, y la marca se calculaba por número de bloque. Habría producido una separación creciente que se leería como deriva del cristal: un resultado falso en la única cifra que B1 produce | Task 6, marca por tramas acumuladas |
+| 3 | La columna nueva de la traza habría vaciado el informe: el parser exige exactamente tres campos, y un informe vacío se lee como hilo de reloj muerto | Task 2, parser tolerante con su test |
+| 4 | El arranque a la espera de GO cambiaba el camino por defecto, y con él la comparabilidad de todo lo medido antes | Task 7, `SPECTRA_POC_ARMED` |
+| 5 | **La amplitud del material silencioso estaba supuesta.** Medida hoy: 8000, no 5000. El test habría fallado, o peor, habría regenerado un material distinto del que se midió | Task 1 |
+| 6 | Regenerar el material sobreescribía la evidencia de A2 sin archivarla, y no se decía qué hacer si difiere | Task 1, backup y regla |
+| 7 | El test de región corta contaba mal: con la región en 48000, un relleno de 4000 muestras no cruza ninguna costura y la aserción contaba la entrada, no el bucle | Task 10, región en 0 |
+| 8 | Comparar derivación en float contra origen entero daba desigual en todas las muestras por la unidad, no por el contenido | Task 9, regla de normalización |
+| 9 | La corrida de tres horas no cabe en un guion que espera en primer plano | Task 12 |
+| 10 | B2 no decía con qué se graba ni qué se decide con el resultado | Task 8, `record_poc.py` y regla escrita antes de mirar |
+
+Faltaban además dos reglas transversales, ahora en las restricciones globales: ninguna toma vale
+contra un dll cuyo sha no sea el de la compilación en curso, y las tres suites corren antes de cada
+commit.
