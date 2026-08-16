@@ -378,7 +378,7 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
     signal_handler_connect(sh, "mute", on_bus_mute, bus.get());
     if (const char* base = std::getenv("SPECTRA_DERIVE"); base && *base) {
         auto t = std::make_unique<DerivationTap>(
-            std::string(base) + "-" + name + ".wav", static_cast<int>(mix_rate_));
+            derivation_file_name(base, name), static_cast<int>(mix_rate_));
         if (*t) bus->tap = std::move(t);
     }
     SourceHandle h{source};

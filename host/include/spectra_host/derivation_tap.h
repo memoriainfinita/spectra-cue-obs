@@ -19,6 +19,20 @@ namespace spectra::host {
 // the two paths can be compared sample for sample: scale by 32768, the divisor
 // the decoder uses, clamp, and truncate. Scaling by 32767 instead moved 98% of
 // samples by one LSB and made an exact loop look inexact (s108).
+// Where a bus's derivation goes, given the base from SPECTRA_DERIVE.
+//
+// The name is sanitized because bus names are not path components: the default
+// one is "Spectra Bus: Main", and a colon in a Windows path opens an alternate
+// data stream. Measured -- the derivation went into a stream, and what was left
+// on disk was a zero-byte file that read exactly like a tap that never wrote.
+inline std::string derivation_file_name(const std::string& base,
+                                        const std::string& bus_name) {
+    std::string safe = bus_name;
+    for (char& c : safe)
+        if (std::strchr("<>:\"/\\|?*", c) != nullptr) c = '_';
+    return base + "-" + safe + ".wav";
+}
+
 class DerivationTap {
 public:
     DerivationTap(const std::string& path, int rate)

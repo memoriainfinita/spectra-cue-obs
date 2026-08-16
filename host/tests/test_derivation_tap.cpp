@@ -41,6 +41,25 @@ struct TempFile {
 
 }  // namespace
 
+// Measured, and it cost a take: the default bus is named "Spectra Bus: Main",
+// and a colon in a Windows path opens an alternate data stream instead of a
+// file. The derivation went into a stream nobody looks at, and what was left on
+// disk was a zero-byte file with the wrong name -- which reads exactly like a
+// tap that never wrote.
+TEST_CASE("a bus name with a colon does not become an NTFS stream") {
+    REQUIRE(derivation_file_name("base", "Spectra Bus: Main") ==
+            "base-Spectra Bus_ Main.wav");
+}
+
+TEST_CASE("every character Windows forbids in a name is replaced") {
+    REQUIRE(derivation_file_name("b", "a<b>c:d\"e/f\\g|h?i*j") ==
+            "b-a_b_c_d_e_f_g_h_i_j.wav");
+}
+
+TEST_CASE("an ordinary bus name is left alone") {
+    REQUIRE(derivation_file_name("/tmp/take", "Main") == "/tmp/take-Main.wav");
+}
+
 // The header is what makes or breaks a take: a wrong size field and the
 // analyzer reads garbage AFTER the take has already been spent.
 TEST_CASE("the derivation tap writes a wav the analyzers can read") {

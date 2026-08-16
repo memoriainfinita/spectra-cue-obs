@@ -40,6 +40,20 @@ def _read(path):
 
 def mark_starts(path, material_rate, mark):
     """First sample of each run of `mark` ("head" or "tail") in the file."""
+    return [s for s, _ in mark_runs(path, material_rate, mark)]
+
+
+def mark_runs(path, material_rate, mark):
+    """(first, last) sample of each run of `mark` ("head" or "tail").
+
+    The duration is what separates two readings of the same seam that shift the
+    timestamps identically: a turn entering the region late eats the front of
+    the entry mark, while a turn leaving the region early does not touch it.
+    Only the length tells them apart.
+
+    Both edges carry the same WIN/2 correction, so the length is unbiased even
+    though each edge is only accurate to STEP.
+    """
     a, rate = _read(path)
     if not a or max(abs(x) for x in a) < SILENCE:
         return []
@@ -78,4 +92,4 @@ def mark_starts(path, material_rate, mark):
             start = None
     if start is not None:
         runs.append((start, len(a) - WIN))
-    return [s + WIN // 2 for s, e in runs if e - s >= floor]
+    return [(s + WIN // 2, e + WIN // 2) for s, e in runs if e - s >= floor]
