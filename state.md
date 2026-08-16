@@ -243,7 +243,11 @@ Sesiones 78-97 (2026-08-01 a 2026-08-13) archivadas en `.archive/state-history-2
 ### 2026-08-16 — Sesión 110: qué han hecho otros, y nadie ha hecho esto
 
 Sesión de lectura y búsqueda. **Cero código tocado, cero mediciones nuevas.** Sale
-`docs/prior-art-audio-obs.md`, con los orígenes de cada afirmación.
+`docs/prior-art-audio-obs.md`, con los orígenes de cada afirmación. Commit: `ee4586d`.
+
+**Método que hay que repetir**: la búsqueda web devolvió listicles SEO y un producto inventado. Lo
+que encontró el prior art real fue **buscar el símbolo en el código de GitHub**
+(`gh api search/code -f q='obs_source_output_audio path:src'`) y leer las fuentes.
 
 - **Nadie en el ecosistema de OBS decodifica su propio audio de archivo para reproducir cues.** De 89
   plugins de terceros que llaman `obs_source_output_audio` (848 resultados en total, el resto forks
