@@ -40,7 +40,18 @@ param(
     # be read by the same analyzers as the product's bus tap (s114).
     [string]$Derive = "",
     # Round 4 (the C1 path) instead of round 5. See the note in the header.
-    [switch]$Round4
+    [switch]$Round4,
+    # Round 6: N members with our own clock mixing into one bus. F1 pushes from a
+    # clock thread per member into the copy of the product's mixer; F2 pulls every
+    # member from one bus clock. Empty leaves rounds 4 and 5 exactly as they were.
+    [ValidateSet("", "F1", "F2")]
+    [string]$Round6 = "",
+    [int]$Members = 4,
+    # E4: "id@ms", the member that leaves and when.
+    [string]$MemberStop = "",
+    [switch]$NoDerive,
+    # E3's floor: the long material played once, so the take has no seam at all.
+    [switch]$Control
 )
 
 $ErrorActionPreference = "Stop"
@@ -78,6 +89,32 @@ if ($Instances -gt 0 -or $Round4) {
         $psi.EnvironmentVariables["SPECTRA_POC_DERIVE"] = $Derive
     }
 }
+if ($Round6) {
+    $psi.EnvironmentVariables["SPECTRA_POC_ROUND6"] = $Round6
+    $psi.EnvironmentVariables["SPECTRA_POC_MEMBERS"] = "$Members"
+    $tones = @(400, 600, 1000, 1500)[0..($Members - 1)]
+    # -Control swaps the material for the 90 s files and disables every region.
+    $stem = if ($Control) { "control" } else { "member" }
+    $i = 0
+    $files = @()
+    foreach ($hz in $tones) {
+        $files += Join-Path $tools ("{0}-{1}-{2}hz.wav" -f $stem, $i, $hz)
+        $i++
+    }
+    $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_FILES"] = ($files -join ";")
+    # Spans 2000, 1500, 1300 and 1100 ms: pairwise non-multiple, so no two
+    # members' seams ever land together, and every span is a whole number of
+    # cycles of that member's tone (96000/120, 72000/80, 62400/48, 52800/32).
+    $regions = @("1000-3000", "1000-2500", "500-1800", "500-1600")[0..($Members - 1)]
+    # An inverted region disables looping in LoopReader (poc/src/loop_reader.h:19).
+    if ($Control) { $regions = @("0-0") * $Members }
+    $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_REGIONS"] = ($regions -join ";")
+    $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_CENSUS"] = "$tracebase.census"
+    if ($MemberStop) { $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_STOP_MS"] = $MemberStop }
+    if (-not $NoDerive) {
+        $psi.EnvironmentVariables["SPECTRA_POC_BUS_DERIVE"] = "$tracebase.bus.wav"
+    }
+}
 
 # The logs that exist BEFORE the launch. Without this the wait below matches the
 # previous take's log -- its marker is already in there -- and the take reports
@@ -85,7 +122,11 @@ if ($Instances -gt 0 -or $Round4) {
 # log of the take before it.
 $before = @(Get-ChildItem $logdir -Filter *.txt | Select-Object -ExpandProperty Name)
 
-"[$Label] launching OBS with $Instances instance(s)"
+if ($Round6) {
+    "[$Label] launching OBS: round 6, frontier $Round6, $Members members$(if ($Control) { ', control' })"
+} else {
+    "[$Label] launching OBS with $Instances instance(s)"
+}
 $proc = [System.Diagnostics.Process]::Start($psi)
 
 # The take starts when the plugin says it started, not after a fixed sleep: the
@@ -96,7 +137,14 @@ $log = $null
 # "Loaded scenes:" is written by the scene-collection load, which is the same
 # event that arms the round-5 channels: for the idle take it marks the same
 # moment the plugin line marks for the others.
-$want = if ($Instances -gt 0) { "\[poc\] round 5: $Instances instances" }
+# Round 6 waits for its own line and not for "Loaded scenes:", which is written
+# BEFORE the frontend event that starts it: waiting on the generic marker would
+# begin the take before the members exist, and would not notice a round that
+# refused to start. The frontier and the member count are in the pattern so a
+# take cannot silently measure a configuration nobody asked for -- which is what
+# -Instances 1 did in s114.
+$want = if ($Round6) { "\[poc\] round 6 started: frontier $Round6, $Members members" }
+        elseif ($Instances -gt 0) { "\[poc\] round 5: $Instances instances" }
         elseif ($Round4) { "\[poc\] round 4 started" }
         else { "Loaded scenes:" }
 while ((Get-Date) -lt $deadline) {
