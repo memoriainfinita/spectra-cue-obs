@@ -60,12 +60,25 @@ def _find_file_offset(derived, source, at, loop_start, window):
     return best
 
 
-def compare(derived_path, source_path, loop_start_ms, loop_end_ms, loops):
+def compare(derived_path, source_path, loop_start_ms, loop_end_ms, loops,
+            window_ms=10):
     """Judges the first `loops` turns of the derivation.
 
     The derivation keeps growing for as long as OBS is open, so requiring equal
     lengths would fail every real take. What is required is that the derivation
     reaches the expected length and agrees with it over that prefix.
+
+    window_ms bounds the search for the entry offset. The default is the ten
+    milliseconds this analyzer was born with, which suits a path landing within
+    a sample or two of the mark. Clamped, the correlator returns the best fit
+    inside the window and says nothing about being clamped -- measured, a true
+    shift of 8160 samples was reported as 460.
+
+    Widening it does not extend the reach, though: past the mark the probe is
+    plain body tone, and every shift differing by a whole period correlates
+    equally well. The same 8160 came out as -14340 with a 300 ms window, which
+    is 225 periods away. For a turn that enters far from a mark, the instrument
+    is derived_marks; per_loop_offset here is only meaningful near one.
     """
     derived, rate = _read(derived_path)
     expected = expected_concat(source_path, loop_start_ms, loop_end_ms, loops)
@@ -87,7 +100,8 @@ def compare(derived_path, source_path, loop_start_ms, loop_end_ms, loops):
     source, _ = _read(source_path)
     loop_start = rate * loop_start_ms // 1000
     per_loop = ([] if first is None
-                else [_find_file_offset(derived, source, at, loop_start, rate // 100)
+                else [_find_file_offset(derived, source, at, loop_start,
+                                        rate * window_ms // 1000)
                       for at in offsets])
     return Report(exact=False, per_loop_offset=per_loop,
                   first_mismatch=first, short_by=short_by)

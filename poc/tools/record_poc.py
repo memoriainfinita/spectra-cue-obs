@@ -27,6 +27,11 @@ import time
 
 import websocket
 
+# The analyzers moved out of the bench in s114: the product harness uses them
+# too, and poc/ is not in git.
+_BENCH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "tools", "audio_bench")
+
 LOOP = "spectra-poc-loopback"
 SETTLE_S = 3.0
 
@@ -118,7 +123,9 @@ def main():
     secs = float(sys.argv[1]) if len(sys.argv) > 1 else 45.0
     out = run(secs)
     print("\nnext:")
-    print(f"  python -c \"from locate_marks import locate; m=locate(r'{out}',48000);"
+    # locate_marks vive en tools/audio_bench desde s114, no aqui.
+    print(f"  python -c \"import sys; sys.path.insert(0, r'{_BENCH}');"
+          f" from locate_marks import locate; m=locate(r'{out}',48000);"
           f" print(len(m.entries),'entradas'); print(m.interval_ms)\"")
     return 0
 

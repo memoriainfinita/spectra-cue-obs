@@ -16,6 +16,9 @@ $poc = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $poc "build_x64"
 $bin = Join-Path $build "RelWithDebInfo"
 $deps = Join-Path $poc ".deps\obs-deps-2026-07-15-x64\bin"
+# Los analizadores y el generador de material viven fuera del banco desde s114:
+# los usa tambien el arnes del producto, y poc/ esta ignorado por git.
+$bench = Join-Path (Split-Path -Parent $poc) "tools\audio_bench"
 
 # Los ejecutables de C++ cargan las DLL de FFmpeg de obs-deps, y los tests de
 # decodificacion buscan el material por POC_MATERIAL_DIR.
@@ -37,8 +40,10 @@ if (-not $NoBuild) {
 # lo reproduce byte a byte: regenerarlo no invalida ninguna toma anterior.
 if (-not (Test-Path (Join-Path $PSScriptRoot "material-48000-plain.wav"))) {
     Write-Host "== material" -ForegroundColor Cyan
+    # El cwd manda: el generador escribe donde se le ejecuta, y run_take.ps1
+    # busca el material aqui.
     Push-Location $PSScriptRoot
-    python make_material.py
+    python (Join-Path $bench "make_material.py")
     Pop-Location
 }
 
@@ -69,16 +74,29 @@ foreach ($s in $suites) {
     }
 }
 
-Write-Host "== python" -ForegroundColor Cyan
-Push-Location $PSScriptRoot
-$py = & python -m pytest -q 2>&1
-Pop-Location
-if ($LASTEXITCODE -eq 0) {
-    Write-Host ("PASS  {0,-16} {1}" -f "python", ($py | Select-Object -Last 1)) -ForegroundColor Green
-} else {
-    Write-Host "FAIL  python" -ForegroundColor Red
-    $py | ForEach-Object { Write-Host "      $_" }
-    $failed += "python"
+# Dos carpetas desde s114: los analizadores se fueron a tools/audio_bench y las
+# sondas del banco se quedaron aqui. Correr una sola dejaria el verde a medias,
+# que es exactamente lo que esta suite existe para evitar.
+foreach ($dir in @($PSScriptRoot, $bench)) {
+    $name = Split-Path -Leaf $dir
+    Write-Host "== python ($name)" -ForegroundColor Cyan
+    Push-Location $dir
+    $py = & python -m pytest -q 2>&1
+    $code = $LASTEXITCODE
+    Pop-Location
+    # 5 = pytest no recogio ningun test. Es el estado normal de una carpeta cuyas
+    # suites se fueron, y no es un rojo; un rojo es 1.
+    if ($code -eq 5) {
+        Write-Host ("SKIP  py:{0,-11} sin tests" -f $name) -ForegroundColor DarkGray
+        continue
+    }
+    if ($code -eq 0) {
+        Write-Host ("PASS  {0,-16} {1}" -f "py:$name", ($py | Select-Object -Last 1)) -ForegroundColor Green
+    } else {
+        Write-Host ("FAIL  py:{0}" -f $name) -ForegroundColor Red
+        $py | ForEach-Object { Write-Host "      $_" }
+        $failed += "py:$name"
+    }
 }
 
 if ($failed.Count -gt 0) {

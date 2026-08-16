@@ -64,6 +64,31 @@ def test_a_shift_larger_than_one_tone_period_is_not_reported_as_an_alias():
         assert r.per_loop_offset == [240, 240, 240]
 
 
+def test_a_shift_that_lands_away_from_a_mark_is_beyond_this_correlator():
+    # The limit, pinned so nobody reaches for this analyzer to measure the
+    # product path. The probe only disambiguates when the turn enters near a
+    # mark: the material is periodic, and an entry 170 ms late (8160 samples,
+    # the shape measured in s107) lands in plain body tone, where every shift
+    # differing by a whole 100-sample period correlates equally well.
+    #
+    # Widening the window does not help, it gives the alias more room: measured,
+    # 460 with the 10 ms window and -14340 with 300 ms, the latter being exactly
+    # 225 whole periods away from the truth. derived_marks answers this one, by
+    # locating unique features instead of matching tone against tone.
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, "m.wav")
+        make_material(src, 48000, "wav")
+        a = _src(src)
+        shifted = array.array("h", a[:48000])
+        for _ in range(3):
+            shifted.extend(a[48000 + 8160:144000 + 8160])
+        der = os.path.join(d, "d.wav")
+        _write(der, shifted)
+        r = compare(der, src, 1000, 3000, 3, window_ms=300)
+        assert not r.exact                       # the mismatch itself is honest
+        assert r.per_loop_offset != [8160, 8160, 8160]   # the offset is not
+
+
 def test_a_longer_derivation_still_reports_exact_over_the_prefix():
     # A real take runs for as long as OBS is open, so the derivation always has
     # more loops than the ones being judged.
