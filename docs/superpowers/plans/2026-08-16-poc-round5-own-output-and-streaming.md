@@ -245,8 +245,17 @@ además el dato que hace falta antes de medir nada: qué acepta cada endpoint de
 
 **Files:**
 - Create: `poc/src/wasapi_output.h`, `poc/src/wasapi_output.cpp`
+- Create: `poc/tests/test_wasapi_format.cpp`
 - Create: `poc/tests/wasapi_manual.cpp` (ejecutable de consola, fuera de OBS)
-- Modify: `poc/CMakeLists.txt`
+- Modify: `poc/CMakeLists.txt` — `wasapi_output.cpp` al `target_sources` del plugin;
+  `test_wasapi_format.cpp` a `poc-tests`; ejecutable nuevo `wasapi-manual` con
+  `wasapi_manual.cpp wasapi_output.cpp decode_to_ram.cpp` y FFmpeg, **sin libobs**; `ole32` y `avrt`
+  a los que usen WASAPI
+
+**Lo que el plugin y los tests pueden enlazar, que no es lo mismo.** `poc-tests` no enlaza libobs ni
+FFmpeg, y `poc-decode-tests` enlaza FFmpeg pero tampoco libobs: es deliberado, para que un defecto
+del dominio de muestras se vea sin lanzar OBS. Cualquier pieza nueva cuyo núcleo haya que probar
+**no puede llamar a libobs**, o arrastra el enlace entero al ejecutable de tests.
 
 **Interfaces:**
 - Produces:
@@ -300,6 +309,28 @@ Run: `cmake --build poc/build_x64 --config RelWithDebInfo`
 Expected: FAIL al compilar, `convert_to_int16` no existe
 
 - [ ] **Step 3: Implement `WasapiOutput`**
+
+Cuatro reglas antes del código, las cuatro leídas en las fuentes de OBS o medidas aquí:
+
+1. **En compartido, el formato es el de mezcla y punto.** Se abre con `GetMixFormat` y **nunca** con
+   `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM`: dejar que Windows remuestree metería su conversor entre
+   nuestra costura y el dispositivo, y B2 estaría contando transitorios del remuestreador de
+   Windows. Si la tasa de mezcla no es 48000, remuestreamos nosotros con el `Resampler` que ya
+   existe, que además cruza la costura con estado continuo. Es lo mismo que hace el monitoring de
+   OBS (`libobs/audio-monitoring/win32/wasapi-output.c:191`).
+2. **El material es mono y el dispositivo casi seguro no.** `write()` duplica la muestra a los N
+   canales negociados. Sin eso sonaría por un solo canal, y el nivel grabado no sería comparable con
+   ninguna toma anterior.
+3. **Los búferes se dimensionan después de abrir, no antes.** El productor de la ronda 4 tiene
+   `block` y `raw` a tamaño de 1024 muestras; el dispositivo puede pedir más de una vez. Se
+   redimensionan con `buffer_frames()` tras `open()`, o se escribe fuera del vector.
+4. **MMCSS es un mando y hay que declararlo.** El hilo de audio de OBS ya se registra con
+   `AvSetMmThreadCharacteristics(L"Audio")` (`libobs/media-io/audio-io.c:209`), así que la cadena de
+   monitoring contra la que se compara **ya corre con prioridad de audio**. Si el nuestro se
+   registrase como `"Pro Audio"`, B2 mediría la diferencia de clase y se la atribuiría a la salida
+   propia. Por defecto, `"Audio"`, la misma clase; la comparación de `"Pro Audio"` contra `"Audio"`
+   es una toma aparte y se escribe como lo que es. No es teórico: s104 midió que subir la prioridad
+   del proceso baja los clicks de 9 a 1.
 
 Puntos que no se pueden improvisar, cada uno con su razón:
 
@@ -362,7 +393,15 @@ wasapi_manual.exe "{0.0.0.00000000}.{8f642c0f-e0b1-4b14-b1ef-5fa7b8a12770}" excl
 Expected: suena en los dos, e imprime el formato negociado. **Anotar los dos formatos**: son un dato
 del resultado, no un detalle de implementación.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Corregir el comentario falso de `CMakeLists.txt`**
+
+`poc/CMakeLists.txt:42-45` dice que `winmm` está ahí porque la granularidad por defecto del
+planificador es ~15,6 ms y el hilo de reloj tiene que subirla. **Libobs ya la sube en su `DllMain`**
+(`platform-windows.c:785`), así que la razón escrita no es la razón. Es el mismo comentario falso que
+ya se corrigió en `poc_audio_source.cpp`, y el criterio del proyecto es que un comentario tenga
+origen o no esté.
+
+- [ ] **Step 7: Commit**
 
 ```bash
 git add poc/src/wasapi_output.h poc/src/wasapi_output.cpp poc/tests/wasapi_manual.cpp poc/tests/test_wasapi_format.cpp poc/CMakeLists.txt
@@ -398,6 +437,12 @@ git commit -m "feat(poc): WASAPI render client, shared and exclusive, with forma
 - **El formato de la captura no se elige**: el loopback en compartido entrega el formato de mezcla
   del motor (`GetMixFormat`), normalmente float32 pero no garantizado. Si no es float, se convierte
   antes de comparar con el umbral, o el umbral significa otra cosa según el endpoint.
+- **La sonda convierte el QPC ella misma y no llama a `os_gettime_ns`.** `poc-tests` no enlaza
+  libobs, y una sola llamada arrastraría el enlace entero al ejecutable de tests. Se replica la
+  fórmula exacta de OBS —`QueryPerformanceCounter * 1000000000 / QueryPerformanceFrequency`,
+  `libobs/util/platform-windows.c`—, que es lo que hace comparables el sello del GO y el del sonido.
+  **Ese es el supuesto que sostiene B3**: si algún día OBS cambia de reloj, B3 miente en silencio.
+  El test de `qpc100_to_ns` es el que lo fija por escrito.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -578,6 +623,18 @@ Con `SPECTRA_POC_DEVICE` sin poner, nada cambia: el hilo de la ronda 4 es el mis
 Expected: PASS. Después desplegar y una toma corta: OBS arranca, suena por el dispositivo, y la traza
 crece.
 
+- [ ] **Step 5: La puerta de no-regresión, que es lo que protege la pregunta 1**
+
+Esta tarea reescribe el camino que produjo los números de la pregunta 1: `clock_thread` deja de
+entregar por su cuenta y pasa por `produce()`. Una regresión ahí invalidaría en silencio la
+comparación con todo lo medido antes.
+
+Run: `poc/tools/run_take.ps1 -Instances 1 -Label r5-n1-regress -Seconds 150`, **sin**
+`SPECTRA_POC_DEVICE`.
+Expected: `bounded`, mediana del orden de 0,007 ms, ~7076 bloques en 151 s, y cero
+`Restarting source audio` — las cifras que dio hoy. Si no cuadran, el refactor cambió el
+comportamiento y hay que arreglarlo antes de seguir, no después de medir B1.
+
 - [ ] **Step 5: Commit**
 
 ```bash
@@ -640,6 +697,39 @@ El sello vive en un `std::atomic<std::uint64_t>`: lo escribe el hilo de Qt, que 
 servidor HTTP, y lo lee el hilo productor. El salto entre los dos hilos es latencia real y cuenta
 dentro de la cifra.
 
+**La pausa no es parar el flujo, y eso hay que implementarlo aquí y no en la tarea que la mide.** Con
+el dispositivo mandando, el cliente sigue pidiendo tramas: pausar es entregar silencio. Y al
+reanudar hay que **reanclar**, porque la marca sale de tramas acumuladas a tasa nominal y una pausa
+de dos segundos dejaría la marca dos segundos por detrás del reloj — que es exactamente el error que
+comete OBS al reanclar `base_ts` en `reset_ts()`, y el que produjo el defecto del que salió toda esta
+vía.
+
+```cpp
+static void resume_re_anchors_instead_of_carrying_the_pause_forward() {
+    PocSource s; arm_and_go(&s);
+    produce_frames(&s, 1024);
+    handle_pause(&s);
+    advance_wall_clock(&s, 2000000000ULL);   // two seconds paused
+    handle_resume(&s);
+    const std::uint64_t ts = next_stamp(&s);
+    // The stamp after resume tracks the wall clock, it does not sit two seconds
+    // in the past carrying the pause with it.
+    CHECK(near(ts, s.fake_now, 1000000ULL));
+    printf("ok resume_re_anchors_instead_of_carrying_the_pause_forward\n");
+}
+
+static void pause_delivers_silence_and_does_not_advance_the_reader() {
+    PocSource s; arm_and_go(&s);
+    handle_pause(&s);
+    float block[1024];
+    const std::size_t before = reader_cursor(&s);
+    produce_into(&s, block, 1024);
+    CHECK(all_zero(block, 1024));
+    CHECK(reader_cursor(&s) == before);
+    printf("ok pause_delivers_silence_and_does_not_advance_the_reader\n");
+}
+```
+
 - [ ] **Step 2: Run to verify they fail**
 
 Expected: FAIL, `handle_go` no existe
@@ -698,6 +788,13 @@ el monitoring da 1-2 por 30 s, independizarse compra el residuo. Si las dos dan 
 
 10 disparos por cadena y por profundidad, con `material-48000-burst.wav`. Publicar mediana y
 dispersión **con la profundidad de búfer al lado**, y el formato negociado.
+
+**La profundidad de la cadena de OBS no es un mando nuestro y ya está leída**: su monitoring pide
+`Initialize(..., AUDCLNT_SHAREMODE_SHARED, 0, 10000000, 0, wfex, NULL)`, o sea **un búfer de un
+segundo**, en formato de mezcla y **sin evento**
+(`libobs/audio-monitoring/win32/wasapi-output.c:197`). Es la referencia contra la que se lee nuestra
+cifra, y explica de antemano por qué las dos pueden salir muy distintas sin que ninguna esté mal
+medida.
 
 - [ ] **Step 4: B4 — el exclusivo**
 
@@ -774,6 +871,9 @@ git commit -m "feat(poc): float derivation tap, so 24-bit material can be judged
 **Files:**
 - Create: `poc/src/streaming_file.h`, `poc/src/streaming_file.cpp`
 - Create: `poc/tests/test_streaming_file.cpp`
+- Modify: `poc/CMakeLists.txt` — `streaming_file.cpp` al `target_sources` del plugin, y
+  `test_streaming_file.cpp` + `streaming_file.cpp` al ejecutable `poc-decode-tests`, que es el que ya
+  enlaza FFmpeg y no libobs
 
 **Interfaces:**
 - Produces:
@@ -884,7 +984,28 @@ git commit -m "feat(poc): streaming reader with a bounded ring, behind the LoopR
 
 **Files:**
 - Modify: `poc/tools/make_material.py`
-- Test: `poc/tools/test_make_material.py`
+- Modify: `poc/src/decode_to_ram.cpp`
+- Test: `poc/tools/test_make_material.py`, `poc/tests/test_decode_to_ram.cpp`
+
+- [ ] **Step 0: La mina que hay que desactivar antes de meter formatos nuevos**
+
+`sample_at` (`decode_to_ram.cpp:18-28`) tiene un `default: return 0.0f`, y `decode_to_ram` devuelve
+`true` mientras el vector no esté vacío. Un formato de muestra no contemplado no falla: **decodifica
+silencio y lo declara correcto**. Con wav de 16 bits y mp3 nunca se llegó ahí; la matriz de formatos
+es justo lo que lo puede pisar. Y una toma muda con un origen mudo compararía silencio contra
+silencio y saldría **exacta**.
+
+```cpp
+static void an_unhandled_sample_format_fails_instead_of_decoding_silence() {
+    DecodedFile f;
+    CHECK(!decode_to_ram(material_u8_path, f));   // u8 is not in sample_at
+    printf("ok an_unhandled_sample_format_fails_instead_of_decoding_silence\n");
+}
+```
+
+Implementación: `sample_at` pasa a devolver `bool` con la muestra por referencia, o se comprueba
+`ctx->sample_fmt` contra la lista aceptada antes del bucle y se sale con `false`. El material `u8`
+para el test lo escribe `make_material.py` con `setsampwidth(1)`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -907,8 +1028,26 @@ Expected: FAIL
 
 - [ ] **Step 3: Implement**
 
-`make_plain_24` escribe con `setsampwidth(3)`; `make_flac` llama a `ffmpeg -i <wav> <flac>`, igual que
-la fila de mp3 que ya existe.
+`make_flac` llama a `ffmpeg -i <wav> <flac>`, igual que la fila de mp3 que ya existe.
+
+`make_plain_24` no puede usar `array`: **Python no tiene tipo de 24 bits**. Se generan enteros de 32
+bits y se empaquetan a mano los tres bytes bajos, en little-endian, y `setsampwidth(3)`:
+
+```python
+def make_plain_24(path, rate, amplitude):
+    t = tone_set(rate)
+    period = rate // t["body"]
+    raw = bytearray()
+    for i in range(rate * DURATION_MS // 1000):
+        v = int(amplitude * math.sin(2 * math.pi * (i % period) / period))
+        raw += (v & 0xFFFFFF).to_bytes(3, "little")   # two's complement, low 24 bits
+    w = wave.open(path, "w")
+    w.setnchannels(1); w.setsampwidth(3); w.setframerate(rate)
+    w.writeframes(bytes(raw)); w.close()
+```
+
+La amplitud de la fila de 24 bits se escala a su fondo de escala (`amplitude * 256`), o el material
+saldría 48 dB por debajo del resto y el suelo de la toma decidiría el recuento en vez del mecanismo.
 
 - [ ] **Step 4: Run tests y regenerar**
 
@@ -1035,3 +1174,25 @@ a float** (Task 9) en vez de declarar D2 no aplicable para 24 bits.
 Faltaban además dos reglas transversales, ahora en las restricciones globales: ninguna toma vale
 contra un dll cuyo sha no sea el de la compilación en curso, y las tres suites corren antes de cada
 commit.
+
+## Tercera pasada: doce huecos más, casi todos por comprobar contra el código
+
+| # | Hueco | Dónde |
+|---|---|---|
+| 1 | **El monitoring de OBS ya corre en MMCSS clase `"Audio"`** (`media-io/audio-io.c:209`). Nuestro hilo en `"Pro Audio"` habría medido la diferencia de clase y se la habría atribuido a la salida propia | Task 3, regla 4 |
+| 2 | **El monitoring de OBS pide un búfer de 1 s y sin evento** (`audio-monitoring/win32/wasapi-output.c:197`). Es la profundidad de referencia de B3 y no estaba escrita | Task 8 |
+| 3 | En compartido hay que abrir con el formato de mezcla. Dejar que Windows remuestree con `AUTOCONVERTPCM` habría hecho que B2 contase transitorios del conversor de Windows | Task 3, regla 1 |
+| 4 | **Ningún ejecutable de tests enlaza libobs**, a propósito. `LoopbackProbe` llamando a `os_gettime_ns` habría arrastrado el enlace entero; convierte el QPC con la fórmula de OBS | Task 4 |
+| 5 | **Los archivos nuevos no estaban en ningún `target_sources`.** No hay `wasapi-manual` sin un ejecutable que lo construya | Tasks 3 y 10 |
+| 6 | El material es mono y el dispositivo no: sin duplicar a los canales negociados sonaría por uno solo y el nivel no sería comparable | Task 3, regla 2 |
+| 7 | `block` y `raw` están dimensionados a 1024 muestras y el dispositivo puede pedir más: escritura fuera del vector | Task 3, regla 3 |
+| 8 | **`decode_to_ram` decodifica silencio y lo declara correcto** si el formato de muestra no está en `sample_at` (`default: return 0.0f`). La matriz de formatos es justo lo que lo pisa, y silencio contra silencio sale **exacto** | Task 11, paso 0 |
+| 9 | La pausa se medía en la Task 13 sin que ninguna tarea la implementase, y su parte difícil —reanclar al reanudar— es el mismo error que comete OBS | Task 7 |
+| 10 | Nada volvía a correr la toma de la pregunta 1 después de refactorizar el productor que la produjo | Task 6, paso 5 |
+| 11 | Python no tiene tipo de 24 bits: `make_plain_24` empaqueta a mano, y escala al fondo de escala de 24 bits o el material sale 48 dB bajo el resto | Task 11 |
+| 12 | Task 10 no tocaba `CMakeLists.txt`, así que sus tests no se habrían construido | Task 10 |
+
+Y una afirmación falsa heredada, que el criterio de comentarios del proyecto obliga a corregir: el
+comentario de `winmm` en `poc/CMakeLists.txt:42-45` sigue diciendo que la granularidad por defecto
+es ~15,6 ms y que por eso el hilo la sube. Libobs ya la sube en su `DllMain`. Se corrige en la
+Task 3, que es la que toca ese archivo.
