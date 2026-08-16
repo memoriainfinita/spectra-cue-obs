@@ -82,6 +82,24 @@ def make_burst(path, rate, silence_ms, tone_ms, amplitude):
     _write_wav(path, a, rate)
 
 
+# Body tones for the bus-frontier tanda, one per member. Whole samples per cycle
+# at 48000 (120, 80, 48, 32), all dividing 480 so a region in whole 10 ms steps
+# is a whole number of cycles, and none an integer multiple of another so the
+# per-member band attribution of E4 does not confuse two members.
+MEMBER_TONES = [400, 600, 1000, 1500]
+
+
+def make_member(path, rate, hz, amplitude, duration_ms):
+    """Constant tone for one bus member. No marks: every seam position in this
+    tanda is known a priori from the configured region, and a mark's frequency
+    change breaks the second-difference detector (measured s109)."""
+    period = rate // hz
+    a = array.array("h")
+    for i in range(rate * duration_ms // 1000):
+        a.append(int(amplitude * math.sin(2 * math.pi * (i % period) / period)))
+    _write_wav(path, a, rate)
+
+
 if __name__ == "__main__":
     make_material("material-44100.wav", 44100, "wav")
     make_material("material-48000.wav", 48000, "wav")
@@ -89,6 +107,16 @@ if __name__ == "__main__":
     make_plain("material-48000-plain.wav", 48000, 20000)
     make_plain("material-48000-plain-quiet.wav", 48000, 8000)
     make_burst("material-48000-burst.wav", 48000, 500, 1500, 20000)
+    # Four members at 5000 each: the sum of four cannot reach the int16 ceiling,
+    # so the tap never clips and a clip cannot be misread as a mix error.
+    # 30 s covers the ~60 s takes, since every region loops well inside it.
+    for i, hz in enumerate(MEMBER_TONES):
+        make_member(f"member-{i}-{hz}hz.wav", 48000, hz, 5000, 30000)
+    # E3's control: longer than any take and played once, so it has no seam at
+    # all -- neither a region seam nor a file-end seam.
+    for i, hz in enumerate(MEMBER_TONES):
+        make_member(f"control-{i}-{hz}hz.wav", 48000, hz, 5000, 90000)
+    print("written: member-*.wav control-*.wav")
     print("written: material-44100.wav material-48000.wav material-44100.mp3 "
           "material-48000-plain.wav material-48000-plain-quiet.wav "
           "material-48000-burst.wav")

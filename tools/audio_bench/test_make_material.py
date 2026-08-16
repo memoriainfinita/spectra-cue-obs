@@ -1,4 +1,7 @@
 import wave, os, tempfile, array
+# Aliased: the module and one of its functions share a name, so a plain
+# "import make_material" after the "from" import would be the function.
+import make_material as mm
 from make_material import make_material, make_plain, make_burst, expected_layout, tone_set
 
 
@@ -76,3 +79,30 @@ def test_the_quiet_plain_keeps_the_amplitude_that_was_measured_with():
         p = os.path.join(d, "quiet.wav")
         make_plain(p, 48000, 8000)
         assert max(read_samples(p)) == 8000
+
+
+def test_member_tones_are_whole_cycles_at_48k():
+    for hz in mm.MEMBER_TONES:
+        assert 48000 % hz == 0
+        # A region in whole 10 ms steps must be a whole number of cycles.
+        assert 480 % (48000 // hz) == 0
+
+
+def test_member_tones_are_not_harmonics_of_each_other():
+    for a in mm.MEMBER_TONES:
+        for b in mm.MEMBER_TONES:
+            if a != b:
+                assert max(a, b) % min(a, b) != 0
+
+
+def test_make_member_writes_requested_amplitude_and_length(tmp_path):
+    p = str(tmp_path / "m.wav")
+    mm.make_member(p, 48000, 600, 5000, 2000)
+    with wave.open(p) as w:
+        assert w.getframerate() == 48000
+        assert w.getnchannels() == 1
+        a = array.array("h")
+        a.frombytes(w.readframes(w.getnframes()))
+    assert len(a) == 96000
+    assert max(a) == 5000
+    assert a[0] == 0          # starts at a zero crossing
