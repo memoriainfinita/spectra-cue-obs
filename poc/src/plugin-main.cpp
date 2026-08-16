@@ -32,6 +32,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "browser-panel.hpp"
 #include "poc_audio_source.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <mutex>
 #include <vector>
@@ -790,9 +792,14 @@ static bool poc_create_dock(void)
 #define POC_ROUND4_CHANNEL 51         // 52-62 are taken by the earlier rounds
 #define POC_ROUND4_CONTROL_CHANNEL 50
 
+// Round 5 question 1: one channel per instance, below everything round 4 uses.
+#define POC_ROUND5_BASE 40
+#define POC_ROUND5_MAX 8
+
 static obs_source_t *round4_member = nullptr;
 static obs_source_t *round4_bus = nullptr;
 static obs_source_t *round4_control = nullptr;
+static std::vector<obs_source_t *> round5_instances;
 
 static void round4_member_audio(void *, obs_source_t *, const struct audio_data *audio,
 				bool muted)
@@ -809,12 +816,58 @@ static void round4_member_audio(void *, obs_source_t *, const struct audio_data 
 	obs_source_output_audio(round4_bus, &out);
 }
 
+/* Round 5, question 1: N sources at once, each with its own clock thread, on a
+   machine with 4 hardware threads. What is under test is whether the cadence
+   survives N, and each instance's trace answers that on its own.
+
+   Independent output channels rather than one bus, because the bus of round 4
+   does not mix: round4_member_audio re-injects whatever member fires, so with N
+   members the last one to arrive would win and the run would measure that
+   instead. A real N-member mix of own-decoded sources is a separate question and
+   has never been built here. */
+static void poc_round5_multi(int n)
+{
+	if (n > POC_ROUND5_MAX)
+		n = POC_ROUND5_MAX;
+	for (int i = 0; i < n; i++) {
+		obs_data_t *st = obs_data_create();
+		obs_data_set_int(st, "index", i + 1);
+		char name[64];
+		std::snprintf(name, sizeof(name), "spectra-poc-audio-%d", i + 1);
+		obs_source_t *src = obs_source_create_private("spectra_poc_audio", name, st);
+		obs_data_release(st);
+		if (!src) {
+			obs_log(LOG_WARNING, "[poc] round 5 instance %d failed to create", i + 1);
+			continue;
+		}
+		obs_source_set_hidden(src, true);
+		obs_set_output_source(POC_ROUND5_BASE + i, src);
+		round5_instances.push_back(src);
+	}
+	/* Started only after all of them exist, so the run is N threads competing
+	   from the start rather than a staircase of them coming up one decode
+	   apart. */
+	for (obs_source_t *src : round5_instances)
+		poc_audio_start(src);
+	obs_log(LOG_INFO, "[poc] round 5: %d instances on channels %d-%d",
+		(int)round5_instances.size(), POC_ROUND5_BASE,
+		POC_ROUND5_BASE + (int)round5_instances.size() - 1);
+}
+
 static void poc_round4_start(void)
 {
 	if (!getenv("SPECTRA_POC_FILE"))
 		return;   // round 4 not requested; leave the earlier rounds alone
-	if (round4_member)
+	if (round4_member || !round5_instances.empty())
 		return;   // the frontend event can fire more than once per run
+
+	if (const char *n_env = getenv("SPECTRA_POC_INSTANCES")) {
+		const int n = std::atoi(n_env);
+		if (n > 0) {
+			poc_round5_multi(n);
+			return;
+		}
+	}
 
 	/* Private, not public. A public source belongs to the scene-collection
 	   lifecycle: when OBS clears scene data it requires every source to be
@@ -890,6 +943,11 @@ static void poc_round4_start(void)
 
 static void poc_round4_stop(void)
 {
+	for (size_t i = 0; i < round5_instances.size(); i++) {
+		obs_set_output_source(POC_ROUND5_BASE + (int)i, nullptr);
+		obs_source_release(round5_instances[i]);
+	}
+	round5_instances.clear();
 	if (round4_bus) {
 		obs_source_remove_audio_capture_callback(round4_member, round4_member_audio,
 							 nullptr);

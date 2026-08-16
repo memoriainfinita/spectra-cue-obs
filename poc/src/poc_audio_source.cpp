@@ -75,10 +75,12 @@ void patch_wav_sizes(std::FILE* f) {
 }
 
 void clock_thread(PocSource* s) {
-    // A block at 48 kHz is 21.3 ms and the Windows scheduler's default timer
-    // granularity is ~15.6 ms: without raising it the sleep quantises to the
-    // wrong grid, and the clock assumption under test would fail for a reason
-    // that has nothing to do with OBS.
+    // Redundant inside OBS, and kept only so this thread does not depend on
+    // someone else's DllMain: libobs already raises the process timer to 1 ms
+    // when it loads (platform-windows.c:785, DLL_PROCESS_ATTACH), so it is
+    // already raised before any plugin exists. It is refcounted, so asking again
+    // costs nothing -- and it does NOT explain the CPU step measured in round 5,
+    // which an earlier version of this comment would have suggested.
     timeBeginPeriod(1);
     const std::uint64_t block_ns = kBlock * 1000000000ULL / s->out_rate;
     s->anchor = os_gettime_ns();
@@ -180,12 +182,31 @@ void* create(obs_data_t* settings, obs_source_t* source) {
     // frames than a block.
     s->raw.resize(kBlock * s->file.rate / s->out_rate + kBlock);
 
-    if (const char* d = getenv("SPECTRA_POC_DERIVE")) {
+    // Round 5 runs several instances at once and each needs its own trace file.
+    // Zero means the single-instance rounds, whose paths stay exactly as they
+    // were: an index appended there would break every tool that reads them.
+    const int index = settings ? static_cast<int>(obs_data_get_int(settings, "index")) : 0;
+
+    // The derivation is skipped for the multi-instance run on purpose. It writes
+    // 97 KB/s from inside the clock thread, and that run exists to produce a CPU
+    // figure. What it would have checked -- that a starved thread still delivers
+    // correct samples -- the trace already answers: the loop reader shares
+    // nothing between instances, so the only thing N can take away is CPU, and
+    // CPU loss shows up as lag.
+    if (const char* d = getenv("SPECTRA_POC_DERIVE"); d && index == 0) {
         s->derive = fopen(d, "wb");
         // File rate, not out rate: the tap is taken before the resampler.
         if (s->derive) write_wav_header(s->derive, s->file.rate);
     }
-    if (const char* t = getenv("SPECTRA_POC_TRACE")) s->trace = fopen(t, "w");
+    if (const char* t = getenv("SPECTRA_POC_TRACE")) {
+        if (index > 0) {
+            char path[1024];
+            std::snprintf(path, sizeof(path), "%s.%d", t, index);
+            s->trace = fopen(path, "w");
+        } else {
+            s->trace = fopen(t, "w");
+        }
+    }
 
     blog(LOG_INFO, "[poc] %d Hz, %zu samples, loop %zu..%zu, out %d Hz",
          s->file.rate, s->file.samples.size(), ls, le, s->out_rate);

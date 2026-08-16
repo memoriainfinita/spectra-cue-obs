@@ -102,6 +102,61 @@ material da 20446, que es lo correcto.
 **Aparte del PoC, medido en la misma sesión**: el plugin del producto funciona en 32.2.1 — cue de
 audio disparada por el bridge y grabada en la mezcla a pico 32749.
 
+### Quinta ronda (2026-08-16) — pregunta 1: N fuentes a la vez
+
+La pregunta: si N cues, cada una con su hilo de reloj, conviven en esta máquina de 4 hilos. Decide
+si "un hilo por cue" sigue en pie, que es la decisión de arquitectura más cara de revertir después.
+
+**Método.** `SPECTRA_POC_INSTANCES=N` monta N fuentes privadas, una por canal desde el 40, cada una
+con su hilo de reloj y su traza. OBS **relanzado limpio en cada toma** (`poc/tools/run_take.ps1`),
+porque el búfer global es monótono y una toma sobre una sesión que ya bufereó no puede decir nada
+sobre búfer. Entorno construido a mano, sin heredar `SPECTRA_POC_*`. Tomas de 150 s con
+`material-48000-plain.wav`, región 1000-3000 ms, sin derivación (escribe 97 KB/s por instancia desde
+el hilo de reloj y contaminaría la cifra de CPU). CPU en 5 ventanas de 20 s tras 30 s de
+asentamiento.
+
+| Toma | CPU mediana (min-max) | Trazas | Retraso mediana | Bloques tarde >1 bloque |
+|------|----------------------|--------|-----------------|-------------------------|
+| Reposo | 21,1% (19,8-23,7) | — | — | — |
+| N=1 | 29,0% (26,0-36,4) | 1/1 `bounded` | 0,007 ms | 76 de 7076 |
+| N=4 | 31,5% (29,0-34,8) | 4/4 `bounded` | 0,008-0,171 ms | 92-97 de ~7077 |
+| N=8 | 33,4% (27,2-37,0) | 8/8 `bounded` | 0,005-0,249 ms | 246-282 de ~7073 |
+
+**Ocho hilos de reloj conviven.** Las ocho trazas dan `bounded`, y las cuatro tomas dan **cero**
+`adding N milliseconds of audio buffering` y **cero** `Restarting source audio`.
+
+**Lo que sí escala con N es el retraso**: los bloques que llegan más de un bloque (21,3 ms) tarde
+pasan del 1,1% con una instancia al 3,8% con ocho. No llega a lo que libobs mira, pero es la
+tendencia a vigilar.
+
+**Los picos grandes no son contención entre hilos.** Caen en el **mismo número de bloque en todas las
+instancias** —2986/3080 con N=8, 6609 con N=4—, o sea que se para el proceso entero. Máximos de 133
+a 156 ms con N=8, 103 ms con N=1.
+
+**La CPU no escala por instancia, y no se sabe por qué.** La primera instancia cuesta 8 puntos sobre
+reposo; cada instancia adicional, 0,6. El escalón de la primera está fuera de la dispersión de la
+medida (±3-4 puntos); el incremento por instancia está dentro. **La hipótesis del temporizador queda
+descartada leyendo las fuentes**: libobs ya sube la resolución del proceso a 1 ms en su `DllMain`
+(`platform-windows.c:785`), así que nuestra llamada a `timeBeginPeriod(1)` es redundante y no puede
+explicar el escalón. Sí queda leído que `os_sleepto_ns` duerme hasta 1 ms antes del objetivo y
+**gira en vacío** con `YieldProcessor` ese último milisegundo, cada bloque (`platform-windows.c:338`),
+pero un giro por instancia predice un coste proporcional a N que la medida no da. Sin explicación.
+
+**Corrección a A4 de la cuarta ronda.** Aquella toma daba 0,9 puntos de coste para la fuente del PoC
+sobre un `ffmpeg_source`, y 2,2 sobre reposo. Con reposo idéntico (22,1% en la primera toma de esta
+sesión, la misma cifra que A4) **una instancia cuesta 8 puntos**, medido en cinco ventanas. La cifra
+de A4 no se reproduce y no se usa.
+
+**Lo que esta ronda NO mide.** Nada se escuchó ni se grabó: el criterio es la traza y el log. Las N
+instancias van en canales independientes, no mezcladas en un bus, porque el bus de la ronda 4
+**no mezcla** —`round4_member_audio` reemite el miembro que dispare, así que con N miembros ganaría
+el último—. **N cues propias mezclándose en un bus sigue sin medirse**, y es código que no existe.
+
+**Dos defectos del arnés, encontrados y corregidos midiendo.** El guion enganchaba el log de la toma
+anterior, porque el marcador de la toma en reposo ya estaba en él, y reportaba recuentos de otra
+corrida como propios. Y una sola ventana de CPU no era legible: leyó 26,6% para dos instancias y
+32,3% para una, que no es una medida de N sino de la dispersión.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
