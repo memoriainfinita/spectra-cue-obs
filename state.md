@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-16 (sesión 112)
+last_updated: 2026-08-16 (sesión 113)
 ---
 
 # plugin spectra v0 — State
@@ -34,34 +34,31 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **Quinta ronda del PoC, recortada en s112 a las tareas 1-8 (pregunta 2, B1-B4)**. Spec
-  `docs/superpowers/specs/2026-08-16-poc-round5-own-output-and-streaming-design.md`, plan
-  `docs/superpowers/plans/2026-08-16-poc-round5-own-output-and-streaming.md`. **La pregunta 1 se
-  cerró en s111**: ocho hilos de reloj conviven, resultados en `docs/poc-resultados.md`.
-  - **Pregunta 2**: salida propia al dispositivo, con el **dispositivo mandando** (un productor
-    dirigido por su evento entrega el mismo bloque al dispositivo y a OBS). Mide si el residuo de
-    1-2 clicks por 30 s desaparece, la latencia de GO a sonido —**nunca medida**— y la deriva
-    contra el reloj de mezcla de OBS
-  - **Pregunta 3 (streaming desde disco, tareas 9-13) sale de esta ronda** (decisión s112): es
-    derisking de C1, ortogonal a la decisión estratégica —leer de disco es igual de difícil dentro
-    o fuera de OBS—, y se lleva al plan de C1-al-producto. El spec y las tareas 9-13 valen tal
-    cual, solo cambian de momento
-  - **Orden decidido en s112**: medir B (tareas 1-8) → brainstorming aparcado de salir de OBS, con
-    el búfer monótono como argumento principal y B2 como dato de esta máquina —el residuo de clicks
-    es inanición de CPU del i5-6500 y no puede cargar solo la decisión— → plan de C1 al producto,
-    con streaming y baratas dentro
-  **Decidido al cerrar s111: ejecución en línea, no con subagentes.** Empezar por la tarea 1
-  - **El banco ya está en git** (s110, `5e43b93`). Fuera quedan `build_x64/`, `.deps/` y el material
-    generado — y ojo, que **`make_material.py` no reproduce hoy el material con el que se midió A2**:
-    es la tarea 1 del plan
-- [ ] **Salir de OBS sin escribir un motor propio de audio y vídeo** (planteado por el usuario en
-  s110 a la vista del prior art, **sin decidir nada**). La tensión, con sus palabras: hay que ser
-  independientes, pero no queríamos tener que hacer motor propio. Lo que la aporta el prior art:
-  ningún actor establecido hace pasar el audio del espectáculo por el compositor —la propia
-  documentación de QLab enruta a OBS por dispositivo virtual—, y dentro de OBS hay ya plugins que
-  montan mezclador propio y salida a dispositivo por ASIO/WASAPI. La ronda 2 del PoC (arriba) es lo
-  que convierte esta conversación en números en vez de opinión. Retomar **con brainstorming**, no
-  con implementación
+- [ ] **Brainstorming: salir de OBS, ahora con los números encima** (planteado por el usuario en
+  s110, medido en s113, **sin decidir nada**). La tensión, con sus palabras: hay que ser
+  independientes, pero no queríamos tener que hacer motor propio. **Es el siguiente paso del orden
+  decidido en s112**, y ya no es opinión:
+  - **Lo que la salida propia NO compra en esta máquina** (s113): clicks cero por los dos caminos, y
+    latencia mediana 10 ms **peor** que el monitoring de OBS en compartido
+  - **Lo que sí compra**: tres veces menos dispersión de disparo (6,09 ms contra 18,50), control del
+    búfer, y deriva despreciable (0,117 ppm)
+  - **El argumento principal sigue siendo el búfer global monótono**, que es independiente de la
+    máquina, y no B2
+  - **Coste nuevo, medido**: en exclusivo el endpoint es exclusivo de verdad —OBS no puede sonar por
+    él— y en esta máquina solo acepta int16
+  - **ASIO nativo entra aquí** (pregunta del usuario en s113). ASIO4ALL no: es envoltorio de WDM/KS y
+    no acorta el camino frente a WASAPI exclusivo. ASIO nativo sí importa para interfaces
+    profesionales, y arrastra la licencia del SDK de Steinberg contra la GPL-3.0 de este proyecto:
+    **sin verificar**, verificarlo por código y fuentes antes de usarlo como argumento
+- [ ] **Llevar C1 al producto**, con la pregunta 3 (streaming desde disco, tareas 9-13 del plan de la
+  ronda 5) y las preguntas baratas dentro. Spec y tareas **valen tal cual**, solo cambian de momento
+  (decisión s112). Es lo que arregla el bucle roto del producto
+- [ ] **Sacar la suite de pruebas de `poc/`** (petición del usuario en s113: que sirva como
+  herramienta de desarrollo de la app, no del banco). Reutilizable hoy y sin nada del PoC dentro:
+  `WasapiOutput`, `LoopbackProbe`, `producer.h`, `transport.h`, `analyze_trace.py`,
+  `compare_derived.py`, `expected_loop.py`, `locate_marks.py`, `make_material.py`, y el runner
+  `run_tests.ps1`. **Hacerlo al cerrar la ronda y no antes**: mover archivos a mitad de una tanda de
+  medición rompe la comparabilidad que el plan protege
 - [ ] **El bucle del producto sigue roto hasta que C1 aterrice**: `pause`/`seek`/`resume`
   reinicia el audio de la fuente en cada vuelta y toca 1170→3048 en vez de 1000→3000
   (medido s105-s107). Vía C decidida y PoC en verde (`docs/poc-resultados.md`); orden de
@@ -141,6 +138,9 @@ Plan de trabajo de la sesión 62, las 24 entradas terminadas y la lista de hitos
 Triaje de s112: clicks de monitoring, búfer global monótono y búsqueda por escritura del
 Dropdown, cerrados; texto literal en `.archive/state-todo-archive-2026-08-16-s112.md`.
 
+Quinta ronda del PoC, cerrada en s113: preguntas 1 y 2 medidas, resultados en
+`docs/poc-resultados.md`. La 3 sigue viva dentro del TODO de C1-al-producto.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -151,6 +151,53 @@ Dropdown, cerrados; texto literal en `.archive/state-todo-archive-2026-08-16-s11
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-16 — Sesión 113: la salida propia mide, y no compra lo que se esperaba
+
+Petición: ejecutar el plan de la ronda 5. Las ocho tareas hechas y la pregunta 2 respondida. Commits:
+`504f8ce` (material), `691b006` (pendiente), `98fc353` (WASAPI), `91ed662` (sonda + sordera del
+exclusivo), `7a176ac` (runner de tests), `7ee6168` (productor y transporte), `645964c` (resultados).
+Números íntegros en `docs/poc-resultados.md`.
+
+- **B1: deriva de 0,0070 ms/min** en diez minutos con el dispositivo mandando —0,117 ppm contra
+  cristales típicos de 20-100—, `bounded`, cero eventos de búfer, cero reinicios y la misma CPU que
+  el hilo de reloj propio. La salida propia funciona y es estable.
+- **B2: cero clicks por los dos caminos**, cuatro tomas alternadas con la cadena verificada en cada
+  log. La regla escrita antes de mirar decía que si empatan, independizarse **no compra el residuo en
+  este eje**. Empatan.
+- **B3, latencia de GO a sonido, medida por primera vez**: 42,99 ms de mediana por nuestra salida
+  compartida contra 33,15 ms por el monitoring de OBS —10 ms más lenta, que son los 22 ms de búfer
+  encolado— pero **6,09 ms de dispersión contra 18,50**. Tres veces más consistente, y eso no estaba
+  previsto.
+- **B4 se queda como modelo**, y verificado por qué: la captura por loopback de un flujo exclusivo
+  **no graba ni una trama**, con su control en compartido en la misma tanda
+  (`poc/tools/verify_exclusive_deafness.md`). Midiendo salió algo que pesa más: un endpoint en
+  exclusivo rechaza a todos los demás (`AUDCLNT_E_DEVICE_IN_USE`), así que **salida propia exclusiva
+  implica que OBS no puede sonar por ese dispositivo**.
+- **Qué acepta cada endpoint de esta máquina** (`poc/tools/wasapi_endpoints.md`): compartido float32
+  con 22,00 ms de búfer y `GetStreamLatency` **0,00**; exclusivo **solo int16** —float32, int32 e
+  int24 rechazados— con 3,33 ms. Igual en Synaptics y en el HDMI.
+- **Dos correcciones al plan, las dos encontradas ejecutando.** La pendiente por mínimos cuadrados
+  crudos daba **−3,06 ms/min** sobre trazas de s111 que no derivan, del tamaño de un cristal de
+  50 ppm: se ajusta sobre medianas por ventana. Y el test que debía protegerlo ponía el pico en el
+  centro exacto, el único punto sin palanca. La otra: reanclar al reanudar **contaría la pausa dos
+  veces**, porque el silencio entregado ya cuenta; van dos contadores, tramas entregadas para la marca
+  y cursor del lector para el archivo.
+- **Tres defectos del arnés**, escritos junto a los resultados: la ventana de suelo solapándose con el
+  tono (dos veces, y deja una toma con señal marcada como muda), el camino de silencio que no
+  escribía traza (una toma empezaba en el bloque 1854 con un hueco de 83, igual que un hilo muerto) y
+  el analizador multiplicando bloques por 1024 cuando el dispositivo pide 480 y 1056.
+- **El dispositivo nunca pide 1024 tramas**: 480 y 1056 en la misma toma. El hueco que el plan había
+  anticipado era real, y marcar por número de bloque habría dado deriva falsa.
+- **Suite de tests como herramienta de desarrollo** (petición del usuario en esta sesión):
+  `poc/tools/run_tests.ps1` compila, genera material si falta y corre las seis suites de C++ más
+  pytest en un comando, con salida distinta de cero si algo falla. 60 comprobaciones de C++ y 27
+  tests de Python. Registrado en ACTA (entrada 16). Ya se ganó el sueldo: la suite del productor se
+  quedó fuera del runner y el verde salió parcial.
+- **Confirmado de oído por el usuario** que la salida propia suena en compartido y en exclusivo.
+- **Queda en la máquina**: OBS **cerrado**; dll desplegado (18:0x) con `.s113.bak` y `.s113b.bak` al
+  lado; trazas de B1/B2/B3 y cuatro wav de B2 en `%TEMP%`; **cero grabaciones nuevas en Videos**,
+  porque todo se grabó por captura directa sin OBS.
 
 ### 2026-08-16 — Sesión 112: supervisión contra el slop, triaje del TODO y saneo de memorias
 
