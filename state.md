@@ -223,7 +223,11 @@ daban por buenos.
   no tiene palanca para ajustar una pendiente) y la de E6.
 - **Queda en la máquina**: OBS **cerrado**, no se lanzó; el dll del PoC recompilado en `poc/build_x64`
   (0:49) y **sin desplegar**; cero grabaciones, cero tomas, cero trazas nuevas.
-- **Sin hacer**: la tarea 10, otra vez. Es lo que abre la próxima sesión.
+- **Sin hacer**: la tarea 10, otra vez. Es lo que abre la próxima sesión, y **empieza por desplegar el
+  dll y repetir el smoke**: traza, promoción y miembro ajeno están en verde offline y **no han corrido
+  nunca dentro de OBS**. El dll desplegado es de s115 y no lleva ninguno de los ocho arreglos.
+  Smoke: `./run_take.ps1 -Round6 F2 -Members 2 -Seconds 30 -Label smoke -NoCpu`, que ahora tiene que
+  dejar traza además del censo y la derivación, y decir `foreign -1` en su línea de arranque
 
 ### 2026-08-17 — Sesión 115: la frontera del bus, y un banco que la mide
 
