@@ -24,7 +24,17 @@ public:
                 ++loops_done_;
                 ++seams;
             }
-            out[i] = cursor_ < frames_ ? data_[cursor_] : 0.0f;
+            if (cursor_ < frames_) {
+                out[i] = data_[cursor_];
+            } else {
+                // Past the end of the material with no region to return to.
+                // Counted, not merely silent: a take whose material runs out
+                // mid-run keeps delivering blocks and passes every census, and
+                // the silence deflates the noise floor that E3 compares its
+                // seams against. Silence has to be visible as silence.
+                out[i] = 0.0f;
+                ++past_end_;
+            }
             ++cursor_;
         }
         return seams;
@@ -32,6 +42,7 @@ public:
 
     std::size_t loops_done() const { return loops_done_; }
     std::size_t cursor() const { return cursor_; }
+    std::size_t past_end() const { return past_end_; }
 
     // Jump to a file sample. The cheap questions of round 5 ask where a seek
     // lands, and the only way to answer that is to say where it was sent.
@@ -44,4 +55,5 @@ private:
     std::size_t end_;
     std::size_t cursor_{0};
     std::size_t loops_done_{0};
+    std::size_t past_end_{0};
 };

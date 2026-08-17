@@ -51,7 +51,15 @@ param(
     [string]$MemberStop = "",
     [switch]$NoDerive,
     # E3's floor: the long material played once, so the take has no seam at all.
-    [switch]$Control
+    [switch]$Control,
+    # F2 only: the member that is pushed instead of pulled, standing in for a
+    # video cue or an OBS source. -1 leaves every member native.
+    [int]$Foreign = -1,
+    # Skip the CPU windows. They are E5's instrument and they cost
+    # CpuSettle + CpuWindow * CpuRepeats seconds, which is 130 s here: a take
+    # asked for with -Seconds 60 ran for 130 and the control take outlived its
+    # own 90 s of material. Only the E5 takes need them.
+    [switch]$NoCpu
 )
 
 $ErrorActionPreference = "Stop"
@@ -110,6 +118,11 @@ if ($Round6) {
     if ($Control) { $regions = @("0-0") * $Members }
     $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_REGIONS"] = ($regions -join ";")
     $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_CENSUS"] = "$tracebase.census"
+    # E1's only instrument. The OBS log cannot serve: its audio buffer is
+    # monotonic and stops logging once it caps, and the lines that do appear may
+    # belong to another source.
+    $psi.EnvironmentVariables["SPECTRA_POC_TRACE"] = $tracebase
+    if ($Foreign -ge 0) { $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_FOREIGN"] = "$Foreign" }
     if ($MemberStop) { $psi.EnvironmentVariables["SPECTRA_POC_MEMBER_STOP_MS"] = $MemberStop }
     if (-not $NoDerive) {
         $psi.EnvironmentVariables["SPECTRA_POC_BUS_DERIVE"] = "$tracebase.bus.wav"
@@ -123,7 +136,7 @@ if ($Round6) {
 $before = @(Get-ChildItem $logdir -Filter *.txt | Select-Object -ExpandProperty Name)
 
 if ($Round6) {
-    "[$Label] launching OBS: round 6, frontier $Round6, $Members members$(if ($Control) { ', control' })"
+    "[$Label] launching OBS: round 6, frontier $Round6, $Members members$(if ($Control) { ', control' })$(if ($Foreign -ge 0) { ", foreign member $Foreign" })"
 } else {
     "[$Label] launching OBS with $Instances instance(s)"
 }
@@ -163,26 +176,35 @@ if (-not $log) {
 }
 "[$Label] up; log $($log.Name)"
 
-Start-Sleep -Seconds $CpuSettle
-# Several consecutive windows rather than one. A single window read 26.6% for
-# two instances and 32.3% for one, which is not a measurement of N: the spread
-# has to be visible before any of these numbers can be compared.
-$p = Get-Process obs64
-$samples = @()
-for ($i = 0; $i -lt $CpuRepeats; $i++) {
-    $p.Refresh()
-    $t0 = $p.TotalProcessorTime; $w0 = Get-Date
-    Start-Sleep -Seconds $CpuWindow
-    $p.Refresh()
-    $samples += [math]::Round(100.0 * ($p.TotalProcessorTime - $t0).TotalMilliseconds / ((Get-Date) - $w0).TotalMilliseconds, 1)
+$measured = 0
+if ($NoCpu) {
+    "[$Label] CPU windows skipped"
+} else {
+    Start-Sleep -Seconds $CpuSettle
+    # Several consecutive windows rather than one. A single window read 26.6% for
+    # two instances and 32.3% for one, which is not a measurement of N: the spread
+    # has to be visible before any of these numbers can be compared.
+    $p = Get-Process obs64
+    $samples = @()
+    for ($i = 0; $i -lt $CpuRepeats; $i++) {
+        $p.Refresh()
+        $t0 = $p.TotalProcessorTime; $w0 = Get-Date
+        Start-Sleep -Seconds $CpuWindow
+        $p.Refresh()
+        $samples += [math]::Round(100.0 * ($p.TotalProcessorTime - $t0).TotalMilliseconds / ((Get-Date) - $w0).TotalMilliseconds, 1)
+    }
+    $sorted = $samples | Sort-Object
+    $median = $sorted[[int]($sorted.Count / 2)]
+    "[$Label] CPU windows ($CpuWindow s each): $($samples -join ', ') % of one core"
+    "[$Label] CPU median: $median %  min $($sorted[0])  max $($sorted[-1])"
+    $measured = $CpuSettle + ($CpuWindow * $CpuRepeats)
 }
-$sorted = $samples | Sort-Object
-$median = $sorted[[int]($sorted.Count / 2)]
-"[$Label] CPU windows ($CpuWindow s each): $($samples -join ', ') % of one core"
-"[$Label] CPU median: $median %  min $($sorted[0])  max $($sorted[-1])"
 
-$rest = $Seconds - $CpuSettle - ($CpuWindow * $CpuRepeats)
+$rest = $Seconds - $measured
 if ($rest -gt 0) { Start-Sleep -Seconds $rest }
+if ($rest -lt 0) {
+    "[$Label] NOTE: the CPU windows take $measured s, so this take ran $measured s and not $Seconds"
+}
 
 # WM_CLOSE, never Stop-Process: a killed OBS leaves the unclean-shutdown dialog
 # in the way of the next take, and the traces are only flushed on destroy.
@@ -199,6 +221,23 @@ if ($Derive) {
     } else {
         "[$Label] NO DERIVATION -- the tap never wrote; nothing to measure"
     }
+}
+if ($Round6) {
+    # The same check the derivation of rounds 4 and 5 gets. A zero-byte file
+    # reads exactly like a tap that never wrote, which is what a colon in the
+    # bus name produced in s114 by sending it into an NTFS alternate data stream.
+    $bus = "$tracebase.bus.wav"
+    if ($NoDerive) {
+        "[$Label] derivation off by request"
+    } elseif ((Test-Path $bus) -and (Get-Item $bus).Length -gt 44) {
+        "[$Label] bus derivation: $bus  $([math]::Round((Get-Item $bus).Length/1KB)) KB"
+    } else {
+        "[$Label] NO BUS DERIVATION -- the tap never wrote; nothing to measure"
+    }
+    $silent = ($text | Select-String -Pattern "ran out of material").Count
+    if ($silent) { "[$Label] WARNING: $silent member(s) ran out of material -- see the log" }
+    $promoted = ($text | Select-String -Pattern "promoted to clock").Count
+    if ($promoted) { "[$Label] clock promotions: $promoted" }
 }
 $traces = Get-ChildItem "$tracebase*" -ErrorAction SilentlyContinue
 "[$Label] traces: $($traces.Count) file(s)"

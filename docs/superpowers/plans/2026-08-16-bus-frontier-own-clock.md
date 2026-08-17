@@ -10,6 +10,30 @@
 
 **Spec:** `docs/superpowers/specs/2026-08-16-bus-frontier-own-clock-design.md`
 
+## Amendments after Tasks 1-9 shipped (s116)
+
+Tasks 1 to 9 are committed. A gap hunt run against the resulting **code** rather than against this
+plan found eight defects, seven of them in code that had already passed its tests. They are fixed and
+the affected task text below is corrected in place; the full table is in the spec under "Tercera
+batida". What changed that this plan's later steps depend on:
+
+- Round 6 writes a trace (`SPECTRA_POC_TRACE`), in the four columns `analyze_trace` already reads.
+  Without it E1 had no instrument at all.
+- The anchor is taken once in `round6_start`. It used to be taken inside the F2 thread only, so every
+  F1 block was stamped from zero.
+- F1 promotes a survivor when the clock member leaves, clearing its backlog, as the product does
+  (`real_obs_backend.cpp:483-486`). Without it the E4-F1-clock take measured a hole in the bench.
+- `PullMixer` keeps a departed member's sample count, so the E4-F2 take is no longer discarded by its
+  own validity guard.
+- `PullMixer` takes a **foreign member**: pushed, not pulled, consumed under the product's ring rule.
+  That is criterion E6, and it is the only condition in the tanda that can refute the F2
+  recommendation.
+- `LoopReader::past_end()` counts silence delivered after the material runs out, and round 6 reports
+  it per member.
+- `run_take.ps1` gains `-NoCpu` and `-Foreign`. The CPU windows cost 130 s and used to run on every
+  take, which made a 60 s take last 130 s and outlive the control material.
+- `expected_mix.compare_mix` is the instrument E2 in F2 was going to be improvised with.
+
 ## Global Constraints
 
 - **Mono only.** The tap writes one channel; the analyzers read a flat array. Do not widen either.
@@ -769,6 +793,8 @@ git commit -m "feat(bench): name the members that delivered nothing"
 | `SPECTRA_POC_MEMBER_STOP_MS` | optional; the member id and the ms at which it leaves, as `id@ms`. E4 only |
 | `SPECTRA_POC_BUS_DERIVE` | path for the bus derivation wav; unset = no tap |
 | `SPECTRA_POC_MEMBER_CENSUS` | path for the per-member census file read by `members_sounding.check_members` |
+| `SPECTRA_POC_TRACE` | path for the bus trace, four columns, read by `analyze_trace`. E1's only instrument |
+| `SPECTRA_POC_MEMBER_FOREIGN` | F2 only: the member that is pushed instead of pulled. E6. Ignored in F1, where every non-clock member is pushed already |
 
 - [ ] **Step 1: Write `round6.h`**
 
@@ -957,7 +983,10 @@ Guard rails to copy verbatim from what the bench already learned:
 
 - [ ] **Step 3: Wire the dispatch**
 
-In `poc/src/plugin-main.cpp`, inside `poc_round4_start` (`:873`), immediately after the `SPECTRA_POC_FILE` guard at `:875`, add:
+In `poc/src/plugin-main.cpp`, inside `poc_round4_start` (`:874`), **before** the `SPECTRA_POC_FILE`
+guard and not after it: round 6 brings one file per member, so `SPECTRA_POC_FILE` says nothing about
+whether it was asked for, and the harness does not set it for a round-6 take. Dispatching after the
+guard would have meant round 6 never started. Add:
 
 ```c
 	if (getenv("SPECTRA_POC_ROUND6")) {
@@ -1286,7 +1315,13 @@ git commit -m "feat(bench): transients at the seams whose position is known"
 
 **Interfaces:**
 - Consumes: the environment contract of Task 6.
-- Produces: `-Round6 F1|F2`, `-Members N`, `-MemberStop "id@ms"`, `-NoDerive`.
+- Produces: `-Round6 F1|F2`, `-Members N`, `-MemberStop "id@ms"`, `-NoDerive`, `-Control`,
+  `-Foreign <id>` (E6) and `-NoCpu`.
+
+`-NoCpu` is not a convenience. The CPU windows are `CpuSettle + CpuWindow * CpuRepeats` = 130 s and
+used to run on every take regardless of `-Seconds`, so a take asked for with `-Seconds 60` ran for
+130 — and the control take, whose material is 90 s, spent its last 40 s delivering silence into the
+noise floor that E3 compares its seams against. Only E5 and the idle take need the windows.
 
 - [ ] **Step 1: Add the parameters**
 
@@ -1376,28 +1411,42 @@ Then verify the F1 copy against the original by reading them side by side: `poc/
 
 Alternate F1/F2 within each comparable pair, never in blocks per frontier. Do not compile or run tests while a take is running — it cost a repeated take in s113.
 
+Eighteen takes. Only the two E5 rows and the idle take carry the CPU windows; everything else runs
+`-NoCpu` and lasts what it says it lasts.
+
 ```powershell
 cd poc/tools
 ./run_take.ps1 -Label idle -Seconds 150                        # E5 floor, 5 windows
 foreach ($n in 2, 4) {
   foreach ($f in "F1", "F2") {
-    ./run_take.ps1 -Round6 $f -Members $n -Seconds 60 -Label "e23-$f-$n"
-    ./run_take.ps1 -Round6 $f -Members $n -Seconds 60 -Label "e5-$f-$n" -NoDerive
+    ./run_take.ps1 -Round6 $f -Members $n -Seconds 60 -Label "e23-$f-$n" -NoCpu
+    ./run_take.ps1 -Round6 $f -Members $n -Seconds 150 -Label "e5-$f-$n" -NoDerive
   }
 }
-foreach ($f in "F1", "F2") { ./run_take.ps1 -Round6 $f -Members 4 -Seconds 600 -Label "e1-$f" -NoDerive }
-./run_take.ps1 -Round6 F1 -Members 4 -Seconds 60 -Label e4-F1-clock  -MemberStop "0@20000"
-./run_take.ps1 -Round6 F1 -Members 4 -Seconds 60 -Label e4-F1-plain  -MemberStop "1@20000"
-./run_take.ps1 -Round6 F2 -Members 4 -Seconds 60 -Label e4-F2        -MemberStop "1@20000"
+foreach ($f in "F1", "F2") {
+  ./run_take.ps1 -Round6 $f -Members 4 -Seconds 600 -Label "e1-$f" -NoDerive -NoCpu
+}
+# E2 in F1 is a slope in samples per minute, and one minute has no leverage to
+# fit it. Five, with the derivation on, which is why this take is not the E1 one.
+./run_take.ps1 -Round6 F1 -Members 4 -Seconds 300 -Label e2-F1-long -NoCpu
+./run_take.ps1 -Round6 F1 -Members 4 -Seconds 60 -Label e4-F1-clock -MemberStop "0@20000" -NoCpu
+./run_take.ps1 -Round6 F1 -Members 4 -Seconds 60 -Label e4-F1-plain -MemberStop "1@20000" -NoCpu
+./run_take.ps1 -Round6 F2 -Members 4 -Seconds 60 -Label e4-F2       -MemberStop "1@20000" -NoCpu
+# E6: member 3 arrives on its own clock through a ring instead of being pulled.
+./run_take.ps1 -Round6 F2 -Members 4 -Seconds 60 -Label e6-F2-foreign -Foreign 3 -NoCpu
 ```
 
 For E3's control:
 
 ```powershell
 foreach ($f in "F1", "F2") {
-  ./run_take.ps1 -Round6 $f -Members 4 -Seconds 60 -Label "e3ctl-$f" -Control
+  ./run_take.ps1 -Round6 $f -Members 4 -Seconds 60 -Label "e3ctl-$f" -Control -NoCpu
 }
 ```
+
+The E4-F1-clock take now has something to measure: the clock member leaving promotes a survivor and
+clears its backlog, and the log names both. Check for `promoted to clock` in that take's log before
+analysing it — its absence means the promotion did not happen and the take is about a silent bus.
 
 - [ ] **Step 3: Discard invalid takes before analysing any of them**
 
@@ -1406,18 +1455,36 @@ For every take, in this order:
 1. `members_sounding.check_members(census, N)` returns `[]`.
 2. The OBS log has no `adding N milliseconds of audio buffering` before playback started.
 3. The OBS log declares the mix at 48000.
+4. The OBS log has no `ran out of material`. A member that ran dry delivers silence that reads as a
+   quiet passage, and it is the noise floor of E3 that pays for it.
+5. The take's own line says the frontier and the member count that were asked for. `-Instances 1` ran
+   round 5 in s114 and nobody noticed until the numbers made no sense.
 
 A take failing any of these is discarded, not interpreted.
 
 - [ ] **Step 4: Analyse**
 
-- **E2, F2**: `expected_mix.expected_mix(members, length)` against the bus derivation, sample for sample. Expect offset 0 and zero differing samples.
-- **E2, F1**: `member_drift.drift(bus_wav, make_material.MEMBER_TONES)`, reported as samples per minute per member.
-- **E1, F2**: `analyze_trace.analyze(trace)` — the slope over medians per window.
-- **E1, F1**: block arrival interval and its spread, plus the log's `adding N milliseconds` and `Restarting source audio` counts.
-- **E3**: `seam_transients.seam_report(bus_wav, members)` on the take, and the same call on the control take of the same frontier. A seam peak at or below the control's background is a clean seam.
-- **E4**: for F1, the discontinuity at promotion and the samples the leaving member's ring still held; for F2, whether removing a member mid-block leaves any discontinuity.
+- **E2, F2**: `expected_mix.compare_mix(bus_wav, members)`. Expect `exact`, zero differing samples and
+  an empty `short_members`. Binary: the pull gives every member the same count every block, so
+  anything else is a defect in the mixer and not drift to be quantified.
+- **E2, F1**: `member_drift.drift(bus_wav, make_material.MEMBER_TONES)` on the **five-minute** take,
+  reported as samples per minute per member. Fitting a slope on the 60 s take is what s113 corrected
+  in B1.
+- **E1, both frontiers**: `analyze_trace.analyze(trace)` — the slope over medians per window. Same
+  instrument on both sides, because `emit` is shared; what that leaves out is in the spec.
+- **E3**: `seam_transients.seam_report(bus_wav, members)` on the take, and the same call on the control
+  take of the same frontier. A seam peak at or below the control's background is a clean seam.
+- **E4**: for F1, the samples the leaving member's ring still held, and — when the clock left — the
+  backlog dropped at promotion and the discontinuity in the derivation around it; for F2, whether
+  removing a member mid-block leaves any discontinuity.
 - **E5**: CPU delta over five windows against the idle take.
+- **E6**: `member_drift.drift(bus_wav, MEMBER_TONES)` and nothing else. `compare_mix` **cannot** be
+  used here: the foreign member's contribution is displaced by an amount no one knows a priori, so the
+  expected sum is not computable, and dropping it from the `members` list would fail by exactly its
+  own audio — a false verdict against F2 produced by the instrument. The tones are whole-cycle and
+  non-harmonic, so phase per tone separates the members inside the mix: the three native tones must
+  hold a constant offset across every window, and the foreign tone's offset is its displacement in
+  samples per minute. Natives drifting is the answer E6 exists for.
 
 - [ ] **Step 5: Write the results and commit**
 

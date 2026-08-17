@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-17 (sesión 115)
+last_updated: 2026-08-18 (sesión 116)
 ---
 
 # plugin spectra v0 — State
@@ -36,9 +36,11 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 - [ ] **Tomar la tanda de la frontera del bus** (tarea 10 del plan, la única sin hacer). Spec
   `docs/superpowers/specs/2026-08-16-bus-frontier-own-clock-design.md`, plan
-  `docs/superpowers/plans/2026-08-16-bus-frontier-own-clock.md`. El banco está construido y en verde;
-  faltan las **17 tomas** con OBS y el registro en `docs/poc-resultados.md`. Mientras se mide, ni
-  compilar ni correr tests
+  `docs/superpowers/plans/2026-08-16-bus-frontier-own-clock.md`. El banco está construido y en verde
+  (46 checks de C++, 69 tests de Python); faltan las **18 tomas** con OBS y el registro en
+  `docs/poc-resultados.md`. Mientras se mide, ni compilar ni correr tests.
+  **Corregido en s116**, tercera batida contra el código ya escrito: ocho huecos, siete de ellos
+  defectos del banco que sus tests no veían. Entra E6, el miembro ajeno
 - [ ] **Llevar C1 al producto**, con la pregunta 3 (streaming desde disco, tareas 9-13 del plan de la
   ronda 5) y las preguntas baratas dentro. Spec y tareas **valen tal cual**, solo cambian de momento
   (decisión s112). Es lo que arregla el bucle roto del producto.
@@ -168,6 +170,60 @@ los números de s107 eran comparables con los del PoC. No lo eran, y el diagnós
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-18 — Sesión 116: el banco medido contra sí mismo, antes de medir nada
+
+Petición: por qué la tanda corre en mono, qué más convendría probar, y arreglar todo lo que
+apareciera. Cero tomas. La batida se hizo **contra el código ya escrito**, no contra el plan, y es por
+eso que encontró lo que encontró: de ocho huecos, siete son defectos del banco que sus propias suites
+daban por buenos.
+
+- **Mono está bien decidido y queda como está**: el bus del PoC emite `SPEAKERS_MONO`
+  (`plugin-main.cpp:830`), su decodificador toma el primer canal (`decode_to_ram.h:9`) y el grifo
+  escribe un canal. Ensancharlo a mitad de tanda es el cambio de instrumento que rompe la
+  comparabilidad con las rondas 4 y 5. Estéreo sigue siendo requisito de C1.
+- **E1 no tenía instrumento.** La ronda 6 no escribía traza: la de las rondas 4 y 5 la escribe el
+  productor de `poc_audio_source.cpp`, y el bus de la ronda 6 es un sumidero que no lo tiene. Las dos
+  tomas de 10 minutos habrían dado censo y log, y nada que analizar.
+- **F1 marcaba desde cero.** El ancla se tomaba dentro del hilo de F2 y en ningún sitio más, así que
+  `emit` estampaba `stamp_for(0, ...)` en toda toma de F1: marcas horas por detrás del reloj del
+  sistema.
+- **Dos de las tres tomas de E4 no medían lo que dicen.** En F1, al irse el miembro reloj su hilo
+  salía y nadie volvía a llamar a `emit` — el bus enmudecía, sin la promoción que el producto sí hace
+  (`real_obs_backend.cpp:483-486`). En F2, retirar un miembro hacía que `nonzero` dejara de conocerlo
+  y devolviera 0; el censo escribe una línea por segundo y **gana la última**, así que el guardia de
+  validez habría descartado la toma por miembro mudo: fallando por el suceso que la toma existe para
+  observar.
+- **Las tomas de 60 s duraban 130.** Las ventanas de CPU corrían siempre. El control de E3 tiene 90 s
+  de material, o sea que sus últimos 40 s eran silencio, y sobre ese silencio se medía el suelo de
+  ruido contra el que se juzgan las costuras. Ahora hay `-NoCpu` y las ventanas solo corren donde E5
+  las necesita.
+- **Quedarse sin material era invisible**: un lector agotado sigue entregando bloques de ceros y el
+  censo mantiene el recuento que ya tenía. `LoopReader::past_end()` lo cuenta y la ronda 6 lo avisa
+  por miembro.
+- **E2 en F2 no tenía con qué compararse**: el plan mandaba comparar contra `expected_mix` muestra a
+  muestra sin función que lo hiciera. Sale `compare_mix`, que además nombra aparte al miembro cuyo
+  material no cubrió la toma.
+- **E6, el miembro ajeno, entra como criterio.** El tirón alinea por construcción **solo entre
+  miembros nativos**, y las cues de vídeo van a seguir entrando por callback con su anillo para
+  siempre: una tanda de N miembros del mismo tipo mide el caso que no va a existir. `PullMixer` acepta
+  un miembro empujado bajo la regla del producto, y es la única condición de la tanda que puede
+  refutar la recomendación de F2.
+- **Un error mío, corregido antes de escribirlo en firme**: E6 medido con `compare_mix` daría un
+  suspenso falso contra F2, porque el desplazamiento del ajeno no se conoce a priori y la mezcla no es
+  predecible. Se mide por fase de tono.
+- **La asimetría de E1 era del producto, no del banco.** El banco entrega por un `emit` compartido que
+  marca con ancla más tramas en las dos fronteras, así que E1 es una sola cifra. Queda escrito lo que
+  eso deja fuera.
+- **Dos límites nuevos declarados, y uno incomoda**: el F1 del banco **no cruza libobs por miembro**
+  —sus hilos empujan directos al `PushMixer`— así que la tanda **subestima el coste de F1**, que es
+  justo lo que la recomendación de F2 le reprocha. Y todos los miembros arrancan a la vez, así que un
+  miembro que se une a mitad de corrida sigue sin medirse.
+- **17 tomas eran 16.** Recontadas y ahora son 18, con la larga de E2 en F1 (cinco minutos: un minuto
+  no tiene palanca para ajustar una pendiente) y la de E6.
+- **Queda en la máquina**: OBS **cerrado**, no se lanzó; el dll del PoC recompilado en `poc/build_x64`
+  (0:49) y **sin desplegar**; cero grabaciones, cero tomas, cero trazas nuevas.
+- **Sin hacer**: la tarea 10, otra vez. Es lo que abre la próxima sesión.
 
 ### 2026-08-17 — Sesión 115: la frontera del bus, y un banco que la mide
 

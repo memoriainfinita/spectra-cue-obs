@@ -58,3 +58,61 @@ def test_members_with_different_regions_stay_independent(tmp_path):
     # a's region is 1000 ms = 48000 samples, so sample 48000 restarts at a[0].
     assert out[47999] == 47999 % 30000
     assert out[48000] == 0
+
+
+def test_compare_mix_is_exact_on_the_sum_of_two_members(tmp_path):
+    a = str(tmp_path / "a.wav")
+    b = str(tmp_path / "b.wav")
+    _write(a, [100] * 96000)
+    _write(b, [30] * 96000)
+    members = [(a, 0, 1000), (b, 0, 1000)]
+    der = str(tmp_path / "d.wav")
+    _write(der, list(expected_mix.expected_mix(members, 5000)))
+    r = expected_mix.compare_mix(der, members)
+    assert r.exact
+    assert r.differing == 0
+    assert r.compared == 5000
+
+
+def test_compare_mix_names_the_first_disagreement(tmp_path):
+    a = str(tmp_path / "a.wav")
+    _write(a, [100] * 96000)
+    members = [(a, 0, 1000)]
+    body = list(expected_mix.expected_mix(members, 5000))
+    body[1234] += 7
+    der = str(tmp_path / "d.wav")
+    _write(der, body)
+    r = expected_mix.compare_mix(der, members)
+    assert not r.exact
+    assert r.first_mismatch == 1234
+    assert r.differing == 1
+    assert r.worst == 7
+
+
+def test_compare_mix_judges_only_the_shared_prefix(tmp_path):
+    # The derivation keeps growing while OBS is open. Demanding equal lengths
+    # would fail every real take.
+    a = str(tmp_path / "a.wav")
+    _write(a, [100] * 96000)
+    members = [(a, 0, 1000)]
+    der = str(tmp_path / "d.wav")
+    _write(der, list(expected_mix.expected_mix(members, 9000)))
+    r = expected_mix.compare_mix(der, members, length=3000)
+    assert r.exact
+    assert r.compared == 3000
+
+
+def test_a_member_that_runs_out_of_material_is_named_not_blamed(tmp_path):
+    # A member with no region stops at the end of its file, and everything after
+    # that is silence. The sum would differ there for a reason that is about the
+    # material and not about the mixer, so the take has to be named short rather
+    # than reported as a mix defect.
+    a = str(tmp_path / "a.wav")
+    _write(a, [100] * 1000)
+    members = [(a, 0, 0)]
+    der = str(tmp_path / "d.wav")
+    _write(der, list(expected_mix.expected_mix(members, 4000)))
+    r = expected_mix.compare_mix(der, members)
+    assert r.short_members == [0]
+    assert not r.exact
+    assert r.differing == 0     # the arithmetic agrees; the material did not last

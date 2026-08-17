@@ -79,6 +79,30 @@ static void an_inverted_region_does_not_loop() {
     printf("ok an_inverted_region_does_not_loop\n");
 }
 
+static void running_out_of_material_is_counted() {
+    // A reader with no region walks off the end and keeps delivering silence.
+    // Nothing downstream can tell that silence from a quiet passage: the blocks
+    // keep coming, the census keeps its count, and E3's noise floor quietly
+    // drops. The reader is the only place that knows.
+    auto src = ramp(100);
+    LoopReader r(src.data(), src.size(), 0, 0);
+    std::vector<float> out(150);
+    r.fill(out.data(), out.size());
+    CHECK(out[99] == 99.0f);
+    CHECK(out[100] == 0.0f);
+    CHECK(r.past_end() == 50);
+    printf("ok running_out_of_material_is_counted\n");
+}
+
+static void a_looping_reader_never_runs_out() {
+    auto src = ramp(100);
+    LoopReader r(src.data(), src.size(), 10, 50);
+    std::vector<float> out(500);
+    r.fill(out.data(), out.size());
+    CHECK(r.past_end() == 0);
+    printf("ok a_looping_reader_never_runs_out\n");
+}
+
 int main() {
     seam_falls_inside_a_block();
     every_block_is_completely_filled();
@@ -86,6 +110,8 @@ int main() {
     the_lead_in_before_the_region_plays_once();
     the_region_is_exactly_the_samples_asked_for();
     an_inverted_region_does_not_loop();
+    running_out_of_material_is_counted();
+    a_looping_reader_never_runs_out();
     printf("all loop_reader tests passed\n");
     return 0;
 }

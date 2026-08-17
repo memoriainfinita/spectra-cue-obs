@@ -61,6 +61,19 @@ public:
         return left;
     }
 
+    // Promotion, copied from detach_from_bus (real_obs_backend.cpp:483-486):
+    // when the clock member leaves, a survivor takes over and its backlog is
+    // cleared "so the mix resumes without accumulated latency". Returns what was
+    // dropped, which is the promoted member's own share of E4.
+    std::size_t clear_ring(int id) {
+        std::lock_guard<std::mutex> lk(mx_);
+        auto it = rings_.find(id);
+        if (it == rings_.end()) return 0;
+        const std::size_t dropped = it->second.size();
+        it->second.clear();
+        return dropped;
+    }
+
     std::size_t ring_size(int id) const {
         std::lock_guard<std::mutex> lk(mx_);
         auto it = rings_.find(id);

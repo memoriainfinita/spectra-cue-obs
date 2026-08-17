@@ -53,8 +53,16 @@ struct Round6 {
     std::thread census_thread;
     std::thread stop_thread;
     std::atomic<bool> run{false};
+    // F1: which member drives the mix. Starts at 0 (the first attached, matching
+    // real_obs_backend.cpp:446-448) and moves when that member leaves.
+    std::atomic<int> clock_id{0};
+    // F2: the member that is pushed instead of pulled, or -1. A source that is
+    // not ours cannot be pulled, and every bus will have one for as long as
+    // video cues exist.
+    int foreign_id{-1};
     std::FILE* derive{nullptr};
     std::FILE* census{nullptr};
+    std::FILE* trace{nullptr};
     std::uint64_t anchor{0};
     std::uint64_t blocks{0};
     std::uint64_t frames_done{0};
@@ -102,6 +110,18 @@ void emit(Round6* r, const float* mix, std::size_t frames) {
     out.speakers = SPEAKERS_MONO;
     out.timestamp = ts;
     obs_source_output_audio(r->bus, &out);
+    // Same four columns as the producer of rounds 4 and 5
+    // (poc_audio_source.cpp:63), so analyze_trace reads a round-6 trace with no
+    // change: block, stamp, os_gettime_ns() - stamp, frames. Without this E1 has
+    // no instrument at all -- the OBS log cannot serve, because the global audio
+    // buffer is monotonic and stops logging once it caps.
+    if (r->trace) {
+        std::fprintf(r->trace, "%llu %llu %lld %zu\n",
+                     static_cast<unsigned long long>(r->blocks),
+                     static_cast<unsigned long long>(ts),
+                     static_cast<long long>(os_gettime_ns()) - static_cast<long long>(ts),
+                     frames);
+    }
     ++r->blocks;
     r->frames_done += frames;
 }
@@ -111,7 +131,6 @@ void emit(Round6* r, const float* mix, std::size_t frames) {
 void f2_bus_thread(Round6* r) {
     const std::uint64_t block_ns = kBlock * 1000000000ULL / r->rate;
     std::vector<float> mix(kBlock);
-    r->anchor = os_gettime_ns();
     while (r->run.load()) {
         {
             std::lock_guard<std::mutex> lk(r->pull_mx_);
@@ -130,7 +149,33 @@ void f2_bus_thread(Round6* r) {
     }
 }
 
-// F1: one thread per member, and member 0 is the clock -- matching
+// F2's foreign member: not ours, so it cannot be pulled. It runs on its own
+// clock and pushes, which is how a video cue or an OBS source reaches the bus,
+// and it will keep being how for as long as those exist. The pull gives exact
+// alignment only among the members it pulls, and this thread is what lets the
+// tanda say what happens to the one it does not.
+void f2_foreign_thread(Round6* r, int id) {
+    const std::uint64_t block_ns = kBlock * 1000000000ULL / r->rate;
+    std::vector<float> block(kBlock);
+    const std::uint64_t anchor = os_gettime_ns();
+    std::uint64_t n = 0;
+    while (r->run.load() && r->member_run[id].load()) {
+        r->members[id].reader->fill(block.data(), kBlock);
+        {
+            // Capped at one second of material, the same cap on_member_audio
+            // applies (real_obs_backend.cpp:592).
+            std::lock_guard<std::mutex> lk(r->pull_mx_);
+            r->pull_mixer.push(id, block.data(), kBlock,
+                               static_cast<std::size_t>(r->rate));
+        }
+        ++n;
+        const std::uint64_t next = anchor + n * block_ns;
+        const std::uint64_t now = os_gettime_ns();
+        if (next > now) os_sleepto_ns(next);
+    }
+}
+
+// F1: one thread per member, and member 0 starts as the clock -- matching
 // real_obs_backend.cpp:446-448, where the first member attached becomes the one
 // that drives the mix. Every other thread only pushes into its ring.
 void f1_member_thread(Round6* r, int id) {
@@ -144,8 +189,11 @@ void f1_member_thread(Round6* r, int id) {
         for (std::size_t i = 0; i < kBlock; ++i)
             if (block[i] != 0.0f) ++sounded;
         r->sounded[id].fetch_add(sounded);
-        if (id == 0) {
-            r->push_mixer.mix(0, block.data(), kBlock, mix.data());
+        // Read every block, not once at start: the clock moves when the clock
+        // member leaves, and the member promoted in its place has to pick the
+        // role up from its own thread.
+        if (id == r->clock_id.load()) {
+            r->push_mixer.mix(id, block.data(), kBlock, mix.data());
             emit(r, mix.data(), kBlock);
         } else {
             r->push_mixer.push(id, block.data(), kBlock);
@@ -176,10 +224,46 @@ void stop_member(Round6* r, int id) {
         const std::size_t left = r->push_mixer.remove_member(id);
         obs_log(LOG_INFO, "[poc] round 6: member %d left with %zu samples in its ring",
                 id, left);
+        // Promotion, copied from detach_from_bus (real_obs_backend.cpp:483-486).
+        // Without it the mix simply stops when the clock leaves, and the take
+        // measures a hole in this bench instead of the product's behaviour.
+        if (r->clock_id.load() == id) {
+            int next = -1;
+            for (int i = 0; i < r->n_members; ++i) {
+                if (i != id && r->member_run[i].load()) { next = i; break; }
+            }
+            if (next < 0) {
+                obs_log(LOG_WARNING,
+                        "[poc] round 6: the clock left with no survivor; the bus stops");
+            } else {
+                // Order matters: the role first, then the backlog. The promoted
+                // member mixes from its own block and its ring is skipped from
+                // that moment, so clearing after cannot drop a sample the mix
+                // was still going to take.
+                r->clock_id.store(next);
+                const std::size_t dropped = r->push_mixer.clear_ring(next);
+                obs_log(LOG_INFO,
+                        "[poc] round 6: member %d promoted to clock, %zu samples of its "
+                        "backlog dropped", next, dropped);
+            }
+        }
     } else {
-        std::lock_guard<std::mutex> lk(r->pull_mx_);
-        r->pull_mixer.remove_member(id);
-        obs_log(LOG_INFO, "[poc] round 6: member %d left, no ring to leave behind", id);
+        // Stops the foreign member's thread too, when the one leaving is it.
+        // A pulled member has no thread and this is simply ignored.
+        r->member_run[id].store(false);
+        std::size_t left = 0;
+        {
+            std::lock_guard<std::mutex> lk(r->pull_mx_);
+            left = r->pull_mixer.ring_size(id);
+            r->pull_mixer.remove_member(id);
+        }
+        if (id == r->foreign_id) {
+            obs_log(LOG_INFO,
+                    "[poc] round 6: foreign member %d left with %zu samples in its ring",
+                    id, left);
+        } else {
+            obs_log(LOG_INFO, "[poc] round 6: member %d left, no ring to leave behind", id);
+        }
     }
 }
 
@@ -259,6 +343,21 @@ void round6_start(void)
         if (r->derive) write_wav_header(r->derive, r->rate);
     }
     if (const char* c = getenv("SPECTRA_POC_MEMBER_CENSUS")) r->census = fopen(c, "w");
+    if (const char* t = getenv("SPECTRA_POC_TRACE")) r->trace = fopen(t, "w");
+
+    // Only meaningful in F2: in F1 every non-clock member is already pushed.
+    if (const char* f = getenv("SPECTRA_POC_MEMBER_FOREIGN")) {
+        const int fid = std::atoi(f);
+        if (r->f1) {
+            obs_log(LOG_INFO, "[poc] round 6: SPECTRA_POC_MEMBER_FOREIGN ignored in F1, "
+                              "where every non-clock member is pushed already");
+        } else if (fid >= 0 && fid < n) {
+            r->foreign_id = fid;
+        } else {
+            obs_log(LOG_WARNING, "[poc] round 6: SPECTRA_POC_MEMBER_FOREIGN out of range: %s", f);
+            return;
+        }
+    }
 
     obs_data_t* bus_settings = obs_data_create();
     obs_data_set_bool(bus_settings, "sink", true);
@@ -274,13 +373,24 @@ void round6_start(void)
 
     g = r.release();
     g->run.store(true);
+    // One anchor for the whole round, taken before any thread runs. Set inside
+    // the F2 thread and nowhere else, it left F1 stamping from zero: every block
+    // of an F1 take carried a timestamp hours behind the system clock, which is
+    // not a comparison OBS can make sense of and not a lag the trace can report.
+    g->anchor = os_gettime_ns();
     if (g->f1) {
         for (int i = 0; i < n; ++i) g->push_mixer.add_member(i);
         for (int i = 0; i < n; ++i)
             g->members[i].thread = std::thread(f1_member_thread, g, i);
     } else {
-        for (int i = 0; i < n; ++i) g->pull_mixer.add_member(i, g->members[i].reader.get());
+        for (int i = 0; i < n; ++i) {
+            if (i == g->foreign_id) g->pull_mixer.add_pushed_member(i);
+            else g->pull_mixer.add_member(i, g->members[i].reader.get());
+        }
         g->bus_thread = std::thread(f2_bus_thread, g);
+        if (g->foreign_id >= 0)
+            g->members[g->foreign_id].thread =
+                std::thread(f2_foreign_thread, g, g->foreign_id);
     }
     if (g->census) g->census_thread = std::thread(census_thread, g);
 
@@ -297,8 +407,9 @@ void round6_start(void)
         }
     }
 
-    obs_log(LOG_INFO, "[poc] round 6 started: frontier %s, %d members, %d Hz, channel %d",
-            frontier, n, g->rate, kBusChannel);
+    obs_log(LOG_INFO,
+            "[poc] round 6 started: frontier %s, %d members, %d Hz, channel %d, foreign %d",
+            frontier, n, g->rate, kBusChannel, g->foreign_id);
 }
 
 void round6_stop(void)
@@ -312,6 +423,17 @@ void round6_stop(void)
     if (g->bus_thread.joinable()) g->bus_thread.join();
     if (g->census_thread.joinable()) g->census_thread.join();
     if (g->stop_thread.joinable()) g->stop_thread.join();
+    // Material that ran out is silence that reads like signal: the blocks keep
+    // coming and the census keeps the count it already had. Said here, per
+    // member, because a control take whose material is shorter than the take
+    // would otherwise hand E3 a noise floor measured partly on zeros.
+    for (int i = 0; i < g->n_members; ++i) {
+        const std::size_t past = g->members[i].reader->past_end();
+        if (past)
+            obs_log(LOG_WARNING,
+                    "[poc] round 6: member %d ran out of material and delivered %zu "
+                    "samples of silence", i, past);
+    }
     obs_set_output_source(kBusChannel, nullptr);
     if (g->bus) obs_source_release(g->bus);
     if (g->derive) {
@@ -319,6 +441,7 @@ void round6_stop(void)
         fclose(g->derive);
     }
     if (g->census) fclose(g->census);
+    if (g->trace) fclose(g->trace);
     delete g;
     g = nullptr;
 }

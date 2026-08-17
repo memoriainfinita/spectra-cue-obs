@@ -108,25 +108,28 @@ Letra **E**: A está tomado por la ronda 4, B y D por la ronda 5.
 | E3 | ¿Siguen limpias las costuras con la mezcla encima? | Transitorios en las costuras de cada miembro, cuya posición se conoce. Control: los mismos N miembros con material **más largo que la toma y reproducido una sola vez**, de modo que no haya ninguna costura — ni de región ni de fin de archivo |
 | E4 | ¿Qué pasa cuando una cue acaba? | Toma con una cue corta. **F1**: si la corta era el reloj, hueco o salto en la derivación al promocionar; si no, las muestras que su anillo tenía pendientes y no llegaron a la mezcla. **F2**: no hay reloj miembro ni anillo, así que la pregunta es si retirar un miembro a mitad de bloque deja discontinuidad en la mezcla. La atribución a un miembro se hace por su banda de tono, no muestra a muestra |
 | E5 | ¿Cuánto cuesta? | Delta de CPU con N=2 y N=4 por cada frontera, contra el reposo de la misma tanda, **en cinco ventanas** (una sola no es legible: s111 midió 26,6% para dos instancias contra 32,3% para una). Cifra, sin aprobado |
+| E6 | ¿Aguanta F2 un miembro que no puede tirarse? | Un miembro **ajeno**: sin lector, entregando por su propio reloj a un anillo que el bus consume con `min(frames, ring.size())` y tope de 1 s, igual que `on_member_audio`. Se mide **por fase de tono**, no por suma esperada: los nativos tienen que mantener desplazamiento constante en todas las ventanas, y el del ajeno es su cifra |
 
 E2 es el criterio central: una desalineación entre cues es lo único que un bus mezclador puede
 romper y una fuente sola no.
 
-### E1 no mide la misma cantidad en las dos fronteras
+### E1 se mide igual en las dos, y lo que eso deja fuera
 
-En F1 la salida del bus lleva `out.timestamp = audio->timestamp`
-(`real_obs_backend.cpp:635`), o sea el reloj de audio de OBS. La tercera columna de la traza —
-`os_gettime_ns() - ts` — compararía entonces el reloj de OBS contra el del sistema, que es casi cero
-por construcción y **no es deriva nuestra**. En F2 la marca es ancla más número de bloque, y ahí la
-columna sí mide lo que se quiere.
+Redacción anterior, retirada: decía que en F1 la salida del bus lleva `out.timestamp =
+audio->timestamp` (`real_obs_backend.cpp:635`) y que por eso E1 había que partirlo. Eso es cierto
+**del producto**, no del banco. El banco entrega por un único `emit` compartido por las dos fronteras
+(`poc/src/round6.cpp`), deliberadamente, para que una diferencia en los resultados no pueda venir de
+una diferencia en cómo la mezcla llega a OBS. Ese `emit` marca con ancla más tramas en los dos casos.
 
-Poner las dos cifras en la misma columna sería falso. E1 se parte:
+Consecuencia: la tercera columna de la traza mide lo mismo en F1 y en F2, y E1 es una sola cifra —
+pendiente en ms/min por mínimos cuadrados **sobre medianas por ventana**, no sobre puntos crudos
+(corrección de s113). Contra la mediana de 0,132 ms de A1 en S2 con un miembro. El recuento de
+`adding N milliseconds` y `Restarting source audio` del log acompaña a las dos.
 
-- **F2**: pendiente en ms/min por mínimos cuadrados **sobre medianas por ventana**, no sobre puntos
-  crudos (corrección de s113). Contra la mediana de 0,132 ms de A1 en S2 con un miembro.
-- **F1**: intervalo de llegada de bloque al bus y su dispersión, más el recuento de
-  `adding N milliseconds` y `Restarting source audio` del log. Es lo único que se puede afirmar de un
-  bus que hereda la marca de OBS.
+Lo que esto deja fuera, dicho entero: **la tanda no dice nada sobre la herencia de marca de tiempo
+del F1 del producto.** Lo que mide en F1 es un bus gobernado por el hilo de reloj de un miembro
+nuestro, que es la pregunta de esta tanda; el bus del producto cabalgando el reloj de audio de OBS ya
+está medido en S2 (ronda 4) y en la sexta tanda (s114).
 
 ### F1 no puede pasar E2 como binario, y por eso E2 pide magnitud
 
@@ -147,6 +150,31 @@ los dos casos ocurra alguna vez en una corrida.
 Así que **E2 en F1 no es aprobado o suspenso: es una cifra.** Desplazamiento de cada miembro respecto
 al reloj en función del tiempo, en muestras por minuto. El binario "desplazamiento 0 y cero muestras
 distintas" se le sigue exigiendo a F2, donde el tirón lo hace alcanzable por construcción.
+
+### E6: el miembro ajeno, que es la única condición que puede tumbar la recomendación
+
+La recomendación de F2 se apoya en que el tirón alinea por construcción, y esta misma sección lo
+acota: **el tirón alinea solo entre miembros nativos.** Una cue de vídeo (`video_cue.cpp:76`) y una
+fuente de OBS seguirán entrando por callback de captura, con su anillo, para siempre. Un bus de
+espectáculo real no es homogéneo, y una tanda de N miembros todos del mismo tipo mide el caso que no
+va a existir.
+
+El miembro ajeno se emula sin fuente de OBS de por medio: mismo material, mismo tono de cuerpo, pero
+sin lector y con hilo de reloj propio empujando a un anillo. El bus lo consume con la regla del
+producto —`min(frames, ring.size())` y tope de 1 s (`real_obs_backend.cpp:592`, `:607`)—, así que el
+mismo miembro se compara bajo una sola regla en las dos fronteras y no bajo dos.
+
+Límite declarado de esta emulación: **no cruza libobs.** Lo que mide es el efecto del anillo sobre la
+mezcla, no el coste de que un miembro venga del hilo de audio de OBS.
+
+Y el instrumento no puede ser la suma esperada: el desplazamiento del ajeno no se conoce a priori, así
+que la mezcla no es predecible y quitarlo de la lista de miembros haría fallar la comparación por su
+propio audio — un suspenso falso contra F2, fabricado por el instrumento. Se mide por fase de tono,
+que es lo que separa a los miembros dentro de la mezcla.
+
+Lo que decide: si los miembros nativos siguen dando cero muestras distintas con un ajeno dentro, la
+recomendación de F2 aguanta y el anillo queda confinado a lo que nunca iba a ser tirable. Si el ajeno
+arrastra a los nativos, F2 no compra lo que dice comprar.
 
 **E4 observa, no arregla** (decisión del usuario). El arreglo del anillo es parte del diseño de C1.
 
@@ -227,15 +255,25 @@ versión de OBS, `run_take.ps1` relanzando limpio.
 **E5 corre en tomas propias sin derivación.** Compartirlas con E2 y E3 mediría además la escritura a
 disco, que es el motivo por el que A4 la apagó y por el que la corrida de 10 min la lleva quitada.
 
-| Toma | Para | Derivación |
-|---|---|---|
-| Reposo, cinco ventanas | Suelo de E5 | — |
-| F1 y F2, N=2 y N=4, ~60 s | E2, E3 | puesta |
-| F1 y F2, N=2 y N=4, ~60 s | E5 | **quitada** |
-| F1 y F2, N=4, 10 min | E1 | **quitada**: escribe a disco y contaminaría la medida del reloj, igual que en A4 |
-| F1 con una cue corta, N=4, dos veces: la corta como miembro 0 y como miembro 1 | E4, las dos ramas | puesta |
-| F2 con una cue corta, N=4 | E4, segunda rama (en F2 no hay miembro reloj) | puesta |
-| Control sin región de bucle, N=4, por frontera | Suelo de E3 | puesta |
+**Las ventanas de CPU solo corren en las tomas de E5 y en el reposo.** Miden 130 s (30 de asiento más
+cinco de 20), así que una toma pedida de 60 s duraba 130: el material de control, que son 90 s, se
+agotaba dentro de la propia toma y los últimos 40 s eran silencio contra el que se medía el suelo de
+ruido. Las demás tomas corren con las ventanas apagadas y duran lo que dicen durar.
+
+| Toma | Para | Derivación | CPU |
+|---|---|---|---|
+| Reposo, cinco ventanas | Suelo de E5 | — | sí |
+| F1 y F2, N=2 y N=4, ~60 s | E2, E3 | puesta | no |
+| F1 y F2, N=2 y N=4, ~60 s | E5 | **quitada** | sí |
+| F1 y F2, N=4, 10 min | E1 | **quitada**: escribe a disco y contaminaría la medida del reloj, igual que en A4 | no |
+| **F1, N=4, 5 min** | **E2 en F1**, que es una pendiente en muestras por minuto: un solo minuto no tiene palanca para ajustarla, y es el mismo error que s113 corrigió en B1 | puesta | no |
+| F1 con una cue corta, N=4, dos veces: la corta como miembro 0 y como miembro 1 | E4, las dos ramas | puesta | no |
+| F2 con una cue corta, N=4 | E4, segunda rama (en F2 no hay miembro reloj) | puesta | no |
+| **F2, N=4, con el miembro 3 ajeno, ~60 s** | **E6** | puesta | no |
+| Control sin región de bucle, N=4, por frontera | Suelo de E3 | puesta | no |
+
+Son **18 tomas**. El registro de s115 decía 17 sobre una tabla que sumaba 16; contadas una a una:
+1 reposo + 4 de E2/E3 + 4 de E5 + 2 de E1 + 1 de E2-F1 largo + 3 de E4 + 1 de E6 + 2 de control.
 
 ## Qué invalida una toma
 
@@ -269,6 +307,18 @@ Los analizadores de Python ya están en `tools/audio_bench/` desde s114.
 - El mezclador de F1 en el banco es una copia de `on_member_audio`, no el producto. Una divergencia
   al copiar se leería como resultado de la frontera: se verifica línea a línea contra el original y
   se anota.
+- **El F1 del banco no cruza libobs por miembro.** Sus hilos empujan directos al `PushMixer`, sin
+  `obs_source_output_audio` por cue y sin pasar por el hilo de audio de OBS. Lo que la tanda mide de
+  F1 es el comportamiento del mezclador con relojes independientes, **no** el coste de que cada cue
+  cruce la maquinaria asíncrona de OBS — que es justamente lo que la recomendación de F2 le reprocha.
+  Ese coste está medido en otro sitio y con un miembro: A1/S2 (ronda 4) y la sexta tanda (s114).
+  Consecuencia honesta: **la tanda subestima el coste de F1**, y ningún número de aquí puede usarse
+  para decir que F1 sale barato.
+- **Todos los miembros arrancan a la vez.** El desfase cero es lo que hace calculable la suma
+  esperada sin circularidad (ver Fase relativa), y a cambio la tanda no dice nada sobre un miembro que
+  se une al bus a mitad de corrida, que es lo normal en un espectáculo. En F2 debería entrar alineado
+  por construcción; es afirmación sin medir.
+- La emulación del miembro ajeno de E6 tampoco cruza libobs (ver E6).
 - Si las browser sources de jamming del usuario están cargadas, entran por igual en las dos
   fronteras (s114).
 
@@ -276,7 +326,8 @@ Los analizadores de Python ya están en `tools/audio_bench/` desde s114.
 
 | Resultado | Decisión |
 |---|---|
-| F2 pasa E1-E4 | C1 se diseña sobre F2, con el sumidero en la salida del bus como único punto de contacto con OBS |
+| F2 pasa E1-E4 y E6 | C1 se diseña sobre F2, con el sumidero en la salida del bus como único punto de contacto con OBS |
+| F2 pasa E1-E4 pero falla E6 | El tirón no sobrevive a un miembro que no se puede tirar, y como los miembros de vídeo no van a desaparecer, eso es el caso normal. C1 se diseña sobre F2 **con la política del miembro ajeno resuelta primero**, o se cae a F1 |
 | F2 falla E2 | El tirón no da la alineación exacta que se le supone por construcción, y entonces hay un defecto en el mezclador propio, no en la idea. Se investiga en el banco antes de caer a F1 |
 | F2 falla E1 | La marca ancla más número de bloque no gobierna un bus con N miembros. Se cae a F1, que hereda la marca de OBS y ya está en verde desde S2; el sumidero queda como interfaz sin la segunda implementación barata |
 | E2 en F1 da un desplazamiento grande | Es el resultado esperado y **el argumento cuantificado para F2**: mide lo que cuesta que cada cue lleve su propio reloj contra un mezclador que no lo espera |
@@ -286,8 +337,23 @@ Los analizadores de Python ya están en `tools/audio_bench/` desde s114.
 
 ## Huecos corregidos
 
-Dos batidas. La primera, tres pasadas: dos por escenarios y una tercera contra el código. La segunda
+Tres batidas. La primera, tres pasadas: dos por escenarios y una tercera contra el código. La segunda
 volvió a leer `on_member_audio` línea a línea y encontró uno que cambiaba el diseño, no la redacción.
+La tercera (s116) se hizo contra el **código ya escrito**, no contra el plan, y por eso encontró lo
+que encontró: siete de sus ocho hallazgos son defectos del banco, no de la redacción.
+
+### Tercera batida (s116, contra el código de las tareas 1-9)
+
+| # | Hueco | Corrección |
+|---|---|---|
+| I1 | **E1 no tenía instrumento.** La ronda 6 no escribía traza ninguna: la traza de las rondas 4 y 5 la escribe el productor de `poc_audio_source.cpp`, y el bus de la ronda 6 es un sumidero que no lo tiene. Las dos tomas de 10 minutos habrían producido censo y log, y nada que analizar | `emit` escribe las mismas cuatro columnas (`round6.cpp`), y `analyze_trace` las lee sin cambios |
+| I2 | **F1 marcaba desde cero.** El ancla se tomaba dentro del hilo de F2 y en ningún sitio más, así que en F1 `emit` estampaba `stamp_for(0, ...)`: cada bloque con marca de horas por detrás del reloj del sistema | Una sola ancla, tomada en `round6_start` antes de arrancar ningún hilo |
+| I3 | **La toma E4-F1-reloj no medía nada.** Al irse el miembro 0 su hilo salía y nadie volvía a llamar a `emit`: el bus enmudecía. El producto **promueve** un superviviente y le limpia el anillo (`real_obs_backend.cpp:483-486`), y eso es lo que E4 pregunta | Promoción copiada del producto, con el reloj como dato atómico que cada hilo relee por bloque |
+| I4 | **La toma E4-F2 se invalidaba a sí misma.** Al retirar un miembro, `PullMixer::nonzero` dejaba de conocerlo y devolvía 0; el censo escribe una línea por segundo y **gana la última**, así que el guardia de validez habría descartado la toma por miembro mudo — fallando por el suceso que la toma existe para observar | El mezclador conserva el recuento del miembro que se va |
+| I5 | **Las tomas de 60 s duraban 130.** Las ventanas de CPU son 30 s de asiento más cinco de 20 y corrían siempre, `-Seconds` incluido. El control de E3 tiene 90 s de material: 40 s de la toma eran silencio, y sobre ese silencio se medía el suelo de ruido de E3 | `-NoCpu`, y las ventanas solo en las tomas de E5 y el reposo |
+| I6 | **Quedarse sin material era invisible.** Un lector agotado sigue entregando bloques de ceros, el censo mantiene el recuento que ya tenía y nada lo distingue de un pasaje quieto | `LoopReader::past_end()` cuenta las muestras de silencio por agotamiento, y la ronda 6 las avisa por miembro al cerrar |
+| I7 | **E2 en F2 no tenía con qué compararse.** El plan mandaba comparar la derivación contra `expected_mix` muestra a muestra sin ninguna función que lo hiciera, o sea improvisar el instrumento el día de medir | `expected_mix.compare_mix`, con sus tests, y nombra aparte al miembro cuyo material no cubrió la toma |
+| I8 | **La asimetría de E1 era del producto, no del banco.** El banco entrega por un `emit` compartido que marca con ancla más tramas en las dos fronteras | E1 pasa a ser una sola cifra, con lo que eso deja fuera escrito |
 
 ### Segunda batida
 

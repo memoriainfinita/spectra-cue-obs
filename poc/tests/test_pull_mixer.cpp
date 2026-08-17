@@ -78,6 +78,50 @@ static void test_nonzero_counts_sound_and_not_requests() {
     CHECK_EQ(static_cast<long long>(m.nonzero(1)), 0LL);
 }
 
+// A departed member keeps its count. The census reads the last line per member,
+// so a member whose count fell back to zero on the way out reads exactly like a
+// member that never sounded, and the validity guard would discard the one take
+// that is about a member leaving.
+static void test_a_departed_member_keeps_its_count() {
+    std::vector<float> loud(64, 1.0f);
+    LoopReader rl(loud.data(), loud.size(), 0, 64);
+    PullMixer m;
+    m.add_member(0, &rl);
+    std::vector<float> out(32);
+    m.mix(32, out.data());
+    CHECK_EQ(static_cast<long long>(m.nonzero(0)), 32LL);
+    m.remove_member(0);
+    CHECK_EQ(static_cast<long long>(m.members()), 0LL);
+    CHECK_EQ(static_cast<long long>(m.nonzero(0)), 32LL);
+}
+
+// The foreign member: not ours, so it cannot be pulled. It arrives and waits in
+// a ring under the product's rule, and the pulled members are unaffected by how
+// much or how little it brought.
+static void test_a_foreign_member_is_consumed_under_the_product_rule() {
+    std::vector<float> a(64, 1.0f);
+    LoopReader ra(a.data(), a.size(), 0, 64);
+    PullMixer m;
+    m.add_member(0, &ra);
+    m.add_pushed_member(1);
+
+    // Short ring: only what arrived is added, and the pulled member still gets
+    // its whole block.
+    const float few[2] = {2.0f, 2.0f};
+    m.push(1, few, 2, 8);
+    std::vector<float> out(4);
+    m.mix(4, out.data());
+    CHECK(out[0] > 2.99f && out[0] < 3.01f);
+    CHECK(out[2] > 0.99f && out[2] < 1.01f);
+
+    // The cap drops the oldest, exactly as the ring of on_member_audio does.
+    const float ramp[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    m.push(1, ramp, 12, 8);
+    CHECK_EQ(static_cast<long long>(m.ring_size(1)), 8LL);
+    m.mix(4, out.data());
+    CHECK(out[0] > 5.99f && out[0] < 6.01f);   // 5 from the ring, 1 from the reader
+}
+
 int main() {
     test_mix_equals_independent_sum();
     std::printf("ok mix_equals_independent_sum\n");
@@ -87,6 +131,10 @@ int main() {
     std::printf("ok removing_a_member_leaves_the_rest_continuous\n");
     test_nonzero_counts_sound_and_not_requests();
     std::printf("ok nonzero_counts_sound_and_not_requests\n");
+    test_a_departed_member_keeps_its_count();
+    std::printf("ok a_departed_member_keeps_its_count\n");
+    test_a_foreign_member_is_consumed_under_the_product_rule();
+    std::printf("ok a_foreign_member_is_consumed_under_the_product_rule\n");
     std::printf("all pull_mixer tests passed\n");
     return 0;
 }
