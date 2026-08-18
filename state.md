@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-18 (sesión 116)
+last_updated: 2026-08-18 (sesión 117)
 ---
 
 # plugin spectra v0 — State
@@ -34,13 +34,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **Tomar la tanda de la frontera del bus** (tarea 10 del plan, la única sin hacer). Spec
-  `docs/superpowers/specs/2026-08-16-bus-frontier-own-clock-design.md`, plan
-  `docs/superpowers/plans/2026-08-16-bus-frontier-own-clock.md`. El banco está construido y en verde
-  (46 checks de C++, 69 tests de Python); faltan las **18 tomas** con OBS y el registro en
-  `docs/poc-resultados.md`. Mientras se mide, ni compilar ni correr tests.
-  **Corregido en s116**, tercera batida contra el código ya escrito: ocho huecos, siete de ellos
-  defectos del banco que sus tests no veían. Entra E6, el miembro ajeno
 - [ ] **Llevar C1 al producto**, con la pregunta 3 (streaming desde disco, tareas 9-13 del plan de la
   ronda 5) y las preguntas baratas dentro. Spec y tareas **valen tal cual**, solo cambian de momento
   (decisión s112). Es lo que arregla el bucle roto del producto.
@@ -48,16 +41,23 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   `obs_source_output_audio` como primera implementación y `WasapiOutput` (escrita y medida en s113)
   como segunda. Motivo: mantiene barata la salida de OBS el día que se reabra, en vez de dejarla
   como decisión estratégica pendiente.
-  **Bloqueado hasta la tanda de la frontera** (decisión del usuario en s115): el requisito del
-  sumidero admite dos lecturas incompatibles y una no tiene ninguna medida detrás.
-  **Requisito nuevo, de la tercera pasada del spec**: el decodificador tiene que producir N canales.
-  La tanda corre en mono y deja sin probar el camino por canal del mezclador y el panorama por
-  miembro
+  **Desbloqueado en s117**: la tanda de la frontera está tomada y **C1 se diseña sobre F2**, el
+  bus por tirón (`docs/poc-resultados.md`, séptima tanda). Con tirón no hace falta un hilo por
+  cue ni anillo por miembro. Sigue en pie el requisito de N canales: la tanda corrió en mono y
+  deja sin probar el camino por canal del mezclador y el panorama por miembro
+- [ ] **E5 sin medir: coste de CPU de una frontera contra otra** (recorte decidido en s117 para
+  acortar la tanda de 18 tomas a 13). Son cinco tomas —`idle` más `e5-{F1,F2}-{2,4}`, ~12,5 min—
+  con las ventanas de CPU puestas. Solo hace falta si la CPU llega a importar: la decisión de F2
+  se sostiene sin ella
+- [ ] **Dos defectos del banco de la séptima tanda, sin arreglar** (s117, detalle en
+  `docs/poc-resultados.md`): el remiendo de cabecera cada 256 bloques (`round6.cpp:103`) deja
+  hasta 5,5 s sin declarar si OBS no completa el apagado, y `run_take` solo comprueba que el wav
+  pase de 44 bytes. No se tocaron a mitad de tanda para no romper la comparabilidad
 - [ ] **Sacar de `poc/` lo que queda de la suite** (petición del usuario en s113: que sirva como
   herramienta de desarrollo de la app, no del banco). **Los cinco analizadores de Python ya salieron
   en s114** a `tools/audio_bench/`, con sus tests, porque el arnés del producto los consume. Queda
   dentro lo de C++ —`WasapiOutput`, `LoopbackProbe`, `producer.h`, `transport.h`— y el runner
-  `run_tests.ps1`, que hoy orquesta las seis suites de C++ del banco. **No moverlo a mitad de una
+  `run_tests.ps1`, que hoy orquesta las ocho suites de C++ del banco. **No moverlo a mitad de una
   tanda de medición**: rompe la comparabilidad
 - [ ] **El bucle del producto sigue roto hasta que C1 aterrice**: `pause`/`seek`/`resume`
   reinicia el audio de la fuente en cada vuelta. **Diagnóstico corregido en s114 midiendo la
@@ -119,14 +119,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   aparezca necesidad de interfaz profesional.
   **Aparcado con él**: la licencia del SDK de Steinberg (ASIO nativo) contra la GPL-3.0 de este
   proyecto, que sigue **sin verificar**. ASIO4ALL ya descartado en s113 (envoltorio de WDM/KS)
-- [ ] **Un miembro que se va del bus sin reloj se lleva su anillo lleno** (s107, leído y **no
-  medido**). `detach_from_bus` (`real_obs_backend.cpp:455`; puntero corregido en s112) destruye el `Member` sin drenar su
-  `ring`, así que lo que quedase pendiente de mezclar no suena nunca. Solo afecta a miembros
-  no-reloj —el reloj se alimenta de `audio->data` (`:599`)—, o sea a partir de dos cues en un bus.
-  El propio código ya conoce el retraso acumulado del anillo: al promover un superviviente a reloj
-  lo limpia "so the mix resumes without accumulated latency". Falta decidir si el anillo llega a
-  acumular algo en operación normal, donde miembro y reloj entregan al mismo ritmo
-  **Aparcado en s112 hasta que C1 aterrice**: ese código puede reescribirse con la salida propia
 - [ ] Diferidos del editor de audio, grupo C: **(4) thumbnails de vídeo** y **(6) precomputar peaks
   al importar**. Verificado en s100 que ninguno existe. Los otros cinco se cerraron entre s56 y s70
 - [ ] **Colores en hex fijo fuera del sistema de variables** (visto en s81). **Auditado entero en
@@ -160,6 +152,10 @@ Quinta ronda del PoC, cerrada en s113: preguntas 1 y 2 medidas, resultados en
 Sexta tanda, s114: producto contra C1 con el mismo instrumento y el mismo día. Cierra la duda de si
 los números de s107 eran comparables con los del PoC. No lo eran, y el diagnóstico cambió.
 
+Séptima tanda, s117: la frontera del bus medida bajo las dos lecturas. F2 gana en todos los
+criterios que discriminan y C1 se diseña sobre ella. Cierra también el TODO del anillo de s107,
+con número.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -170,6 +166,41 @@ los números de s107 eran comparables con los del PoC. No lo eran, y el diagnós
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-18 — Sesión 117: la frontera medida, y C1 tiene forma
+
+Petición: leer state y ejecutar lo que abría la sesión. Se desplegó el dll de s116, se tomó la tanda
+de la frontera del bus y se registró. Commit: `91833e2` (séptima tanda).
+
+- **C1 se diseña sobre F2**, el bus por tirón. Gana en todos los criterios que discriminan y empata
+  en el único que no. Números completos en `docs/poc-resultados.md`, séptima tanda.
+- **F2 es exacto muestra a muestra**: 0 discrepancias en 2.922.496 muestras con dos miembros y en
+  2.918.400 con cuatro. **F1 discrepa en el 97,5 % y el 99,6 %** de las mismas.
+- **El defecto de F1 no es deriva, es desalineación de arranque.** Los miembros 1 y 2 leen 16 y 32
+  muestras de desplazamiento, constantes en las 300 ventanas de la toma de cinco minutos: pendiente
+  0,0 muestras/min. Nacen separados y no se corrigen.
+- **E1 separa a las dos por retardo, no por deriva**: ninguna deriva en diez minutos, pero F2 entrega
+  con retardo mediano de 0,032 ms contra 0,418 de F1, y peor pico de 9,1 contra 41,1.
+- **E6, la única condición que podía refutar F2, la pasa.** El miembro ajeno pierde su bloque 0 —1024
+  muestras descartadas, no retrasadas— y desde ahí la mezcla es exacta hasta el final.
+- **El TODO del anillo de s107 queda cerrado con número**: 1024 muestras por miembro que se va, más
+  otras 1024 si el que se va es el reloj. Sale del TODO: ese código no sobrevive a F2, que no tiene
+  anillo.
+- **Los tres arreglos de s116 corrieron dentro de OBS por primera vez** antes de medir: traza,
+  promoción a reloj y miembro ajeno, los tres en verde en cuatro smokes.
+- **La tanda se recortó de 18 tomas a 13** (decisión del usuario): fuera E5, el coste de CPU, que es
+  el criterio más débil y el segundo bloque más caro. Queda como TODO propio.
+- **Dos defectos del banco encontrados midiendo, sin arreglar** para no romper la comparabilidad a
+  mitad de tanda: OBS conserva diez logs y la tanda fueron catorce lanzamientos, así que se perdieron
+  los logs de las cuatro primeras tomas y hubo que repetirlas; y un apagado incompleto de OBS deja el
+  wav sin cerrar, con hasta 5,5 s escritos y no declarados. Los dos con TODO.
+- **Un error mío de lectura, corregido midiendo**: `member_drift` devuelve fase más vueltas, así que
+  un 120 con periodo 120 es cero. Leído en crudo lo tomé por desplazamiento y di el instrumento por
+  mudo; reducido módulo periodo concuerda exactamente con `compare_mix` en las cuatro tomas.
+- **Queda en la máquina**: OBS **cerrado**; dll del PoC desplegado (00:49) con `.2026-08-18-s116.bak`
+  al lado; trece tomas con su traza, censo, derivación y log en `%TEMP%` (`poc-<label>-*`); cero
+  grabaciones nuevas en Videos.
+- **Sin hacer**: el brainstorming de C1 sobre F2, que es lo que abre la próxima sesión.
 
 ### 2026-08-18 — Sesión 116: el banco medido contra sí mismo, antes de medir nada
 
