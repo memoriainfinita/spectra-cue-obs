@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-18 (sesión 117)
+last_updated: 2026-08-19 (sesión 118)
 ---
 
 # plugin spectra v0 — State
@@ -34,17 +34,25 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **Llevar C1 al producto**, con la pregunta 3 (streaming desde disco, tareas 9-13 del plan de la
-  ronda 5) y las preguntas baratas dentro. Spec y tareas **valen tal cual**, solo cambian de momento
-  (decisión s112). Es lo que arregla el bucle roto del producto.
-  **Requisito añadido en s114**: C1 entrega a través de una **interfaz de sumidero de audio**, con
-  `obs_source_output_audio` como primera implementación y `WasapiOutput` (escrita y medida en s113)
-  como segunda. Motivo: mantiene barata la salida de OBS el día que se reabra, en vez de dejarla
-  como decisión estratégica pendiente.
-  **Desbloqueado en s117**: la tanda de la frontera está tomada y **C1 se diseña sobre F2**, el
-  bus por tirón (`docs/poc-resultados.md`, séptima tanda). Con tirón no hace falta un hilo por
-  cue ni anillo por miembro. Sigue en pie el requisito de N canales: la tanda corrió en mono y
-  deja sin probar el camino por canal del mezclador y el panorama por miembro
+- [ ] **Ejecutar C1**. Diseñado y planificado en s118: spec en
+  `docs/superpowers/specs/2026-08-19-c1-audio-engine-design.md`, plan de **23 tareas** en
+  `docs/superpowers/plans/2026-08-19-c1-audio-engine.md`. Es lo que arregla el bucle roto del
+  producto.
+  **Alcance decidido por el usuario en s118**: dentro el decodificador propio, el bus por tirón (F2),
+  la interfaz de sumidero con `obs_source_output_audio`, el streaming desde disco **por diseño y sin
+  tanda nueva**, y multicanal desde el principio. Fuera `WasapiOutput`: salir de OBS sigue aparcado.
+  **Otras tres decisiones de s118**: audio y vídeo se separan partiendo la implementación y
+  conservando el contrato (`video_cue.cpp` no se toca); **un reloj global**, no uno por bus, porque
+  una cue envía a varios buses y dos relojes tirando del mismo lector se comerían las muestras dos
+  veces; y un **grifo temporal** por variable de entorno que decide al arrancar la app, no por cue,
+  retirado antes de cerrar el frente.
+  **Séptima decisión**: los peaks pasan a calcularse en el host con el mismo lector. Hoy la onda se
+  decodifica en el navegador (`host/data/ui/waveform_data.js:34`, `decodeAudioData` a
+  `audioCtx.sampleRate`) y el audio en C++ con FFmpeg: dos decodificadores sin nada que los ate.
+  **Orden de ejecución**: tareas 1-9 offline; la 10 mete FFmpeg en el build; la 19 es el smoke dentro
+  de OBS contra los siete umbrales, y va **antes** de la 20, que retira el camino viejo.
+  **Modo de ejecución decidido en s118**: **inline**, en sesión, por lotes con puntos de control. Sin
+  subagentes. Arranca por la tarea 1
 - [ ] **E5 sin medir: coste de CPU de una frontera contra otra** (recorte decidido en s117 para
   acortar la tanda de 18 tomas a 13). Son cinco tomas —`idle` más `e5-{F1,F2}-{2,4}`, ~12,5 min—
   con las ventanas de CPU puestas. Solo hace falta si la CPU llega a importar: la decisión de F2
@@ -166,6 +174,58 @@ con número.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-19 — Sesión 118: C1 merece la pena, y ya tiene spec y plan
+
+Petición: leer state, y antes de diseñar, decidir si C1 merece la pena tras diez sesiones de PoC.
+Cero código y cero tomas. Commits: `ea5ff64` (spec), `cb15b55` (huecos del spec), `a9b67e2` (plan).
+
+- **C1 se lleva al producto.** La razón no es que sea mejor: es que **no hay alternativa**. El techo
+  del camino actual es de diseño —API de posición en milisegundos, 48 muestras de grano, y lectura
+  desde `next_pts`—, y las vías A y B ya se descartaron en s108 por eso. La decisión real era C1 o
+  aceptar para siempre 38 ms de región equivocada y tres clicks por vuelta.
+- **Prior art verificado leyendo el código de los dos plugins**, no la web. `cg2121/obs-soundboard`
+  solo reproduce archivos enteros, con cero referencias a seek, trim o in/out point.
+  `CodeYan01/media-playlist-source` hace bucle **a nivel de lista** y su `obs_source_media_set_time`
+  delega sin comprobar límites. **Ninguno hace bucle de región**: el defecto está en un camino que no
+  pisan. Y `obs_source_output_audio` da 89 plugins de terceros, así que C1 sale por la puerta
+  estándar; lo único sin prior art es decodificar nosotros.
+- **Corrección a lo que yo mismo había dado por hecho: el producto ya es multicanal.**
+  `mix_channels_` sale de los speakers de OBS (`real_obs_backend.cpp:369`), el mezclador itera todos
+  los canales (`:578`) y el pan por miembro ya existe (`:571`). Lo que corrió en mono fue **el banco
+  del PoC**, no la app.
+- **Radio de impacto medido, y es pequeño**: `create_media_source` tiene **dos** llamadas en todo
+  `host/` y `core/` (`media_playback.cpp:52`, `:71`), y `MediaPlayback` tiene **dos** usuarios
+  (`audio_cue.cpp:126`, `video_cue.cpp:158`). Todo C1 entra por ese cuello.
+- **El hueco que cambió el diseño del reloj**: una cue envía a **varios buses a la vez**
+  (`media_playback.h:265`). Con tirón, dos relojes de bus tirando del mismo lector se comen las
+  muestras dos veces. De ahí el reloj global, que es el modelo de una mesa: la fuente se renderiza
+  una vez y se enruta.
+- **El hueco que añadió una pieza**: la onda se decodifica en el navegador y el audio en C++. Nada
+  ata las dos numeraciones, así que un punto colocado mirando la onda puede caer donde no suena. Los
+  peaks pasan al host, con el mismo lector.
+- **Un error mío, corregido midiendo contra el código**: atribuí el cálculo de peaks a
+  `media_import.cpp`, que no los calcula. Está en `host/data/ui/waveform_data.js`. La solución que
+  había propuesto —compartir la ruta de decodificación— **no era implementable**: una corre en CEF y
+  la otra en C++.
+- **23 huecos en el spec**, en dos batidas: cebado contra underrun falso en cada GO, invalidación del
+  anillo al seekear, la región residente como modo declarado (una versión anterior decía que salía
+  gratis de la geometría, y no), posicionamiento exacto en contenedores comprimidos, ciclo de vida de
+  la voz, `SourceHandle` sin tipo, la ganancia de miembro que hoy se lee del objeto de OBS, dos
+  derivaciones de la duración, y el hilo del reloj, que en el código de hoy **asigna memoria y toma
+  `bus_mx_` en cada bloque**.
+- **17 huecos en el plan**, en dos batidas: la tarea del anillo rompía las siete pruebas de la
+  anterior, `prime()` se contradecía con su propio test, la rampa de los ficheros de prueba se sale
+  del rango de int16 en la muestra 32768, `spectra/types.h` no existe, `loadPeaks` tampoco, el
+  contrato incluía un método que solo vídeo usa, **ninguna tarea añadía las fuentes nuevas al target
+  del plugin**, y FFmpeg obligatorio habría roto el build de tests en una máquina sin obs-deps.
+- **Dos hallazgos de build**: `spectra-host-tests` enlaza **solo `spectra-core`**, y el proyecto
+  enlaza **solo `avformat`** — ni `avcodec` ni `swresample`. Por eso el lector se parte en
+  `AudioSource` (decodificar, sobre FFmpeg) y `AudioReader` (anillo, índices, región), y todo salvo
+  la capa de FFmpeg se prueba sin OBS y sin FFmpeg.
+- **Queda en la máquina**: nada. OBS no se lanzó, no se compiló, no se tomó ninguna medida.
+- **Modo de ejecución decidido**: inline, por lotes con puntos de control. Sin subagentes.
+- **Sin hacer**: ejecutar el plan. Abre la próxima sesión por la tarea 1.
 
 ### 2026-08-18 — Sesión 117: la frontera medida, y C1 tiene forma
 

@@ -18,7 +18,9 @@
 - Ring format is always mix format: mix rate, mix channels, `float` planar.
 - The clock thread never allocates, never takes a mutex, never does I/O, and never calls into the engine or the UI.
 - Mixing sums in `float` **without clipping**, matching today's mixer.
-- `spectra-host-tests` uses an **explicit source list** — every new `.cpp` and every new `tests/test_*.cpp` must be added to `host/CMakeLists.txt` by hand.
+- `spectra-host-tests` uses an **explicit source list** — every new `.cpp` and every new `tests/test_*.cpp` must be added to `host/CMakeLists.txt` by hand. So does `spectra-obs`: a file missing from that list compiles nowhere and the plugin ships without it.
+- **Run the whole suite, unfiltered, before every commit.** The per-task steps run a filter to keep the loop short, and a filter passes happily while the rest of the suite is on fire.
+- **Record the case count at the end of Task 1** and compare against that from then on. The 518 cases and 2507 assertions in `docs/build-notes.md` are the s98 baseline and the suite has grown since; measuring against a stale number cannot detect a case that silently stopped being registered.
 - Comments follow the project rule: true, sourced, and adding something the code does not already say. No product names.
 - Build commands need CMake on PATH: prefix `C:\Program Files\CMake\bin`.
 - A comma inside a Catch2 `TEST_CASE` name breaks the filter — avoid commas in test names.
@@ -33,8 +35,11 @@ cmake --build host/build --config Debug
 
 Filter one case: `./host/build/Debug/spectra-host-tests.exe "name of the case"`
 
-Baseline before this plan (s98): host **2507 assertions in 518 test cases**. Each task must leave the
-suite green and the count higher.
+Baseline before this plan (s98): host **2507 assertions in 518 test cases**. That figure is from s98
+and the suite has grown since, so it is a floor, not the reference. Run the suite unfiltered at the
+end of Task 1, write the real numbers here, and compare against those.
+
+Each task must leave the suite green and the count higher.
 
 ## File Structure
 
@@ -657,7 +662,8 @@ git commit -m "feat(audio): the loop seam becomes a concatenation inside one blo
 - Consumes: Task 3.
 - Produces: on `AudioReader`, `bool prime()` (fills at least one block; false if it cannot),
   `bool primed() const`, `bool resident() const`, `void set_ring_capacity(std::size_t frames)`,
-  and `ReadState::underrun` actually returned when the ring runs dry while playing.
+  `void set_region(ReaderRegion)` (re-evaluates residency; the loop handles move while the show
+  runs), and `ReadState::underrun` actually returned when the ring runs dry while playing.
 
 - [ ] **Step 1: Retrofit the seven cases from Task 3**
 
@@ -754,6 +760,29 @@ TEST_CASE("a seek outside the resident window reloads and reports underrun once"
     REQUIRE(b.l[0] == 700.0f);
 }
 
+TEST_CASE("moving a loop handle while playing re-evaluates residency") {
+    // The user drags a handle in the inspector mid-show. The spec requires the
+    // reader to re-evaluate; without this it keeps looping the old region and
+    // the edit appears to do nothing.
+    ReaderRegion rg;
+    rg.in = 0;
+    rg.loop_start = 0;
+    rg.loop_end = 40;
+    rg.play_count = 0;
+    AudioReader r(src(100000), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    REQUIRE(r.resident());
+
+    ReaderRegion wide = rg;
+    wide.loop_end = 90000;          // now far larger than the ring
+    r.set_region(wide);
+    REQUIRE_FALSE(r.resident());
+    REQUIRE(r.prime());
+    Buf b(4);
+    REQUIRE(r.read(4, b.out) == AudioReader::ReadState::ok);
+}
+
 TEST_CASE("an unprimed reader refuses to pretend it is playing") {
     // The distinction the bench got wrong in s116. An unprimed reader must not
     // answer ok with silence, which would read as a cue playing nothing. It says
@@ -829,6 +858,10 @@ sample, fill silence for the rest of the block and return `underrun`. Keep the r
 `pos_` and keep everything. Otherwise `ring_len_ = 0; primed_ = false; resident_ = false;` so the
 next `read` reports `underrun` and the prefetch thread refills from there.
 
+`set_region(r)`: store it, reset `loops_done_` and `devamped_`, then apply the `set_position` rule to
+the current `pos_` against the new bounds. Residency is recomputed by the next `prime()`, which is
+why the method drops `resident_` rather than trying to keep a ring that may now hold the wrong span.
+
 `prime()` computes the effective region length; if it is at most `ring_cap_`, it seeks to
 `loop_start()` and fills the ring with the whole region, sets `resident_ = true`; otherwise it fills
 `ring_cap_` frames from `pos_` and leaves `resident_ = false`. It returns false when the source
@@ -850,7 +883,7 @@ Keep the seam and region logic from Task 3 — it now runs against the ring rath
 cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests.exe "*reader*"
 ```
 
-Expected: all 13 reader cases pass — the seven retrofitted in Step 1 and the six new ones.
+Expected: all 14 reader cases pass — the seven retrofitted in Step 1 and the seven new ones.
 
 - [ ] **Step 6: Commit**
 
@@ -1784,11 +1817,21 @@ TEST_CASE("probed duration matches what the reader delivers") {
 Expected: FAIL if `length()` and the delivered count disagree — which is the discrepancy this task
 exists to remove.
 
-- [ ] **Step 3: Rewrite `probe_duration`**
+- [ ] **Step 3: Rewrite `probe_duration`, and keep the plugin building**
 
 Replace the direct `avformat_open_input` block with a call to `FfmpegAudioSource::open` at the mix
 rate and `ms_from_samples(source->length(), mix_rate)`. Keep the early return of `std::nullopt` for a
 file that will not open, which is what marks the cue broken.
+
+`real_obs_backend.cpp` belongs to the **plugin** target, and this is the first task that makes it
+depend on a file the plugin does not compile yet. Add to the `spectra-obs` source list now:
+
+```cmake
+        src/ffmpeg_audio_source.cpp
+```
+
+Without it the offline suite stays green and the plugin stops linking — a break that would not show
+up until Task 15 tries to build it.
 
 - [ ] **Step 4: Run the whole suite**
 
@@ -1951,6 +1994,8 @@ TEST_CASE("a seek does not pause anything") {
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
+    // seek is relative to the in point, the same convention as today's
+    // MediaPlayback::seek, which seeks to t + start_ms_. Here start_ms is 0.
     pb->seek(Ms{2000});
     pb->update(Ms{0});                      // parameter changes land at a block boundary
     c.render_block();
@@ -2525,11 +2570,15 @@ git commit -m "feat(ui): one decoder draws and plays"
 This is the first task whose evidence cannot come from the offline suite. Everything before it is
 green offline and **has never run inside OBS**.
 
-- [ ] **Step 1: Deploy the plugin and confirm the DLL is current**
+- [ ] **Step 1: Deploy both sides and confirm each is current**
 
-Build the plugin as in Task 15, copy it as `docs/build-notes.md` records, and check the deployed
-file's timestamp against the last C++ change. Deploying the UI without the DLL is the failure mode
-this step exists to prevent.
+Build the plugin as in Task 15, copy it as `docs/build-notes.md` records, and **check the deployed
+DLL's timestamp against the last C++ change**. Deploying the UI without the DLL is a failure mode
+this project has hit before.
+
+By this point Task 18 has changed `waveform_data.js` and Task 17 added the `/api/peaks` endpoint, so
+**both sides move together**: a deployed UI asking an old DLL for peaks gets a 404 and draws
+nothing, which looks like a waveform bug and is a deploy bug. Check both timestamps, not one.
 
 - [ ] **Step 2: Take the four alternating takes**
 
