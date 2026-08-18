@@ -345,6 +345,115 @@ Uno de método, que habría invalidado la comparación entera:
   de esa variable es lo que selecciona la ronda 4, que es C1. La primera toma corrió el camino
   equivocado sin derivar. `run_take.ps1` tiene ahora `-Round4`.
 
+### Séptima tanda (s117, 2026-08-18) — la frontera del bus
+
+Motivo: el mezclador de bus del producto nunca se había medido con miembros gobernados por nuestro
+reloj. Dos fronteras: **F1**, la cue como fuente de OBS empujando a un anillo; **F2**, la cue
+entregando directa al bus por tirón. La recomendación del spec era F2, y la tanda mide las dos para
+poder refutarla.
+
+Trece tomas válidas, OBS 32.2.1 relanzado limpio en cada una, F1 y F2 alternadas dentro de cada par
+comparable. Mono a 48000, declarado en el log de las trece. Cuatro miembros de tono puro —400, 600,
+1000 y 1500 Hz— con regiones de 2000, 1500, 1300 y 1100 ms: envergaduras no múltiplas entre sí, y
+cada una un número entero de ciclos de su tono (800, 900, 1300 y 1650). Dll del PoC construido a las
+00:49 del mismo día, con los ocho arreglos de s116 dentro. Banco en verde antes de medir: 46 checks
+de C++ y 69 tests de Python.
+
+`push_mixer.h` leído contra `real_obs_backend.cpp:563-641` antes de la primera toma: reproduce el
+tope de ~1 s (`:592`) y el consumo `min(frames, ring.size())` (`:607`), que son las dos conductas que
+la tanda observa. No lleva ganancia de master ni de send, panorama por miembro, balance de bus ni
+multicanal: caminos que la tanda no ejercita, porque corre en mono y sin volumen.
+
+| | F1 | F2 |
+|---|---|---|
+| E2, 2 miembros (`e23-*-2`) | 97,5 % de muestras discrepantes | **exacto**, 0 de 2.922.496 |
+| E2, 4 miembros (`e23-*-4`) | 99,6 % discrepantes | **exacto**, 0 de 2.918.400 |
+| E2, desplazamiento por miembro | **16** y **32** muestras (mód. periodo) | **0** |
+| E2, acumulación en 5 min (`e2-F1-long`) | **0,0 muestras/min** | — |
+| E1, retardo mediano en 10 min (`e1-*`) | 0,418 ms | **0,032 ms** |
+| E1, peor pico | 41,1 ms | **9,1 ms** |
+| E1, pendiente | −0,0031 ms/min | −0,0009 ms/min |
+| E3, costura contra fondo p99 | 155 contra 300 | 192 contra 289 |
+| E4, se va un miembro normal | **pierde 1024 muestras** | no pierde nada |
+| E4, se va el reloj | la promoción tira **1024** más | no aplica |
+| E6, miembro ajeno | — | pierde el bloque 0, exacto después |
+
+- **F2 es exacto muestra a muestra**, con dos miembros y con cuatro. El tirón entrega a cada lector el
+  mismo recuento en cada bloque, así que la alineación es propiedad de la estructura y no un acuerdo
+  entre relojes, que es lo que el spec predecía y lo que E2 estaba puesto para poder desmentir.
+- **F1 no acumula deriva, pero nace desalineado y no se corrige nunca.** Los miembros 1 y 2 leen 16 y
+  32 muestras de desplazamiento y los otros dos cero, idénticos en la toma de 60 s y en la de 300, y
+  constantes en las 300 ventanas de un segundo. La pendiente es 0,0 muestras/min. El defecto no es
+  que se separen: es que arrancan separados.
+- **E1 no separa a las dos por deriva, sino por retardo.** Las dos fronteras quedan acotadas y ninguna
+  deriva en diez minutos (28.169 y 28.171 bloques). Pero F2 entrega con un retardo mediano trece veces
+  menor y su peor pico es 4,5 veces más pequeño.
+- **Las costuras están limpias en las dos.** El pico en las costuras queda por debajo del fondo p99 de
+  la propia toma, y los controles sin región dan el mismo fondo (300 y 289). El material está
+  construido para que un bucle correcto sea continuo, así que lo que E3 pregunta es si el **lector**
+  introduce una discontinuidad. No la introduce, por ninguna de las dos fronteras.
+- **E4 responde al TODO que s107 dejó "leído y no medido"**: sí, el anillo llega a acumular en
+  operación normal. Un miembro que se va deja **1024 muestras** (21,3 ms) que no suenan nunca
+  (`member 1 left with 1024 samples in its ring`), y cuando el que se va es el reloj, promover al
+  superviviente tira **otras 1024** de su atraso (`member 1 promoted to clock, 1024 samples of its
+  backlog dropped`). En F2 no hay anillo: `no ring to leave behind`. La salida no produce
+  discontinuidad medible en ninguna de las tres tomas —picos de 311, 311 y 293 contra fondos de 294,
+  281 y 280—, o sea que la pérdida es un hueco en el contenido de ese miembro, no un click.
+- **E6, la única condición que podía refutar F2, la pasa.** El miembro ajeno pierde su bloque 0 —960
+  discrepancias, todas dentro de las primeras 1024 muestras, coincidiendo exactamente en los cruces
+  por cero de su tono, que es el patrón de una contribución que falta entera— y desde la muestra 1024
+  la mezcla es exacta hasta el final. Sus 1024 primeras muestras se descartan, no se retrasan.
+
+#### Límites declarados
+
+- **El desplazamiento solo es conocible módulo el periodo del tono.** El material de cada miembro es
+  un tono puro en bucle sobre ciclos enteros, así que su señal emitida es un seno continuo: el 16
+  podría ser 16+80k. La tanda demuestra que F1 desalinea y que F2 no, no cuánto desalinea F1.
+- **E5 no se tomó** (decisión del usuario en s117, para acortar la tanda). La tanda no dice nada sobre
+  coste de CPU de una frontera contra la otra.
+- **El F1 del banco no cruza libobs por miembro**: sus hilos empujan directos al `PushMixer`, así que
+  la tanda **subestima el coste de F1**. Declarado ya en s116.
+- **Todos los miembros arrancan a la vez**: un miembro que se une a mitad de corrida sigue sin
+  medirse. Declarado ya en s116.
+- **Un evento de búfer de OBS en 1206,0 s de F1**, a los 64 s de `e2-F1-long` y atribuido por OBS a
+  `spectra-poc-round6-bus`. `e1-F1` corrió 600,9 s en la misma frontera con cero. Queda como
+  observación, no como cifra: un suceso no sostiene un veredicto.
+
+#### Defectos encontrados midiendo
+
+- **OBS conserva diez logs y la tanda fueron catorce lanzamientos.** Los logs de las cuatro primeras
+  tomas se perdieron mientras corrían las demás, y hubo que repetirlas. El log es parte de la toma:
+  sin él no se pueden comprobar tres de las cinco reglas de validez. El conductor copia ahora cada log
+  fuera de la rotación al terminar su toma.
+- **Un apagado incompleto de OBS deja el wav sin cerrar.** El cierre de `round6.cpp:440` no corre, y
+  la cabecera se queda como la dejó el remiendo periódico de `:103`, que va cada 256 bloques: hasta
+  5,5 s de audio escrito pero no declarado, 0,6 s en las dos tomas donde ocurrió. Todo lector que
+  honre la cabecera se come el final en silencio. `run_take` solo comprobaba que el archivo pasara de
+  44 bytes. Correlación verificada: la única toma con el wav abierto es la única cuyo log no llega a
+  `Number of memory leaks`.
+- **No era del miembro ajeno.** La primera vez apareció en la toma de E6, que es la única con un hilo
+  extra que unir al cerrar; repetida, salió limpia, y el fallo se mudó a una toma de otra frontera con
+  el mismo déficit exacto de 57.344 bytes.
+
+#### Un error de lectura, corregido midiendo
+
+`member_drift` devuelve fase más vueltas, así que un 120 con periodo 120 **es cero**. Leído en crudo,
+sus salidas parecían desplazamientos constantes en todas las tomas y la di por muda para este defecto.
+Reducida módulo el periodo del tono, concuerda exactamente con `compare_mix` en las cuatro tomas
+analizadas: donde da ceros, la mezcla es exacta; donde da 16 y 32, discrepa el 97-99 % de las muestras.
+El patrón de `e23-F1-2` —39 discrepancias y una coincidencia cada 40 muestras— es exactamente lo que
+produce un seno de periodo 80 desplazado 16.
+
+#### Lo que la séptima tanda deja decidido
+
+- **C1 se diseña sobre F2.** Gana en todos los criterios que discriminan —E2, E1 y E4— y empata en el
+  único que no —E3—. E6, la condición que existía para poder refutarlo, la pasa con 21,3 ms de
+  transitorio de arranque y exactitud absoluta después.
+- **Con tirón no hace falta un hilo por cue**, que era lo que la pregunta 1 de la ronda 5 fue a
+  proteger.
+- **El TODO del anillo de s107 queda cerrado con número**: 1024 muestras por miembro que se va, más
+  otras 1024 si el que se va es el reloj. Ese código no sobrevive a F2, que no tiene anillo.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
