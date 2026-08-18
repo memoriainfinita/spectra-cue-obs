@@ -130,13 +130,23 @@ constante del diseño.
 sistema, OBS usa marca directa y no aplica `handle_ts_jump` (`obs-source.c:1476-1490`), que es por
 qué C1 dio 0 `Restarting source audio` contra los 8 del producto.
 
+El reloj es un **hilo dedicado que duerme hasta el instante del siguiente bloque** con
+`os_sleepto_ns`, el mismo mecanismo con el que el PoC midió `bounded` en las ocho instancias de la
+ronda 5. Queda leído de s114 que `os_sleepto_ns` despierta hasta 1 ms antes del objetivo y **gira en
+vacío** con `YieldProcessor` ese último milisegundo: es coste conocido y aceptado, y con un solo
+reloj se paga una vez en toda la app en lugar de una por cue.
+
 ### La propiedad central
 
 **La posición en el archivo y el reloj de salida quedan desacoplados.** De ahí salen tres
 consecuencias directas, no tres funciones que escribir:
 
 - **Un `seek` es una asignación de índice.** Sin pausa, sin espera del hilo de demux, sin seek
-  perdido, y la salida no se entera.
+  perdido, y la salida no se entera. Lo que sí toca es el anillo, que guarda material del punto
+  anterior: si el índice pedido cae dentro de la ventana ya residente —el caso de una vuelta de
+  bucle, y de cualquier scrub corto— no hay nada que hacer; si cae fuera, el anillo se invalida y se
+  recarga, con la misma regla de cebado del arranque. **El reloj no espera esa recarga**: entrega
+  silencio y lo cuenta como underrun, porque eso es exactamente lo que es.
 - **Una costura de bucle es una concatenación dentro del mismo bloque.** Sin bloque parcial, sin
   hueco, sin remapeo de marcas. Es por lo que 22 costuras dieron 0 transitorios y el periodo salió
   2000,0 ms exacto cinco veces.
@@ -157,6 +167,11 @@ documentada en `real_obs_backend.cpp:558-562` sin promoción de reloj y sin miem
 | 3 | Para cada miembro ajeno: drenar 1024 de su anillo, completando con ceros si tiene menos |
 | 4 | El bloque de cada voz se suma en cada bus al que envía, multiplicado por el nivel de ese send |
 | 5 | Cada `BusSink` aplica volumen y balance de bus y emite con el sello del paso 0 |
+
+La suma es en **float y sin recorte**, que es lo que hace hoy el mezclador (`real_obs_backend.cpp`
+no tiene ningún clamp en ese camino). C1 no cambia el comportamiento de nivel: si hoy una mezcla se
+pasa, con C1 se pasa igual. Cambiarlo sería un cambio de sonido escondido dentro de un cambio de
+motor.
 
 ### Deriva
 
@@ -192,9 +207,24 @@ Anillo de **2 s por lector**, en formato de mezcla, rellenado al bajar de la mit
 | 20 cues cargadas | **~15 MB** |
 | Lo mismo con el archivo entero en RAM, que es lo que midió el PoC | **~1,1 GB** |
 
-Si la región de bucle cabe en el anillo, el lector **no vuelve a tocar el disco tras la primera
-pasada**. Es el caso de uso principal —cama musical, vamp— y sale de la geometría del anillo, sin
-modo especial ni caché aparte.
+### Región residente
+
+Un anillo de prefetch normal se **consume**: lo leído se descarta y se rellena por detrás. Así que
+"la región cabe en el anillo, luego no se vuelve a leer del disco" **no sale gratis de la geometría**,
+como decía una versión anterior de este spec. Hace falta decirlo como modo, porque lo es.
+
+**Modo residente**: cuando la región de bucle efectiva mide **menos o igual que la capacidad del
+anillo**, el lector la carga entera una vez y la lee en círculo sin consumirla. No vuelve a tocar el
+disco mientras la región no cambie.
+
+| Condición | Comportamiento |
+|---|---|
+| Región ≤ capacidad del anillo | Residente. Lectura circular sobre RAM, cero disco tras la primera pasada |
+| Región > capacidad del anillo, o sin región (archivo entero) | Streaming normal, consumiendo y rellenando |
+| La región cambia en caliente (el usuario mueve una manija) | Se reevalúa la condición; si pasa a residente, se carga; si sale de residente, se vuelve a streaming |
+
+Es un modo pequeño y vale la pena: el caso de uso principal —cama musical, vamp que espera un pie—
+cae siempre del lado residente, y ahí el bucle es aritmética sobre RAM con cero riesgo de disco.
 
 ### Formato
 
@@ -204,16 +234,46 @@ presente en las deps de OBS 32.2.1 (`swresample-6`).
 
 **El hilo del reloj no convierte nada**: solo copia y multiplica.
 
+### Cebado: por qué el arranque no es un underrun
+
+En el instante del GO el anillo está **vacío**. Si la voz entrara al reloj en ese momento, sus
+primeros bloques serían underruns y cada GO de la función dejaría un defecto falso en el registro.
+
+**Una voz entra al reloj solo cebada**: el arranque abre el lector, lo posiciona en el punto de
+entrada y espera a que el anillo tenga al menos un bloque. El cebado es parte de `start`, tiene cota,
+y si no la cumple la cue se marca rota con motivo, igual que un archivo que no abre.
+
+Por tanto **underrun significa siempre "se quedó seco sonando", nunca "todavía no había empezado"**.
+Es lo que hace que la cifra sirva para algo.
+
+El coste del cebado es latencia de GO a sonido, que **no se ha medido nunca por ninguna cadena**
+(spec de la ronda 5). Adelantar el cebado antes del GO queda fuera de alcance: optimizar antes de
+medir es adivinar.
+
+### Posicionamiento exacto en contenedores comprimidos
+
+Un `seek` en mp3, AAC o cualquier contenedor comprimido aterriza en **frontera de paquete**, no en la
+muestra pedida. El lector posiciona buscando el paquete anterior al objetivo y **decodificando hacia
+delante hasta el índice exacto, descartando**. El índice que entrega es exacto sea cual sea la
+granularidad del contenedor.
+
+Sin esto, "la posición es un índice de muestra" sería cierto en wav y falso en mp3, que es la mitad
+del material de una función.
+
 ### Tres estados, nunca confundidos
 
 | Estado | Devuelve | Efecto |
 |---|---|---|
 | Normal | 1024 muestras de material | — |
 | **Agotado** (fin de región sin bucle, o fin de archivo) | silencio | Señala fin; la voz dispara `on_finished` y el reloj la retira |
-| **Underrun** (el anillo no llegó a tiempo) | silencio | Se reporta como defecto, con cue y número de bloque. **El reloj no se para** |
+| **Underrun** (el anillo se quedó seco sonando) | silencio | Se reporta como defecto. **El reloj no se para** |
 
 Los dos últimos suenan igual y significan lo contrario. s116 documentó que un lector agotado que
 devuelve ceros es invisible: por eso van separados hasta el registro.
+
+Un underrun sostenido son 47 bloques por segundo. **Se reporta por racha, no por bloque**: una
+entrada por tramo contiguo, con la cue, el bloque de inicio y cuántos bloques duró. Un defecto que
+inunda el registro esconde a los demás.
 
 ### Metadatos gapless
 
@@ -255,9 +315,99 @@ mutex que el hilo del motor pueda tener.
 Precedente en el propio proyecto: una escritura serie inline en el hilo de Qt congela el bridge
 1810 ms, y sigue como TODO abierto.
 
+### Lo que el hilo del reloj no hace nunca
+
+**Ni asignar memoria, ni tomar un mutex, ni hacer E/S, ni llamar al motor o a la UI.**
+
+No es una precaución genérica: el callback de audio de hoy hace dos de esas cuatro cosas. Asigna en
+cada bloque —`std::vector<float> mix[MAX_AUDIO_CHANNELS]` con su `mix[ch].resize(frames)` dentro de
+`on_member_audio`— y toma `bus_mx_`, el mismo mutex que toman crear y destruir un bus. Que hoy no
+muerda no lo hace correcto: significa que nadie ha creado un bus en el momento malo.
+
+Con C1:
+
+| Regla | Cómo |
+|---|---|
+| Sin asignaciones | Los búferes de mezcla se reservan al tamaño máximo de bloque cuando el reloj arranca |
+| Sin mutex | La tabla de enrutado se sustituye entera por publicación; el reloj lee siempre una versión coherente sin bloquear |
+| Sin E/S | Todo lo que toca disco vive en el hilo de prefetch |
+| Sin llamar hacia arriba | Vueltas, fin y underruns salen por la cola que `update()` drena a 5 ms. El reloj nunca invoca un callback del motor ni de la UI |
+
 `update()` conserva su sitio en el contrato, pero su cuerpo cambia: drena los contadores y sucesos
 que produjo el hilo de audio —vueltas hechas, fin, underruns— y **deja de sondear posición**, que es
-lo que hoy ocupa `media_playback.h:184-212`.
+lo que hoy ocupa `media_playback.h:184-212`. Ese `update()` corre a 5 ms (`engine_thread.cpp`), que
+es la cadencia a la que hoy se mueven volumen, envolventes y fades: 240 muestras a 48 kHz. Con C1
+pasan a moverse por muestra.
+
+## Fronteras con el código existente
+
+Una voz de C1 **no es una fuente de OBS**. De ahí salen cuatro consecuencias concretas sobre código
+que ya está escrito, y ninguna es opcional.
+
+### `SourceHandle` no vale para una voz
+
+`SourceHandle` es `void* ptr` sin tipo (`obs_backend.h:19-22`) y el backend lo castea a `obs_source*`
+para cada llamada. Meter una voz de C1 por ese hueco es una confusión de tipo esperando a
+manifestarse en el hilo de audio.
+
+**Las voces de C1 no viajan nunca como `SourceHandle`.** `AudioPlayback` posee su voz directamente y
+no enruta esas llamadas por `ObsBackend`. Los buses sí siguen siendo `SourceHandle`, porque siguen
+siendo fuentes de OBS de verdad.
+
+### Ganancia y pan de miembro dejan de leerse de OBS
+
+Hoy el mezclador los lee del objeto de OBS **dentro del callback**: `obs_source_get_volume(source)` y
+`obs_source_get_balance_value(source)` (`real_obs_backend.cpp:566`, `:571`). Una voz de C1 no tiene
+ese objeto.
+
+Ganancia maestra, pan y nivel de send pasan a vivir **en la voz y en la tabla de enrutado**, y se
+actualizan por la cola de frontera de bloque. `set_source_master` y `set_source_balance` del backend
+quedan para los miembros ajenos, que sí son fuentes.
+
+### `on_member_audio` se queda, pero deja de mezclar
+
+La función sobrevive solo para el audio de las cues de vídeo, y adelgaza a **empujar al anillo del
+miembro ajeno**. Salen de ella: la mezcla, el concepto de miembro reloj, la promoción a reloj y la
+suma de los otros anillos. Quien mezcla es `AudioClock`.
+
+### La máscara de pistas no se toca
+
+Vive en el bus (`bus_manager.cpp:57`, con lectura de vuelta al guardar en `:171`). Hoy los miembros
+se ponen a cero (`real_obs_backend.cpp:456`) para que solo se oiga el bus; con C1 no hay fuente de
+miembro que poner a cero, y el guardado sigue leyendo del bus igual que ahora.
+
+### Una sola derivación de la duración
+
+`probe_duration` abre el archivo por su cuenta con avformat (`real_obs_backend.cpp:161-169`) y
+alimenta `finite_loop_duration` y los tiempos del motor (`audio_cue.cpp:168`, `:175`). El lector, en
+cambio, conoce el recuento exacto de muestras. **Dos derivaciones del mismo hecho acaban
+discrepando**, y en una secuencia con auto-continue esa discrepancia es una entrada que llega antes o
+después de lo que suena.
+
+`probe_duration` pasa a resolverse por el mismo camino que el lector, y la duración se reporta desde
+el recuento exacto de muestras.
+
+### Una sola regla de conversión ms ↔ índice
+
+`MediaSettings` está en milisegundos y el lector trabaja en índices. La regla de conversión —y su
+redondeo— se define **una vez**, en un sitio, y la usan el lector, el servicio de peaks y el cálculo
+de duración.
+
+Si el lector y los peaks convirtieran por su cuenta, el invariante de la sección Peaks volvería a
+romperse por la puerta de atrás, con un desplazamiento de una muestra que nadie vería hasta medirlo.
+
+## Ciclo de vida y bordes
+
+| Situación | Qué |
+|---|---|
+| **Creación de la voz** | El lector se abre al arrancar la cue, no antes: la precarga previa al GO está fuera de alcance. Abrir, posicionar y cebar ocurren en el hilo de prefetch |
+| **Retirada de la voz** (STOP, choke, fin natural) | Va por la misma cola de frontera de bloque que los cambios de parámetro. El reloj suelta la voz en una frontera; nadie destruye una voz que el reloj pueda estar leyendo |
+| **Cierre del lector** | En el hilo de prefetch, nunca en el del motor ni en el del reloj. Cerrar un archivo es E/S, y ninguno de esos dos hilos hace E/S |
+| **Dos cues del mismo archivo a la vez** | Dos lectores independientes, con su anillo y su posición. Es el caso normal de un retrigger, y no comparten nada |
+| **Bus borrado con cues enviándole** | La entrada de enrutado se retira en frontera de bloque. Las cues siguen sonando por sus otros sends; una cue que se queda sin ningún send deja de mezclarse pero no muere |
+| **Dos sends de la misma cue al mismo bus** | La tabla de enrutado conserva la regla de hoy: se deduplica por bus resuelto y **gana el último** (`audio_cue.cpp:54-60`). Sumar los dos doblaría el nivel |
+| **La región de bucle cambia sonando** | Se reevalúa la condición de residente y, si hace falta, se recarga. El reloj no espera |
+| **Cambio de tasa o canales de mezcla en OBS** | `mix_rate_` y `mix_channels_` se capturan al crear el bus (`real_obs_backend.cpp`, `create_bus`), así que un cambio en caliente los deja obsoletos y **todos los anillos quedan en el formato viejo**. C1 reconstruye reloj, sumideros y anillos ante ese cambio; hasta que lo haga, el estado es incoherente y hay que declararlo, no suponerlo |
 
 ## Errores
 
@@ -267,8 +417,9 @@ Sin canales nuevos: `ObsBackend::set_error_reporter` (`obs_backend.h:197`) y el 
 | Situación | Qué hace |
 |---|---|
 | Archivo ausente o no abrible, al arrancar | Cue **rota**, igual que hoy hace `audio_cue.cpp:61` sin bus. Sin sonido, sin voz registrada, con motivo en el registro |
+| El cebado no cumple su cota | Cue **rota**, con el mismo tratamiento. La voz no llega a entrar al reloj |
 | Error de decodificación a mitad | Se trata como **agotamiento**: fin de la voz, `on_finished`, entrada en el registro con cue y posición. No se reintenta a ciegas |
-| Underrun del anillo | Silencio en ese bloque, entrada en el registro con cue y número de bloque. El reloj no se para |
+| Underrun del anillo | Silencio mientras dure. Una entrada por **racha** —cue, bloque de inicio, duración—, no una por bloque. El reloj no se para |
 | Fallo del sumidero | Se reporta y se sigue emitiendo a los demás buses. Un bus caído no calla el espectáculo |
 
 ## Pruebas
@@ -279,17 +430,35 @@ tests.
 | Nivel | Qué |
 |---|---|
 | `AudioReader`, offline | Índices de región, continuidad en la costura, agotamiento **distinguido** de underrun, remuestreo entre tasas, mapeo mono/estéreo/descendente, recorte gapless |
+| `AudioReader`, bordes | Cebado: la voz no entrega hasta tener un bloque, y el arranque **nunca** cuenta como underrun. Entrada y salida del modo residente al cambiar la región. Seek dentro de la ventana residente sin recarga, y fuera con ella. Posicionamiento exacto en mp3 y AAC, contra un índice conocido, que es donde la frontera de paquete rompería la exactitud |
 | Peaks ↔ lector, offline | Un transitorio conocido cae en el mismo índice en los peaks del host y en la entrega del lector |
 | `CueVoice`, offline | Ganancia por muestra, interpolación de envolventes, rampas de fade, auto fade-out |
 | `AudioClock`, offline | Enrutado a varios sends con niveles distintos, drenaje del miembro ajeno, silencio en reposo, con `compare_mix` |
+| `AudioClock`, ciclo de vida | Retirada de una voz en frontera de bloque sin muestra perdida ni leída después de soltarla; bus borrado mientras le envían; cue que se queda sin ningún send. Bajo detector de carreras |
+| Registro | Un underrun sostenido produce **una** entrada por racha, con bloque de inicio y duración, no 47 por segundo |
+| Conversión y duración | La regla ms ↔ índice da el mismo resultado en lector, peaks y duración, incluidos los casos que no caen en muestra entera (44,1 kHz contra mezcla a 48 kHz). La duración reportada sale del recuento exacto de muestras y concuerda con lo que el lector entrega |
+| Hilo del reloj | Una corrida larga sin una sola asignación ni toma de mutex en el camino del bloque, y crear y destruir un bus mientras el reloj corre sin bloquearlo |
 | Dentro de OBS | Todo lo anterior, con el mismo arnés y los mismos analizadores de la sexta y séptima tanda |
 
 El límite de lo offline es el `BusSink`: por debajo se prueba entero sin OBS, por encima hay que
 lanzarlo. Un arreglo puede pasar offline y seguir roto en real cuando el arnés no ejercita el camino
 real.
 
-El grifo temporal permite tomar producto y C1 el mismo día con el mismo analizador, que es el método
-que en s114 corrigió el diagnóstico.
+### El grifo temporal, definido
+
+Permite tomar producto y C1 el mismo día con el mismo analizador, que es el método que en s114
+corrigió el diagnóstico. Lo que hay que dejar escrito es qué apaga exactamente, porque un grifo mal
+definido deja las dos cadenas alimentando los buses a la vez y la toma no mide ninguna de las dos.
+
+| | Con el grifo cerrado (camino de hoy) | Con el grifo abierto (C1) |
+|---|---|---|
+| `audio_cue` construye | `MediaPlayback` | `AudioPlayback` |
+| `AudioClock` | **no arranca** | arranca |
+| `on_member_audio` | mezcla, como hoy | solo empuja miembros ajenos |
+| Audio de cue de vídeo | como hoy | miembro ajeno empujado |
+
+Se decide **al arrancar la app**, no por cue: las dos cadenas no conviven en una misma sesión. El
+grifo y el camino viejo de audio se borran antes de cerrar el frente.
 
 ## Criterios de aceptación
 
