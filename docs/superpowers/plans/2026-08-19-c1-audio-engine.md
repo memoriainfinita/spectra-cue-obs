@@ -1142,10 +1142,10 @@ git commit -m "feat(audio): gain and envelopes move per sample, not per tick"
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: `struct Send { void* bus; float level; };`, `class RoutingTable` with
-  `void set_sends(void* voice, std::vector<Send>)` (dedups by bus, last wins),
+- Produces: `struct RoutedSend { void* bus; float level; };`, `class RoutingTable` with
+  `void set_sends(void* voice, std::vector<RoutedSend>)` (dedups by bus, last wins),
   `void remove_voice(void*)`, `void remove_bus(void*)`, `void publish()`,
-  `const std::vector<Send>* sends_for(void* voice) const` (reader side, no locking).
+  `const std::vector<RoutedSend>* sends_for(void* voice) const` (reader side, no locking).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1210,6 +1210,17 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 3 test cases pass.
 
+**The name in this task was already taken, found in s119 by a segfault.**
+`spectra::host::Send` exists in `audio_params.h` with a `std::string bus` — 40 bytes against this
+one's 16. Two definitions of one name in one namespace is an ODR violation the compiler cannot see:
+each translation unit builds its own `std::vector<Send>` instantiations, the linker keeps one of
+them, and the heap corrupts on the first `push_back`. It built clean and crashed at runtime, and it
+reproduced only in the test binary, which is the only place both headers meet. The type is
+`RoutedSend` from here on, in this task and in Tasks 8, 14 and 15.
+
+Two cases were added beyond the plan's three: that a snapshot outlives the publish that replaces it,
+which is what actually keeps the clock safe, and that removing one voice leaves the others routed.
+
 - [ ] **Step 5: Commit**
 
 ```bash
@@ -1234,7 +1245,7 @@ git commit -m "feat(audio): routing the clock can read while a bus is born"
   `void add_bus(void* key, BusSink*)`, `void remove_bus(void* key)`,
   `void add_voice(void* key, CueVoice*)`, `void remove_voice(void* key)`,
   `void add_foreign(void* key)`, `void remove_foreign(void* key)`,
-  `void set_sends(void* source, std::vector<Send>)`,
+  `void set_sends(void* source, std::vector<RoutedSend>)`,
   `void push_foreign(void* key, const float* const* data, std::size_t frames)`,
   `void set_anchor(std::uint64_t ns)`,
   `void render_block()` (one block, called by tests directly), `void start()`, `void stop()`,
