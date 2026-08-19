@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include <spectra_host/playback.h>
 #include <spectra_host/channel_pool.h>
 #include <spectra_host/envelope.h>
 #include <spectra_host/fadeout.h>
@@ -52,11 +53,11 @@ inline std::FILE* loop_debug_file() {
 // set_geometry between source creation and channel assignment (ordering
 // contract in the geometry seam): call create(), then set geometry on handle(),
 // then attach_to_channel().
-class MediaPlayback {
+class MediaPlayback : public Playback {
 public:
     MediaPlayback(ObsBackend& obs, ChannelPool& pool) : obs_(obs), pool_(&pool) {}
     explicit MediaPlayback(ObsBackend& obs) : obs_(obs) {}   // bus mode only, no channel
-    ~MediaPlayback() { stop(); }
+    ~MediaPlayback() override { stop(); }
     MediaPlayback(const MediaPlayback&) = delete;
     MediaPlayback& operator=(const MediaPlayback&) = delete;
 
@@ -67,37 +68,37 @@ public:
                 std::function<void()> on_finished);
     // Bus mode: the source is a private bus member, no channel.
     bool create_for_bus(const std::string& name, const MediaSettings& settings,
-                        std::function<void()> on_finished);
+                        std::function<void()> on_finished) override;
     // Bus mode: attach this member to one send bus with its trim. Call once per send.
-    void attach_send(SourceHandle bus, float trim) {
+    void attach_send(SourceHandle bus, float trim) override {
         if (!handle_ || !bus) return;
         buses_.push_back(bus);
         obs_.attach_to_bus(bus, handle_);
         obs_.set_send_gain(bus, handle_, trim);
     }
     // Master volume of the member (multiplies every send). Fades ramp this.
-    void set_master(float v) {
+    void set_master(float v) override {
         if (!handle_) return;
         obs_.set_source_master(handle_, v);
         last_volume_ = v;
     }
     SourceHandle handle() const { return handle_; }
-    int plays_done() const { return plays_done_; }
-    bool vamping() const { return vamping_; }
+    int plays_done() const override { return plays_done_; }
+    bool vamping() const override { return vamping_; }
     // Last auto fade-out multiplier computed in update() (1.0 = not fading).
     // Video reads it to couple opacity with the fade-out.
     double fadeout_factor() const { return last_fadeout_factor_; }
-    Ms region_consumed() const { return region_consumed_; }
+    Ms region_consumed() const override { return region_consumed_; }
     // Loop/play counting for a surface. total 0 = infinite; 1 = single play.
-    int loops_total() const { return play_count_ != 0 ? play_count_ : (finite_loop_ ? loop_count_ : 0); }
-    int loops_done() const { return play_count_ != 0 ? plays_done_ : region_reps_; }
+    int loops_total() const override { return play_count_ != 0 ? play_count_ : (finite_loop_ ? loop_count_ : 0); }
+    int loops_done() const override { return play_count_ != 0 ? plays_done_ : region_reps_; }
     void attach_to_channel() { if (handle_ && channel_ >= 0) obs_.set_output_channel(channel_, handle_); }
     // Apply the media in-point (after attach): pause the backing media (this opens
     // the file synchronously), seek while paused (the demux thread honors a paused
     // seek without running its EOF detector, which a mid-flight seek can trip and
     // reap the cue), then resume playback from the in-point. No sound from 0 is
     // ever produced. No-op at 0.
-    void apply_in_point() {
+    void apply_in_point() override {
         if (!handle_ || start_ms_ <= spectra::Ms{0}) return;
         obs_.pause_backing(handle_);
         obs_.seek_media(handle_, start_ms_);
@@ -109,7 +110,7 @@ public:
     // seek without its EOF detector tripping, seek, then resume unless the
     // instance was already paused. t is offset by the in-point to land on the
     // real file position, consistent with apply_in_point.
-    void seek(spectra::Ms t) {
+    void seek(spectra::Ms t) override {
         if (!handle_) return;
         // Landing past the loop end is an implicit devamp: the seek asked for a
         // point in the tail, so do not yank playback back into the region.
@@ -122,19 +123,19 @@ public:
 
     // Leave the loop: playback continues past loop_end into the tail, which
     // ends at the out-point. No-op when not vamping.
-    void devamp() { vamping_ = false; }
+    void devamp() override { vamping_ = false; }
 
-    void stop();
-    void pause() { paused_ = true; if (handle_) obs_.pause_backing(handle_); }
-    void resume() { paused_ = false; vol_.reseat(); if (handle_) obs_.resume_backing(handle_); }
+    void stop() override;
+    void pause() override { paused_ = true; if (handle_) obs_.pause_backing(handle_); }
+    void resume() override { paused_ = false; vol_.reseat(); if (handle_) obs_.resume_backing(handle_); }
 
     void set_volume(float v) {
         if (!handle_) return;
         if (!buses_.empty()) obs_.set_source_master(handle_, v); else obs_.set_volume(handle_, v);
         last_volume_ = v;
     }
-    float volume() const { return static_cast<float>(last_volume_); }
-    void arm_volume_fade(float from, float to, const spectra::Curve& c, spectra::Ms d) {
+    float volume() const override { return static_cast<float>(last_volume_); }
+    void arm_volume_fade(float from, float to, const spectra::Curve& c, spectra::Ms d) override {
         vol_.arm(from, to, c, d);
     }
     // The position to publish (progress bar, media_pos). While a loop jump is
@@ -144,14 +145,14 @@ public:
     // seek takes to land (s105). Report where the jump is headed, which is what
     // loops_done already says in that same window. The loop and out-point logic
     // in update() reads the backend directly and is unaffected.
-    std::optional<spectra::Ms> media_time() const {
+    std::optional<spectra::Ms> media_time() const override {
         if (!handle_) return std::nullopt;
         if (vamping_ && !region_armed_) return loop_start_;
         return obs_.media_time(handle_);
     }
 
     // Advance the volume fade on the engine clock; no-op while paused.
-    void update(spectra::Ms engine_now) {
+    void update(spectra::Ms engine_now) override {
         // Process media passes that ended since the last tick. The media_ended
         // signal (OBS thread) only bumped pending_ends_; all source control stays
         // on this (engine) thread. Reseat to the in-point between passes.

@@ -1968,6 +1968,14 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 Expected: the same case count as before plus one, all passing. This is a refactor: any behaviour
 change here is a bug.
 
+**The contract is eighteen members, not fifteen** (counted in s119 against `audio_cue.cpp`, not
+estimated). The three the plan missed are `plays_done`, `region_consumed` and `volume`. Leaving them
+out would not have failed here — it would have failed in Task 14, when `AudioPlayback` could not
+stand in for what `audio_cue` actually calls.
+
+The contract test went into `test_media_playback.cpp`, where the fake backend and the type already
+live, rather than into `test_audio_cue.cpp`.
+
 - [ ] **Step 5: Commit**
 
 ```bash

@@ -828,3 +828,14 @@ TEST_CASE("no envelope: a completing fade still writes its final value", "[media
     mp.update(Ms{100});                                    // completes exactly at the end
     REQUIRE(obs.rec(mp.handle())->master == Catch::Approx(0.0f).margin(0.001));
 }
+
+TEST_CASE("media playback satisfies the playback contract") {
+    // The point of the contract: audio_cue can hold whatever implements it.
+    FakeObsBackend obs;
+    std::unique_ptr<Playback> p = std::make_unique<MediaPlayback>(obs);
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(p->create_for_bus("spectra_audio", s, [] {}));
+    REQUIRE(p->media_time().has_value());
+    p->stop();
+}
