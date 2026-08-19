@@ -204,6 +204,53 @@ void AudioClock::render_block() {
     for (BusState* b : *buses) b->sink->emit_block(b->planes.data(), kBlockFrames, ts);
 }
 
+void AudioClock::add_reconfigure_hook(void* key, ReconfigureHook hook) {
+    std::lock_guard<std::mutex> lock(mx_);
+    hooks_[key] = std::move(hook);
+}
+
+void AudioClock::remove_reconfigure_hook(void* key) {
+    std::lock_guard<std::mutex> lock(mx_);
+    hooks_.erase(key);
+}
+
+void AudioClock::reconfigure(std::uint32_t rate, std::size_t channels) {
+    const bool was_running = running_.load();
+    stop();
+
+    rate_ = rate;
+    channels_ = std::min(channels, kMaxChannels);
+    for (std::size_t ch = 0; ch < channels_; ++ch) scratch_[ch].assign(kBlockFrames, 0.0f);
+    scratch_planes_.resize(channels_);
+    for (std::size_t ch = 0; ch < channels_; ++ch) scratch_planes_[ch] = scratch_[ch].data();
+
+    std::vector<ReconfigureHook> hooks;
+    {
+        std::lock_guard<std::mutex> lock(mx_);
+        for (auto& b : buses_) {
+            for (std::size_t ch = 0; ch < channels_; ++ch)
+                b.second->acc[ch].assign(kBlockFrames, 0.0f);
+            b.second->planes.resize(channels_);
+            for (std::size_t ch = 0; ch < channels_; ++ch)
+                b.second->planes[ch] = b.second->acc[ch].data();
+        }
+        for (auto& f : foreigns_) {
+            // Whatever a foreign member had buffered was in the old format.
+            for (std::size_t ch = 0; ch < channels_; ++ch)
+                f.second->buf[ch].assign(f.second->cap, 0.0f);
+            f.second->w.store(0, std::memory_order_relaxed);
+            f.second->r.store(0, std::memory_order_relaxed);
+        }
+        for (auto& h : hooks_) hooks.push_back(h.second);
+    }
+    // Outside the lock: a hook rebuilds a voice, which calls back in here.
+    for (auto& h : hooks) h(rate_, channels_);
+
+    block_ = 0;
+    anchor_ns_ = 0;
+    if (was_running) start();
+}
+
 void AudioClock::start() {
     if (running_.exchange(true)) return;
     thread_ = std::thread([this] {

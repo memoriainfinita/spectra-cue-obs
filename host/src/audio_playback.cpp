@@ -54,13 +54,39 @@ bool AudioPlayback::create_for_bus(const std::string& name, const MediaSettings&
         voice_->set_auto_fade_out(settings.fade_out_ms, settings.fade_out_curve, anchor);
     }
 
+    settings_ = settings;
     on_finished_ = std::move(on_finished);
     finished_reported_ = false;
 
     pool_.add(reader_);
     clock_.add_voice(voice_.get(), voice_.get());
+    clock_.add_reconfigure_hook(this, [this](std::uint32_t r, std::size_t ch) {
+        rebuild_at(r, ch);
+    });
     registered_ = true;
     return true;
+}
+
+void AudioPlayback::rebuild_at(std::uint32_t rate, std::size_t channels) {
+    (void)channels;
+    if (!voice_ || !reader_ || !factory_) return;
+    // Where the cue is now, in file time. The sample index means nothing across
+    // a rate change; the milliseconds do.
+    const spectra::Ms at = ms_from_samples(reader_->position() - region_.in, rate_);
+
+    auto src = factory_(settings_.file);
+    if (!src) return;
+    rate_ = src->rate();
+    region_ = region_from(settings_, rate_);
+    auto reader = std::make_unique<AudioReader>(std::move(src), region_);
+    reader->set_position(region_.in + samples_from_ms(at, rate_));
+    if (!reader->prime()) return;
+
+    pool_.remove(reader_);
+    reader_ = reader.get();
+    voice_->replace_reader(std::move(reader), rate_);
+    pool_.add(reader_);
+    (void)rate;
 }
 
 void AudioPlayback::attach_send(SourceHandle bus, float trim) {
@@ -137,6 +163,7 @@ void AudioPlayback::resume() {
 
 void AudioPlayback::stop() {
     if (!registered_) return;
+    clock_.remove_reconfigure_hook(this);
     clock_.remove_voice(voice_.get());
     pool_.remove(reader_);
     registered_ = false;

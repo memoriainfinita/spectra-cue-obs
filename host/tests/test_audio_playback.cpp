@@ -4,6 +4,7 @@
 #include <fake_bus_sink.h>
 #include <spectra_host/audio_playback.h>
 
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -194,4 +195,36 @@ TEST_CASE("a cue that runs dry reports it through update") {
     pb->update(Ms{0});
     REQUIRE(seen.size() == 1);
     REQUIRE(seen[0].blocks == 2);
+}
+
+TEST_CASE("a mix format change rebuilds the cue where it was") {
+    // The sample index means nothing across a rate change; the file time does.
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    // The factory answers at whatever rate the clock now runs at.
+    std::uint32_t open_rate = 48000;
+    auto pb = std::make_unique<AudioPlayback>(
+        c, p, [&open_rate](const std::string&) -> std::unique_ptr<AudioSource> {
+            return std::make_unique<FakeAudioSource>(480000, open_rate, 2);
+        });
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+    c.render_block();                       // 1024 samples in: 21 ms
+    REQUIRE(pb->media_time() == Ms{21});
+    open_rate = 44100;
+    c.reconfigure(44100, 2);
+    // Within a millisecond, not to the sample: the position crosses the rate
+    // change as milliseconds, and the conversion truncates at both ends, so
+    // 21 ms of 48000ths comes back as sample 926 of 44100ths, which is 20 ms.
+    const auto after = pb->media_time();
+    REQUIRE(after.has_value());
+    REQUIRE(std::abs(after->count() - 21) <= 1);
+    c.set_anchor(0);
+    c.render_block();
+    REQUIRE(bus.blocks[1].left[0] == Catch::Approx(926.0f));
 }

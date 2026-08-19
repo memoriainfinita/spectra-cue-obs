@@ -365,8 +365,15 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
                                         std::function<void(float, bool)> on_level) {
     struct obs_audio_info oai;
     if (obs_get_audio_info(&oai)) {
-        mix_rate_ = oai.samples_per_sec;
-        mix_channels_ = get_audio_channels(oai.speakers);
+        const std::uint32_t rate = oai.samples_per_sec;
+        const std::size_t chans = get_audio_channels(oai.speakers);
+        // OBS can be reset to another mix format while the show runs, and every
+        // ring then holds the old one. Noticed here because this is where the
+        // format is read; the clock stops, has its voices rebuilt and restarts.
+        const bool changed = rate != mix_rate_ || chans != mix_channels_;
+        mix_rate_ = rate;
+        mix_channels_ = chans;
+        if (changed && c1_enabled() && clock_started_) clock_.reconfigure(rate, chans);
     }
     obs_source_t* source = obs_source_create("spectra_bus", name.c_str(), nullptr, nullptr);
     if (!source) return SourceHandle{};

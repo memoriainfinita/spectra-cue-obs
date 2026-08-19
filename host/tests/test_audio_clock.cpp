@@ -104,3 +104,17 @@ TEST_CASE("every bus in one block carries the same timestamp") {
     REQUIRE(a.blocks[1].ts == b.blocks[1].ts);
     REQUIRE(a.blocks[1].ts - a.blocks[0].ts == 21333333ull);
 }
+
+TEST_CASE("reconfiguring the clock rebuilds at the new format") {
+    AudioClock c(48000, 2);
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    c.render_block();
+    REQUIRE(bus.blocks[0].left.size() == 1024);
+    c.reconfigure(44100, 2);
+    c.set_anchor(0);
+    c.render_block();
+    // The block is still 1024 frames; what changed is how long it lasts.
+    REQUIRE(bus.blocks[1].left.size() == 1024);
+    REQUIRE(c.timestamp_for(1) == 1024ull * 1000000000ull / 44100ull);
+}

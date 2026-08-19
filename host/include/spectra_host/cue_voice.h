@@ -53,6 +53,13 @@ public:
     bool exhausted() const { return exhausted_.load(std::memory_order_acquire); }
 
     AudioReader& reader() { return *reader_; }
+    // Swapped in when the mix format changes. Only legal with the clock
+    // stopped, which is the one moment nothing is reading it.
+    void replace_reader(std::unique_ptr<AudioReader> r, std::uint32_t rate) {
+        reader_ = std::move(r);
+        rate_ = rate;
+        exhausted_.store(false, std::memory_order_release);
+    }
     float master() const { return master_; }
     bool fading() const { return fade_active_; }
 

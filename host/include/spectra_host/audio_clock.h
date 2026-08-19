@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <atomic>
+#include <functional>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -47,6 +48,19 @@ public:
 
     void start();
     void stop();
+
+    // OBS can change the mix format while the show runs. Every ring then holds
+    // the old one, so the clock stops, has each voice rebuilt at the new format
+    // and starts again. Called on the engine thread.
+    void reconfigure(std::uint32_t rate, std::size_t channels);
+    // Rebuilding a voice needs the factory that opened its source, which lives
+    // with the playback, not here.
+    using ReconfigureHook = std::function<void(std::uint32_t, std::size_t)>;
+    void add_reconfigure_hook(void* key, ReconfigureHook hook);
+    void remove_reconfigure_hook(void* key);
+
+    std::uint32_t rate() const { return rate_; }
+    std::size_t channels() const { return channels_; }
 
     std::size_t allocations_during_render() const;
     // Where a voice that ran dry is recorded. The clock writes it; the engine
@@ -95,6 +109,7 @@ private:
     std::shared_ptr<const ForeignList> live_foreigns_;
     RoutingTable routing_;
     FaultCollector faults_;
+    std::map<void*, ReconfigureHook> hooks_;
 
     std::vector<float> scratch_[8];
     std::vector<float*> scratch_planes_;

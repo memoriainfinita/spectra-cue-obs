@@ -2513,6 +2513,19 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 1 test case passes.
 
+**The clock cannot rebuild a voice on its own** (s119): reopening a source needs the factory, which
+lives with the playback. `reconfigure` therefore stops, rebuilds its own buffers and the foreign
+rings, and calls a hook each `AudioPlayback` registers; the playback reopens at the new rate and
+puts the playhead back.
+
+**And it puts it back in milliseconds, not samples**, because a sample index means nothing across a
+rate change. That costs up to a millisecond in each direction: 21 ms of 48000ths comes back as
+sample 926 of 44100ths, which reads as 20 ms. A second case covers the playback side and asserts the
+tolerance rather than pretending it is exact.
+
+**The reconfigure fires where the format is read**, in `create_bus`, and only when the format
+actually differs from the one already in hand.
+
 - [ ] **Step 5: Commit**
 
 ```bash

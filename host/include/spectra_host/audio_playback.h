@@ -65,6 +65,7 @@ public:
 
 private:
     void post(const VoiceCommand& cmd);
+    void rebuild_at(std::uint32_t rate, std::size_t channels);
 
     AudioClock& clock_;
     PrefetchPool& pool_;
@@ -76,6 +77,7 @@ private:
     std::uint32_t rate_{48000};
     float master_{1.0f};
 
+    MediaSettings settings_;
     std::vector<RoutedSend> sends_;
     std::function<void()> on_finished_;
     FaultReporter on_fault_;
