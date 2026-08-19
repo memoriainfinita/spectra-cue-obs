@@ -14,6 +14,17 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
   Ejecutar `core\build\Debug\spectra-core-tests.exe`.
 - Host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`.
   Ejecutar `host\build\Debug\spectra-host-tests.exe`.
+- **Host con decodificador (s119)**: desde C1, las piezas sobre FFmpeg viven en el target de tests
+  detrás de `SPECTRA_HAVE_FFMPEG`. Sin obs-deps el target configura igual y esas piezas quedan
+  fuera; para que entren, configurar con el prefijo (ruta absoluta, `<repo>` = raíz del proyecto):
+
+  ```
+  cmake -S host -B host/build -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2026-07-15-x64"
+  ```
+
+  Verificado en s119: resuelve los cinco (`FFMPEG_INCLUDE_DIR`, `avformat`, `avcodec`, `avutil`,
+  `swresample`) contra ese release, el mismo con el que se compila el plugin. Al cambiar de release
+  valen las mismas `-U` que se listan abajo para el build del plugin.
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
