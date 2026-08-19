@@ -429,7 +429,9 @@ TEST_CASE("a finite loop count leaves the region and plays to the out point") {
     rg.play_count = 0;
     AudioReader r(src(1000), rg);
     Buf b(16);
-    REQUIRE(r.read(16, b.out) == AudioReader::ReadState::ok);
+    // Corrected in s119: the 16-frame block reaches the out point, so this same
+    // call reports the end. The case below fixes that semantics.
+    REQUIRE(r.read(16, b.out) == AudioReader::ReadState::exhausted);
     // Two passes of 100..103, then out of the region and on to 104..109.
     const float want[14] = {100, 101, 102, 103, 100, 101, 102, 103,
                             104, 105, 106, 107, 108, 109};
