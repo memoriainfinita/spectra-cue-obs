@@ -887,6 +887,15 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: all 14 reader cases pass — the seven retrofitted in Step 1 and the seven new ones.
 
+**Three rules the retrofit forced, decided in s119** — each one is a case that fails without it:
+
+- Residency requires an actual loop, not just a region that fits. Without that, the `out = 4` case
+  with no loop becomes resident and wraps instead of reporting `exhausted`.
+- The resident load runs to the **out point**, not to the loop end. `devamp` walks out of the loop
+  and would otherwise fall off the end of the window mid-block.
+- The wrap fires on `pos_ == loop_end()`, never on `>=`. With `>=`, the seek to 700 in the reprime
+  case rewinds to the loop start instead of reading where it was sent.
+
 - [ ] **Step 6: Commit**
 
 ```bash

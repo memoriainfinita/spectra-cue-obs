@@ -22,6 +22,8 @@ std::unique_ptr<AudioSource> src(std::int64_t len) {
 TEST_CASE("reader without a region reads straight through") {
     ReaderRegion rg;
     AudioReader r(src(1000), rg);
+    r.set_ring_capacity(4096);
+    REQUIRE(r.prime());
     Buf b(10);
     REQUIRE(r.read(10, b.out) == AudioReader::ReadState::ok);
     REQUIRE(b.l[0] == 0.0f);
@@ -33,6 +35,8 @@ TEST_CASE("reader starts at the in point") {
     ReaderRegion rg;
     rg.in = 100;
     AudioReader r(src(1000), rg);
+    r.set_ring_capacity(4096);
+    REQUIRE(r.prime());
     Buf b(4);
     REQUIRE(r.read(4, b.out) == AudioReader::ReadState::ok);
     REQUIRE(b.l[0] == 100.0f);
@@ -48,6 +52,8 @@ TEST_CASE("the loop seam falls inside one block with no gap") {
     rg.loop_end = 108;
     rg.play_count = 0;
     AudioReader r(src(1000), rg);
+    r.set_ring_capacity(4096);
+    REQUIRE(r.prime());
     Buf b(12);
     REQUIRE(r.read(12, b.out) == AudioReader::ReadState::ok);
     const float want[12] = {100, 101, 102, 103, 104, 105, 106, 107, 100, 101, 102, 103};
@@ -64,6 +70,8 @@ TEST_CASE("a finite loop count leaves the region and plays to the out point") {
     rg.out = 110;
     rg.play_count = 0;
     AudioReader r(src(1000), rg);
+    r.set_ring_capacity(4096);
+    REQUIRE(r.prime());
     Buf b(16);
     // The 16-frame block reaches the out point, so this same call reports the end.
     REQUIRE(r.read(16, b.out) == AudioReader::ReadState::exhausted);
@@ -78,6 +86,8 @@ TEST_CASE("the reader reports exhausted once and fills with silence") {
     ReaderRegion rg;
     rg.out = 4;
     AudioReader r(src(1000), rg);
+    r.set_ring_capacity(4096);
+    REQUIRE(r.prime());
     Buf b(8);
     REQUIRE(r.read(8, b.out) == AudioReader::ReadState::exhausted);
     REQUIRE(b.l[3] == 3.0f);
@@ -93,6 +103,8 @@ TEST_CASE("devamp leaves the loop at the end of the current pass") {
     rg.out = 108;
     rg.play_count = 0;
     AudioReader r(src(1000), rg);
+    r.set_ring_capacity(4096);
+    REQUIRE(r.prime());
     Buf b(2);
     REQUIRE(r.read(2, b.out) == AudioReader::ReadState::ok);   // 100, 101
     r.devamp();
@@ -109,8 +121,126 @@ TEST_CASE("set position moves the reader without touching the region") {
     ReaderRegion rg;
     rg.in = 100;
     AudioReader r(src(1000), rg);
+    r.set_ring_capacity(4096);
+    REQUIRE(r.prime());
     r.set_position(500);
     Buf b(3);
     REQUIRE(r.read(3, b.out) == AudioReader::ReadState::ok);
     REQUIRE(b.l[0] == 500.0f);
+}
+
+TEST_CASE("a reader is not primed until it holds a block") {
+    ReaderRegion rg;
+    AudioReader r(src(1000), rg);
+    r.set_ring_capacity(64);
+    REQUIRE_FALSE(r.primed());
+    REQUIRE(r.prime());
+    REQUIRE(r.primed());
+}
+
+TEST_CASE("a short loop region becomes resident and stops reading the source") {
+    ReaderRegion rg;
+    rg.in = 100;
+    rg.loop_start = 100;
+    rg.loop_end = 140;      // 40 frames, well under the ring
+    rg.play_count = 0;
+    auto s = std::make_unique<FakeAudioSource>(1000, 48000, 2);
+    FakeAudioSource* raw = s.get();
+    AudioReader r(std::move(s), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    REQUIRE(r.resident());
+    int seeks_after_prime = raw->seeks;
+    Buf b(200);
+    for (int i = 0; i < 5; ++i) r.read(200, b.out);
+    // Residency means the loop runs off RAM: no further seeking of the source.
+    REQUIRE(raw->seeks == seeks_after_prime);
+}
+
+TEST_CASE("a region larger than the ring is not resident") {
+    ReaderRegion rg;
+    rg.in = 0;
+    rg.loop_start = 0;
+    rg.loop_end = 900;
+    rg.play_count = 0;
+    AudioReader r(src(1000), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    REQUIRE_FALSE(r.resident());
+}
+
+TEST_CASE("a seek inside the resident window does not reload") {
+    ReaderRegion rg;
+    rg.in = 100;
+    rg.loop_start = 100;
+    rg.loop_end = 140;
+    rg.play_count = 0;
+    auto s = std::make_unique<FakeAudioSource>(1000, 48000, 2);
+    FakeAudioSource* raw = s.get();
+    AudioReader r(std::move(s), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    int before = raw->seeks;
+    r.set_position(120);        // inside the resident region
+    REQUIRE(raw->seeks == before);
+    Buf b(2);
+    REQUIRE(r.read(2, b.out) == AudioReader::ReadState::ok);
+    REQUIRE(b.l[0] == 120.0f);
+}
+
+TEST_CASE("a seek outside the resident window reloads and reports underrun once") {
+    ReaderRegion rg;
+    rg.in = 100;
+    rg.loop_start = 100;
+    rg.loop_end = 140;
+    rg.play_count = 0;
+    AudioReader r(src(1000), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    r.set_position(700);        // outside: the ring holds nothing for this
+    Buf b(4);
+    REQUIRE(r.read(4, b.out) == AudioReader::ReadState::underrun);
+    REQUIRE(b.l[0] == 0.0f);    // silence, not stale material
+    REQUIRE(r.prime());
+    REQUIRE(r.read(4, b.out) == AudioReader::ReadState::ok);
+    REQUIRE(b.l[0] == 700.0f);
+}
+
+TEST_CASE("moving a loop handle while playing re-evaluates residency") {
+    // The user drags a handle in the inspector mid-show. The spec requires the
+    // reader to re-evaluate; without this it keeps looping the old region and
+    // the edit appears to do nothing.
+    ReaderRegion rg;
+    rg.in = 0;
+    rg.loop_start = 0;
+    rg.loop_end = 40;
+    rg.play_count = 0;
+    AudioReader r(src(100000), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    REQUIRE(r.resident());
+
+    ReaderRegion wide = rg;
+    wide.loop_end = 90000;          // now far larger than the ring
+    r.set_region(wide);
+    REQUIRE_FALSE(r.resident());
+    REQUIRE(r.prime());
+    Buf b(4);
+    REQUIRE(r.read(4, b.out) == AudioReader::ReadState::ok);
+}
+
+TEST_CASE("an unprimed reader refuses to pretend it is playing") {
+    // The distinction the bench got wrong in s116. An unprimed reader must not
+    // answer ok with silence, which would read as a cue playing nothing. It says
+    // underrun, and the clock's contract is that it never gets asked: a voice
+    // enters the clock only once primed, so underrun in the log always means
+    // "ran dry while playing".
+    ReaderRegion rg;
+    AudioReader r(src(1000), rg);
+    r.set_ring_capacity(64);
+    REQUIRE_FALSE(r.primed());
+    Buf b(4);
+    REQUIRE(r.read(4, b.out) == AudioReader::ReadState::underrun);
+    REQUIRE(b.l[0] == 0.0f);
+    REQUIRE_FALSE(r.primed());
 }

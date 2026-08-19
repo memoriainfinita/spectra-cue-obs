@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include <spectra_host/audio_source.h>
 
@@ -30,9 +31,23 @@ public:
     // partial block.
     ReadState read(std::size_t frames, float* const* out);
 
+    // Priming is what separates "has not started" from "ran dry while playing".
+    // The clock never reads an unprimed reader; a reader that has been primed
+    // and then runs out is the only thing an underrun can mean.
+    bool prime();
+    bool primed() const { return primed_; }
+    // A loop region no larger than the ring is held whole and read in a circle,
+    // so the seam runs off RAM. Anything longer streams and is consumed.
+    bool resident() const { return resident_; }
+    void set_ring_capacity(std::size_t frames) { ring_cap_ = frames; }
+    std::size_t ring_fill() const { return ring_len_; }
+    std::size_t ring_capacity() const { return ring_cap_; }
+    std::int64_t ring_first() const { return ring_first_; }
+
     std::int64_t position() const { return pos_; }
     int loops_done() const { return loops_done_; }
     void set_position(std::int64_t index);
+    void set_region(ReaderRegion region);
     void devamp() { devamped_ = true; }
     bool vamping() const { return looping() && !devamped_; }
     const ReaderRegion& region() const { return region_; }
@@ -43,6 +58,10 @@ private:
     std::int64_t loop_start() const;
     std::int64_t loop_end() const;
     std::int64_t out_point() const;
+    // Serves absolute source indices out of the ring. Returns frames served,
+    // which is short when the window ends before the request does.
+    std::size_t ring_read(std::int64_t index, std::size_t frames,
+                          float* const* out, std::size_t offset, std::size_t chans) const;
 
     std::unique_ptr<AudioSource> src_;
     ReaderRegion region_;
@@ -50,6 +69,13 @@ private:
     int loops_done_{0};
     bool devamped_{false};
     bool finished_{false};
+
+    std::vector<float> ring_[8];
+    std::size_t ring_cap_{2 * 48000};   // 2 s at 48 kHz; ~768 KB stereo
+    std::int64_t ring_first_{0};        // source index of ring_[ch][0]
+    std::size_t ring_len_{0};
+    bool primed_{false};
+    bool resident_{false};
 };
 
 }   // namespace spectra::host
