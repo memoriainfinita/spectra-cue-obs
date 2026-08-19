@@ -24,6 +24,9 @@ AudioReader* PrefetchPool::pick() const {
     AudioReader* worst = nullptr;
     double worst_ratio = 0.5;   // above half is comfortable and not worth a read
     for (AudioReader* r : readers_) {
+        // An unprimed reader is the most urgent thing there is: it is playing
+        // silence right now. A wrap of a streaming region leaves one behind.
+        if (!r->primed()) return r;
         if (!r->needs_refill()) continue;
         const std::size_t cap = r->ring_capacity();
         if (cap == 0) continue;
@@ -38,7 +41,11 @@ AudioReader* PrefetchPool::pick() const {
 
 std::size_t PrefetchPool::run_once() {
     AudioReader* r = pick();
-    return r ? r->refill() : 0;
+    if (!r) return 0;
+    // Bringing a reader back is this thread's job: priming is I/O and the clock
+    // may not do it.
+    if (!r->primed()) return r->prime() ? r->ring_fill() : 0;
+    return r->refill();
 }
 
 void PrefetchPool::start() {

@@ -120,6 +120,12 @@ std::size_t AudioReader::refill() {
     return write_from_source(next, want, chans);
 }
 
+std::size_t AudioReader::ring_read_possible(std::int64_t index) const {
+    if (index < ring_first_) return 0;
+    const std::int64_t avail = ring_first_ + static_cast<std::int64_t>(ring_len_) - index;
+    return avail > 0 ? static_cast<std::size_t>(avail) : 0;
+}
+
 std::size_t AudioReader::ring_read(std::int64_t index, std::size_t frames,
                                    float* const* out, std::size_t offset,
                                    std::size_t chans) const {
@@ -175,6 +181,17 @@ AudioReader::ReadState AudioReader::read(std::size_t frames, float* const* out) 
                 // the region is a move, not a wrap.
                 ++loops_done_;
                 pos_ = loop_start();
+                // A resident ring holds the whole region, so the wrap is free.
+                // A streaming one holds a window ahead of where the playhead
+                // just jumped back from, and refilling only ever moves forward:
+                // without dropping it here the reader is silent from the first
+                // wrap on, which is what the smoke in s119 heard.
+                if (!resident_ && ring_read_possible(pos_) == 0) {
+                    ring_len_ = 0;
+                    primed_ = false;
+                    dry = true;
+                    break;
+                }
                 continue;
             }
             const bool inside = looping() && pos_ >= loop_start() && pos_ < loop_end();

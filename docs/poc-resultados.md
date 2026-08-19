@@ -454,6 +454,63 @@ produce un seno de periodo 80 desplazado 16.
 - **El TODO del anillo de s107 queda cerrado con número**: 1024 muestras por miembro que se va, más
   otras 1024 si el que se va es el reloj. Ese código no sobrevive a F2, que no tiene anillo.
 
+### Octava toma, s119: C1 dentro del producto, por primera vez
+
+Primera vez que algo de C1 corre dentro de OBS. Todo lo anterior estaba verde en la suite offline y
+**nunca se había ejecutado**. Esta toma **no es la tanda de cuatro** que pide la tarea 19 del plan:
+es una sola toma con el grifo abierto, sin el material sintético del banco y sin sus analizadores.
+Lo que sigue distingue lo medido de lo que sigue sin medir.
+
+**Cómo**: dll desplegado el 2026-08-19 14:17 (con el arreglo del anillo, más abajo), UI desplegada
+el mismo día 14:02, OBS lanzado con `SPECTRA_C1=1` y `SPECTRA_DERIVE`, cue de audio sobre
+`lullaby.mp3` con `media_in_ms=1000`, `loop_start_ms=1000`, `loop_end_ms=3000`, `loop=true`,
+conducida por el bridge (`add_cue` + `edit_cues` + `go`), 16 s de reproducción, OBS cerrado limpio.
+
+**Medido, y en verde:**
+
+- **Periodo de bucle 2000,0 ms, sin deriva en 8 vueltas.** `loops_done` sube exactamente una vez
+  cada dos segundos: 1,2,3,4,5,6,7,8 a los 2,4,6,8,10,12,14,16 s. Criterio 2 del plan.
+- **`Restarting source audio`: 0** en toda la sesión. Criterio 4, y el defecto de cabecera del
+  camino viejo, que metía uno por vuelta.
+- **El plugin carga y el reloj arranca** con el grifo abierto.
+
+**Medido, y falla:**
+
+- **`adding 21 milliseconds of audio buffering` (source: Spectra Bus: Main)**, una vez, al principio,
+  sin crecer después. El criterio 5 pide 0. Son ~21 ms, que es un bloque: apunta al primer bloque
+  emitido contra lo que OBS espera del ancla, no a una acumulación.
+- **Un bloque seco cada ~16 s.** El log da `audio ran dry for 1 blocks` en los bloques 752, 1504,
+  2256, 3008 y 3760: espaciados 752 bloques exactos, que son 16,04 s. Cada tramo aparece **dos veces
+  en el log, y eso es por diseño**: el colector lo anuncia al abrirse y otra vez al cerrarse con su
+  longitud final.
+
+**Sin medir**, y por qué: marcas de entrada y salida, transitorios de costura, exactitud contra la
+concatenación esperada y N cues sobre un bus (criterios 1, 3, 6 y 7) necesitan el material sintético
+de `tools/audio_bench/make_material.py` y sus analizadores, que leen marcas por tono. La toma se hizo
+con un mp3 real, sobre el que esos analizadores no aplican.
+
+**Un análisis propio que hice y descarto**: comparar vueltas consecutivas del wav del grifo muestra
+a muestra. El grifo graba el bus entero desde que existe, así que el "primer sample no nulo" cae en
+ruido de fondo y las ventanas quedan mal alineadas; los números que salen no miden lo que dicen. Se
+deja escrito para que nadie los reconstruya creyendo que valían.
+
+**Un defecto encontrado ejecutando, y arreglado**: un lector **no residente** que da la vuelta movía
+la cabeza hacia atrás sin invalidar el anillo. El anillo seguía apuntando por delante, `ring_read`
+devolvía 0 y `refill()` solo avanza, así que el lector quedaba **mudo desde la primera vuelta**. La
+primera toma lo mostró como 16 s de audio y luego silencio. Arreglado: la vuelta suelta la ventana
+que no puede servir, y el pool de prefetch pasa a recebar a un lector sin cebar, que es lo más
+urgente que puede haber porque está sonando silencio. Con test de regresión offline.
+
+**Dos errores míos de conducción, no del código**, que costaron dos tomas: la clave `loop` manda
+sobre `play_count` (con `loop:false`, un `play_count:0` no hace bucle), y las claves de región son
+`loop_start_ms`, `loop_end_ms` y `media_in_ms`, no `loop_start`, `loop_end` ni `media_in`. Con los
+nombres cortos los valores se guardan en el show y **el parser los ignora en silencio**.
+
+**Queda en la máquina**: OBS cerrado limpio; dll desplegado con dos `.bak` al lado
+(`.2026-08-19-s119.bak` y `.2026-08-19-s119-b.bak`); `waveform.js` y `waveform_data.js` desplegados
+con su `.bak`; dos wav del grifo en `%TEMP%` (`c1-smoke-*`, `c1-b-*`); cues de prueba en el show
+autoguardado.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
