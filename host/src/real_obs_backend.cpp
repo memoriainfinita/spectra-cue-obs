@@ -13,13 +13,11 @@
 #include <media-io/audio-io.h>
 #include <util/platform.h>
 
+#include <ffmpeg_audio_source.h>
 #include <spectra_host/corner_pin.h>
 #include <spectra_host/obs_errors.h>
 #include <spectra_host/geometry_params.h>
-
-extern "C" {
-#include <libavformat/avformat.h>
-}
+#include <spectra_host/sample_index.h>
 
 namespace spectra::host {
 
@@ -160,15 +158,15 @@ std::optional<Ms> RealObsBackend::media_time(SourceHandle h) {
 }
 std::optional<Ms> RealObsBackend::probe_duration(const std::string& file) {
     if (auto it = probe_cache_.find(file); it != probe_cache_.end()) return it->second;
-    // Direct FFmpeg probe: an ffmpeg_source only opens its file on activation,
-    // so obs_source_media_get_duration reads 0 on a freshly created source.
-    // avformat is the same FFmpeg OBS already loads in-process.
+    // The reader answers this, so the duration the engine schedules against and
+    // the material the reader delivers come from one derivation. Probing
+    // separately is how they drifted: an ffmpeg_source only opens its file on
+    // activation, so obs_source_media_get_duration reads 0 on a fresh source,
+    // and the direct probe that replaced it rounded on its own.
     std::optional<Ms> result;
-    AVFormatContext* ctx = nullptr;
-    if (avformat_open_input(&ctx, file.c_str(), nullptr, nullptr) == 0) {
-        if (avformat_find_stream_info(ctx, nullptr) >= 0 && ctx->duration > 0)
-            result = Ms{ctx->duration / (AV_TIME_BASE / 1000)};
-        avformat_close_input(&ctx);
+    if (auto source = FfmpegAudioSource::open(file, mix_rate_, mix_channels_)) {
+        const std::int64_t n = source->length();
+        if (n > 0) result = ms_from_samples(n, mix_rate_);
     }
     // Negative results are NOT cached: a probe can fail transiently (file
     // being copied, transient IO), and durations matter for the snapshot.

@@ -250,6 +250,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/bridge_snapshot.cpp
         src/media_import.cpp
         src/event_logger.cpp
+        src/ffmpeg_audio_source.cpp
     )
     # The plugin decodes cue audio itself, so FFmpeg is a real requirement here
     # even though the offline suite can do without it.

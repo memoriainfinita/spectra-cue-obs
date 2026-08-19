@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <catch2/catch_amalgamated.hpp>
 #include <ffmpeg_audio_source.h>
+#include <spectra_host/sample_index.h>
 #include <wav_fixtures.h>
 
 #include <filesystem>
@@ -137,4 +138,21 @@ TEST_CASE("varispeed shortens what is left to deliver") {
     REQUIRE(s->length() == 96000);
     s->set_rate(2.0);
     REQUIRE(s->length() == 48000);
+}
+
+TEST_CASE("probed duration matches what the reader delivers") {
+    auto path = write_ramp_wav(48000, 2, 72000);    // 1.5 s
+    auto s = FfmpegAudioSource::open(path.string(), 48000, 2);
+    REQUIRE(s != nullptr);
+    std::int64_t delivered = 0;
+    std::vector<float> l(1024), r(1024);
+    float* out[2] = {l.data(), r.data()};
+    for (;;) {
+        std::size_t n = s->read(1024, out);
+        delivered += static_cast<std::int64_t>(n);
+        if (n < 1024) break;
+    }
+    REQUIRE(ms_from_samples(delivered, 48000) == spectra::Ms{1500});
+    // And the length it declares is that same number, not a second derivation.
+    REQUIRE(s->length() == delivered);
 }
