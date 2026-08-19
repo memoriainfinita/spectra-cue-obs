@@ -58,6 +58,7 @@ add_executable(spectra-host-tests
     src/audio_routing.cpp
     src/audio_clock.cpp
     src/audio_playback.cpp
+    src/c1_tap.cpp
     src/audio_cue.cpp
     src/media_playback.cpp
     src/envelope.cpp
@@ -253,6 +254,14 @@ if(BUILD_SPECTRA_PLUGIN)
         src/media_import.cpp
         src/event_logger.cpp
         src/ffmpeg_audio_source.cpp
+        src/c1_tap.cpp
+        src/audio_reader.cpp
+        src/prefetch_pool.cpp
+        src/cue_voice.cpp
+        src/audio_routing.cpp
+        src/audio_clock.cpp
+        src/audio_playback.cpp
+        src/obs_source_sink.cpp
     )
     # The plugin decodes cue audio itself, so FFmpeg is a real requirement here
     # even though the offline suite can do without it.

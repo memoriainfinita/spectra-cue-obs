@@ -2242,6 +2242,22 @@ Expected: builds clean. Follow `docs/build-notes.md` for the obs-deps prefix and
 Expected: unchanged, all green. `real_obs_backend.cpp` is not in the test target, so this only
 guards against collateral edits.
 
+**This task and Task 16 contradict each other, and s119 resolved it in favour of 16.** Step 2 here
+says to gut the mixing out of `on_member_audio`; Task 16 says that with the tap closed
+"`on_member_audio` mixes as before". Both cannot hold. The old path **stays**, and the callback
+branches on `c1_enabled()` — which is also the only arrangement that lets Task 19 compare the two
+chains and Task 20 retire the old one on evidence rather than on faith.
+
+`c1_tap_from_env` and `c1_enabled` were therefore written here, in `src/c1_tap.{h,cpp}`, because this
+task needs them; Task 16 keeps their tests and the cue-side factory.
+
+**Where the clock lives**: in `RealObsBackend`, with the buses it feeds, not in `plugin_main`. The
+buses, their sinks and the foreign members all register against it, and all three are owned there.
+`plugin_main` gets at it through `audio_clock()` and `prefetch_pool()`.
+
+Foreign members are registered on `attach_to_bus` and dropped on `detach_from_bus` **after** the
+capture callback is removed, so the clock is never handed a member whose next push is in flight.
+
 - [ ] **Step 6: Commit**
 
 ```bash

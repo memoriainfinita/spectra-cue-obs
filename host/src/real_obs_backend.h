@@ -16,6 +16,9 @@
 #include <vector>
 
 #include <spectra_host/derivation_tap.h>
+#include <obs_source_sink.h>
+#include <spectra_host/audio_clock.h>
+#include <spectra_host/prefetch_pool.h>
 #include <spectra_host/obs_backend.h>
 
 namespace spectra::host {
@@ -101,10 +104,16 @@ private:
     struct Member {
         obs_source* source{nullptr};
         std::deque<float> ring[MAX_AUDIO_CHANNELS];   // gain applied at capture
+        // C1 path only: where the member's gain is applied before the block is
+        // handed to the clock. Grown on first use, never per callback.
+        std::vector<float> scaled[MAX_AUDIO_CHANNELS];
         bool is_clock{false};   // the clock member drives the bus mix from its audio callback
     };
     struct BusState {
         obs_source* source{nullptr};
+        // The C1 way out. Null with the tap closed, when the capture callback
+        // still mixes and emits as it always did.
+        std::unique_ptr<ObsSourceSink> sink;
         std::function<void(float, bool)> on_level;
         std::vector<std::unique_ptr<Member>> members;
         std::atomic<float> balance{0.0f};   // read by the audio thread mix
@@ -129,6 +138,20 @@ private:
     std::map<std::pair<obs_source*, obs_source*>, std::unique_ptr<CaptureCtx>> capture_ctx_;  // (member,bus) -> ctx
     std::size_t mix_channels_{2};
     std::uint32_t mix_rate_{48000};
+
+    // The clock lives with the buses it feeds. Started only when the tap is
+    // open; with it closed nothing here runs and the old path is untouched.
+    AudioClock clock_{48000, 2};
+    PrefetchPool prefetch_;
+    bool clock_started_{false};
+
+public:
+    // What a cue needs to build an AudioPlayback. Handed out rather than owned
+    // elsewhere, because the buses these register against live here.
+    AudioClock& audio_clock() { return clock_; }
+    PrefetchPool& prefetch_pool() { return prefetch_; }
+    void start_audio_engine();
+    void stop_audio_engine();
 };
 
 }  // namespace spectra::host
