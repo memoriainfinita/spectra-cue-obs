@@ -228,3 +228,42 @@ TEST_CASE("a mix format change rebuilds the cue where it was") {
     c.render_block();
     REQUIRE(bus.blocks[1].left[0] == Catch::Approx(926.0f));
 }
+
+TEST_CASE("varispeed reaches the source that decodes") {
+    // The old path applied it as an integer speed_percent. A cue at 2x that
+    // played at 1x under C1 would be a regression nothing else would catch:
+    // the block count is unchanged, so only the source can tell.
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    FakeAudioSource* raw = nullptr;
+    auto pb = std::make_unique<AudioPlayback>(
+        c, p, [&raw](const std::string&) -> std::unique_ptr<AudioSource> {
+            auto s = std::make_unique<FakeAudioSource>(480000, 48000, 2);
+            raw = s.get();
+            return s;
+        });
+    MediaSettings s;
+    s.file = "x.wav";
+    s.rate = 2.0;
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    REQUIRE(raw != nullptr);
+    REQUIRE(raw->asked_rate == Catch::Approx(2.0));
+}
+
+TEST_CASE("a cue at normal speed does not ask for varispeed") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeAudioSource* raw = nullptr;
+    auto pb = std::make_unique<AudioPlayback>(
+        c, p, [&raw](const std::string&) -> std::unique_ptr<AudioSource> {
+            auto s = std::make_unique<FakeAudioSource>(480000, 48000, 2);
+            raw = s.get();
+            return s;
+        });
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    REQUIRE(raw->asked_rate == Catch::Approx(1.0));
+}

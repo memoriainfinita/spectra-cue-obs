@@ -195,6 +195,11 @@ plugin compila y enlaza en cada paso, verificado con el build completo contra OB
   no 15; el test de "no reserva memoria" medía el grabador y podía pasar midiendo nada; las tareas
   15 y 16 se contradecían sobre si vaciar `on_member_audio`; y el test de la tarea 18 estaba escrito
   contra una API que no existe.
+- **Una regresión funcional de la cadena nueva, encontrada auditando al cerrar y arreglada**:
+  `MediaSettings::rate` lo aplica el camino viejo (`speed_percent`) y `AudioPlayback` lo ignoraba,
+  así que con el grifo abierto una cue a 0,5x o 2x sonaba a velocidad normal, sin avisar. `set_rate`
+  pasa a la interfaz `AudioSource` con implementación vacía por defecto, que es lo que mantiene el
+  header de FFmpeg fuera de un archivo que la suite offline compila sin FFmpeg.
 - **Un defecto de C1 encontrado por un test que escribí de más**: `length()` pasaba la duración por
   milisegundos y truncaba, así que un fichero de 10007 muestras se declaraba de 9984. Ese número es
   el punto de salida por defecto del lector: toda cue sin out point explícito paraba hasta 48

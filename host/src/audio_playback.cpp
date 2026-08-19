@@ -34,6 +34,9 @@ bool AudioPlayback::create_for_bus(const std::string& name, const MediaSettings&
     auto src = factory_(settings.file);
     if (!src) return false;
 
+    // Before anything reads it: varispeed changes how much file a block eats,
+    // and the region is computed against what the reader will deliver.
+    if (settings.rate > 0.0 && settings.rate != 1.0) src->set_rate(settings.rate);
     rate_ = src->rate();
     region_ = region_from(settings, rate_);
     auto reader = std::make_unique<AudioReader>(std::move(src), region_);
@@ -76,6 +79,7 @@ void AudioPlayback::rebuild_at(std::uint32_t rate, std::size_t channels) {
 
     auto src = factory_(settings_.file);
     if (!src) return;
+    if (settings_.rate > 0.0 && settings_.rate != 1.0) src->set_rate(settings_.rate);
     rate_ = src->rate();
     region_ = region_from(settings_, rate_);
     auto reader = std::make_unique<AudioReader>(std::move(src), region_);

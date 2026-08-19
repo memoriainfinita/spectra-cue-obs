@@ -37,7 +37,7 @@ public:
     std::int64_t length() const override;
     // Varispeed as a real ratio. It stays a double all the way down; the
     // integer percent the old path clamped to has no counterpart here.
-    void set_rate(double rate);
+    void set_rate(double rate) override;
     bool seek(std::int64_t index) override;
     std::size_t read(std::size_t frames, float* const* out) override;
 

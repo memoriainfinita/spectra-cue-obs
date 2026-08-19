@@ -494,6 +494,18 @@ a muestra. El grifo graba el bus entero desde que existe, así que el "primer sa
 ruido de fondo y las ventanas quedan mal alineadas; los números que salen no miden lo que dicen. Se
 deja escrito para que nadie los reconstruya creyendo que valían.
 
+**Tres trampas del montaje de una toma, para no volver a tropezar:**
+
+- **El bus no existe hasta que hay una cue.** Recién arrancado, `bus_levels` viene vacío aunque el
+  show declare `main`. Y como el `DerivationTap` se crea dentro de `create_bus`, **el wav del grifo
+  no aparece hasta entonces**, igual que el reloj no arranca hasta entonces. Un `%TEMP%` sin fichero
+  del grifo no significa que `SPECTRA_DERIVE` no haya llegado.
+- **El wav del grifo graba el bus entero desde que se crea**, no la cue: dura toda la sesión y el
+  audio de la toma está dentro, rodeado de silencio que no es exactamente cero.
+- **`Start-Process` sí transmite las variables de entorno** (comprobado aparte con `cmd /c set`).
+  La prueba de que llegaron a OBS es que el fichero del grifo se cree, porque eso solo pasa leyendo
+  `SPECTRA_DERIVE`.
+
 **Un defecto encontrado ejecutando, y arreglado**: un lector **no residente** que da la vuelta movía
 la cabeza hacia atrás sin invalidar el anillo. El anillo seguía apuntando por delante, `ring_read`
 devolvía 0 y `refill()` solo avanza, así que el lector quedaba **mudo desde la primera vuelta**. La

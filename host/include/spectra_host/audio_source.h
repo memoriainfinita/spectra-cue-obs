@@ -17,6 +17,11 @@ public:
     virtual bool seek(std::int64_t index) = 0;        // exact, whatever the container
     // Returns frames produced. A short read means the source is exhausted.
     virtual std::size_t read(std::size_t frames, float* const* out) = 0;
+    // Varispeed. Not pure: a source that cannot resample ignores it rather than
+    // forcing every implementation to carry a method it cannot honour. The
+    // playback calls it unconditionally, which is what keeps the FFmpeg header
+    // out of a file the offline suite compiles without FFmpeg.
+    virtual void set_rate(double rate) { (void)rate; }
 };
 
 }   // namespace spectra::host

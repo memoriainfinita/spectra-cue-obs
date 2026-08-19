@@ -34,7 +34,10 @@ public:
         return n;
     }
 
+    void set_rate(double rate) override { asked_rate = rate; }
+
     int seeks{0};        // tests assert the reader did not seek when it should not
+    double asked_rate{1.0};   // and that varispeed reached the source at all
 
 private:
     std::int64_t length_{0};
