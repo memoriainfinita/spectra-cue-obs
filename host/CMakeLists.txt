@@ -12,6 +12,25 @@ set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../core)
 # include dirs (core/include, core/third_party) propagate to anything linking it.
 add_subdirectory(${CORE_DIR} ${CMAKE_BINARY_DIR}/core-build)
 
+# FFmpeg from the prebuilt obs-deps: OBS loads the same DLLs in-process, so the
+# plugin and the tests must decode with the same libraries the product plays with.
+# Not REQUIRED here: the test target has always configured without obs-deps, and
+# making it mandatory would break `cmake -S host -B host/build` on a machine that
+# only runs the offline suite. Without it, the FFmpeg-backed pieces drop out and
+# everything above the decode boundary still builds and runs.
+find_path(FFMPEG_INCLUDE_DIR libavformat/avformat.h)
+find_library(AVFORMAT_LIBRARY avformat)
+find_library(AVCODEC_LIBRARY avcodec)
+find_library(AVUTIL_LIBRARY avutil)
+find_library(SWRESAMPLE_LIBRARY swresample)
+if(FFMPEG_INCLUDE_DIR AND AVFORMAT_LIBRARY AND AVCODEC_LIBRARY AND AVUTIL_LIBRARY AND SWRESAMPLE_LIBRARY)
+    set(SPECTRA_HAVE_FFMPEG ON)
+    set(SPECTRA_FFMPEG_LIBS ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY} ${SWRESAMPLE_LIBRARY})
+else()
+    set(SPECTRA_HAVE_FFMPEG OFF)
+    message(STATUS "spectra: FFmpeg not found; the decode tests are excluded")
+endif()
+
 # Test target: no OBS, no Qt. Links spectra-core + host logic sources.
 add_executable(spectra-host-tests
     ${CORE_DIR}/third_party/catch2/catch_amalgamated.cpp
@@ -133,6 +152,14 @@ target_compile_definitions(spectra-host-tests PRIVATE
     SPECTRA_HOST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     SPECTRA_EXAMPLE_SHOWS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../examples/shows")
 
+# Everything that needs a real decoder lives inside this guard, so a machine
+# without obs-deps still builds and runs everything above the decode boundary.
+if(SPECTRA_HAVE_FFMPEG)
+    target_include_directories(spectra-host-tests PRIVATE ${FFMPEG_INCLUDE_DIR} src)
+    target_link_libraries(spectra-host-tests PRIVATE ${SPECTRA_FFMPEG_LIBS})
+    target_compile_definitions(spectra-host-tests PRIVATE SPECTRA_HAVE_FFMPEG=1)
+endif()
+
 # Generator for the committed example shows (examples/shows). Core only: no OBS,
 # no Qt. Run by hand after changing the show content or the file format, then
 # commit its output.
@@ -220,15 +247,15 @@ if(BUILD_SPECTRA_PLUGIN)
         src/media_import.cpp
         src/event_logger.cpp
     )
-    # FFmpeg avformat (from the prebuilt obs-deps; OBS loads the same DLLs
-    # in-process): probe_duration reads media duration directly, because an
-    # ffmpeg_source does not open its file until activated.
-    find_path(FFMPEG_INCLUDE_DIR libavformat/avformat.h REQUIRED)
-    find_library(AVFORMAT_LIBRARY avformat REQUIRED)
+    # The plugin decodes cue audio itself, so FFmpeg is a real requirement here
+    # even though the offline suite can do without it.
+    if(NOT SPECTRA_HAVE_FFMPEG)
+        message(FATAL_ERROR "spectra: the plugin needs avformat, avcodec, avutil and swresample from obs-deps; pass CMAKE_PREFIX_PATH")
+    endif()
 
     # spectra-core comes from the add_subdirectory at the top of this file.
     target_include_directories(spectra-obs PRIVATE include src ${FFMPEG_INCLUDE_DIR})
-    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${AVFORMAT_LIBRARY} setupapi)
+    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${SPECTRA_FFMPEG_LIBS} setupapi)
     target_include_directories(spectra-obs PRIVATE third_party/rtmidi)
     if(WIN32)
         target_compile_definitions(spectra-obs PRIVATE __WINDOWS_MM__)
