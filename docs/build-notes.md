@@ -209,6 +209,26 @@ El target `spectra-obs` está gated por `BUILD_SPECTRA_PLUGIN` (OFF por defecto)
 de tests no toca OBS/Qt. `plugin_main.cpp` incluye los headers de core/host ANTES que Qt: la
 macro `emit` de Qt choca con el método privado `Engine::emit`.
 
+### El grifo de C1 (s119)
+
+`SPECTRA_C1` elige la cadena de audio **una vez por sesión de OBS**, no por cue: dos cues en motores
+distintos serían dos relojes tirando de los mismos buses.
+
+- Sin definir, vacia, `0`, `off` o `false`: cadena vieja. `AudioClock` no arranca y
+  `on_member_audio` mezcla y emite como siempre.
+- Cualquier otro valor (`1`, `on`): cadena C1. Cada bus construye su `ObsSourceSink`, el reloj y el
+  hilo de prefetch arrancan al crearse el primer bus, las cues de audio se reproducen con
+  `AudioPlayback` sobre el decodificador propio, y las de video siguen entrando por
+  `on_member_audio` como miembros ajenos empujados.
+
+Lanzar OBS con la cadena nueva:
+
+```
+$env:SPECTRA_C1 = "1"
+```
+
+El grifo es temporal: se retira en la tarea 20 del plan de C1, cuando el camino viejo salga.
+
 ### Instalación en OBS
 
 `%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`

@@ -15,14 +15,14 @@ using spectra::Ms;
 namespace {
 class AudioCueInstance : public spectra::CueInstance {
 public:
-    AudioCueInstance(ObsBackend& obs, BusManager& buses, AudioParams params,
+    AudioCueInstance(std::unique_ptr<Playback> mp, BusManager& buses, AudioParams params,
                      std::optional<Ms> duration, std::optional<Ms> pass_ms,
                      std::optional<Ms> file_end,
                      spectra::CueTypeCallbacks cb, bool startable)
-        : mp_(obs), buses_(buses), params_(std::move(params)), duration_(duration),
+        : mp_(std::move(mp)), buses_(buses), params_(std::move(params)), duration_(duration),
           pass_ms_(pass_ms), file_end_(file_end), cb_(std::move(cb)), startable_(startable) {}
 
-    ~AudioCueInstance() override { mp_.stop(); }
+    ~AudioCueInstance() override { mp_->stop(); }
 
     bool start() override {
         if (!startable_) return false;   // in-point past the end: broken, no restart storm
@@ -46,7 +46,7 @@ public:
                     !params_.loop_start && !params_.loop_end && !params_.media_out;
         auto cb = cb_;
         std::function<void()> on_finished = [cb] { if (cb.on_finished) cb.on_finished(); };
-        if (!mp_.create_for_bus("spectra_audio", s, std::move(on_finished)))
+        if (!mp_->create_for_bus("spectra_audio", s, std::move(on_finished)))
             return false;
         bool fading = params_.fade_in && params_.fade_in->duration > Ms{0};
         // Dedup sends by resolved bus (fallback to main can collide); last wins.
@@ -59,25 +59,25 @@ public:
             if (!replaced) resolved.push_back({bus, snd.level});
         }
         if (resolved.empty()) return false;   // no bus at all -> cue broken
-        for (auto& [bus, trim] : resolved) mp_.attach_send(bus, trim);
-        mp_.set_master(fading ? 0.0f : params_.volume);
-        mp_.apply_in_point();
+        for (auto& [bus, trim] : resolved) mp_->attach_send(bus, trim);
+        mp_->set_master(fading ? 0.0f : params_.volume);
+        mp_->apply_in_point();
         if (fading)
-            mp_.arm_volume_fade(0.0f, params_.volume, params_.fade_in->curve,
+            mp_->arm_volume_fade(0.0f, params_.volume, params_.fade_in->curve,
                                 params_.fade_in->duration);
         return true;
     }
 
-    void stop() override { mp_.stop(); }
-    void pause() override { paused_ = true; mp_.pause(); }
-    void resume() override { paused_ = false; mp_.resume(); }
-    void seek(spectra::Ms position) override { mp_.seek(position); }
-    void devamp() override { mp_.devamp(); }
-    bool vamping() const override { return mp_.vamping(); }
-    int loops_done() const override { return mp_.loops_done(); }
-    int loops_total() const override { return mp_.loops_total(); }
+    void stop() override { mp_->stop(); }
+    void pause() override { paused_ = true; mp_->pause(); }
+    void resume() override { paused_ = false; mp_->resume(); }
+    void seek(spectra::Ms position) override { mp_->seek(position); }
+    void devamp() override { mp_->devamp(); }
+    bool vamping() const override { return mp_->vamping(); }
+    int loops_done() const override { return mp_->loops_done(); }
+    int loops_total() const override { return mp_->loops_total(); }
     std::optional<Ms> media_position() const override {
-        auto t = mp_.media_time();
+        auto t = mp_->media_time();
         if (!t) return std::nullopt;
         Ms p = *t - params_.media_in;
         return p < Ms{0} ? Ms{0} : p;
@@ -86,13 +86,13 @@ public:
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {
         if (param != "volume") return;
-        mp_.arm_volume_fade(mp_.volume(), static_cast<float>(value), curve, duration);
+        mp_->arm_volume_fade(mp_->volume(), static_cast<float>(value), curve, duration);
     }
 
     void update(Ms now) override {
-        mp_.update(now);
+        mp_->update(now);
         if (!paused_ && cb_.on_progress) {
-            if (auto pos = mp_.media_time()) {
+            if (auto pos = mp_->media_time()) {
                 Ms played = *pos - params_.media_in;   // media_time is file-time
                 if (played < Ms{0}) played = Ms{0};
                 double prog = 0.0;
@@ -100,15 +100,15 @@ public:
                     if (params_.play_count == 0) {
                         // Finite loop region: accumulate the closed region passes so
                         // the bar is monotonic despite media_time jumping to loop start.
-                        played += mp_.region_consumed();
+                        played += mp_->region_consumed();
                         prog = std::min(1.0, played.count() / static_cast<double>(duration_->count()));
                     } else {
                         // Cumulative across finite whole-cue passes: window = duration_/N.
                         int n = params_.play_count < 1 ? 1 : params_.play_count;
                         double per_pass = static_cast<double>(duration_->count()) / n;
                         double frac = per_pass > 0 ? std::min(1.0, played.count() / per_pass) : 0.0;
-                        prog = std::min(1.0, (mp_.plays_done() + frac) / n);
-                        played += Ms{static_cast<long long>(mp_.plays_done() * per_pass)};
+                        prog = std::min(1.0, (mp_->plays_done() + frac) / n);
+                        played += Ms{static_cast<long long>(mp_->plays_done() * per_pass)};
                     }
                 } else if (pass_ms_ && pass_ms_->count() > 0) {
                     // Infinite loop: no finite total, but each pass has a window.
@@ -123,7 +123,7 @@ public:
     std::optional<Ms> duration() const override { return duration_; }
 
 private:
-    MediaPlayback mp_;
+    std::unique_ptr<Playback> mp_;
     BusManager& buses_;
     AudioParams params_;
     std::optional<Ms> duration_;
@@ -183,7 +183,9 @@ std::unique_ptr<spectra::CueInstance> AudioCueType::create_instance(
     if (p.play_count == 0 && p.loop_start && p.loop_end && *p.loop_end > *p.loop_start)
         pass = *p.loop_end - *p.loop_start;
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
-    return std::make_unique<AudioCueInstance>(obs_, buses_, std::move(p), dur, pass,
+    auto mp = factory_ ? factory_()
+                       : std::unique_ptr<Playback>(std::make_unique<MediaPlayback>(obs_));
+    return std::make_unique<AudioCueInstance>(std::move(mp), buses_, std::move(p), dur, pass,
                                               base, std::move(callbacks), startable);
 }
 

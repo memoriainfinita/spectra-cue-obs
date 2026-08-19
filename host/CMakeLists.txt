@@ -97,6 +97,7 @@ add_executable(spectra-host-tests
     tests/test_audio_clock.cpp
     tests/test_audio_clock_rt.cpp
     tests/test_audio_playback.cpp
+    tests/test_audio_cue_c1.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
     tests/test_lan_addresses.cpp

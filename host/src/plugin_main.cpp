@@ -11,7 +11,10 @@
 #include <spectra/engine_thread.h>
 #include <spectra_host/app_settings.h>
 #include <spectra_host/plugin_registry.h>
+#include <c1_tap.h>
+#include <ffmpeg_audio_source.h>
 #include <spectra_host/audio_cue.h>
+#include <spectra_host/audio_playback.h>
 #include <spectra_host/control_cue.h>
 #include <spectra_host/event_logger.h>
 #include <spectra_host/image_cue.h>
@@ -196,7 +199,27 @@ void obs_module_post_load(void) {
     g_buses->set_warn([](const std::string& w) {
         obs_log(LOG_WARNING, "spectra: %s", w.c_str());
     });
-    g_registry.register_type(std::make_shared<AudioCueType>(g_backend, *g_buses));
+    // The chain is chosen once, here, for the whole session. With the tap
+    // closed the cue builds a media source exactly as it always has.
+    AudioCueType::PlaybackFactory audio_factory;
+    if (c1_enabled()) {
+        audio_factory = [] () -> std::unique_ptr<Playback> {
+            return std::make_unique<AudioPlayback>(
+                g_backend.audio_clock(), g_backend.prefetch_pool(),
+                [](const std::string& file) -> std::unique_ptr<AudioSource> {
+                    struct obs_audio_info oai;
+                    std::uint32_t rate = 48000;
+                    std::size_t chans = 2;
+                    if (obs_get_audio_info(&oai)) {
+                        rate = oai.samples_per_sec;
+                        chans = get_audio_channels(oai.speakers);
+                    }
+                    return FfmpegAudioSource::open(file, rate, chans);
+                });
+        };
+    }
+    g_registry.register_type(
+        std::make_shared<AudioCueType>(g_backend, *g_buses, std::move(audio_factory)));
     g_registry.register_type(
         std::make_shared<VideoCueType>(g_backend, *g_pool, *g_buses));
     g_registry.register_type(std::make_shared<ImageCueType>(g_backend, *g_pool));
