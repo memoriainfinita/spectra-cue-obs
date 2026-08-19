@@ -216,9 +216,10 @@ plugin compila y enlaza en cada paso, verificado con el build completo contra OB
   alineando por el primer sample no nulo. El grifo graba el bus entero, ese sample cae en ruido de
   fondo y las ventanas quedan desalineadas. Escrito en `poc-resultados.md` para que nadie
   reconstruya esos números creyéndolos válidos.
-- **Queda en la máquina**: OBS **cerrado limpio**; dll desplegado (14:17) con dos `.bak` al lado;
-  `waveform.js` y `waveform_data.js` desplegados con `.bak`; dos wav del grifo en `%TEMP%`; cues de
-  prueba en el show autoguardado.
+- **Queda en la máquina**: OBS **cerrado limpio**; dll desplegado a las **14:44, al día con el
+  último C++ de la sesión** (incluye el arreglo del varispeed), con tres `.bak` al lado
+  (`.2026-08-19-s119{,-b,-c}.bak`); `waveform.js` y `waveform_data.js` desplegados con `.bak`; dos
+  wav del grifo en `%TEMP%` (`c1-smoke-*`, `c1-b-*`); cues de prueba en el show autoguardado.
 - **Sin hacer**: las tareas 19 y 20. La 19 abre la próxima sesión y **necesita el material sintético
   del banco**, no un mp3.
 
