@@ -2139,6 +2139,25 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 5 test cases pass.
 
+**The block-boundary command queue did not exist, and one command cannot use it** (s119). The queue
+is now a fixed ring inside `CueVoice`, drained at the top of `render`, carrying master, devamp,
+pause, resume and fade. A fade's curve is owned by four slots in `AudioPlayback`, because a `Curve`
+holds a vector and copying one on the clock thread would allocate.
+
+**`seek` is the exception, and the plan's own case is what showed it.** Repositioning outside the
+ring leaves the reader unprimed, and priming is I/O: posting a seek to the clock would have it find
+an unprimed reader and emit an underrun, so the case asking to hear sample 96000 would have heard
+silence. `seek` instead suspends the voice, does the reposition and the prime on the engine thread,
+and unsuspends. The suspend waits out a block already in flight, which is bounded by one block.
+
+**Varispeed is not wired here.** `MediaSettings::rate` reaches `AudioPlayback` but the `AudioSource`
+interface has no `set_rate` — only `FfmpegAudioSource` does. Task 16 is where the real factory is
+built and where that connects.
+
+Three cases were added: that a posted master is the gain the next block carries, that a paused cue
+holds its position rather than advancing, and that a loop region declared in milliseconds wraps where
+it should.
+
 - [ ] **Step 5: Commit**
 
 ```bash

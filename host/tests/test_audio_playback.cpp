@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <catch2/catch_amalgamated.hpp>
+#include <fake_audio_source.h>
+#include <fake_bus_sink.h>
+#include <spectra_host/audio_playback.h>
+
+#include <memory>
+#include <vector>
+
+using namespace spectra;
+using namespace spectra::host;
+
+namespace {
+// Returned by pointer: an AudioPlayback registers itself with the clock and the
+// pool, so it must not be copied or moved after construction.
+std::unique_ptr<AudioPlayback> make(AudioClock& c, PrefetchPool& p) {
+    return std::make_unique<AudioPlayback>(
+        c, p, [](const std::string&) -> std::unique_ptr<AudioSource> {
+            return std::make_unique<FakeAudioSource>(480000, 48000, 2);
+        });
+}
+}   // namespace
+
+TEST_CASE("a started cue reaches its bus") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = make(c, p);
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+    c.render_block();
+    REQUIRE(bus.blocks.size() == 1);
+    REQUIRE(bus.blocks[0].left[10] == Catch::Approx(10.0f));
+}
+
+TEST_CASE("the in point is where the first sample comes from") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = make(c, p);
+    MediaSettings s;
+    s.file = "x.wav";
+    s.start_ms = Ms{1000};                  // 48000 samples in
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+    pb->apply_in_point();
+    c.render_block();
+    REQUIRE(bus.blocks[0].left[0] == Catch::Approx(48000.0f));
+}
+
+TEST_CASE("a seek does not pause anything") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = make(c, p);
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+    // seek is relative to the in point, the same convention as today's
+    // MediaPlayback::seek, which seeks to t + start_ms_. Here start_ms is 0.
+    pb->seek(Ms{2000});
+    pb->update(Ms{0});                      // parameter changes land at a block boundary
+    c.render_block();
+    REQUIRE(bus.blocks[0].left[0] == Catch::Approx(96000.0f));
+}
+
+TEST_CASE("stop takes the voice out of the clock") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = make(c, p);
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+    c.render_block();
+    pb->stop();
+    c.render_block();
+    REQUIRE(bus.blocks[1].left[10] == Catch::Approx(0.0f));
+}
+
+TEST_CASE("a finished cue reports once through update") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    int finished = 0;
+    auto pb = std::make_unique<AudioPlayback>(
+        c, p, [](const std::string&) -> std::unique_ptr<AudioSource> {
+            return std::make_unique<FakeAudioSource>(512, 48000, 2);
+        });
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [&] { ++finished; }));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    c.render_block();
+    REQUIRE(finished == 0);                 // the clock never calls up
+    pb->update(Ms{0});
+    REQUIRE(finished == 1);
+    pb->update(Ms{5});
+    REQUIRE(finished == 1);
+}
+
+TEST_CASE("the master posted before a block is the gain that block carries") {
+    // The command lands at a block boundary, not halfway through one.
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = make(c, p);
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(0.25f);
+    c.render_block();
+    REQUIRE(bus.blocks[0].left[100] == Catch::Approx(25.0f));
+    REQUIRE(pb->volume() == Catch::Approx(0.25f));
+}
+
+TEST_CASE("a paused cue holds its position instead of advancing") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = make(c, p);
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+    c.render_block();
+    pb->pause();
+    c.render_block();
+    REQUIRE(bus.blocks[1].left[10] == Catch::Approx(0.0f));
+    REQUIRE(pb->media_time() == Ms{21});      // 1024 samples, not 2048
+    pb->resume();
+    c.render_block();
+    REQUIRE(bus.blocks[2].left[0] == Catch::Approx(1024.0f));
+}
+
+TEST_CASE("the region of a looping cue comes from the settings in milliseconds") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = make(c, p);
+    MediaSettings s;
+    s.file = "x.wav";
+    s.play_count = 0;
+    s.loop_start_ms = Ms{10};      // 480
+    s.loop_end_ms = Ms{20};        // 960
+    s.start_ms = Ms{10};
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+    REQUIRE(pb->vamping());
+    c.render_block();
+    // 1024 frames over a 480-frame region: 480..959, then twice round from 480.
+    REQUIRE(bus.blocks[0].left[0] == Catch::Approx(480.0f));
+    REQUIRE(bus.blocks[0].left[480] == Catch::Approx(480.0f));
+    REQUIRE(pb->loops_done() == 2);
+}

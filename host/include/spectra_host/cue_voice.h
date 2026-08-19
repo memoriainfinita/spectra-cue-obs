@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -10,6 +11,18 @@
 #include <spectra_host/envelope.h>
 
 namespace spectra::host {
+
+// What the engine asks of a playing voice. It travels through a fixed ring so
+// the clock applies it at a block boundary instead of finding gain or a fade
+// changing halfway through a block it is already summing.
+struct VoiceCommand {
+    enum class Kind { master, seek, devamp, pause, resume, fade };
+    Kind kind{Kind::master};
+    float from{0.0f};
+    float to{1.0f};
+    std::int64_t value{0};            // seek index, or fade length in samples
+    const spectra::Curve* curve{nullptr};   // owned by the caller, outlives the ring
+};
 
 // One playing cue. Everything it applies moves per sample: the fade ramp, both
 // envelopes and the auto fade-out. The old path moved gain once per engine
@@ -29,11 +42,32 @@ public:
 
     AudioReader::ReadState render(std::size_t frames, float* const* out);
 
+    // Engine side. False when the ring is full, which the caller treats as a
+    // command it must retry rather than one that silently vanished.
+    bool post(const VoiceCommand& cmd);
+    // Held while the engine repositions and re-primes the reader. The voice
+    // renders silence and does not touch the reader until it is cleared, which
+    // is what lets a seek do its I/O off the clock thread.
+    void suspend();
+    void unsuspend() { suspended_.store(false, std::memory_order_release); }
+    bool exhausted() const { return exhausted_.load(std::memory_order_acquire); }
+
     AudioReader& reader() { return *reader_; }
     float master() const { return master_; }
     bool fading() const { return fade_active_; }
 
 private:
+    void drain();
+
+    static constexpr std::size_t kCommandRing = 32;
+    VoiceCommand ring_[kCommandRing];
+    std::atomic<std::size_t> cmd_w_{0};
+    std::atomic<std::size_t> cmd_r_{0};
+    std::atomic<bool> paused_{false};
+    std::atomic<bool> suspended_{false};
+    std::atomic<bool> rendering_{false};
+    std::atomic<bool> exhausted_{false};
+
     std::unique_ptr<AudioReader> reader_;
     std::uint32_t rate_{48000};
     float master_{1.0f};

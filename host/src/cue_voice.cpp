@@ -2,6 +2,7 @@
 #include <spectra_host/cue_voice.h>
 
 #include <algorithm>
+#include <thread>
 
 #include <spectra_host/fadeout.h>
 #include <spectra_host/sample_index.h>
@@ -32,7 +33,68 @@ void CueVoice::set_auto_fade_out(spectra::Ms duration, const spectra::Curve& cur
     auto_fade_anchor_ = anchor;
 }
 
+bool CueVoice::post(const VoiceCommand& cmd) {
+    const std::size_t w = cmd_w_.load(std::memory_order_relaxed);
+    const std::size_t r = cmd_r_.load(std::memory_order_acquire);
+    if (w - r >= kCommandRing) return false;
+    ring_[w % kCommandRing] = cmd;
+    cmd_w_.store(w + 1, std::memory_order_release);
+    return true;
+}
+
+void CueVoice::suspend() {
+    suspended_.store(true, std::memory_order_release);
+    // A block already in flight still holds the reader. Waiting for it is
+    // bounded by one block, and it is what keeps the engine's seek off a reader
+    // the clock is reading.
+    while (rendering_.load(std::memory_order_acquire)) std::this_thread::yield();
+}
+
+void CueVoice::drain() {
+    const std::size_t w = cmd_w_.load(std::memory_order_acquire);
+    std::size_t r = cmd_r_.load(std::memory_order_relaxed);
+    for (; r != w; ++r) {
+        const VoiceCommand& c = ring_[r % kCommandRing];
+        switch (c.kind) {
+            case VoiceCommand::Kind::master: master_ = c.to; break;
+            case VoiceCommand::Kind::seek: reader_->set_position(c.value); break;
+            case VoiceCommand::Kind::devamp: reader_->devamp(); break;
+            case VoiceCommand::Kind::pause: paused_.store(true, std::memory_order_release); break;
+            case VoiceCommand::Kind::resume: paused_.store(false, std::memory_order_release); break;
+            case VoiceCommand::Kind::fade:
+                fade_from_ = c.from;
+                fade_to_ = c.to;
+                fade_curve_ = c.curve ? *c.curve : spectra::Curve{};
+                fade_len_ = c.value;
+                fade_done_ = 0;
+                fade_active_ = true;
+                break;
+        }
+    }
+    cmd_r_.store(r, std::memory_order_release);
+}
+
 AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
+    // Silence while the engine is repositioning: the reader is not ours to read.
+    if (suspended_.load(std::memory_order_acquire)) {
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            if (out[ch]) std::fill(out[ch], out[ch] + frames, 0.0f);
+        return AudioReader::ReadState::ok;
+    }
+    rendering_.store(true, std::memory_order_release);
+    struct Guard {
+        std::atomic<bool>& f;
+        ~Guard() { f.store(false, std::memory_order_release); }
+    } guard{rendering_};
+
+    drain();
+    if (paused_.load(std::memory_order_acquire)) {
+        const std::size_t chans = std::min(reader_->source().channels(), kMaxChannels);
+        for (std::size_t ch = 0; ch < chans; ++ch)
+            std::fill(out[ch], out[ch] + frames, 0.0f);
+        return AudioReader::ReadState::ok;
+    }
+
     const std::int64_t start = reader_->position();
     const int loops_before = reader_->loops_done();
     const AudioReader::ReadState st = reader_->read(frames, out);
@@ -92,6 +154,8 @@ AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
         fade_done_ += static_cast<std::int64_t>(frames);
         if (fade_len_ <= 0 || fade_done_ >= fade_len_) fade_active_ = false;
     }
+    if (st == AudioReader::ReadState::exhausted)
+        exhausted_.store(true, std::memory_order_release);
     return st;
 }
 

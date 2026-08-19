@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <spectra_host/audio_playback.h>
+
+#include <algorithm>
+
+#include <spectra_host/sample_index.h>
+
+namespace spectra::host {
+
+namespace {
+
+ReaderRegion region_from(const MediaSettings& s, std::uint32_t rate) {
+    ReaderRegion r;
+    r.in = samples_from_ms(s.start_ms, rate);
+    r.out = s.out_ms ? samples_from_ms(*s.out_ms, rate) : -1;
+    r.loop_start = s.loop_start_ms ? samples_from_ms(*s.loop_start_ms, rate) : -1;
+    r.loop_end = s.loop_end_ms ? samples_from_ms(*s.loop_end_ms, rate) : -1;
+    r.loop_count = s.loop_count;
+    r.play_count = s.play_count;
+    return r;
+}
+
+}   // namespace
+
+AudioPlayback::AudioPlayback(AudioClock& clock, PrefetchPool& pool, SourceFactory factory)
+    : clock_(clock), pool_(pool), factory_(std::move(factory)) {}
+
+AudioPlayback::~AudioPlayback() { stop(); }
+
+bool AudioPlayback::create_for_bus(const std::string& name, const MediaSettings& settings,
+                                   std::function<void()> on_finished) {
+    (void)name;
+    if (!factory_) return false;
+    auto src = factory_(settings.file);
+    if (!src) return false;
+
+    rate_ = src->rate();
+    region_ = region_from(settings, rate_);
+    auto reader = std::make_unique<AudioReader>(std::move(src), region_);
+    if (!reader->prime()) return false;
+
+    reader_ = reader.get();
+    voice_ = std::make_unique<CueVoice>(std::move(reader), rate_);
+    voice_->set_volume_envelope(settings.volume_envelope);
+    voice_->set_pan_envelope(settings.pan_envelope);
+    if (settings.fade_out_ms.count() > 0) {
+        // The anchor is the out point when there is one, and the probed end
+        // otherwise, which is the same rule the old path applied in file time.
+        std::optional<std::int64_t> anchor;
+        if (settings.out_ms)
+            anchor = samples_from_ms(*settings.out_ms, rate_);
+        else if (settings.natural_end_ms)
+            anchor = samples_from_ms(*settings.natural_end_ms, rate_);
+        voice_->set_auto_fade_out(settings.fade_out_ms, settings.fade_out_curve, anchor);
+    }
+
+    on_finished_ = std::move(on_finished);
+    finished_reported_ = false;
+
+    pool_.add(reader_);
+    clock_.add_voice(voice_.get(), voice_.get());
+    registered_ = true;
+    return true;
+}
+
+void AudioPlayback::attach_send(SourceHandle bus, float trim) {
+    if (!voice_ || !bus) return;
+    sends_.push_back(RoutedSend{bus.ptr, trim});
+    clock_.set_sends(voice_.get(), sends_);
+}
+
+void AudioPlayback::post(const VoiceCommand& cmd) {
+    if (voice_) voice_->post(cmd);
+}
+
+void AudioPlayback::set_master(float v) {
+    master_ = v;
+    VoiceCommand c;
+    c.kind = VoiceCommand::Kind::master;
+    c.to = v;
+    post(c);
+}
+
+void AudioPlayback::arm_volume_fade(float from, float to, const spectra::Curve& curve,
+                                    spectra::Ms d) {
+    spectra::Curve& slot = curve_slots_[next_curve_];
+    next_curve_ = (next_curve_ + 1) % 4;
+    slot = curve;
+    VoiceCommand c;
+    c.kind = VoiceCommand::Kind::fade;
+    c.from = from;
+    c.to = to;
+    c.value = samples_from_ms(d, rate_);
+    c.curve = &slot;
+    post(c);
+    master_ = to;
+}
+
+void AudioPlayback::apply_in_point() {
+    // The reader was built on the region and primed at its in point, so there
+    // is nothing to undo here. It stays in the contract because audio_cue calls
+    // it, and because a reader that somehow drifted is put back.
+    if (!voice_ || !reader_) return;
+    if (reader_->position() == region_.in) return;
+    seek(spectra::Ms{0});
+}
+
+void AudioPlayback::seek(spectra::Ms t) {
+    if (!voice_ || !reader_) return;
+    const std::int64_t target = region_.in + samples_from_ms(t, rate_);
+    // Repositioning may leave the ring holding nothing for the new position,
+    // and refilling it is I/O. The voice goes quiet while that happens on this
+    // thread, rather than the clock discovering an unprimed reader.
+    voice_->suspend();
+    reader_->set_position(target);
+    if (!reader_->primed()) reader_->prime();
+    voice_->unsuspend();
+}
+
+void AudioPlayback::devamp() {
+    VoiceCommand c;
+    c.kind = VoiceCommand::Kind::devamp;
+    post(c);
+}
+
+void AudioPlayback::pause() {
+    VoiceCommand c;
+    c.kind = VoiceCommand::Kind::pause;
+    post(c);
+}
+
+void AudioPlayback::resume() {
+    VoiceCommand c;
+    c.kind = VoiceCommand::Kind::resume;
+    post(c);
+}
+
+void AudioPlayback::stop() {
+    if (!registered_) return;
+    clock_.remove_voice(voice_.get());
+    pool_.remove(reader_);
+    registered_ = false;
+    voice_.reset();
+    reader_ = nullptr;
+    sends_.clear();
+}
+
+bool AudioPlayback::vamping() const { return reader_ && reader_->vamping(); }
+
+int AudioPlayback::loops_done() const {
+    if (!reader_) return 0;
+    return region_.play_count != 0 ? plays_done() : reader_->loops_done();
+}
+
+int AudioPlayback::loops_total() const {
+    if (region_.play_count != 0) return region_.play_count;
+    return region_.loop_count;
+}
+
+int AudioPlayback::plays_done() const {
+    if (!voice_) return 0;
+    return voice_->exhausted() ? 1 : 0;
+}
+
+spectra::Ms AudioPlayback::region_consumed() const {
+    if (!reader_) return spectra::Ms{0};
+    const std::int64_t span = reader_->loop_end() - reader_->loop_start();
+    if (span <= 0) return spectra::Ms{0};
+    return ms_from_samples(span * reader_->loops_done(), rate_);
+}
+
+std::optional<spectra::Ms> AudioPlayback::media_time() const {
+    if (!reader_) return std::nullopt;
+    // Read while the clock may be advancing it. An aligned 64-bit load does not
+    // tear on the platforms this ships to, and a position one block stale is
+    // what a progress bar already tolerates.
+    return ms_from_samples(reader_->position() - region_.in, rate_);
+}
+
+void AudioPlayback::update(spectra::Ms engine_now) {
+    (void)engine_now;
+    // The clock never calls up: it flags what it saw and the engine thread is
+    // where the cue's end is announced.
+    if (!voice_ || finished_reported_) return;
+    if (!voice_->exhausted()) return;
+    finished_reported_ = true;
+    if (on_finished_) on_finished_();
+}
+
+}   // namespace spectra::host
