@@ -25,6 +25,13 @@ El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B`
   Verificado en s119: resuelve los cinco (`FFMPEG_INCLUDE_DIR`, `avformat`, `avcodec`, `avutil`,
   `swresample`) contra ese release, el mismo con el que se compila el plugin. Al cambiar de release
   valen las mismas `-U` que se listan abajo para el build del plugin.
+- **Con FFmpeg enlazado, el exe de tests no arranca sin las DLL** (s119): sale con codigo 53 y sin
+  imprimir nada, que no se distingue de un fallo del arnes. Anteponer el `bin` de los deps al PATH
+  antes de ejecutarlo:
+
+  ```
+  $env:PATH = "<repo>\poc\.deps\obs-deps-2026-07-15-x64\bin;$env:PATH"
+  ```
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
   directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
   (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).

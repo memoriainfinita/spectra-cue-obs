@@ -155,6 +155,10 @@ target_compile_definitions(spectra-host-tests PRIVATE
 # Everything that needs a real decoder lives inside this guard, so a machine
 # without obs-deps still builds and runs everything above the decode boundary.
 if(SPECTRA_HAVE_FFMPEG)
+    target_sources(spectra-host-tests PRIVATE
+        src/ffmpeg_audio_source.cpp
+        tests/wav_fixtures.cpp
+        tests/test_ffmpeg_audio_source.cpp)
     target_include_directories(spectra-host-tests PRIVATE ${FFMPEG_INCLUDE_DIR} src)
     target_link_libraries(spectra-host-tests PRIVATE ${SPECTRA_FFMPEG_LIBS})
     target_compile_definitions(spectra-host-tests PRIVATE SPECTRA_HAVE_FFMPEG=1)
