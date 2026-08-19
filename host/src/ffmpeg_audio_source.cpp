@@ -50,16 +50,8 @@ std::unique_ptr<FfmpegAudioSource> FfmpegAudioSource::open(const std::string& fi
     if (avcodec_parameters_to_context(s->codec_, st->codecpar) < 0) return nullptr;
     if (avcodec_open2(s->codec_, dec, nullptr) < 0) return nullptr;
 
-    AVChannelLayout out_layout;
-    av_channel_layout_default(&out_layout, static_cast<int>(mix_channels));
-    if (swr_alloc_set_opts2(&s->swr_, &out_layout, AV_SAMPLE_FMT_FLTP,
-                            static_cast<int>(mix_rate), &s->codec_->ch_layout,
-                            s->codec_->sample_fmt, s->codec_->sample_rate, 0, nullptr) < 0) {
-        av_channel_layout_uninit(&out_layout);
-        return nullptr;
-    }
-    av_channel_layout_uninit(&out_layout);
-    if (swr_init(s->swr_) < 0) return nullptr;
+    s->codec_rate_ = s->codec_->sample_rate;
+    if (!s->build_resampler()) return nullptr;
 
     // The duration goes through the one ms-to-index rule, so the reader, the
     // peaks and the inspector cannot disagree about where the file ends.
@@ -76,6 +68,39 @@ std::unique_ptr<FfmpegAudioSource> FfmpegAudioSource::open(const std::string& fi
     if (!s->frame_ || !s->pkt_) return nullptr;
     for (std::size_t ch = 0; ch < mix_channels; ++ch) s->pending_[ch].reserve(8192);
     return s;
+}
+
+bool FfmpegAudioSource::build_resampler() {
+    if (swr_) swr_free(&swr_);
+    AVChannelLayout out_layout;
+    av_channel_layout_default(&out_layout, static_cast<int>(mix_channels_));
+    // Varispeed rides on the resampler ratio: declaring the input faster than it
+    // is makes the same block of output consume more file. Pitch moves with it,
+    // which is what varispeed means.
+    const double declared = static_cast<double>(codec_rate_) * speed_;
+    const int in_rate = static_cast<int>(declared + 0.5);
+    const int ok = swr_alloc_set_opts2(&swr_, &out_layout, AV_SAMPLE_FMT_FLTP,
+                                       static_cast<int>(mix_rate_), &codec_->ch_layout,
+                                       codec_->sample_fmt, in_rate > 0 ? in_rate : 1,
+                                       0, nullptr);
+    av_channel_layout_uninit(&out_layout);
+    if (ok < 0) return false;
+    return swr_init(swr_) >= 0;
+}
+
+std::int64_t FfmpegAudioSource::length() const {
+    if (length_ < 0) return -1;
+    if (speed_ <= 0.0) return length_;
+    return static_cast<std::int64_t>(static_cast<double>(length_) / speed_);
+}
+
+void FfmpegAudioSource::set_rate(double rate) {
+    if (rate < 1e-6) rate = 1e-6;
+    if (rate == speed_) return;
+    speed_ = rate;
+    // Whatever the resampler still held was converted at the old ratio.
+    drop_pending();
+    build_resampler();
 }
 
 void FfmpegAudioSource::drop_pending() {
@@ -183,7 +208,10 @@ std::size_t FfmpegAudioSource::read(std::size_t frames, float* const* out) {
 bool FfmpegAudioSource::seek(std::int64_t index) {
     if (index < 0) return false;
     AVStream* st = fmt_->streams[stream_index_];
-    const std::int64_t ts = av_rescale_q(index, AVRational{1, static_cast<int>(mix_rate_)},
+    // The index is in delivered samples, so the file position it names moves
+    // with the speed.
+    const std::int64_t file_index = static_cast<std::int64_t>(static_cast<double>(index) * speed_);
+    const std::int64_t ts = av_rescale_q(file_index, AVRational{1, static_cast<int>(mix_rate_)},
                                          st->time_base);
     if (av_seek_frame(fmt_, stream_index_, ts, AVSEEK_FLAG_BACKWARD) < 0) return false;
     avcodec_flush_buffers(codec_);
@@ -209,7 +237,7 @@ bool FfmpegAudioSource::seek(std::int64_t index) {
             if (pts != AV_NOPTS_VALUE) {
                 const std::int64_t landed = av_rescale_q(
                     pts, st->time_base, AVRational{1, static_cast<int>(mix_rate_)});
-                pos_ = landed;
+                pos_ = static_cast<std::int64_t>(static_cast<double>(landed) / speed_);
                 break;
             }
             break;

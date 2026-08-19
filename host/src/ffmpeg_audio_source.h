@@ -32,7 +32,12 @@ public:
 
     std::uint32_t rate() const override { return mix_rate_; }
     std::size_t channels() const override { return mix_channels_; }
-    std::int64_t length() const override { return length_; }
+    // In delivered samples, so it shrinks with varispeed: what the reader has
+    // left to hand out is what the rest of the engine counts in.
+    std::int64_t length() const override;
+    // Varispeed as a real ratio. It stays a double all the way down; the
+    // integer percent the old path clamped to has no counterpart here.
+    void set_rate(double rate);
     bool seek(std::int64_t index) override;
     std::size_t read(std::size_t frames, float* const* out) override;
 
@@ -45,6 +50,7 @@ private:
     bool decode_more();
     void convert(const AVFrame* frame);
     void drop_pending();
+    bool build_resampler();
     std::size_t take_pending(std::size_t frames, float* const* out, std::size_t offset);
 
     AVFormatContext* fmt_{nullptr};
@@ -56,7 +62,9 @@ private:
 
     std::uint32_t mix_rate_{48000};
     std::size_t mix_channels_{2};
-    std::int64_t length_{-1};
+    std::int64_t length_{-1};       // at rate 1.0
+    double speed_{1.0};
+    int codec_rate_{0};
     std::int64_t pos_{0};
     bool sent_eof_{false};
     bool drained_{false};

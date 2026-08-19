@@ -1825,6 +1825,16 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 3 test cases pass.
 
+**Two things this task had to settle, s119.** The ratio goes the other way round from the obvious
+reading: to play faster the resampler is told the input is **faster** than it is, so the same block
+of output eats more file. And `length()` now reports **delivered** samples, so it shrinks with the
+speed — two seconds of file at double speed is one second of delivery, and the engine counts what
+the reader hands out. A fourth case covers that; the plan's three did not.
+
+**A limit, stated rather than hidden**: all four cases set the speed at position 0. Changing it
+mid-play keeps the decoder where it is but re-anchors the output-index mapping, so a `seek` issued
+after a mid-play speed change is only as exact as that new mapping. Nothing exercises it yet.
+
 - [ ] **Step 5: Commit**
 
 ```bash

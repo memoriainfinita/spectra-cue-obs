@@ -94,3 +94,47 @@ TEST_CASE("seeking back to the start reads the head again") {
     REQUIRE(s->read(4, out) == 4);
     REQUIRE(l[1] == Catch::Approx(first));
 }
+
+TEST_CASE("double speed consumes twice the file for the same block") {
+    auto path = write_ramp_wav(48000, 2, 96000);
+    auto s = FfmpegAudioSource::open(path.string(), 48000, 2);
+    REQUIRE(s != nullptr);
+    s->set_rate(2.0);
+    std::vector<float> l(1024), r(1024);
+    float* out[2] = {l.data(), r.data()};
+    REQUIRE(s->read(1024, out) == 1024);          // the block size never changes
+    // Output sample 1000 is file sample 2000, so its value is 2000/32768.
+    REQUIRE(l[1000] == Catch::Approx(2000.0f / 32768.0f).margin(1e-3));
+}
+
+TEST_CASE("varispeed accepts a rate that is not a whole percent") {
+    // 1.37 is not expressible as an integer speed_percent; C1 has no such clamp.
+    auto path = write_ramp_wav(48000, 2, 96000);
+    auto s = FfmpegAudioSource::open(path.string(), 48000, 2);
+    REQUIRE(s != nullptr);
+    s->set_rate(1.37);
+    std::vector<float> l(1024), r(1024);
+    float* out[2] = {l.data(), r.data()};
+    REQUIRE(s->read(1024, out) == 1024);
+    REQUIRE(l[1000] == Catch::Approx(1370.0f / 32768.0f).margin(2e-3));
+}
+
+TEST_CASE("varispeed does not change the reported rate") {
+    // The block clock is unaffected: what varies is how much file feeds a block.
+    auto path = write_ramp_wav(48000, 2, 96000);
+    auto s = FfmpegAudioSource::open(path.string(), 48000, 2);
+    REQUIRE(s != nullptr);
+    s->set_rate(0.5);
+    REQUIRE(s->rate() == 48000);
+}
+
+TEST_CASE("varispeed shortens what is left to deliver") {
+    // Two seconds of file at double speed is one second of delivery. The engine
+    // counts what the reader hands out, so that is what length reports.
+    auto path = write_ramp_wav(48000, 2, 96000);
+    auto s = FfmpegAudioSource::open(path.string(), 48000, 2);
+    REQUIRE(s != nullptr);
+    REQUIRE(s->length() == 96000);
+    s->set_rate(2.0);
+    REQUIRE(s->length() == 48000);
+}
