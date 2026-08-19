@@ -2444,6 +2444,15 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 5 test cases pass.
 
+**One collector serves every cue, so `drain()` alone is not enough** (s119). Two playbacks calling
+it would consume each other's runs and the first to tick would swallow the rest; `drain_for(voice)`
+was added, with a case for it. The collector lives in `AudioClock`, which is what sees the underrun.
+
+`ObsBackend::set_error_reporter` is not what this goes through: the reporter is a hook on
+`AudioPlayback`, and `plugin_main` wires it to `blog` when the tap is open. A seventh case drives the
+whole chain — reader dry, voice, clock, collector, playback — and gets **one** report of two blocks
+for two dry blocks.
+
 - [ ] **Step 5: Commit**
 
 ```bash

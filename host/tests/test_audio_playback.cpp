@@ -172,3 +172,26 @@ TEST_CASE("the region of a looping cue comes from the settings in milliseconds")
     REQUIRE(bus.blocks[0].left[480] == Catch::Approx(480.0f));
     REQUIRE(pb->loops_done() == 2);
 }
+
+TEST_CASE("a cue that runs dry reports it through update") {
+    // The clock notices and the engine thread announces: what the sink hears is
+    // silence, and what the log gets is one entry, not one per block.
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = make(c, p);
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    std::vector<UnderrunRun> seen;
+    pb->set_fault_reporter([&](const UnderrunRun& r) { seen.push_back(r); });
+    // Send the playhead somewhere the ring cannot serve, without re-priming it.
+    pb->reader_for_test().set_position(400000);
+    c.render_block();
+    c.render_block();
+    pb->update(Ms{0});
+    REQUIRE(seen.size() == 1);
+    REQUIRE(seen[0].blocks == 2);
+}

@@ -179,6 +179,12 @@ std::optional<spectra::Ms> AudioPlayback::media_time() const {
 
 void AudioPlayback::update(spectra::Ms engine_now) {
     (void)engine_now;
+    if (voice_) {
+        // Drained even with nobody listening, so a session that never set a
+        // reporter does not accumulate runs nothing will ever consume.
+        for (const UnderrunRun& r : clock_.faults().drain_for(voice_.get()))
+            if (on_fault_) on_fault_(r);
+    }
     // The clock never calls up: it flags what it saw and the engine thread is
     // where the cue's end is announced.
     if (!voice_ || finished_reported_) return;

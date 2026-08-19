@@ -59,6 +59,7 @@ add_executable(spectra-host-tests
     src/audio_clock.cpp
     src/audio_playback.cpp
     src/c1_tap.cpp
+    src/audio_faults.cpp
     src/audio_cue.cpp
     src/media_playback.cpp
     src/envelope.cpp
@@ -98,6 +99,7 @@ add_executable(spectra-host-tests
     tests/test_audio_clock_rt.cpp
     tests/test_audio_playback.cpp
     tests/test_audio_cue_c1.cpp
+    tests/test_audio_faults.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
     tests/test_lan_addresses.cpp
@@ -262,6 +264,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/audio_routing.cpp
         src/audio_clock.cpp
         src/audio_playback.cpp
+        src/audio_faults.cpp
         src/obs_source_sink.cpp
     )
     # The plugin decodes cue audio itself, so FFmpeg is a real requirement here

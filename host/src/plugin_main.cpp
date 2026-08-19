@@ -204,7 +204,7 @@ void obs_module_post_load(void) {
     AudioCueType::PlaybackFactory audio_factory;
     if (c1_enabled()) {
         audio_factory = [] () -> std::unique_ptr<Playback> {
-            return std::make_unique<AudioPlayback>(
+            auto pb = std::make_unique<AudioPlayback>(
                 g_backend.audio_clock(), g_backend.prefetch_pool(),
                 [](const std::string& file) -> std::unique_ptr<AudioSource> {
                     struct obs_audio_info oai;
@@ -216,6 +216,14 @@ void obs_module_post_load(void) {
                     }
                     return FfmpegAudioSource::open(file, rate, chans);
                 });
+            // One line per contiguous stretch, with its length in blocks: a
+            // sustained underrun is 47 blocks a second and would bury the log.
+            pb->set_fault_reporter([](const UnderrunRun& r) {
+                blog(LOG_WARNING, "spectra: audio ran dry for %llu blocks from block %llu",
+                     static_cast<unsigned long long>(r.blocks),
+                     static_cast<unsigned long long>(r.first_block));
+            });
+            return pb;
         };
     }
     g_registry.register_type(

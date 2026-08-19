@@ -173,10 +173,13 @@ void AudioClock::render_block() {
 
     if (voices) {
         for (const VoiceState& v : *voices) {
-            v.voice->render(kBlockFrames, scratch_planes_.data());
+            const AudioReader::ReadState st =
+                v.voice->render(kBlockFrames, scratch_planes_.data());
+            if (st == AudioReader::ReadState::underrun) faults_.note_underrun(v.key, block_);
             mix_into(routes.get(), *buses, v.key);
         }
     }
+    faults_.close_open_runs(block_);
 
     if (foreigns) {
         for (ForeignState* f : *foreigns) {

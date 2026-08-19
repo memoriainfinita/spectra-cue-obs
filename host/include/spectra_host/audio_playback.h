@@ -54,6 +54,15 @@ public:
 
     void update(spectra::Ms engine_now) override;
 
+    // Where a dry ring is announced. Set by whoever owns the cue; unset, the
+    // runs are still drained so they do not pile up.
+    using FaultReporter = std::function<void(const UnderrunRun&)>;
+    void set_fault_reporter(FaultReporter r) { on_fault_ = std::move(r); }
+
+    // Only a test reaches past the contract, to put the reader somewhere the
+    // ring cannot serve without going through seek, which would re-prime it.
+    AudioReader& reader_for_test() { return *reader_; }
+
 private:
     void post(const VoiceCommand& cmd);
 
@@ -69,6 +78,7 @@ private:
 
     std::vector<RoutedSend> sends_;
     std::function<void()> on_finished_;
+    FaultReporter on_fault_;
     bool finished_reported_{false};
     bool registered_{false};
 

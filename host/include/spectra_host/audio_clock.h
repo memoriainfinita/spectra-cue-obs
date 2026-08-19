@@ -8,6 +8,7 @@
 #include <thread>
 #include <vector>
 
+#include <spectra_host/audio_faults.h>
 #include <spectra_host/audio_routing.h>
 #include <spectra_host/bus_sink.h>
 #include <spectra_host/cue_voice.h>
@@ -48,6 +49,9 @@ public:
     void stop();
 
     std::size_t allocations_during_render() const;
+    // Where a voice that ran dry is recorded. The clock writes it; the engine
+    // thread drains it in update().
+    FaultCollector& faults() { return faults_; }
 
 private:
     struct BusState {
@@ -90,6 +94,7 @@ private:
     std::shared_ptr<const VoiceList> live_voices_;
     std::shared_ptr<const ForeignList> live_foreigns_;
     RoutingTable routing_;
+    FaultCollector faults_;
 
     std::vector<float> scratch_[8];
     std::vector<float*> scratch_planes_;
