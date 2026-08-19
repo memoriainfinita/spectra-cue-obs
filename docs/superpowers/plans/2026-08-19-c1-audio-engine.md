@@ -982,6 +982,14 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 2 test cases pass.
 
+**What this task had to add to the reader, found in s119**: Task 4 left it with no way to be
+refilled. Three pieces arrived here — `refill()`, `ring_ahead()` and `needs_refill()` — plus a fix to
+the ring itself. The window's storage was anchored at `ring_first_`, so advancing the window would
+have moved every sample in it; storage is now anchored at absolute index 0, and dropping the front
+costs nothing. `pick()` measures what a reader holds **ahead of its playhead**, not the window
+length, which does not shrink as the cue plays. A third test case covers `run_once()`, which the
+plan's two cases never exercised.
+
 - [ ] **Step 5: Commit**
 
 ```bash

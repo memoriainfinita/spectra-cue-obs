@@ -60,15 +60,64 @@ bool AudioReader::prime() {
         std::min<std::int64_t>(static_cast<std::int64_t>(ring_cap_), span));
 
     src_->seek(start);
-    float* dst[kMaxChannels];
-    for (std::size_t ch = 0; ch < chans; ++ch) dst[ch] = ring_[ch].data();
-    const std::size_t got = src_->read(want, dst);
-
+    src_pos_ = start;
     ring_first_ = start;
-    ring_len_ = got;
+    ring_len_ = 0;
+    const std::size_t got = write_from_source(start, want, chans);
+
     primed_ = got > 0;
     if (!primed_) resident_ = false;
     return primed_;
+}
+
+std::size_t AudioReader::write_from_source(std::int64_t at, std::size_t frames,
+                                           std::size_t chans) {
+    std::size_t total = 0;
+    while (total < frames) {
+        const std::int64_t abs = at + static_cast<std::int64_t>(total);
+        const std::size_t slot = static_cast<std::size_t>(abs % static_cast<std::int64_t>(ring_cap_));
+        const std::size_t chunk = std::min(frames - total, ring_cap_ - slot);
+        float* dst[kMaxChannels];
+        for (std::size_t ch = 0; ch < chans; ++ch) dst[ch] = ring_[ch].data() + slot;
+        const std::size_t got = src_->read(chunk, dst);
+        total += got;
+        ring_len_ += got;
+        src_pos_ += static_cast<std::int64_t>(got);
+        if (got < chunk) break;   // the source ran out
+    }
+    return total;
+}
+
+std::size_t AudioReader::ring_ahead() const {
+    const std::int64_t ahead = ring_first_ + static_cast<std::int64_t>(ring_len_) - pos_;
+    return ahead > 0 ? static_cast<std::size_t>(ahead) : 0;
+}
+
+bool AudioReader::needs_refill() const {
+    // A resident reader never refills: its window is the whole loop and the
+    // playhead circles inside it. Refilling would slide that window away.
+    return primed_ && !resident_ && !finished_ && pos_ < out_point();
+}
+
+std::size_t AudioReader::refill() {
+    if (!needs_refill()) return 0;
+    const std::size_t chans = std::min(src_->channels(), kMaxChannels);
+    if (pos_ > ring_first_) {
+        const std::int64_t drop = std::min<std::int64_t>(
+            pos_ - ring_first_, static_cast<std::int64_t>(ring_len_));
+        ring_first_ += drop;
+        ring_len_ -= static_cast<std::size_t>(drop);
+    }
+    const std::int64_t next = ring_first_ + static_cast<std::int64_t>(ring_len_);
+    const std::int64_t span = out_point() - next;
+    if (span <= 0 || ring_len_ >= ring_cap_) return 0;
+    const std::size_t want = static_cast<std::size_t>(
+        std::min<std::int64_t>(static_cast<std::int64_t>(ring_cap_ - ring_len_), span));
+    if (src_pos_ != next) {
+        src_->seek(next);
+        src_pos_ = next;
+    }
+    return write_from_source(next, want, chans);
 }
 
 std::size_t AudioReader::ring_read(std::int64_t index, std::size_t frames,
@@ -79,10 +128,13 @@ std::size_t AudioReader::ring_read(std::int64_t index, std::size_t frames,
     if (avail <= 0) return 0;
     const std::size_t n = static_cast<std::size_t>(
         std::min<std::int64_t>(static_cast<std::int64_t>(frames), avail));
-    const std::size_t base = static_cast<std::size_t>(index - ring_first_);
+    // Storage is anchored at absolute index 0, not at the window start, so
+    // dropping the front of the window moves no data.
+    const std::int64_t cap = static_cast<std::int64_t>(ring_cap_);
     for (std::size_t ch = 0; ch < chans; ++ch)
         for (std::size_t i = 0; i < n; ++i)
-            out[ch][offset + i] = ring_[ch][(base + i) % ring_cap_];
+            out[ch][offset + i] =
+                ring_[ch][static_cast<std::size_t>((index + static_cast<std::int64_t>(i)) % cap)];
     return n;
 }
 

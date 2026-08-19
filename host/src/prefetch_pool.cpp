@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <spectra_host/prefetch_pool.h>
+
+#include <algorithm>
+#include <chrono>
+
+namespace spectra::host {
+
+PrefetchPool::~PrefetchPool() { stop(); }
+
+void PrefetchPool::add(AudioReader* r) {
+    if (!r) return;
+    std::lock_guard<std::mutex> lock(mx_);
+    if (std::find(readers_.begin(), readers_.end(), r) == readers_.end()) readers_.push_back(r);
+}
+
+void PrefetchPool::remove(AudioReader* r) {
+    std::lock_guard<std::mutex> lock(mx_);
+    readers_.erase(std::remove(readers_.begin(), readers_.end(), r), readers_.end());
+}
+
+AudioReader* PrefetchPool::pick() const {
+    std::lock_guard<std::mutex> lock(mx_);
+    AudioReader* worst = nullptr;
+    double worst_ratio = 0.5;   // above half is comfortable and not worth a read
+    for (AudioReader* r : readers_) {
+        if (!r->needs_refill()) continue;
+        const std::size_t cap = r->ring_capacity();
+        if (cap == 0) continue;
+        const double ratio = static_cast<double>(r->ring_ahead()) / static_cast<double>(cap);
+        if (ratio < worst_ratio) {
+            worst_ratio = ratio;
+            worst = r;
+        }
+    }
+    return worst;
+}
+
+std::size_t PrefetchPool::run_once() {
+    AudioReader* r = pick();
+    return r ? r->refill() : 0;
+}
+
+void PrefetchPool::start() {
+    if (running_.exchange(true)) return;
+    thread_ = std::thread([this] {
+        while (running_.load()) {
+            if (run_once() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+}
+
+void PrefetchPool::stop() {
+    if (!running_.exchange(false)) return;
+    if (thread_.joinable()) thread_.join();
+}
+
+}   // namespace spectra::host

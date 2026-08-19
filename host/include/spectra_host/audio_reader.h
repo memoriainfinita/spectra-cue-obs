@@ -40,6 +40,13 @@ public:
     // so the seam runs off RAM. Anything longer streams and is consumed.
     bool resident() const { return resident_; }
     void set_ring_capacity(std::size_t frames) { ring_cap_ = frames; }
+    // Extends the window from the source, forgetting what the playhead passed.
+    // Called only by the prefetch thread: it does I/O and it allocates nothing.
+    std::size_t refill();
+    // What the window still holds ahead of the playhead. This, not the window
+    // length, is what running dry is measured against.
+    std::size_t ring_ahead() const;
+    bool needs_refill() const;
     std::size_t ring_fill() const { return ring_len_; }
     std::size_t ring_capacity() const { return ring_cap_; }
     std::int64_t ring_first() const { return ring_first_; }
@@ -62,6 +69,9 @@ private:
     // which is short when the window ends before the request does.
     std::size_t ring_read(std::int64_t index, std::size_t frames,
                           float* const* out, std::size_t offset, std::size_t chans) const;
+    // Appends `frames` from the source at absolute index `at`, splitting the
+    // write where the circle wraps. Returns frames stored.
+    std::size_t write_from_source(std::int64_t at, std::size_t frames, std::size_t chans);
 
     std::unique_ptr<AudioSource> src_;
     ReaderRegion region_;
@@ -74,6 +84,7 @@ private:
     std::size_t ring_cap_{2 * 48000};   // 2 s at 48 kHz; ~768 KB stereo
     std::int64_t ring_first_{0};        // source index of ring_[ch][0]
     std::size_t ring_len_{0};
+    std::int64_t src_pos_{0};           // index the source will deliver next
     bool primed_{false};
     bool resident_{false};
 };
