@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <spectra_host/audio_clock.h>
+
+#include <algorithm>
+#include <chrono>
+
+namespace spectra::host {
+
+namespace detail {
+std::atomic<std::size_t>& alloc_counter() {
+    static std::atomic<std::size_t> n{0};
+    return n;
+}
+}   // namespace detail
+
+namespace {
+constexpr std::size_t kMaxChannels = 8;
+constexpr std::uint64_t kNsPerSecond = 1000000000ull;
+// Eight blocks of slack for a member libobs delivers ahead of the clock.
+constexpr std::size_t kForeignBlocks = 8;
+}   // namespace
+
+AudioClock::AudioClock(std::uint32_t rate, std::size_t channels)
+    : rate_(rate), channels_(std::min(channels, kMaxChannels)) {
+    for (std::size_t ch = 0; ch < channels_; ++ch) scratch_[ch].assign(kBlockFrames, 0.0f);
+    scratch_planes_.resize(channels_);
+    for (std::size_t ch = 0; ch < channels_; ++ch) scratch_planes_[ch] = scratch_[ch].data();
+    publish_buses();
+    publish_voices();
+    publish_foreigns();
+}
+
+AudioClock::~AudioClock() { stop(); }
+
+std::uint64_t AudioClock::timestamp_for(std::uint64_t block) const {
+    // Anchor plus block number, never an accumulated sum: a per-block addition
+    // carries its rounding forward and the stamps drift off the sample count.
+    return anchor_ns_ + block * kBlockFrames * kNsPerSecond / rate_;
+}
+
+void AudioClock::publish_buses() {
+    auto list = std::make_shared<BusList>();
+    list->reserve(buses_.size());
+    for (auto& e : buses_) list->push_back(e.second.get());
+    std::atomic_store_explicit(&live_buses_, std::shared_ptr<const BusList>(list),
+                               std::memory_order_release);
+}
+
+void AudioClock::publish_voices() {
+    auto list = std::make_shared<VoiceList>();
+    list->reserve(voices_.size());
+    for (auto& e : voices_) list->push_back(e.second);
+    std::atomic_store_explicit(&live_voices_, std::shared_ptr<const VoiceList>(list),
+                               std::memory_order_release);
+}
+
+void AudioClock::publish_foreigns() {
+    auto list = std::make_shared<ForeignList>();
+    list->reserve(foreigns_.size());
+    for (auto& e : foreigns_) list->push_back(e.second.get());
+    std::atomic_store_explicit(&live_foreigns_, std::shared_ptr<const ForeignList>(list),
+                               std::memory_order_release);
+}
+
+void AudioClock::add_bus(void* key, BusSink* sink) {
+    std::lock_guard<std::mutex> lock(mx_);
+    auto st = std::make_unique<BusState>();
+    st->key = key;
+    st->sink = sink;
+    // The accumulator belongs to the bus and is filled here, on the engine
+    // thread, so the render never has to size anything.
+    for (std::size_t ch = 0; ch < channels_; ++ch) st->acc[ch].assign(kBlockFrames, 0.0f);
+    st->planes.resize(channels_);
+    for (std::size_t ch = 0; ch < channels_; ++ch) st->planes[ch] = st->acc[ch].data();
+    buses_[key] = std::move(st);
+    publish_buses();
+}
+
+void AudioClock::remove_bus(void* key) {
+    std::lock_guard<std::mutex> lock(mx_);
+    buses_.erase(key);
+    publish_buses();
+    routing_.remove_bus(key);
+    routing_.publish();
+}
+
+void AudioClock::add_voice(void* key, CueVoice* voice) {
+    std::lock_guard<std::mutex> lock(mx_);
+    voices_[key] = VoiceState{key, voice};
+    publish_voices();
+}
+
+void AudioClock::remove_voice(void* key) {
+    std::lock_guard<std::mutex> lock(mx_);
+    voices_.erase(key);
+    publish_voices();
+    routing_.remove_voice(key);
+    routing_.publish();
+}
+
+void AudioClock::add_foreign(void* key) {
+    std::lock_guard<std::mutex> lock(mx_);
+    auto st = std::make_unique<ForeignState>();
+    st->key = key;
+    st->cap = kForeignBlocks * kBlockFrames;
+    for (std::size_t ch = 0; ch < channels_; ++ch) st->buf[ch].assign(st->cap, 0.0f);
+    foreigns_[key] = std::move(st);
+    publish_foreigns();
+}
+
+void AudioClock::remove_foreign(void* key) {
+    std::lock_guard<std::mutex> lock(mx_);
+    foreigns_.erase(key);
+    publish_foreigns();
+    routing_.remove_voice(key);
+    routing_.publish();
+}
+
+void AudioClock::set_sends(void* source, std::vector<RoutedSend> sends) {
+    routing_.set_sends(source, std::move(sends));
+    routing_.publish();
+}
+
+void AudioClock::push_foreign(void* key, const float* const* data, std::size_t frames) {
+    auto list = std::atomic_load_explicit(&live_foreigns_, std::memory_order_acquire);
+    if (!list) return;
+    ForeignState* st = nullptr;
+    for (ForeignState* f : *list)
+        if (f->key == key) { st = f; break; }
+    if (!st || st->cap == 0) return;
+
+    const std::size_t w = st->w.load(std::memory_order_relaxed);
+    const std::size_t r = st->r.load(std::memory_order_acquire);
+    const std::size_t used = w - r;
+    const std::size_t room = st->cap > used ? st->cap - used : 0;
+    const std::size_t n = std::min(frames, room);
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t slot = (w + i) % st->cap;
+        for (std::size_t ch = 0; ch < channels_; ++ch) st->buf[ch][slot] = data[ch][i];
+    }
+    st->w.store(w + n, std::memory_order_release);
+}
+
+void AudioClock::mix_into(const RoutingTable::Table* routes, const BusList& buses, void* source) {
+    if (!routes) return;
+    auto it = routes->find(source);
+    if (it == routes->end()) return;
+    for (const RoutedSend& s : it->second) {
+        for (BusState* b : buses) {
+            if (b->key != s.bus) continue;
+            for (std::size_t ch = 0; ch < channels_; ++ch) {
+                float* dst = b->acc[ch].data();
+                const float* src = scratch_[ch].data();
+                // Sums in float with no clamp, the same as the bus mixer does
+                // today: a mix change must not ride inside an engine change.
+                for (std::size_t i = 0; i < kBlockFrames; ++i) dst[i] += src[i] * s.level;
+            }
+            break;
+        }
+    }
+}
+
+void AudioClock::render_block() {
+    auto buses = std::atomic_load_explicit(&live_buses_, std::memory_order_acquire);
+    auto voices = std::atomic_load_explicit(&live_voices_, std::memory_order_acquire);
+    auto foreigns = std::atomic_load_explicit(&live_foreigns_, std::memory_order_acquire);
+    auto routes = routing_.snapshot();
+    if (!buses) return;
+
+    for (BusState* b : *buses)
+        for (std::size_t ch = 0; ch < channels_; ++ch)
+            std::fill(b->acc[ch].begin(), b->acc[ch].end(), 0.0f);
+
+    if (voices) {
+        for (const VoiceState& v : *voices) {
+            v.voice->render(kBlockFrames, scratch_planes_.data());
+            mix_into(routes.get(), *buses, v.key);
+        }
+    }
+
+    if (foreigns) {
+        for (ForeignState* f : *foreigns) {
+            const std::size_t w = f->w.load(std::memory_order_acquire);
+            const std::size_t r = f->r.load(std::memory_order_relaxed);
+            const std::size_t avail = w - r;
+            const std::size_t n = std::min(avail, kBlockFrames);
+            for (std::size_t i = 0; i < n; ++i) {
+                const std::size_t slot = (r + i) % f->cap;
+                for (std::size_t ch = 0; ch < channels_; ++ch) scratch_[ch][i] = f->buf[ch][slot];
+            }
+            // What the member did not supply is silence, never the last block again.
+            for (std::size_t ch = 0; ch < channels_; ++ch)
+                std::fill(scratch_[ch].begin() + static_cast<std::ptrdiff_t>(n),
+                          scratch_[ch].end(), 0.0f);
+            f->r.store(r + n, std::memory_order_release);
+            mix_into(routes.get(), *buses, f->key);
+        }
+    }
+
+    const std::uint64_t ts = timestamp_for(block_++);
+    for (BusState* b : *buses) b->sink->emit_block(b->planes.data(), kBlockFrames, ts);
+}
+
+void AudioClock::start() {
+    if (running_.exchange(true)) return;
+    thread_ = std::thread([this] {
+        using clock = std::chrono::steady_clock;
+        const auto period = std::chrono::nanoseconds(kBlockFrames * kNsPerSecond / rate_);
+        auto next = clock::now();
+        while (running_.load()) {
+            render_block();
+            next += period;
+            std::this_thread::sleep_until(next);
+        }
+    });
+}
+
+void AudioClock::stop() {
+    if (!running_.exchange(false)) return;
+    if (thread_.joinable()) thread_.join();
+}
+
+std::size_t AudioClock::allocations_during_render() const {
+    return detail::alloc_counter().load(std::memory_order_relaxed);
+}
+
+}   // namespace spectra::host

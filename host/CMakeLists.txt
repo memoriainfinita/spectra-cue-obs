@@ -37,6 +37,7 @@ add_executable(spectra-host-tests
     src/prefetch_pool.cpp
     src/cue_voice.cpp
     src/audio_routing.cpp
+    src/audio_clock.cpp
     src/audio_cue.cpp
     src/media_playback.cpp
     src/envelope.cpp
@@ -72,6 +73,7 @@ add_executable(spectra-host-tests
     tests/test_prefetch_pool.cpp
     tests/test_cue_voice.cpp
     tests/test_audio_routing.cpp
+    tests/test_audio_clock.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
     tests/test_lan_addresses.cpp

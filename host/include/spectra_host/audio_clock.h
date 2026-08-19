@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include <atomic>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#include <spectra_host/audio_routing.h>
+#include <spectra_host/bus_sink.h>
+#include <spectra_host/cue_voice.h>
+
+namespace spectra::host {
+
+// The one clock. It pulls every voice once per block and routes that block into
+// every bus the voice sends to. One clock and not one per bus, because a cue
+// sends to several buses at once: two clocks pulling the same reader would each
+// consume the samples the other needed.
+//
+// Registration publishes a new snapshot rather than taking a lock, so the render
+// never waits on a bus being created or destroyed.
+class AudioClock {
+public:
+    static constexpr std::size_t kBlockFrames = 1024;   // AUDIO_OUTPUT_FRAMES
+
+    AudioClock(std::uint32_t rate, std::size_t channels);
+    ~AudioClock();
+
+    void add_bus(void* key, BusSink* sink);
+    void remove_bus(void* key);
+    void add_voice(void* key, CueVoice* voice);
+    void remove_voice(void* key);
+    void add_foreign(void* key);
+    void remove_foreign(void* key);
+    // The source key is either a voice key or a foreign key: both route the
+    // same way, which is what lets a video cue's audio reach the same buses.
+    void set_sends(void* source, std::vector<RoutedSend> sends);
+    // Called from whatever thread libobs delivers the foreign audio on.
+    void push_foreign(void* key, const float* const* data, std::size_t frames);
+
+    void set_anchor(std::uint64_t ns) { anchor_ns_ = ns; }
+    std::uint64_t timestamp_for(std::uint64_t block) const;
+    void render_block();
+
+    void start();
+    void stop();
+
+    std::size_t allocations_during_render() const;
+
+private:
+    struct BusState {
+        void* key{nullptr};
+        BusSink* sink{nullptr};
+        std::vector<float> acc[8];
+        std::vector<float*> planes;
+    };
+    struct VoiceState {
+        void* key{nullptr};
+        CueVoice* voice{nullptr};
+    };
+    // Single producer (the libobs callback), single consumer (the clock).
+    struct ForeignState {
+        void* key{nullptr};
+        std::vector<float> buf[8];
+        std::size_t cap{0};
+        std::atomic<std::size_t> w{0};
+        std::atomic<std::size_t> r{0};
+    };
+
+    using BusList = std::vector<BusState*>;
+    using VoiceList = std::vector<VoiceState>;
+    using ForeignList = std::vector<ForeignState*>;
+
+    void publish_buses();
+    void publish_voices();
+    void publish_foreigns();
+    void mix_into(const RoutingTable::Table* routes, const BusList& buses, void* source);
+
+    std::uint32_t rate_{48000};
+    std::size_t channels_{2};
+
+    mutable std::mutex mx_;                       // engine side only
+    std::map<void*, std::unique_ptr<BusState>> buses_;
+    std::map<void*, VoiceState> voices_;
+    std::map<void*, std::unique_ptr<ForeignState>> foreigns_;
+
+    std::shared_ptr<const BusList> live_buses_;
+    std::shared_ptr<const VoiceList> live_voices_;
+    std::shared_ptr<const ForeignList> live_foreigns_;
+    RoutingTable routing_;
+
+    std::vector<float> scratch_[8];
+    std::vector<float*> scratch_planes_;
+
+    std::uint64_t anchor_ns_{0};
+    std::uint64_t block_{0};
+
+    std::thread thread_;
+    std::atomic<bool> running_{false};
+};
+
+namespace detail {
+// Incremented by the counting operator new the test build installs. Lives here
+// so the clock can report it without the plugin build carrying the override.
+std::atomic<std::size_t>& alloc_counter();
+}   // namespace detail
+
+}   // namespace spectra::host
