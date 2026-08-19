@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-19 (sesión 118)
+last_updated: 2026-08-19 (sesión 119)
 ---
 
 # plugin spectra v0 — State
@@ -34,25 +34,23 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **Ejecutar C1**. Diseñado y planificado en s118: spec en
-  `docs/superpowers/specs/2026-08-19-c1-audio-engine-design.md`, plan de **23 tareas** en
-  `docs/superpowers/plans/2026-08-19-c1-audio-engine.md`. Es lo que arregla el bucle roto del
-  producto.
-  **Alcance decidido por el usuario en s118**: dentro el decodificador propio, el bus por tirón (F2),
-  la interfaz de sumidero con `obs_source_output_audio`, el streaming desde disco **por diseño y sin
-  tanda nueva**, y multicanal desde el principio. Fuera `WasapiOutput`: salir de OBS sigue aparcado.
-  **Otras tres decisiones de s118**: audio y vídeo se separan partiendo la implementación y
-  conservando el contrato (`video_cue.cpp` no se toca); **un reloj global**, no uno por bus, porque
-  una cue envía a varios buses y dos relojes tirando del mismo lector se comerían las muestras dos
-  veces; y un **grifo temporal** por variable de entorno que decide al arrancar la app, no por cue,
-  retirado antes de cerrar el frente.
-  **Séptima decisión**: los peaks pasan a calcularse en el host con el mismo lector. Hoy la onda se
-  decodifica en el navegador (`host/data/ui/waveform_data.js:34`, `decodeAudioData` a
-  `audioCtx.sampleRate`) y el audio en C++ con FFmpeg: dos decodificadores sin nada que los ate.
-  **Orden de ejecución**: tareas 1-9 offline; la 10 mete FFmpeg en el build; la 19 es el smoke dentro
-  de OBS contra los siete umbrales, y va **antes** de la 20, que retira el camino viejo.
-  **Modo de ejecución decidido en s118**: **inline**, en sesión, por lotes con puntos de control. Sin
-  subagentes. Arranca por la tarea 1
+- [ ] **Terminar C1: tareas 19 y 20**. Las 18 primeras del plan
+  (`docs/superpowers/plans/2026-08-19-c1-audio-engine.md`) están **hechas y commiteadas** en s119,
+  cada una con la suite entera en verde. Queda:
+  **La 19, la tanda de cuatro tomas**: s119 hizo **una sola toma** con el grifo abierto y midió tres
+  criterios de siete. Faltan las cuatro tomas alternando grifo abierto y cerrado, con el material
+  sintético de `tools/audio_bench/make_material.py` y sus analizadores (`derived_marks`,
+  `compare_mix`, `seam_transients`), que son los que dan los criterios 1, 3, 6 y 7. Detalle y
+  números en `docs/poc-resultados.md`, octava toma.
+  **La 20, retirar el camino viejo**: no tocar hasta que la 19 esté en verde. Con ella caen el grifo
+  `SPECTRA_C1`, el mezclado de `on_member_audio` y, en la UI, `mixdown`, `computePeaks` y
+  `computePeaksRange` de `waveform_peaks.mjs`, que desde s119 no tienen más consumidor que sus
+  propios tests
+- [ ] **Dos criterios que fallaron en la primera toma dentro de OBS** (s119, detalle en
+  `docs/poc-resultados.md`): `adding 21 milliseconds of audio buffering` una vez sobre
+  `Spectra Bus: Main` al arrancar, donde el criterio pide 0; y un bloque seco cada 16,04 s exactos
+  (bloques 752, 1504, 2256, 3008, 3760). Los dos son hallazgos, no redondeos: diagnosticar antes de
+  dar C1 por terminado
 - [ ] **E5 sin medir: coste de CPU de una frontera contra otra** (recorte decidido en s117 para
   acortar la tanda de 18 tomas a 13). Son cinco tomas —`idle` más `e5-{F1,F2}-{2,4}`, ~12,5 min—
   con las ventanas de CPU puestas. Solo hace falta si la CPU llega a importar: la decisión de F2
@@ -174,6 +172,50 @@ con número.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-19 — Sesión 119: C1 ejecutado, 18 tareas de 20, y sonando dentro de OBS
+
+Petición: leer state y continuar. Se ejecutaron las tareas 1 a 18 del plan de C1, inline y por lotes
+con puntos de control, sin subagentes. Suite host de **529 casos a 615**; UI de 295 a 300 tests. El
+plugin compila y enlaza en cada paso, verificado con el build completo contra OBS y Qt.
+
+- **C1 suena dentro del producto.** Primera vez. Bucle de región de 2000 ms con **periodo 2000,0 ms
+  y sin deriva en 8 vueltas**, y **cero `Restarting source audio`** en toda la sesión, que es el
+  defecto de cabecera que el camino viejo metía una vez por vuelta.
+- **Un defecto encontrado ejecutando, que ningún test offline veía**: un lector no residente que da
+  la vuelta movía la cabeza atrás sin invalidar el anillo, y el anillo solo se rellena hacia
+  delante. Quedaba **mudo desde la primera vuelta**. Arreglado con test de regresión, y el pool de
+  prefetch pasa a recebar lectores sin cebar.
+- **Ocho huecos del plan, todos reales.** El peor: `spectra::host::Send` ya existía en
+  `audio_params.h` con `std::string bus` (40 bytes) y el plan mandaba definir otro de 16 en el mismo
+  namespace. Violación de ODR que **compila limpio y corrompe el montón**; se manifestó como
+  segfault en el primer `push_back`. Ahora es `RoutedSend`. Los otros: la cola de comandos por
+  bloque no existía; el seek no puede pasar por ella porque recebar es E/S; `FadeRamp` no sirve
+  porque avanza en ms de motor y no puede moverse dentro del bloque; el contrato son 18 miembros y
+  no 15; el test de "no reserva memoria" medía el grabador y podía pasar midiendo nada; las tareas
+  15 y 16 se contradecían sobre si vaciar `on_member_audio`; y el test de la tarea 18 estaba escrito
+  contra una API que no existe.
+- **Un defecto de C1 encontrado por un test que escribí de más**: `length()` pasaba la duración por
+  milisegundos y truncaba, así que un fichero de 10007 muestras se declaraba de 9984. Ese número es
+  el punto de salida por defecto del lector: toda cue sin out point explícito paraba hasta 48
+  muestras **pronto**, que es el mismo defecto que C1 existe para quitar.
+- **La línea base de s98 era falsa**: el plan citaba 518 casos de host, la realidad eran 529.
+- **`peaks` y `channelPeaks` de la UI se calculaban y nadie los leía.** Se fueron con el decodificado.
+- **El endpoint de peaks creció con rango** (`from`, `to`, `ch`) porque el zoom de `waveform.js` sí
+  usaba las muestras crudas, y el plan dice explícitamente que eso se arregla en el endpoint y no
+  con un parche en la UI. Decodifica en un worker, nunca en el hilo de Qt.
+- **Dos errores míos de conducción en el smoke**, que costaron dos tomas: la clave `loop` manda
+  sobre `play_count`, y las claves de región son `loop_start_ms`/`loop_end_ms`/`media_in_ms`. Con
+  los nombres cortos el show las guarda y **el parser las ignora en silencio**.
+- **Un análisis propio descartado por malo**: comparar vueltas del wav del grifo muestra a muestra
+  alineando por el primer sample no nulo. El grifo graba el bus entero, ese sample cae en ruido de
+  fondo y las ventanas quedan desalineadas. Escrito en `poc-resultados.md` para que nadie
+  reconstruya esos números creyéndolos válidos.
+- **Queda en la máquina**: OBS **cerrado limpio**; dll desplegado (14:17) con dos `.bak` al lado;
+  `waveform.js` y `waveform_data.js` desplegados con `.bak`; dos wav del grifo en `%TEMP%`; cues de
+  prueba en el show autoguardado.
+- **Sin hacer**: las tareas 19 y 20. La 19 abre la próxima sesión y **necesita el material sintético
+  del banco**, no un mp3.
 
 ### 2026-08-19 — Sesión 118: C1 merece la pena, y ya tiene spec y plan
 
