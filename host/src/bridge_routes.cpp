@@ -46,6 +46,8 @@ Route route_request(const HttpRequest& r, const std::string& token,
         return header_token_ok(r, token) ? Route::api_host_status : Route::forbidden;
     if (r.path == "/api/plugins" && r.method == "GET")
         return header_token_ok(r, token) ? Route::api_plugins : Route::forbidden;
+    if (r.path == "/api/peaks" && r.method == "GET")
+        return header_token_ok(r, token) ? Route::api_peaks : Route::forbidden;
     if (r.path.rfind("/api/", 0) == 0) return Route::not_found;
     // Before the ui_static fallback, or plugin assets would resolve against the
     // UI root. Needs no token: same-origin, like every other static file.

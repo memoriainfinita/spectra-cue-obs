@@ -163,8 +163,10 @@ target_compile_definitions(spectra-host-tests PRIVATE
 if(SPECTRA_HAVE_FFMPEG)
     target_sources(spectra-host-tests PRIVATE
         src/ffmpeg_audio_source.cpp
+        src/peaks_service.cpp
         tests/wav_fixtures.cpp
-        tests/test_ffmpeg_audio_source.cpp)
+        tests/test_ffmpeg_audio_source.cpp
+        tests/test_peaks_service.cpp)
     target_include_directories(spectra-host-tests PRIVATE ${FFMPEG_INCLUDE_DIR} src)
     target_link_libraries(spectra-host-tests PRIVATE ${SPECTRA_FFMPEG_LIBS})
     target_compile_definitions(spectra-host-tests PRIVATE SPECTRA_HAVE_FFMPEG=1)
@@ -265,6 +267,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/audio_clock.cpp
         src/audio_playback.cpp
         src/audio_faults.cpp
+        src/peaks_service.cpp
         src/obs_source_sink.cpp
     )
     # The plugin decodes cue audio itself, so FFmpeg is a real requirement here

@@ -84,6 +84,16 @@ TEST_CASE("GET /api/plugins needs the token") {
             == Route::api_plugins);
 }
 
+TEST_CASE("GET /api/peaks needs the token") {
+    const std::string tok = "T";
+    REQUIRE(route_request(req("GET", "/api/peaks"), tok) == Route::forbidden);
+    REQUIRE(route_request(req("GET", "/api/peaks", {{"x-spectra-token", "T"}}), tok)
+            == Route::api_peaks);
+    // Not a GET: no route rather than a route that ignores the method.
+    REQUIRE(route_request(req("POST", "/api/peaks", {{"x-spectra-token", "T"}}), tok)
+            == Route::not_found);
+}
+
 TEST_CASE("plugin assets route like static files, before the ui fallback") {
     // No token: the asset is same-origin, like every other static file.
     REQUIRE(route_request(req("GET", "/plugins/artnet-out/main.mjs"), "T")

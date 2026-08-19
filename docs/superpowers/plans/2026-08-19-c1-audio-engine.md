@@ -2592,6 +2592,20 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 1 test case passes.
 
+**This task found a defect in Task 11's `length()`** (s119). A case asserting that the last bin is
+not left empty came back empty, and the binning was not the reason: the duration went through
+milliseconds and truncated, so a file of 10007 samples declared itself as 9984. The reader's default
+out point **is** that number, so every cue without an explicit out point stopped up to 48 samples
+early — the same class of defect C1 exists to remove. The duration now rescales straight to samples
+at the mix rate. Task 12's case did not catch it because 1.5 s is a whole number of milliseconds.
+
+**The endpoint does not decode on the Qt thread.** `api_plugins` scans a few folders there and says
+so; decoding a five-minute file would freeze every other request for seconds, next door to the known
+defect where a serial write already freezes the bridge. The cue's file is resolved on the engine
+thread, the decode runs on a worker, and the answer is written back on the Qt thread.
+
+Two more cases: a silent file gives silent bins, and the route needs its token and its method.
+
 - [ ] **Step 5: Commit**
 
 ```bash

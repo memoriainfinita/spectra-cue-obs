@@ -7,6 +7,8 @@
 #include <spectra_host/bridge_snapshot.h>
 #include <spectra_host/media_import.h>
 
+#include <cstdlib>
+#include <thread>
 #include <filesystem>
 
 #include <obs-module.h>
@@ -253,6 +255,9 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
     case Route::api_media:
         begin_serve_media(QPointer<QTcpSocket>(sock), req);
         return;
+    case Route::api_peaks:
+        begin_serve_peaks(QPointer<QTcpSocket>(sock), req);
+        return;
     case Route::api_snapshot: {
         QPointer<QTcpSocket> guard(sock);
         engine_.post([this, guard](spectra::Engine& e) {
@@ -428,6 +433,42 @@ void BridgeServer::begin_serve_media(QPointer<QTcpSocket> sock, const HttpReques
             }
             serve_media(sock, std::filesystem::path(target));
         }, Qt::QueuedConnection);
+    });
+}
+
+void BridgeServer::begin_serve_peaks(QPointer<QTcpSocket> sock, const HttpRequest& req) {
+    auto it = req.query.find("cue");
+    const std::string cue_id = it != req.query.end() ? it->second : std::string();
+    auto bit = req.query.find("bins");
+    std::size_t bins = 800;
+    if (bit != req.query.end()) {
+        const long n = std::strtol(bit->second.c_str(), nullptr, 10);
+        if (n > 0 && n <= 20000) bins = static_cast<std::size_t>(n);
+    }
+    // Same hop as the media route: the show is the engine thread's.
+    engine_.post([this, sock, cue_id, bins](spectra::Engine& e) {
+        std::string target;
+        if (const spectra::Cue* c = e.show().find_cue(cue_id)) target = c->target;
+        if (target.empty() || !peaks_) {
+            QMetaObject::invokeMethod(this, [sock] {
+                if (!sock) return;
+                sock->write(QByteArray::fromStdString(
+                    http_response(404, "text/plain", "not found")));
+                sock->disconnectFromHost();
+            }, Qt::QueuedConnection);
+            return;
+        }
+        // Decoding a whole file takes as long as it takes, and the Qt thread is
+        // where every other request is answered. It does not happen there.
+        std::thread([this, sock, target, bins] {
+            nlohmann::json body = peaks_(target, bins);
+            QMetaObject::invokeMethod(this, [sock, body = std::move(body)] {
+                if (!sock) return;
+                sock->write(QByteArray::fromStdString(
+                    http_response(200, "application/json", body.dump())));
+                sock->disconnectFromHost();
+            }, Qt::QueuedConnection);
+        }).detach();
     });
 }
 

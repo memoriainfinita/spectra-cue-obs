@@ -53,14 +53,17 @@ std::unique_ptr<FfmpegAudioSource> FfmpegAudioSource::open(const std::string& fi
     s->codec_rate_ = s->codec_->sample_rate;
     if (!s->build_resampler()) return nullptr;
 
-    // The duration goes through the one ms-to-index rule, so the reader, the
-    // peaks and the inspector cannot disagree about where the file ends.
+    // Straight to samples at the mix rate, never via milliseconds: rounding the
+    // duration to a millisecond first loses up to 48 samples of a 48 kHz file,
+    // and the reader's default out point is this number. A file of 10007
+    // samples declared as 9984 stops 23 samples early, which is the same class
+    // of defect C1 exists to remove.
     if (st->duration != AV_NOPTS_VALUE && st->duration > 0) {
-        const std::int64_t ms = av_rescale_q(st->duration, st->time_base, AVRational{1, 1000});
-        s->length_ = samples_from_ms(spectra::Ms{ms}, mix_rate);
+        s->length_ = av_rescale_q(st->duration, st->time_base,
+                                  AVRational{1, static_cast<int>(mix_rate)});
     } else if (s->fmt_->duration != AV_NOPTS_VALUE && s->fmt_->duration > 0) {
-        const std::int64_t ms = s->fmt_->duration / (AV_TIME_BASE / 1000);
-        s->length_ = samples_from_ms(spectra::Ms{ms}, mix_rate);
+        s->length_ = av_rescale_q(s->fmt_->duration, AVRational{1, AV_TIME_BASE},
+                                  AVRational{1, static_cast<int>(mix_rate)});
     }
 
     s->frame_ = av_frame_alloc();

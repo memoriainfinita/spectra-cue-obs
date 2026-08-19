@@ -13,6 +13,7 @@
 #include <spectra_host/plugin_registry.h>
 #include <c1_tap.h>
 #include <ffmpeg_audio_source.h>
+#include <peaks_service.h>
 #include <spectra_host/audio_cue.h>
 #include <spectra_host/audio_playback.h>
 #include <spectra_host/control_cue.h>
@@ -316,6 +317,29 @@ void obs_module_post_load(void) {
     });
     // Plugins. Both lambdas run on the Qt thread, which is where routes and
     // transport commands are served, so enabled_plugins needs no lock.
+    // The waveform comes off the same reader the cue will play, so a transient
+    // sits at the same index in the drawing and in the delivery.
+    g_bridge->set_peaks_provider([](const std::string& file, std::size_t bins) -> nlohmann::json {
+        struct obs_audio_info oai;
+        std::uint32_t rate = 48000;
+        std::size_t chans = 2;
+        if (obs_get_audio_info(&oai)) {
+            rate = oai.samples_per_sec;
+            chans = get_audio_channels(oai.speakers);
+        }
+        auto src = FfmpegAudioSource::open(file, rate, chans);
+        if (!src) return nlohmann::json{{"error", "cannot open"}};
+        const std::int64_t length = src->length();
+        auto peaks = compute_peaks(*src, bins, 0);
+        nlohmann::json out;
+        out["rate"] = rate;
+        out["length"] = length;
+        nlohmann::json arr = nlohmann::json::array();
+        for (const PeakBin& b : peaks) arr.push_back(nlohmann::json::array({b.min, b.max}));
+        out["bins"] = std::move(arr);
+        return out;
+    });
+
     g_bridge->set_plugins_provider([]() -> nlohmann::json {
         char* pdir = obs_module_config_path("plugins");
         std::filesystem::path root = pdir ? pdir : "";

@@ -62,6 +62,11 @@ public:
     // Plugin list for GET /api/plugins, built by the module (it owns settings
     // and the app version). The bridge only serializes what it is handed.
     void set_plugins_provider(std::function<nlohmann::json()> p) { plugins_ = std::move(p); }
+    // Given a file and a bin count, the drawn waveform. Supplied from outside so
+    // the bridge needs no decoder of its own.
+    void set_peaks_provider(std::function<nlohmann::json(const std::string&, std::size_t)> p) {
+        peaks_ = std::move(p);
+    }
     // enable/disable/reload by id; the module mutates settings and persists.
     // Returns false when the id is unknown or the write failed.
     void set_plugin_enabler(std::function<bool(const std::string&, const std::string&)> e) {
@@ -85,6 +90,7 @@ private:
     void serve_plugin_asset(QTcpSocket* sock, const HttpRequest& req);
     void serve_media(QPointer<QTcpSocket> sock, const std::filesystem::path& path);
     void begin_serve_media(QPointer<QTcpSocket> sock, const HttpRequest& req);
+    void begin_serve_peaks(QPointer<QTcpSocket> sock, const HttpRequest& req);
     void begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
     void begin_save_show(QPointer<QTcpSocket> sock, const nlohmann::json& body);
     void begin_pick_file(QPointer<QTcpSocket> sock, const nlohmann::json& body);
@@ -115,6 +121,7 @@ private:
     std::function<std::vector<std::string>()> midi_ports_;
     std::function<nlohmann::json()> host_status_;
     std::function<nlohmann::json()> plugins_;
+    std::function<nlohmann::json(const std::string&, std::size_t)> peaks_;
     std::function<bool(const std::string&, const std::string&)> plugin_enabler_;
     QTcpServer* server_{nullptr};
     std::string token_;
