@@ -2,8 +2,8 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
-import { channelBands, computePeaksRange, zoomWindow, clampWindow } from "/waveform_peaks.mjs";
-import { requestPeaks } from "/waveform_data.js";
+import { channelBands, zoomWindow, clampWindow } from "/waveform_peaks.mjs";
+import { requestPeaks, requestWindow } from "/waveform_data.js";
 import { envelopePoints } from "/curves.mjs";
 import { RANGE, parseLane, writeLane, addPoint, movePoint, removePoint, pointIndexNear } from "/automation.mjs";
 import { postCmd } from "/api.js";
@@ -17,19 +17,22 @@ const ZOOM_FACTOR = 1.5;       // per wheel notch / button press
 let S = {};
 export function setStrings(s) { S = s; }
 
-// Memoize the per-window downsample so playback (which re-renders the playhead
-// many times a second) does not recompute the peaks every frame.
-let peaksMemo = { key: "", lanes: null };
-function windowLanes(pk, target, startMs, endMs, w, split) {
+// The window comes from the host, which measures it with the reader that will
+// play it. requestWindow caches per span and width, so playback (which
+// re-renders the playhead many times a second) asks once and is answered from
+// the cache after that. Empty lanes mean the answer is still on its way: the
+// rest of the drawing goes ahead and setRedraw brings the wave in when it lands.
+function windowLanes(pk, cueId, target, startMs, endMs, w, split) {
   const s0 = Math.round((startMs / 1000) * pk.sampleRate);
   const s1 = Math.round((endMs / 1000) * pk.sampleRate);
-  const useSplit = split && pk.channels >= 2 && pk.rawChannels;
-  const key = (target || "") + "|" + s0 + "|" + s1 + "|" + w + "|" + (useSplit ? "s" : "m") + "|" + pk.channels;
-  if (peaksMemo.key === key && peaksMemo.lanes) return { lanes: peaksMemo.lanes, useSplit };
-  const lanes = useSplit
-    ? pk.rawChannels.map((ch) => computePeaksRange(ch, s0, s1, w))
-    : [computePeaksRange(pk.mono, s0, s1, w)];
-  peaksMemo = { key, lanes };
+  const useSplit = split && pk.channels >= 2;
+  const count = useSplit ? pk.channels : 1;
+  const lanes = [];
+  for (let c = 0; c < count; c++) {
+    const lane = requestWindow(cueId, target, s0, s1, w, useSplit ? c : -1);
+    if (!lane || lane.length === 0) return { lanes: [], useSplit };
+    lanes.push(lane);
+  }
   return { lanes, useSplit };
 }
 
@@ -46,7 +49,7 @@ export function waveformAvailable(st) {
 // single mono band. The region outside [inMs, outMs] is dimmed. The fade
 // envelope and playhead are stroked full-height over the stack. Called from a
 // callback ref on every render.
-function paint(canvas, pk, target, startMs, endMs, inMs, outMs, playheadMs,
+function paint(canvas, pk, cueId, target, startMs, endMs, inMs, outMs, playheadMs,
                fadeInMs, fadeOutMs, curveIn, curveOut, split, envPoints, envMode, envLane) {
   const w = canvas.clientWidth, hgt = canvas.clientHeight;
   if (canvas.width !== w) canvas.width = w;
@@ -56,7 +59,7 @@ function paint(canvas, pk, target, startMs, endMs, inMs, outMs, playheadMs,
   const spanMs = endMs - startMs;
   const msToPx = (ms) => ((ms - startMs) / spanMs) * w;
   const inPx = msToPx(inMs), outPx = msToPx(outMs);
-  const { lanes, useSplit } = windowLanes(pk, target, startMs, endMs, w, split);
+  const { lanes, useSplit } = windowLanes(pk, cueId, target, startMs, endMs, w, split);
   const bands = channelBands(hgt, lanes.length);
   for (let li = 0; li < lanes.length; li++) {
     const peaks = lanes[li], n = peaks.length / 2;
@@ -299,7 +302,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
   };
 
   const onCanvas = (node) => {
-    if (node) paint(node, pk, cue.target, v.startMs, v.endMs, inMs, outMs, playheadMs,
+    if (node) paint(node, pk, cue.id, cue.target, v.startMs, v.endMs, inMs, outMs, playheadMs,
                     fadeInMs, fadeOutMs, cue.fade_in?.curve, cue.fade_out?.curve, stereo,
                     envPoints, envMode, envLane);
   };

@@ -2690,6 +2690,26 @@ cd host/data/ui && node --test *.test.mjs
 
 Expected: the previous count plus one, all passing.
 
+**The plan's test is written against an API that does not exist** (s119). `requestPeaks(cueId,
+target)` takes the **file path** as `target` — it is the cache key — and returns its entry
+synchronously; it is not an async call filling an object. The cases were rewritten against the real
+shape.
+
+**And Step 3's own warning fired**: `waveform.js` does use `rawChannels` and `mono`, in the three
+lines that redraw a zoomed window. So the endpoint grew a range, exactly as the step says it must —
+`from`, `to` and `ch` on `/api/peaks`, with a channel below zero meaning the average of every
+channel. The zoomed redraw is now a cached fetch instead of a synchronous recompute; while an answer
+is in flight the rest of the drawing goes ahead and `setRedraw` brings the wave in.
+
+**`peaks` and `channelPeaks` were computed and never read** — nothing outside `waveform_data.js`
+touched them. They are gone with the decode.
+
+**Left standing for Task 20**: `mixdown`, `computePeaks` and `computePeaksRange` in
+`waveform_peaks.mjs` now have no caller but their own tests. Deleting them before the smoke has
+confirmed the new path would remove the way back.
+
+UI suite: **300 tests**, up from 295, all passing.
+
 - [ ] **Step 5: Commit**
 
 ```bash

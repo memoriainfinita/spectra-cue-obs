@@ -439,14 +439,21 @@ void BridgeServer::begin_serve_media(QPointer<QTcpSocket> sock, const HttpReques
 void BridgeServer::begin_serve_peaks(QPointer<QTcpSocket> sock, const HttpRequest& req) {
     auto it = req.query.find("cue");
     const std::string cue_id = it != req.query.end() ? it->second : std::string();
-    auto bit = req.query.find("bins");
+    const auto num = [&req](const char* key, long long fallback) -> long long {
+        auto it = req.query.find(key);
+        if (it == req.query.end()) return fallback;
+        return std::strtoll(it->second.c_str(), nullptr, 10);
+    };
     std::size_t bins = 800;
-    if (bit != req.query.end()) {
-        const long n = std::strtol(bit->second.c_str(), nullptr, 10);
-        if (n > 0 && n <= 20000) bins = static_cast<std::size_t>(n);
-    }
+    const long long want_bins = num("bins", 800);
+    if (want_bins > 0 && want_bins <= 20000) bins = static_cast<std::size_t>(want_bins);
+    // A zoomed view asks for one span at one width; the default is the whole
+    // file, which is what the first draw wants.
+    const long long from = num("from", 0);
+    const long long to = num("to", -1);
+    const int channel = static_cast<int>(num("ch", -1));
     // Same hop as the media route: the show is the engine thread's.
-    engine_.post([this, sock, cue_id, bins](spectra::Engine& e) {
+    engine_.post([this, sock, cue_id, bins, from, to, channel](spectra::Engine& e) {
         std::string target;
         if (const spectra::Cue* c = e.show().find_cue(cue_id)) target = c->target;
         if (target.empty() || !peaks_) {
@@ -460,8 +467,8 @@ void BridgeServer::begin_serve_peaks(QPointer<QTcpSocket> sock, const HttpReques
         }
         // Decoding a whole file takes as long as it takes, and the Qt thread is
         // where every other request is answered. It does not happen there.
-        std::thread([this, sock, target, bins] {
-            nlohmann::json body = peaks_(target, bins);
+        std::thread([this, sock, target, bins, from, to, channel] {
+            nlohmann::json body = peaks_(target, bins, from, to, channel);
             QMetaObject::invokeMethod(this, [sock, body = std::move(body)] {
                 if (!sock) return;
                 sock->write(QByteArray::fromStdString(

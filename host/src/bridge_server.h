@@ -64,9 +64,9 @@ public:
     void set_plugins_provider(std::function<nlohmann::json()> p) { plugins_ = std::move(p); }
     // Given a file and a bin count, the drawn waveform. Supplied from outside so
     // the bridge needs no decoder of its own.
-    void set_peaks_provider(std::function<nlohmann::json(const std::string&, std::size_t)> p) {
-        peaks_ = std::move(p);
-    }
+    using PeaksProvider = std::function<nlohmann::json(const std::string& file, std::size_t bins,
+                                                       long long from, long long to, int channel)>;
+    void set_peaks_provider(PeaksProvider p) { peaks_ = std::move(p); }
     // enable/disable/reload by id; the module mutates settings and persists.
     // Returns false when the id is unknown or the write failed.
     void set_plugin_enabler(std::function<bool(const std::string&, const std::string&)> e) {
@@ -121,7 +121,7 @@ private:
     std::function<std::vector<std::string>()> midi_ports_;
     std::function<nlohmann::json()> host_status_;
     std::function<nlohmann::json()> plugins_;
-    std::function<nlohmann::json(const std::string&, std::size_t)> peaks_;
+    PeaksProvider peaks_;
     std::function<bool(const std::string&, const std::string&)> plugin_enabler_;
     QTcpServer* server_{nullptr};
     std::string token_;

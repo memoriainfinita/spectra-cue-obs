@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include <spectra_host/audio_source.h>
@@ -17,8 +18,13 @@ struct PeakBin {
 // at the same index in the drawing and in the delivery. Two decoders — one in
 // the browser, one here — cannot promise that; one can.
 //
-// Reads the source from wherever it is positioned to the end. `channel` selects
-// which plane is measured.
+// The whole file, from its start. `channel` selects which plane is measured.
 std::vector<PeakBin> compute_peaks(AudioSource& src, std::size_t bins, std::size_t channel);
+
+// The same over one span of the file, which is what a zoomed view asks for.
+// `channel` below zero, or past what the file has, measures the average of every
+// channel. `to` at or below `from`, or past the end, is clamped to the end.
+std::vector<PeakBin> compute_peaks_range(AudioSource& src, std::int64_t from, std::int64_t to,
+                                         std::size_t bins, int channel);
 
 }   // namespace spectra::host

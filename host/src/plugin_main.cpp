@@ -319,7 +319,8 @@ void obs_module_post_load(void) {
     // transport commands are served, so enabled_plugins needs no lock.
     // The waveform comes off the same reader the cue will play, so a transient
     // sits at the same index in the drawing and in the delivery.
-    g_bridge->set_peaks_provider([](const std::string& file, std::size_t bins) -> nlohmann::json {
+    g_bridge->set_peaks_provider([](const std::string& file, std::size_t bins, long long from,
+                                   long long to, int channel) -> nlohmann::json {
         struct obs_audio_info oai;
         std::uint32_t rate = 48000;
         std::size_t chans = 2;
@@ -330,10 +331,12 @@ void obs_module_post_load(void) {
         auto src = FfmpegAudioSource::open(file, rate, chans);
         if (!src) return nlohmann::json{{"error", "cannot open"}};
         const std::int64_t length = src->length();
-        auto peaks = compute_peaks(*src, bins, 0);
+        const std::int64_t last = to < 0 ? length : static_cast<std::int64_t>(to);
+        auto peaks = compute_peaks_range(*src, from, last, bins, channel);
         nlohmann::json out;
         out["rate"] = rate;
         out["length"] = length;
+        out["channels"] = static_cast<int>(src->channels());
         nlohmann::json arr = nlohmann::json::array();
         for (const PeakBin& b : peaks) arr.push_back(nlohmann::json::array({b.min, b.max}));
         out["bins"] = std::move(arr);
