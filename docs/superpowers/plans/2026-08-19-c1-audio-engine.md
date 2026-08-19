@@ -35,9 +35,9 @@ cmake --build host/build --config Debug
 
 Filter one case: `./host/build/Debug/spectra-host-tests.exe "name of the case"`
 
-Baseline before this plan (s98): host **2507 assertions in 518 test cases**. That figure is from s98
-and the suite has grown since, so it is a floor, not the reference. Run the suite unfiltered at the
-end of Task 1, write the real numbers here, and compare against those.
+Baseline measured in s119, before Task 1: host **2544 assertions in 529 test cases**. After Task 1:
+**2553 assertions in 533 test cases**. That is the reference from here on; the s98 figure of 2507
+in 518 was a floor, not a reference.
 
 Each task must leave the suite green and the count higher.
 

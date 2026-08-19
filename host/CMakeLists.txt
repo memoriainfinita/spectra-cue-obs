@@ -62,6 +62,7 @@ add_executable(spectra-host-tests
     src/media_import.cpp
     src/event_logger.cpp
     tests/test_scaffold.cpp
+    tests/test_sample_index.cpp
     tests/test_channel_pool.cpp
     tests/test_app_settings.cpp
     tests/test_lan_addresses.cpp
