@@ -1114,6 +1114,16 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 4 test cases pass.
 
+**Two corrections from s119.** `FadeRamp` is **not** reused: it advances on engine time in
+milliseconds, and a ramp converted once per block cannot move inside the block, which is exactly what
+this task's second case requires. The ramp is counted in samples here, with the same curve function;
+`FadeRamp` stays where it is.
+
+And the file position is not `start + i`. A loop wrap inside the block breaks that, so every cue with
+automation would read its envelope past the loop end and drift a little further on each pass. The
+voice undoes the wrap with the region length. Two cases were added for what the plan's four did not
+reach: the seam, and the auto fade-out.
+
 - [ ] **Step 5: Commit**
 
 ```bash

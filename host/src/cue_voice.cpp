@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0
+#include <spectra_host/cue_voice.h>
+
+#include <algorithm>
+
+#include <spectra_host/fadeout.h>
+#include <spectra_host/sample_index.h>
+
+namespace spectra::host {
+
+namespace {
+constexpr std::size_t kMaxChannels = 8;
+}   // namespace
+
+CueVoice::CueVoice(std::unique_ptr<AudioReader> reader, std::uint32_t rate)
+    : reader_(std::move(reader)), rate_(rate) {}
+
+void CueVoice::arm_volume_fade(float from, float to, const spectra::Curve& curve,
+                               spectra::Ms duration) {
+    fade_from_ = from;
+    fade_to_ = to;
+    fade_curve_ = curve;
+    fade_len_ = samples_from_ms(duration, rate_);
+    fade_done_ = 0;
+    fade_active_ = true;
+}
+
+void CueVoice::set_auto_fade_out(spectra::Ms duration, const spectra::Curve& curve,
+                                 std::optional<std::int64_t> anchor) {
+    auto_fade_ = duration;
+    auto_fade_curve_ = curve;
+    auto_fade_anchor_ = anchor;
+}
+
+AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
+    const std::int64_t start = reader_->position();
+    const int loops_before = reader_->loops_done();
+    const AudioReader::ReadState st = reader_->read(frames, out);
+    const std::size_t chans = std::min(reader_->source().channels(), kMaxChannels);
+    if (chans == 0) return st;
+
+    // A wrap inside the block means sample i did not come from start + i. The
+    // region length undoes it, so the envelopes stay anchored to the file.
+    const bool wrapped = reader_->loops_done() > loops_before;
+    const std::int64_t ls = reader_->loop_start();
+    const std::int64_t le = reader_->loop_end();
+    const std::int64_t span = le - ls;
+
+    const std::int64_t anchor =
+        auto_fade_anchor_ ? *auto_fade_anchor_ : reader_->out_point();
+    const long long window = auto_fade_.count();
+
+    for (std::size_t i = 0; i < frames; ++i) {
+        std::int64_t p = start + static_cast<std::int64_t>(i);
+        if (wrapped && span > 0)
+            while (p >= le) p -= span;
+        const spectra::Ms at = ms_from_samples(p, rate_);
+
+        double g = static_cast<double>(master_);
+
+        if (fade_active_) {
+            const std::int64_t done = fade_done_ + static_cast<std::int64_t>(i);
+            const double t = fade_len_ > 0
+                                 ? std::min(1.0, static_cast<double>(done) /
+                                                     static_cast<double>(fade_len_))
+                                 : 1.0;
+            g *= fade_from_ + (fade_to_ - fade_from_) * spectra::curve_value(fade_curve_, t);
+        }
+
+        if (!vol_env_.empty()) g *= envelope_gain(vol_env_, at);
+
+        if (window > 0) {
+            const long long remaining = ms_from_samples(anchor - p, rate_).count();
+            g *= fadeout_gain(remaining, window, auto_fade_curve_);
+        }
+
+        // The same shape the bus mixer already pans with, so C1 pans identically.
+        double gl = 1.0, gr = 1.0;
+        if (!pan_env_.empty()) {
+            const double bal = std::clamp(envelope_interp(pan_env_, at), -1.0, 1.0);
+            gl = bal > 0 ? 1.0 - bal : 1.0;
+            gr = bal < 0 ? 1.0 + bal : 1.0;
+        }
+
+        out[0][i] = static_cast<float>(out[0][i] * g * gl);
+        if (chans > 1) out[1][i] = static_cast<float>(out[1][i] * g * gr);
+        for (std::size_t ch = 2; ch < chans; ++ch)
+            out[ch][i] = static_cast<float>(out[ch][i] * g);
+    }
+
+    if (fade_active_) {
+        fade_done_ += static_cast<std::int64_t>(frames);
+        if (fade_len_ <= 0 || fade_done_ >= fade_len_) fade_active_ = false;
+    }
+    return st;
+}
+
+}   // namespace spectra::host

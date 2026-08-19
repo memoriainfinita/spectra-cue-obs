@@ -59,12 +59,14 @@ public:
     bool vamping() const { return looping() && !devamped_; }
     const ReaderRegion& region() const { return region_; }
     AudioSource& source() { return *src_; }
-
-private:
     bool looping() const;
+    // The resolved bounds, with the -1 defaults applied. Public because a voice
+    // has to undo a loop wrap to know which file position a sample came from.
     std::int64_t loop_start() const;
     std::int64_t loop_end() const;
     std::int64_t out_point() const;
+
+private:
     // Serves absolute source indices out of the ring. Returns frames served,
     // which is short when the window ends before the request does.
     std::size_t ring_read(std::int64_t index, std::size_t frames,
