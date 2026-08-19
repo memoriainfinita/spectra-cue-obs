@@ -24,16 +24,30 @@ class MixReport:
     short_members: list = None  # members whose material did not cover the take
 
 
-def expected_mix(members, length, float_offsets=None):
-    """members: list of (path, loop_start_ms, loop_end_ms). Every member starts
-    at output sample 0, which is what makes the sum computable a priori -- see
-    the spec's 'Fase relativa' section. length is in output samples."""
+def expected_mix(members, length, float_offsets=None, start_offsets=None):
+    """members: list of (path, loop_start_ms, loop_end_ms). length is in output
+    samples.
+
+    Without start_offsets every member starts at output sample 0, which is what
+    makes the sum computable a priori -- see the spec's 'Fase relativa' section.
+    That holds in the bench, where the members are added to the mixer by the
+    harness itself.
+
+    In the product the cues are fired through the engine, and whether two cues
+    fired together land on the same block is a property of the product, not an
+    assumption this file may make. start_offsets[n] is the output sample where
+    member n's file position 0 lands, so a measured difference between two cues'
+    starts can be stated and the mix judged given it. Feeding a measured offset
+    back in is a fit: the offsets belong in the report next to the verdict, or
+    the verdict is about the fit.
+    """
     acc = [0.0] * length
     for n, (path, ls, le) in enumerate(members):
+        start = start_offsets[n] if start_offsets else 0
         span_ms = le - ls
         if span_ms > 0:
             # Enough turns to cover the requested length whatever the region size.
-            loops = length * 1000 // (RATE * span_ms) + 2
+            loops = max(0, length - start) * 1000 // (RATE * span_ms) + 2
         else:
             loops = 1
         concat = expected_concat(path, ls, le, loops)
@@ -42,8 +56,8 @@ def expected_mix(members, length, float_offsets=None):
         # made of fewer members, and the comparison then fails on a difference
         # this file invented. covered_by() is how the caller finds that out
         # before believing a mismatch.
-        for i in range(min(length, len(concat))):
-            acc[i] += concat[i] / 32768.0 + bump
+        for i in range(max(0, start), min(length, start + len(concat))):
+            acc[i] += concat[i - start] / 32768.0 + bump
     out = array.array("h")
     for v in acc:
         s = v * 32768.0
@@ -55,20 +69,21 @@ def expected_mix(members, length, float_offsets=None):
     return out
 
 
-def covered_by(member, length):
+def covered_by(member, length, start=0):
     """Output samples this member can supply before its material runs out.
 
     A member with a region supplies for ever; one without stops at the end of
-    its file and everything after that is silence that looks like signal.
+    its file and everything after that is silence that looks like signal. A
+    member that starts late runs out that much later.
     """
     path, ls, le = member
     if le > ls:
         return length
     with wave.open(path) as w:
-        return min(length, w.getnframes())
+        return min(length, start + w.getnframes())
 
 
-def compare_mix(derived_path, members, length=None):
+def compare_mix(derived_path, members, length=None, start_offsets=None):
     """E2 in F2: the bus derivation against the sum a correct bus must produce.
 
     Binary by design. The pull gives every member the same count every block, so
@@ -87,8 +102,10 @@ def compare_mix(derived_path, members, length=None):
         length = len(derived)
     length = min(length, len(derived))
 
-    short = [i for i, m in enumerate(members) if covered_by(m, length) < length]
-    expected = expected_mix(members, length)
+    starts = start_offsets or [0] * len(members)
+    short = [i for i, m in enumerate(members)
+             if covered_by(m, length, starts[i]) < length]
+    expected = expected_mix(members, length, start_offsets=start_offsets)
 
     first, differing, worst = None, 0, 0
     for i in range(length):

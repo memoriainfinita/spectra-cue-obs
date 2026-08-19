@@ -24,3 +24,18 @@ def cue_params(snapshot, cue_id):
             if c.get("id") == cue_id:
                 return c.get("params") or {}
     return None
+
+
+def children_of(snapshot, cue_id):
+    """The cues nested under this one, in show order.
+
+    Empty when the cue has no children -- and that is a result, not a shortage:
+    a group whose children went somewhere else looks exactly like a group with
+    no children, and a mix take built that way would fire one silent group and
+    report zero of everything.
+    """
+    for lst in ((snapshot.get("show") or {}).get("lists") or []):
+        for c in _walk(lst.get("cues")):
+            if c.get("id") == cue_id:
+                return c.get("children") or []
+    return []

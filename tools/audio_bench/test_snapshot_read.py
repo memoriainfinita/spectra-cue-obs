@@ -1,4 +1,4 @@
-from snapshot_read import cue_params
+from snapshot_read import children_of, cue_params
 
 
 def test_a_cue_is_found_inside_a_list():
@@ -37,3 +37,19 @@ def test_an_absent_cue_returns_none_not_an_empty_dict():
 
 def test_a_snapshot_without_a_show_returns_none():
     assert cue_params({}, "c1") is None
+
+
+def test_children_of_reads_a_group_that_has_them():
+    snap = {"show": {"lists": [{"cues": [
+        {"id": "g", "children": [{"id": "a"}, {"id": "b"}]}]}]}}
+    assert [c["id"] for c in children_of(snap, "g")] == ["a", "b"]
+
+
+def test_children_of_is_empty_for_a_group_whose_children_went_elsewhere():
+    # The failure it exists to make visible: add_cue with parent_id at the wrong
+    # level of the body puts the cue at the end of the list instead, and the
+    # group is left empty without anything being refused.
+    snap = {"show": {"lists": [{"cues": [
+        {"id": "g", "children": []}, {"id": "a"}, {"id": "b"}]}]}}
+    assert children_of(snap, "g") == []
+    assert children_of(snap, "nope") == []

@@ -116,3 +116,56 @@ def test_a_member_that_runs_out_of_material_is_named_not_blamed(tmp_path):
     assert r.short_members == [0]
     assert not r.exact
     assert r.differing == 0     # the arithmetic agrees; the material did not last
+
+
+def test_a_member_that_starts_late_contributes_nothing_before_it_starts(tmp_path):
+    # In the product two cues are fired through the engine, and whether they
+    # land on the same block is what the take measures. Assuming they do would
+    # report the block difference as a mixer defect.
+    a = str(tmp_path / "a.wav")
+    b = str(tmp_path / "b.wav")
+    _write(a, [100] * 96000)
+    _write(b, [30] * 96000)
+    members = [(a, 0, 1000), (b, 0, 1000)]
+    out = expected_mix.expected_mix(members, 3000, start_offsets=[0, 1024])
+    assert out[1023] == 100
+    assert out[1024] == 130
+
+
+def test_the_region_phase_travels_with_the_start(tmp_path):
+    # A late member's seams are late by the same amount. Shifting only the entry
+    # would put its seams where the punctual member's are, which is the easy
+    # case the tanda exists to avoid.
+    a = str(tmp_path / "a.wav")
+    _write(a, [i % 30000 for i in range(96000)])
+    members = [(a, 0, 1000)]
+    out = expected_mix.expected_mix(members, 96000, start_offsets=[500])
+    assert out[500] == 0
+    assert out[500 + 47999] == 47999 % 30000
+    assert out[500 + 48000] == 0        # its region restarts 500 samples late
+
+
+def test_compare_mix_is_exact_given_the_measured_starts(tmp_path):
+    a = str(tmp_path / "a.wav")
+    b = str(tmp_path / "b.wav")
+    _write(a, [100] * 96000)
+    _write(b, [30] * 96000)
+    members = [(a, 0, 1000), (b, 0, 1000)]
+    starts = [0, 1024]
+    der = str(tmp_path / "d.wav")
+    _write(der, list(expected_mix.expected_mix(members, 5000, start_offsets=starts)))
+
+    assert expected_mix.compare_mix(der, members, start_offsets=starts).exact
+    # And without them the same take reads as broken, which is the failure this
+    # parameter exists to keep separate from a real mixer defect.
+    blind = expected_mix.compare_mix(der, members)
+    assert not blind.exact
+    assert blind.differing == 1024
+
+
+def test_a_late_member_runs_out_of_material_that_much_later(tmp_path):
+    a = str(tmp_path / "a.wav")
+    _write(a, [100] * 1000)
+    members = [(a, 0, 0)]
+    assert expected_mix.covered_by(members[0], 1500) == 1000
+    assert expected_mix.covered_by(members[0], 1500, start=400) == 1400
