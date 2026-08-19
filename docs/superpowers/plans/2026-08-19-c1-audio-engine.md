@@ -1498,6 +1498,19 @@ cmake --build host/build --config Debug && ./host/build/Debug/spectra-host-tests
 
 Expected: 2 test cases pass.
 
+**Three corrections from s119.** The plan's case measures the render through `FakeBusSink`, which
+copies every block into two fresh vectors: it would have counted the recorder and never passed. The
+real-time cases use a sink that keeps nothing. The counter is also read into a local **before** it
+reaches `REQUIRE`, because the macro allocates while building its expression.
+
+And the test as written could pass by measuring nothing: a counter that never moves satisfies
+`after == before`. Two cases were added to prove the instrument discriminates — the count rises on a
+deliberate allocation, and it rises when the render path really does allocate.
+
+The buffers were already members reserved at registration time, so Step 3 changed no code: every
+accumulator is filled in `add_bus` on the engine thread. Measured result: **zero allocations across
+200 blocks**, and zero across 50 blocks draining a foreign member.
+
 - [ ] **Step 5: Commit**
 
 ```bash
