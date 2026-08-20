@@ -38,18 +38,16 @@ Usage:
   python take_loop_region.py --label mix-a --members 2
 """
 import argparse
-import json
 import os
-import subprocess
 import sys
 import time
-import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "debug"))
 
 from probe_cue_clicks import Obs, Panel, aside_autosave, find_bus  # noqa: E402
 
+from obs_session import close as close_obs, launch  # noqa: E402
 from snapshot_read import children_of, cue_params  # noqa: E402
 from take_guards import buffering_count, unity_gain_problems  # noqa: E402
 
@@ -69,13 +67,9 @@ MEMBER_MATERIAL = [os.path.join(ROOT, "poc", "tools", "member-0-400hz.wav"),
 # streaming wrap -- that makes neither of them readable. That one is measured on
 # its own, with --loops on a long region.
 MEMBER_REGIONS_MS = [(0, 2000), (0, 1500), (0, 1000)]
-OBS_EXE = (r"C:\Program Files (x86)\Steam\steamapps\common"
-           r"\OBS Studio\bin\64bit\obs64.exe")
-LOGDIR = os.path.join(os.environ["APPDATA"], "obs-studio", "logs")
 
 MAIN_BUS = "main"
 LOOP_START_MS, LOOP_END_MS = 1000, 3000     # the region the material marks
-READY = "spectra: bridge on"
 
 # The full snapshot: probe_cue_clicks' SNAP returns buses and live ids only, and
 # this take has to read the cue's own gain back rather than trust that it was
@@ -84,83 +78,6 @@ FULL_SNAP = """(async () => {
   const r = await fetch('/api/snapshot', {headers:{'x-spectra-token':window.SPECTRA_TOKEN}});
   return await r.json();
 })()"""
-
-
-def newest_log(exclude):
-    logs = [f for f in os.listdir(LOGDIR) if f.endswith(".txt") and f not in exclude]
-    if not logs:
-        return None
-    logs.sort(key=lambda f: os.path.getmtime(os.path.join(LOGDIR, f)))
-    return os.path.join(LOGDIR, logs[-1])
-
-
-def launch_obs(derive_base, loop_debug):
-    """derive_base empty: no tap. The tap fseeks, rewrites the wav header and
-    flushes on every block and for every bus, all on the clock thread, so a take
-    that reports dry blocks has to be able to answer whether the instrument
-    caused them."""
-    if subprocess.run(["powershell", "-NoProfile", "-c",
-                       "if (Get-Process obs64 -EA SilentlyContinue) {exit 1} else {exit 0}"],
-                      capture_output=True).returncode != 0:
-        raise SystemExit("OBS is already running; every take starts from a fresh launch")
-
-    env = {k: v for k, v in os.environ.items() if not k.startswith("SPECTRA_")}
-    if derive_base:
-        env["SPECTRA_DERIVE"] = derive_base
-    env["SPECTRA_LOOP_DEBUG"] = loop_debug
-
-    before = {f for f in os.listdir(LOGDIR) if f.endswith(".txt")}
-    proc = subprocess.Popen([OBS_EXE, "--remote-debugging-port=9222"],
-                            cwd=os.path.dirname(OBS_EXE), env=env)
-
-    # Wait for the marker, not for a fixed sleep: the scene-collection load is
-    # what brings the bridge up and it does not take a constant time.
-    deadline = time.time() + 90
-    log = None
-    while time.time() < deadline and not log:
-        time.sleep(0.5)
-        cand = newest_log(before)
-        if cand and READY in open(cand, errors="ignore").read():
-            log = cand
-    if not log:
-        raise SystemExit("timed out waiting for the bridge; OBS may be showing a dialog")
-
-    # And then for the panel itself. The bridge line is written before the CEF
-    # panel has loaded, so connecting on the log line alone is a race -- lost
-    # once, with the CDP target appearing seconds later. Waiting here also means
-    # OBS is done initializing, which is what lets it answer WM_CLOSE at the end:
-    # a close sent mid-startup was ignored and left the process up.
-    while time.time() < deadline:
-        try:
-            targets = json.load(urllib.request.urlopen(
-                "http://127.0.0.1:9222/json/list", timeout=8))
-            if any(t.get("title") == "Spectra" for t in targets):
-                return proc, log
-        except Exception:
-            pass
-        time.sleep(0.5)
-    raise SystemExit("the bridge came up but the panel never did")
-
-
-def close_obs(proc):
-    """WM_CLOSE, never a kill: a killed OBS leaves the unclean-shutdown dialog in
-    the way of the next take, and the tap's header is patched on the way out.
-
-    Returns whether it went. It went unreported once, in s120: three attempts
-    ran out, the take said WARNING on stderr and exited 0, and what failed was
-    the NEXT take, which refuses to start with OBS already up. The take that
-    left it up is the one that has to say so.
-    """
-    for wait in (45, 60, 90):
-        subprocess.run(["powershell", "-NoProfile", "-c",
-                        "(Get-Process obs64 -EA SilentlyContinue).CloseMainWindow()"],
-                       capture_output=True)
-        try:
-            proc.wait(timeout=wait)
-            return True
-        except subprocess.TimeoutExpired:
-            print(f"OBS still up {wait} s after a close request", file=sys.stderr)
-    return False
 
 
 def build_single(p, label, loops, loop_end_ms=LOOP_END_MS,
@@ -283,7 +200,8 @@ def main():
     print(f"[{label}] {what}, {loops} turns, about {span:.1f} s of audio")
 
     aside_autosave()
-    proc, log = launch_obs("" if args.no_derive else derive_base, loop_debug)
+    proc, log = launch("" if args.no_derive else derive_base,
+                       {"SPECTRA_LOOP_DEBUG": loop_debug})
     print(f"[{label}] up; log {os.path.basename(log)}")
 
     fired = None
