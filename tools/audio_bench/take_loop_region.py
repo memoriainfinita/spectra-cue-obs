@@ -149,32 +149,44 @@ def launch_obs(derive_base, loop_debug, c1):
 
 def close_obs(proc):
     """WM_CLOSE, never a kill: a killed OBS leaves the unclean-shutdown dialog in
-    the way of the next take, and the tap's header is patched on the way out."""
-    for attempt in range(3):
+    the way of the next take, and the tap's header is patched on the way out.
+
+    Returns whether it went. It went unreported once, in s120: three attempts
+    ran out, the take said WARNING on stderr and exited 0, and what failed was
+    the NEXT take, which refuses to start with OBS already up. The take that
+    left it up is the one that has to say so.
+    """
+    for wait in (45, 60, 90):
         subprocess.run(["powershell", "-NoProfile", "-c",
                         "(Get-Process obs64 -EA SilentlyContinue).CloseMainWindow()"],
                        capture_output=True)
         try:
-            proc.wait(timeout=45)
-            return
+            proc.wait(timeout=wait)
+            return True
         except subprocess.TimeoutExpired:
-            print(f"OBS still up after close attempt {attempt + 1}", file=sys.stderr)
-    print("WARNING: OBS did not exit; the next take will refuse to start",
-          file=sys.stderr)
+            print(f"OBS still up {wait} s after a close request", file=sys.stderr)
+    return False
 
 
-def build_single(p, label, loops, loop_end_ms=LOOP_END_MS):
+def build_single(p, label, loops, loop_end_ms=LOOP_END_MS,
+                 material=MATERIAL, loop_start_ms=LOOP_START_MS):
     """One audio cue looping the marked material. Returns its cue id.
 
     loop_end_ms moves only the way out of the region: the marks and the lead-in
     stay where the material puts them, so a longer region is the same take with
     one number changed.
+
+    material and loop_start_ms are what a take of a region no reader can hold
+    needs: the marked material is 5 s long, and a region past the 30 s ring cap
+    has to come off a longer file. Such a take is read from the log alone
+    (read_criteria --log-only) -- the marks and the expected concatenation say
+    nothing about material they do not describe.
     """
     cue_id = p.cmd({"cmd": "add_cue", "type": "audio"})["data"]["cue_id"]
     p.cmd({"cmd": "edit_cues", "cue_ids": [cue_id],
-           "patch": {"name": f"loop region {label}", "target": MATERIAL},
+           "patch": {"name": f"loop region {label}", "target": material},
            "params_patch": {"loop": True, "play_count": 0, "loop_count": loops,
-                            "loop_start_ms": LOOP_START_MS,
+                            "loop_start_ms": loop_start_ms,
                             "loop_end_ms": loop_end_ms,
                             "media_in_ms": 0, "volume": 1.0}})
     return cue_id
@@ -231,12 +243,24 @@ def main():
     ap.add_argument("--region-ms", type=int, default=0,
                     help="override the single take's region length, to measure a "
                          "region that does not fit a reader's ring")
+    ap.add_argument("--region-start-ms", type=int, default=None,
+                    help="override where the single take's region begins")
+    ap.add_argument("--material",
+                    help="override the single take's file. Material other than "
+                         "the marked one is read with read_criteria --log-only")
     args = ap.parse_args()
     loops, label = args.loops, args.label
 
     if args.members > len(MEMBER_MATERIAL):
         raise SystemExit(f"no material for {args.members} members")
-    needed = ([MATERIAL] if not args.members
+    # Absolute, always: the path travels to the cue as it is written, and OBS
+    # resolves a relative one against its own directory. A take once ran with
+    # the cue broken and the bus at zero, and the only sign was cue_broken in
+    # the log -- the existence check here had passed, against this process's cwd.
+    single_material = os.path.abspath(args.material) if args.material else MATERIAL
+    region_start = (args.region_start_ms if args.region_start_ms is not None
+                    else LOOP_START_MS)
+    needed = ([single_material] if not args.members
               else MEMBER_MATERIAL[:args.members])
     for m in needed:
         if not os.path.exists(m):
@@ -260,7 +284,7 @@ def main():
         longest = max(le - ls for ls, le in MEMBER_REGIONS_MS[:args.members])
         span = loops * longest / 1000.0
     else:
-        region_s = (region_end - LOOP_START_MS) / 1000.0
+        region_s = (region_end - region_start) / 1000.0
         span = region_end / 1000.0 + loops * region_s
     what = f"{args.members} members" if args.members else "one cue"
     chain = "C1" if args.c1 else "old path"
@@ -291,7 +315,8 @@ def main():
                 raise SystemExit(f"[{label}] the group holds {len(checked)} "
                                  f"cues, not {args.members}")
         else:
-            fired = build_single(p, label, loops, region_end)
+            fired = build_single(p, label, loops, region_end, single_material,
+                                 region_start)
             checked = [fired]
 
         # Read the gain back rather than trust the patch above.
@@ -322,7 +347,7 @@ def main():
                 p.cmd({"cmd": "remove_cue", "cue_id": fired})
         except Exception as ex:
             print(f"cleanup incomplete: {ex}", file=sys.stderr)
-        close_obs(proc)
+        closed = close_obs(proc)
 
     derived = [os.path.join(tmp, f) for f in os.listdir(tmp)
                if f.startswith(f"derive-{label}-") and f.endswith(".wav")]
@@ -334,15 +359,30 @@ def main():
           f"{before_fire} of them before firing")
     print(f"[{label}] restarts : {text.count('Restarting source audio')}")
     print(f"[{label}] loop dbg : {loop_debug}")
+    # Reported before anything else can return: an OBS left up is the next
+    # take's failure, and the take that left it up is the one that knows.
+    rc = 0
+    if not closed:
+        print(f"[{label}] OBS DID NOT EXIT -- close it before the next take",
+              file=sys.stderr)
+        rc = 2
     if args.no_derive:
         print(f"[{label}] no derivation asked for; the log is the whole take")
-        return 0
+        return rc
     if not derived:
         print(f"[{label}] NO DERIVATION -- the tap never wrote; nothing to measure")
         return 1
     for d in derived:
-        print(f"[{label}] derived  : {d}  {os.path.getsize(d) // 1024} KB")
-    return 0
+        # Mono int16 at 48 kHz past a 44-byte header. Against the span the take
+        # asked for, not merely "more than a header": a derivation that stopped
+        # early reads as a short take rather than as a take that failed.
+        seconds = (os.path.getsize(d) - 44) / (48000.0 * 2)
+        print(f"[{label}] derived  : {d}  {os.path.getsize(d) // 1024} KB, "
+              f"{seconds:.1f} s of the {span:.1f} s asked")
+        if seconds < span * 0.9:
+            print(f"[{label}] WARNING: {os.path.basename(d)} is short; nothing "
+                  f"measured off it is about the whole take", file=sys.stderr)
+    return rc
 
 
 if __name__ == "__main__":

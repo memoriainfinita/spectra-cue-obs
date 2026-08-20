@@ -230,7 +230,19 @@ if ($Round6) {
     if ($NoDerive) {
         "[$Label] derivation off by request"
     } elseif ((Test-Path $bus) -and (Get-Item $bus).Length -gt 44) {
-        "[$Label] bus derivation: $bus  $([math]::Round((Get-Item $bus).Length/1KB)) KB"
+        # Past the header, and against how long the take actually ran. "More
+        # than a header" was the whole check until s121, and it passes a take
+        # that wrote three seconds of the sixty it was asked for -- which then
+        # reads as a short file rather than as a take that failed.
+        $ran = if ($measured -gt 0) { $measured } else { $Seconds }
+        $bytes = (Get-Item $bus).Length - 44
+        $want = 48000 * $ran * 2
+        "[$Label] bus derivation: $bus  $([math]::Round($bytes/1KB)) KB, " +
+            "$([math]::Round($bytes / 96000.0, 1)) s of the $ran s asked"
+        if ($bytes -lt $want * 0.9) {
+            "[$Label] WARNING: the derivation is short -- the take did not " +
+                "record what it played, and nothing measured off it is about the whole take"
+        }
     } else {
         "[$Label] NO BUS DERIVATION -- the tap never wrote; nothing to measure"
     }

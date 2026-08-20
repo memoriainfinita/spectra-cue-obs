@@ -100,7 +100,13 @@ void emit(Round6* r, const float* mix, std::size_t frames) {
             const std::int16_t q = static_cast<std::int16_t>(v);
             std::fwrite(&q, 2, 1, r->derive);
         }
-        if ((r->blocks % 256) == 0) patch_wav_sizes(r->derive);
+        // Every block, like the product's tap (derivation_tap.h): every 256
+        // left up to 5,5 s written but undeclared whenever OBS did not complete
+        // its shutdown, and the analyzers then measured a file shorter than the
+        // take. The cost was the suspect for three dry blocks in s120 and a
+        // control take without the tap put the same three in the same places,
+        // so it is not what starves the clock.
+        patch_wav_sizes(r->derive);
     }
     struct obs_source_audio out = {};
     out.data[0] = reinterpret_cast<const std::uint8_t*>(mix);
