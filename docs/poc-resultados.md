@@ -523,6 +523,132 @@ nombres cortos los valores se guardan en el show y **el parser los ignora en sil
 con su `.bak`; dos wav del grifo en `%TEMP%` (`c1-smoke-*`, `c1-b-*`); cues de prueba en el show
 autoguardado.
 
+### Novena tanda, s120: los siete criterios de C1, en verde
+
+La tarea 19 del plan. Cuatro tomas alternando el grifo `SPECTRA_C1`, una de tres cues sobre un bus,
+una de región larga y un control sin grifo. OBS 32.2.1 relanzado limpio en cada toma, material
+`material-48000.wav`, región 1000-3000 ms, 20 vueltas. Analizadores por
+`tools/audio_bench/read_criteria`.
+
+La tanda se tomó cuatro veces: cada pasada destapó un defecto que invalidaba la lectura de algún
+criterio. Los números de abajo son los de la última, con el dll de las 03:03.
+
+| Criterio | Camino viejo | C1 |
+|---|---|---|
+| 1 · marcas de entrada / salida íntegras | 8/20 · 1/20 | **20/20 · 20/20** |
+| 2 · periodo de bucle | 1962-1963 ms | **2000,0 ms** (18 de 19 intervalos) |
+| 3 · transitorios de costura | pico 124 | **523**, la referencia exacta |
+| 4 · `Restarting source audio` | 31 | **0** |
+| 5 · `adding N milliseconds` | 1, de 960 ms | 1, **anterior al disparo** |
+| 6 · exactitud contra la concatenación | falla en la 1ª costura | **exacta**, offsets 0 en 20 vueltas |
+| 7 · 3 cues mezcladas en un bus | — | **exacta**, 0 de 1.920.000 muestras |
+| holgura mínima del prefetch | — | 978,7 ms; con región de 3000 ms, 1485,3 ms |
+| nivel de bus | — | pico 0,6104; **0 muestras al tope** |
+
+Las dos tomas de cada camino salen idénticas hasta el último dígito, igual que en la sexta tanda. El
+camino viejo reproduce s114 con más vueltas —colas cortadas 38 ms, periodo 1963— lo que valida el
+instrumento contra una respuesta ya conocida antes de creerle nada sobre C1.
+
+#### El criterio 3 no se puede leer contra cero
+
+Una concatenación **correcta por construcción** da pico 523 sobre un fondo p99 de 118: la costura une
+el final de la marca de cola con el principio de la de cabecera, las dos en cruces por cero pero con
+pendientes distintas, y una segunda diferencia ahí no es nula. El plan pide "0 transitorios" y eso es
+inalcanzable con este instrumento. La lectura queda **contra esa referencia**, que es el mismo
+movimiento que hizo la cuarta ronda al pasar de "en cualquier sitio" a "en las costuras".
+
+#### Cuatro defectos del producto, encontrados midiendo
+
+- **Mono a −3 dB.** La derivación de un archivo mono salía un 0,7071 constante del archivo. Es el
+  remezclado mono→estéreo por defecto de FFmpeg, y `build_resampler` no fijaba matriz. Reproducido
+  **fuera de nuestro código**: `ffmpeg -ac 2` sobre el mismo material da 887 donde el original tiene
+  1255, las mismas cifras muestra a muestra. El camino viejo entrega a 0 dB, así que esto bajaba 3 dB
+  toda cue mono de un show movido a C1. Un test de s119 ya fijaba el valor como "medido, no elegido";
+  lo que no se vio entonces es lo que costaba.
+- **La primera vuelta de toda cue en bucle se secaba.** La residencia se decide al cebar, y se ceba con
+  la cabeza en el punto de entrada, **antes** de la región cuando hay entradilla: una región que
+  cabría en el anillo se ceba como streaming y su primera vuelta encuentra una ventana que solo se
+  movió hacia delante. Medido: la cue arranca en el bloque 195, el primer seco cae en el 335 —2,99 s
+  después, que es la primera costura— y el segundo en el 2117, el final de las 20 vueltas. Ninguno en
+  medio.
+- **Una región mayor que el anillo no es residente nunca**, y se secaba **en cada vuelta**: uno cada
+  141 bloques = 3,008 s con una región de 3000 ms contra el anillo fijo de 2 s.
+- **Un lector residente no volvía nunca al prefetch.** `resident_` se fija al cebar y no se suelta, así
+  que el pool no vuelve a rellenarlo; al agotarse las vueltas el lector sale de la región hacia
+  material que su ventana nunca tuvo. Un bloque seco **por cue**: tres con tres cues, bloques
+  1197/1641/2085, deterministas. El cebado lo mitigaba cargando más allá del final de la región "hasta
+  donde llegue el anillo", y **dimensionar el anillo a la región dejó de dejar sitio**, con lo que el
+  defecto pasó de latente a visible.
+
+Los cuatro con test de regresión offline. Los dos del lector se verificaron **fallando sin el
+arreglo**: sin él `ring_first_` valía 350 con la región empezando en 200, o sea que la ventana había
+soltado el arranque de la región.
+
+#### El control que refutó la hipótesis
+
+Los tres bloques secos de la toma de mezcla apuntaban al propio grifo: `DerivationTap::write` hace
+`fseek`, reescribe la cabecera del wav y hace `fflush` **en cada bloque y por cada bus** —tres buses en
+este show— todo en el hilo del reloj. La misma toma **sin grifo** dio los mismos tres bloques y en los
+mismos sitios (1197/1640/2084 contra 1197/1641/2085). El instrumento no era la causa; el defecto era el
+del lector residente.
+
+#### Dos clases de criterio, y solo una depende de la máquina
+
+Los criterios 1, 2, 3, 6 y 7 se miden en la derivación, tomada **antes** del mezclador, del dispositivo
+y del codificador. Preguntan qué muestras entregó el lector, y eso es aritmética: si el bucle concatena
+bien aquí, concatena bien en cualquier máquina. Una máquina más lenta no cambia qué muestras se
+entregan, cambia si llegan a tiempo. Para estos cinco el umbral es **cero en todas partes**.
+
+Los criterios 4 y 5 y los bloques secos preguntan por cumplir un plazo, y ahí los números son de esta
+máquina bajo esta carga. Por eso la tanda mide **la holgura y no solo el resultado**: el mínimo que el
+lector tuvo por delante mientras dependía del disco. "No se secó" no transfiere; "no bajó de 978,7 ms"
+sí. La máquina es un i5-6500 de 4 hilos, más cerca del caso peor que del mejor.
+
+#### Cuatro defectos del instrumento
+
+- La derivación del producto **no empieza donde empieza la cue**: el grifo se crea con el bus y graba
+  toda la sesión. Los analizadores exactos indexan desde la muestra 0, así que medían la ventana
+  equivocada. Sale `derivation_origin`: origen por la marca de cabecera, ajustado, y con el ajuste
+  publicado junto al resultado.
+- **La holgura estaba contaminada por el final del archivo.** Daba 5,3 ms, y el momento que nombraba era
+  la salida del bucle en la última vuelta, donde queda poco por delante porque no hay más material. Se
+  excluye el último anillo.
+- **El margen del recorte inventa una costura**: la transición del último bucle al silencio cae donde el
+  analizador espera la entrada del turno siguiente. Pico 1049 contra 523 sobre una toma correcta por
+  construcción. Las marcas necesitan el margen y las costuras no, así que van sobre recortes distintos.
+- **El arranque por banda de tono no sirve para separar miembros**: una ventana a caballo del arranque
+  lleva solo un fragmento del tono, y un fragmento es espectralmente plano — la ventana del arranque del
+  primer miembro satisfacía también la banda del segundo, y los dos salían arrancando a la vez fuese
+  cual fuese la verdad. Los desplazamientos se buscan en la rejilla de bloques y se validan con la
+  comparación exacta, que un ajuste equivocado no sobrevive.
+
+#### Abierto
+
+- **Los hijos de un grupo timeline no arrancan en el mismo bloque**: 3072 muestras, 64 ms, y los
+  miembros 1 y 2 antes que el 0. Consistente en las dos tomas de mezcla, con ajuste exacto sobre los
+  primeros 200 ms. Mecanismo sin establecer.
+- **El evento de búfer que queda es anterior al disparo**, y aparece en unas tomas y no en otras. El
+  criterio 5 se cumple después de disparar, no en términos absolutos.
+- **Regiones de más de 30 s siguen en streaming** y su vuelta cuesta un bloque. Es el límite declarado
+  del tope de anillo, no un defecto.
+- El `adding 21 milliseconds` de s119 **no se reprodujo** con material wav. Sigue abierto, acotado a mp3
+  o a la ruta de streaming.
+- `close_obs` agotó sus tres intentos una vez y dejó OBS vivo, lo que hizo abortar la toma siguiente.
+
+#### Límites de esta tanda
+
+- Una máquina, una versión de OBS, un material, una tasa.
+- Las cuatro tomas individuales usan una región de **2000 ms clavados**, y el anillo por defecto son 2 s
+  con comparación `<=`: caen del lado residente por un margen de cero. La toma de región larga (3000 ms)
+  cubre el otro lado.
+- El bucle es finito, 20 vueltas, en los dos caminos, que es lo que hace comparables sus últimas
+  vueltas.
+- Las browser sources del usuario estaban cargadas en todas las tomas por igual.
+
+**Queda en la máquina**: OBS cerrado; dll desplegado a las 03:03 con cuatro `.bak` al lado
+(`.2026-08-20-s120{,-b,-c,-d}.bak`); derivaciones y recortes de las tomas en `%TEMP%`
+(`derive-{f,g,h}-*`); autosaves de `01-tour` apartados por el arnés.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`

@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-19 (sesión 119)
+last_updated: 2026-08-20 (sesión 120)
 ---
 
 # plugin spectra v0 — State
@@ -34,23 +34,26 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **Terminar C1: tareas 19 y 20**. Las 18 primeras del plan
-  (`docs/superpowers/plans/2026-08-19-c1-audio-engine.md`) están **hechas y commiteadas** en s119,
-  cada una con la suite entera en verde. Queda:
-  **La 19, la tanda de cuatro tomas**: s119 hizo **una sola toma** con el grifo abierto y midió tres
-  criterios de siete. Faltan las cuatro tomas alternando grifo abierto y cerrado, con el material
-  sintético de `tools/audio_bench/make_material.py` y sus analizadores (`derived_marks`,
-  `compare_mix`, `seam_transients`), que son los que dan los criterios 1, 3, 6 y 7. Detalle y
-  números en `docs/poc-resultados.md`, octava toma.
-  **La 20, retirar el camino viejo**: no tocar hasta que la 19 esté en verde. Con ella caen el grifo
-  `SPECTRA_C1`, el mezclado de `on_member_audio` y, en la UI, `mixdown`, `computePeaks` y
+- [ ] **Terminar C1: tarea 20, retirar el camino viejo**. Las 19 primeras del plan
+  (`docs/superpowers/plans/2026-08-19-c1-audio-engine.md`) están hechas y commiteadas; la 19 cerró en
+  s120 con **los siete criterios en verde** (`docs/poc-resultados.md`, novena tanda). Con la 20 caen
+  el grifo `SPECTRA_C1`, el mezclado de `on_member_audio` y, en la UI, `mixdown`, `computePeaks` y
   `computePeaksRange` de `waveform_peaks.mjs`, que desde s119 no tienen más consumidor que sus
-  propios tests
-- [ ] **Dos criterios que fallaron en la primera toma dentro de OBS** (s119, detalle en
-  `docs/poc-resultados.md`): `adding 21 milliseconds of audio buffering` una vez sobre
-  `Spectra Bus: Main` al arrancar, donde el criterio pide 0; y un bloque seco cada 16,04 s exactos
-  (bloques 752, 1504, 2256, 3008, 3760). Los dos son hallazgos, no redondeos: diagnosticar antes de
-  dar C1 por terminado
+  propios tests. Decidir de paso qué pasa con `SPECTRA_DERIVE`, que es el grifo del banco y la única
+  forma de volver a medir cualquiera de los siete criterios
+- [ ] **El `adding 21 milliseconds of audio buffering` de s119, sin reproducir y sin explicar**. En la
+  novena tanda (s120) **no aparece** con material wav a 48 kHz: el único evento de búfer que queda es
+  anterior al disparo de la cue y sale en unas tomas y no en otras, o sea que es del arranque de OBS y
+  no de C1. Queda acotado a mp3 o a la ruta de streaming, que es donde s119 lo vio. Su compañero de
+  TODO —el bloque seco cada 16,04 s— sí quedó explicado y arreglado en s120
+- [ ] **Los hijos de un grupo timeline no arrancan en el mismo bloque** (s120): 3072 muestras, 64 ms,
+  y los miembros 1 y 2 antes que el 0. Consistente en las dos tomas de mezcla, con ajuste exacto
+  sobre los primeros 200 ms, así que no es ruido de medida. Mecanismo sin establecer; la sospecha sin
+  comprobar es el tiempo de cebado de cada lector, que no es igual
+- [ ] **Regiones de más de 30 s siguen en streaming y su vuelta cuesta un bloque seco** (s120). Es el
+  tope del anillo dimensionado a la región (`AudioPlayback::kMaxRingSeconds`, 11,5 MB por cue
+  sonando), no un defecto. El arreglo de verdad sería cebar por delante de la costura en vez de
+  ampliar el anillo; retomar solo si aparecen bucles largos de verdad
 - [ ] **E5 sin medir: coste de CPU de una frontera contra otra** (recorte decidido en s117 para
   acortar la tanda de 18 tomas a 13). Son cinco tomas —`idle` más `e5-{F1,F2}-{2,4}`, ~12,5 min—
   con las ventanas de CPU puestas. Solo hace falta si la CPU llega a importar: la decisión de F2
@@ -172,6 +175,51 @@ con número.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-20 — Sesión 120: los siete criterios de C1, en verde, y cuatro defectos que solo se veían midiendo
+
+Petición: leer state y continuar. Se ejecutó la tarea 19 del plan de C1 entera. La tanda se tomó
+**cuatro veces**: cada pasada destapó un defecto que invalidaba la lectura de algún criterio. Suite
+host de 615 casos a 622. Números completos en `docs/poc-resultados.md`, novena tanda.
+
+- **Los siete criterios de aceptación pasan.** Marcas de entrada y de salida 20/20, periodo 2000,0 ms,
+  costuras en la referencia exacta, cero `Restarting source audio`, exactitud contra la concatenación
+  con offsets a cero en 20 vueltas, y **3 cues mezcladas en un bus con 0 discrepancias en 1.920.000
+  muestras**. El camino viejo, medido el mismo día con el mismo instrumento: 1/20 marcas de salida,
+  periodo 1963, 31 reinicios.
+- **El instrumento se validó contra una respuesta conocida antes de creerle nada**: el camino viejo
+  reproduce s114 —colas cortadas 38 ms, periodo 1963— con más vueltas.
+- **Cuatro defectos del producto, ninguno visible offline hasta saber qué buscar.** Mono a −3 dB en
+  C1 (remezclado por defecto de FFmpeg; reproducido fuera de nuestro código con `ffmpeg -ac 2`); la
+  primera vuelta de toda cue en bucle seca, porque la residencia se decide al cebar y se ceba antes
+  de la región; una región mayor que el anillo seca **en cada vuelta**; y un lector residente que no
+  vuelve nunca al prefetch, seco **una vez por cue** al agotar sus vueltas. Los cuatro con test, y
+  los dos del lector **verificados fallando sin el arreglo**.
+- **Un defecto que me hice yo**: dimensionar el anillo a la región dejó al cebado sin sitio más allá
+  del final, y convirtió el cuarto defecto de latente en visible. Lo destapó la toma siguiente.
+- **Un control refutó mi hipótesis.** Los tres bloques secos apuntaban al grifo del banco, que hace
+  `fseek` + cabecera + `fflush` por bloque y por bus en el hilo del reloj. La misma toma sin grifo dio
+  los mismos tres bloques en los mismos sitios. No era el instrumento.
+- **El criterio 3 no era legible como lo pedía el plan.** "Cero transitorios de costura" es
+  inalcanzable: una concatenación correcta por construcción da pico 523 sobre fondo 118. Pasa a leerse
+  contra esa referencia.
+- **Los siete criterios se separan en dos clases, y solo una depende de la máquina.** Cinco se miden
+  en la derivación, antes de mezclador y dispositivo, y preguntan qué muestras se entregaron: umbral
+  cero en cualquier máquina. Dos preguntan por cumplir un plazo. Por eso la tanda pasa a medir **la
+  holgura** —lo mínimo que el lector tuvo por delante mientras dependía del disco, 978,7 ms— y no solo
+  el resultado: "no se secó" no transfiere a otra máquina, "no bajó de 978,7 ms" sí.
+- **El nivel de bus se mide desde esta tanda**: pico 0,6104 con una cue, 0,4326 con tres, y **cero
+  muestras por encima de fondo de escala** en todas. Mono queda a unidad, que es lo que el camino
+  viejo entrega.
+- **Cuatro defectos del banco**, todos encontrados usándolo: la derivación del producto no empieza
+  donde empieza la cue (el grifo se crea con el bus), la holgura contaminada por el final del archivo,
+  el margen del recorte inventando una costura, y el arranque por banda de tono declarando que dos
+  miembros arrancan a la vez fuese cual fuese la verdad.
+- **Queda en la máquina**: OBS **cerrado**; dll desplegado a las 03:03 con cuatro `.bak` al lado
+  (`.2026-08-20-s120{,-b,-c,-d}.bak`); derivaciones y recortes en `%TEMP%` (`derive-{f,g,h}-*`);
+  autosaves de `01-tour` apartados por el arnés; cero grabaciones nuevas en Videos.
+- **Sin hacer**: la tarea 20, retirar el camino viejo. Es lo que abre la próxima sesión, y ya no está
+  bloqueada.
 
 ### 2026-08-19 — Sesión 119: C1 ejecutado, 18 tareas de 20, y sonando dentro de OBS
 
