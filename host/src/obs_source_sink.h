@@ -24,6 +24,14 @@ public:
     void emit_block(const float* const* data, std::size_t frames,
                     std::uint64_t timestamp_ns) override;
 
+    // Samples leaving this bus outside [-1, 1], and the largest magnitude seen.
+    // The mix of N cues is where a sum can exceed full scale; one cue at unity
+    // cannot, whatever its channel count. Counted rather than clamped here: the
+    // clamp downstream would hide it, and a bus that clips is a fact about the
+    // show, to be reported and not repaired in silence.
+    std::uint64_t clipped() const { return clipped_.load(std::memory_order_relaxed); }
+    float peak() const { return peak_.load(std::memory_order_relaxed); }
+
 private:
     obs_source_t* bus_{nullptr};
     std::uint32_t rate_{48000};
@@ -34,6 +42,9 @@ private:
     // clock hands over is not ours. Sized once, never on the clock thread.
     std::vector<float> scratch_[MAX_AUDIO_CHANNELS];
     std::vector<const float*> planes_;
+    // Written on the clock thread, read on the engine thread when the bus goes.
+    std::atomic<std::uint64_t> clipped_{0};
+    std::atomic<float> peak_{0.0f};
 };
 
 }   // namespace spectra::host

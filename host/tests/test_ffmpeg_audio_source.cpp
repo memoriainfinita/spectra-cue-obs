@@ -46,11 +46,15 @@ TEST_CASE("a mono file arrives on every channel of the mix") {
     float* out[2] = {l.data(), r.data()};
     REQUIRE(s->read(8, out) == 8);
     REQUIRE(l[5] == Catch::Approx(r[5]));
-    // Measured, not chosen: the resampler spreads mono across the pair at -3 dB
-    // (1/sqrt(2)), which is swresample's default. Written down here so that a
-    // future change of gain shows up as a failing test rather than as a level
-    // that quietly moved.
-    REQUIRE(l[5] == Catch::Approx(5.0f / 32768.0f * 0.70710678f).margin(1e-6));
+    // At unity, which is what the old path delivers and therefore what a show
+    // moved onto C1 has to keep hearing.
+    //
+    // The resampler's own default is -3 dB (1/sqrt(2)), and this test asserted
+    // it until a take measured what it costs: the derivation of a mono file
+    // came out a constant 0,7071 of the file, which is every mono cue in a show
+    // dropping 3 dB. Pinning a measured default is not the same as accepting
+    // it, and the level is now set explicitly in build_resampler.
+    REQUIRE(l[5] == Catch::Approx(5.0f / 32768.0f).margin(1e-6));
 }
 
 TEST_CASE("seeking lands on the exact sample even past a packet boundary") {

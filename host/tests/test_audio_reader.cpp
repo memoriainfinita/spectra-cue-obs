@@ -244,3 +244,116 @@ TEST_CASE("an unprimed reader refuses to pretend it is playing") {
     REQUIRE(b.l[0] == 0.0f);
     REQUIRE_FALSE(r.primed());
 }
+
+TEST_CASE("a cue with a lead-in does not run dry at its first wrap") {
+    // The defect this covers, measured in the product before it was understood:
+    // priming happens with the head at the in point, so a region that would fit
+    // the ring is primed as streaming, and the window then slides forward with
+    // the playhead until the region's first sample has fallen out of it. The
+    // wrap finds nothing to read: one block of silence, once per cue, at the
+    // first seam and nowhere else.
+    //
+    // The layout matters. Lead-in plus region has to exceed the ring, or
+    // priming alone leaves the whole region in the window and the wrap is
+    // served whatever refill does -- a test on those numbers passes with the
+    // defect in place.
+    ReaderRegion rg;
+    rg.in = 0;
+    rg.loop_start = 200;
+    rg.loop_end = 400;          // 200 frames: fits the 256 ring
+    rg.play_count = 0;
+    AudioReader r(src(2000), rg);
+    r.set_ring_capacity(256);   // lead-in + region = 400, over the ring
+    REQUIRE(r.prime());
+    REQUIRE_FALSE(r.resident());    // primed outside the region
+    REQUIRE(r.region_fits_ring());
+
+    // The prefetch thread runs alongside the clock, so the reads are
+    // interleaved with refills rather than followed by them.
+    Buf b(50);
+    for (int i = 0; i < 7; ++i) {          // 350 frames: past the lead-in, deep
+        REQUIRE(r.read(50, b.out) == AudioReader::ReadState::ok);
+        while (r.needs_refill() && r.refill() > 0) {}
+    }
+    REQUIRE(r.position() == 350);
+    REQUIRE(r.holds_whole_region());
+
+    REQUIRE(r.read(50, b.out) == AudioReader::ReadState::ok);   // 350..400
+    REQUIRE(b.l[0] == 350.0f);
+    // And now the wrap, inside the next block: the region's first sample, not
+    // zeros.
+    REQUIRE(r.read(50, b.out) == AudioReader::ReadState::ok);
+    REQUIRE(b.l[0] == 200.0f);
+    REQUIRE(b.l[49] == 249.0f);
+    REQUIRE(r.loops_done() == 1);
+}
+
+TEST_CASE("the window is not dragged past a region it will wrap back to") {
+    ReaderRegion rg;
+    rg.in = 0;
+    rg.loop_start = 200;
+    rg.loop_end = 400;
+    rg.play_count = 0;
+    AudioReader r(src(2000), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    Buf b(50);
+    for (int i = 0; i < 7; ++i) {
+        r.read(50, b.out);
+        while (r.needs_refill() && r.refill() > 0) {}
+    }
+    // The playhead is at 350 and the ring holds 256 frames, so left alone the
+    // window would sit at [350, 606) -- material the wrap has to give back,
+    // with the region's start already forgotten.
+    REQUIRE(r.ring_first() <= 200);
+    REQUIRE(r.ring_first() + static_cast<std::int64_t>(r.ring_fill()) >= 400);
+    // And it stops asking for more, or it would be picked as the neediest
+    // reader for ever and starve the readers that do need the disk.
+    REQUIRE_FALSE(r.needs_refill());
+}
+
+TEST_CASE("devamping releases the window and lets the reader walk out") {
+    ReaderRegion rg;
+    rg.in = 100;
+    rg.loop_start = 100;
+    rg.loop_end = 200;
+    rg.play_count = 0;
+    AudioReader r(src(1000), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    Buf b(100);
+    r.read(100, b.out);
+    r.devamp();
+    REQUIRE_FALSE(r.region_fits_ring());   // the clamp is gone with the vamp
+    while (r.needs_refill() && r.refill() > 0) {}
+    REQUIRE(r.read(100, b.out) == AudioReader::ReadState::ok);
+    REQUIRE(b.l[0] == 200.0f);             // past the region, not back into it
+}
+
+TEST_CASE("a resident reader rejoins the prefetch when its turns run out") {
+    // Measured as one dry block per cue, at the moment each finished its last
+    // turn: residency is set once at prime and was never given back, so the
+    // pool never refilled the reader, and the walk out of the region found a
+    // window that stops exactly at the region's end.
+    ReaderRegion rg;
+    rg.in = 0;
+    rg.loop_start = 0;
+    rg.loop_end = 256;          // region == ring: no room past it
+    rg.loop_count = 3;
+    rg.play_count = 0;
+    AudioReader r(src(2000), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    REQUIRE(r.resident());
+    REQUIRE_FALSE(r.needs_refill());
+
+    Buf b(256);
+    // Two whole turns; the third is the last, and looping() gives up before it.
+    for (int i = 0; i < 3; ++i) REQUIRE(r.read(256, b.out) == AudioReader::ReadState::ok);
+    REQUIRE(r.needs_refill());
+    while (r.needs_refill() && r.refill() > 0) {}
+
+    // And the way out reads the file past the region rather than silence.
+    REQUIRE(r.read(256, b.out) == AudioReader::ReadState::ok);
+    REQUIRE(b.l[0] == 256.0f);
+}

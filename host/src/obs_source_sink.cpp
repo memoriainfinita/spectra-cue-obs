@@ -36,6 +36,20 @@ void ObsSourceSink::emit_block(const float* const* data, std::size_t frames,
         }
     }
 
+    // Measured before libobs is handed anything, on the same side as the tap.
+    std::uint64_t over = 0;
+    float peak = 0.0f;
+    for (std::size_t ch = 0; ch < channels_; ++ch) {
+        for (std::size_t i = 0; i < frames; ++i) {
+            const float a = scratch_[ch][i] < 0.0f ? -scratch_[ch][i] : scratch_[ch][i];
+            if (a > peak) peak = a;
+            if (a > 1.0f) ++over;
+        }
+    }
+    if (over) clipped_.fetch_add(over, std::memory_order_relaxed);
+    if (peak > peak_.load(std::memory_order_relaxed))
+        peak_.store(peak, std::memory_order_relaxed);
+
     struct obs_source_audio out = {};
     for (std::size_t ch = 0; ch < channels_; ++ch)
         out.data[ch] = reinterpret_cast<const std::uint8_t*>(planes_[ch]);

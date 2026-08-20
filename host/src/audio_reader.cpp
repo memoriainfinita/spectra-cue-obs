@@ -93,23 +93,66 @@ std::size_t AudioReader::ring_ahead() const {
     return ahead > 0 ? static_cast<std::size_t>(ahead) : 0;
 }
 
+bool AudioReader::region_fits_ring() const {
+    return vamping() && loop_end() > loop_start() &&
+           loop_end() - loop_start() <= static_cast<std::int64_t>(ring_cap_);
+}
+
+bool AudioReader::holds_whole_region() const {
+    return region_fits_ring() && ring_first_ <= loop_start() &&
+           ring_first_ + static_cast<std::int64_t>(ring_len_) >= loop_end();
+}
+
 bool AudioReader::needs_refill() const {
-    // A resident reader never refills: its window is the whole loop and the
-    // playhead circles inside it. Refilling would slide that window away.
-    return primed_ && !resident_ && !finished_ && pos_ < out_point();
+    // A reader circling inside its own window needs nothing: refilling would
+    // slide that window away. That covers both a resident reader and a
+    // streaming one whose window has settled on its region -- the second would
+    // otherwise be picked as the neediest reader for ever, its ring_ahead
+    // falling to zero at every wrap, and starve the readers that do need the
+    // disk.
+    //
+    // WHILE VAMPING, and not after. Residency is a fact about the loop, and a
+    // reader that has run out of turns is on its way out of the region, into
+    // material its window was never asked to hold. It has to rejoin the
+    // streaming path there or it falls off the end of the window: measured as
+    // one dry block per cue, at the moment each one finished its last turn,
+    // once the ring was sized to the region and left no room past it. looping()
+    // goes false on the final turn, so the refill has a whole turn of warning.
+    const bool circling = (resident_ && vamping()) || holds_whole_region();
+    return primed_ && !circling && !finished_ && pos_ < out_point();
 }
 
 std::size_t AudioReader::refill() {
     if (!needs_refill()) return 0;
     const std::size_t chans = std::min(src_->channels(), kMaxChannels);
     if (pos_ > ring_first_) {
+        // Residency is decided at prime time, and a cue is primed with its head
+        // at the in point -- BEFORE the region when there is a lead-in. So a
+        // region that would fit the ring is primed as streaming, and its first
+        // wrap finds a window that only ever moved forward: one block of
+        // silence, once per cue, measured in the product as a dry block at the
+        // first seam and nowhere else.
+        //
+        // Rather than re-prime while playing -- which is I/O, and would reset a
+        // window the clock thread is reading from -- the window is kept from
+        // sliding past the region it will wrap back to. It then converges onto
+        // the region by itself and the wrap costs nothing, with no second
+        // decision and no lock.
+        std::int64_t keep = pos_;
+        if (region_fits_ring()) keep = std::min(pos_, loop_start());
         const std::int64_t drop = std::min<std::int64_t>(
-            pos_ - ring_first_, static_cast<std::int64_t>(ring_len_));
-        ring_first_ += drop;
-        ring_len_ -= static_cast<std::size_t>(drop);
+            keep - ring_first_, static_cast<std::int64_t>(ring_len_));
+        if (drop > 0) {
+            ring_first_ += drop;
+            ring_len_ -= static_cast<std::size_t>(drop);
+        }
     }
     const std::int64_t next = ring_first_ + static_cast<std::int64_t>(ring_len_);
-    const std::int64_t span = out_point() - next;
+    // Reading past the region would fill the window with material the wrap has
+    // to give back. Devamping clears vamping(), and with it this clamp, which is
+    // what lets the reader walk out of the region.
+    const std::int64_t stop = region_fits_ring() ? loop_end() : out_point();
+    const std::int64_t span = stop - next;
     if (span <= 0 || ring_len_ >= ring_cap_) return 0;
     const std::size_t want = static_cast<std::size_t>(
         std::min<std::int64_t>(static_cast<std::int64_t>(ring_cap_ - ring_len_), span));
@@ -216,6 +259,28 @@ AudioReader::ReadState AudioReader::read(std::size_t frames, float* const* out) 
 
     for (std::size_t ch = 0; ch < chans; ++ch)
         std::fill(out[ch] + filled, out[ch] + frames, 0.0f);
+
+    ++reads_;
+    // Sampled after the block was served, and only while the reader depends on
+    // the disk arriving in time: that is the only state where the number means
+    // anything. See min_slack().
+    //
+    // The last ring's worth of material is excluded, and that exclusion is
+    // load-bearing rather than tidy. Approaching the end of the file the window
+    // holds less and less ahead because there is no more to hold, not because
+    // anything arrived late -- measured, a take whose streaming phase was
+    // comfortable reported 5,3 ms, and the moment it named was the walk out of
+    // the loop on the last turn.
+    const std::int64_t left = out_point() - pos_;
+    if (primed_ && !resident_ && !holds_whole_region() && !finished_ &&
+        left > static_cast<std::int64_t>(ring_cap_)) {
+        const std::size_t ahead = ring_ahead();
+        if (!slack_seen_ || ahead < min_slack_) {
+            min_slack_ = ahead;
+            min_slack_read_ = reads_;
+        }
+        slack_seen_ = true;
+    }
 
     if (hit_end) return ReadState::exhausted;
     return dry ? ReadState::underrun : ReadState::ok;

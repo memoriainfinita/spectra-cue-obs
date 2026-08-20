@@ -457,6 +457,14 @@ void RealObsBackend::destroy_bus(SourceHandle h) {
         // The bus goes out of the clock before its sink is freed with the state.
         for (auto& m : bus->members) clock_.remove_foreign(m.get());
         clock_.remove_bus(source);
+        // Once, on the way out, on the engine thread: what this bus actually
+        // handed over. The peak is the useful half even when nothing clipped,
+        // because it says how much room the show had left.
+        if (bus->sink) {
+            blog(LOG_INFO, "spectra: bus peak %.4f, %llu sample(s) over full scale",
+                 static_cast<double>(bus->sink->peak()),
+                 static_cast<unsigned long long>(bus->sink->clipped()));
+        }
     }
     signal_handler_t* sh = obs_source_get_signal_handler(source);
     signal_handler_disconnect(sh, "volume", on_bus_volume, bus.get());

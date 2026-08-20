@@ -31,6 +31,9 @@ from take_guards import buffering_count
 
 RATE = 48000
 DRY = re.compile(r"audio ran dry for (\d+) blocks?")
+SLACK = re.compile(r"prefetch slack ([\d.]+) ms at its worst \((\d+) frames")
+SLACK_NA = re.compile(r"prefetch slack n/a")
+BUS_PEAK = re.compile(r"bus peak ([\d.]+), (\d+) sample")
 
 
 def _write(path, samples, rate=RATE):
@@ -73,7 +76,31 @@ def read_log(path):
         # a dry stretch when it opens and again when it closes with its final
         # length, so every stretch appears twice (s119).
         "dry_lines": len(set(l.strip() for l in text.splitlines() if DRY.search(l))),
+        # The margin, which is what transfers to another machine, and the level,
+        # which is what says whether the sum had room. Absent when the plugin
+        # that writes them is older than the take.
+        "slack_ms": [float(m.group(1)) for m in SLACK.finditer(text)],
+        "slack_na": len(SLACK_NA.findall(text)),
+        "bus_peak": [(float(m.group(1)), int(m.group(2)))
+                     for m in BUS_PEAK.finditer(text)],
     }
+
+
+def report_log(lg):
+    print(f"C4 restarts  : {lg['restarts']}")
+    print(f"C5 buffering : {lg['buffering']}")
+    print(f"dry stretches: {lg['dry_lines']}")
+    slack = lg["slack_ms"]
+    if slack:
+        print(f"prefetch slack: {slack} ms at worst, per cue "
+              f"({lg['slack_na']} cue(s) never needed the disk)")
+    elif lg["slack_na"]:
+        print(f"prefetch slack: n/a for {lg['slack_na']} cue(s) -- the loop was "
+              f"held whole and never raced the disk")
+    else:
+        print("prefetch slack: not reported (plugin older than the take)")
+    for peak, over in lg["bus_peak"]:
+        print(f"bus level    : peak {peak:.4f}, {over} sample(s) over full scale")
 
 
 def marks_report(path, loops):
@@ -147,9 +174,7 @@ def single(derived, log, loops, material, keep):
           f"short by {r.short_by}, per-loop offsets {r.per_loop_offset}")
 
     lg = read_log(log)
-    print(f"C4 restarts  : {lg['restarts']}")
-    print(f"C5 buffering : {lg['buffering']}")
-    print(f"dry stretches: {lg['dry_lines']}")
+    report_log(lg)
     print("C7 N cues    : not measured by this take; run with --members")
     return 0
 
@@ -187,9 +212,7 @@ def mix(derived, log, loops, members, regions, keep):
           f"peak {ref_peak} over background {ref_bg}")
 
     lg = read_log(log)
-    print(f"C4 restarts  : {lg['restarts']}")
-    print(f"C5 buffering : {lg['buffering']}")
-    print(f"dry stretches: {lg['dry_lines']}")
+    report_log(lg)
     print("C1/C2/C6     : not measured by a mix take -- member material carries "
           "no marks (make_material)")
     return 0
@@ -201,6 +224,10 @@ def main():
     ap.add_argument("--log", required=True)
     ap.add_argument("--loops", type=int, required=True)
     ap.add_argument("--members", type=int, default=0)
+    ap.add_argument("--log-only", action="store_true",
+                    help="read only what the log carries. For a take whose region "
+                         "is not the one the material marks, where the marks and "
+                         "the expected concatenation say nothing.")
     ap.add_argument("--material")
     args = ap.parse_args()
 
@@ -208,6 +235,10 @@ def main():
         os.path.abspath(__file__))))
     keep = os.path.splitext(args.derived)[0] + "-trimmed.wav"
     print(f"take     : {args.derived}  ({_frames(args.derived)} samples)")
+
+    if args.log_only:
+        report_log(read_log(args.log))
+        return 0
 
     if args.members:
         from take_loop_region import MEMBER_MATERIAL, MEMBER_REGIONS_MS

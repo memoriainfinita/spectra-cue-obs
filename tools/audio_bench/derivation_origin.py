@@ -24,6 +24,7 @@ residual mismatch travel with the origin, because a fit whose size is not
 published is indistinguishable from a measurement.
 """
 import array
+import os
 import wave
 from dataclasses import dataclass
 
@@ -43,6 +44,13 @@ WINDOW = 2400          # 50 ms
 # paths agree there -- the defect the old path has is at the way OUT of the
 # region -- so the origin is decided on signal that is not itself in question.
 PROBE_MS = 1500
+
+# The mark is looked for in the first stretch of the derivation and no further.
+# The tap keeps writing for as long as OBS is open -- a take whose OBS lingered
+# left 17 MB of mostly silence -- and scanning all of it for a mark that the
+# harness fires within the first few seconds costs minutes per take. Only the
+# search is bounded; the derivation itself is read whole.
+SEARCH_MS = 90000
 
 
 def _read(path):
@@ -83,7 +91,12 @@ def locate(derived_path, source_path, loop_start_ms, loop_end_ms,
     that means; it is not an origin of zero.
     """
     derived, rate = _read(derived_path)
-    mark = head_origin(derived_path, rate, loop_start_ms)
+    scan = derived_path
+    limit = rate * SEARCH_MS // 1000
+    if len(derived) > limit:
+        scan = os.path.splitext(derived_path)[0] + "-scan.wav"
+        trim(derived_path, scan, 0, limit)
+    mark = head_origin(scan, rate, loop_start_ms)
     if mark is None:
         return None
 

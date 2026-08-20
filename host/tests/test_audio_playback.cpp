@@ -267,3 +267,41 @@ TEST_CASE("a cue at normal speed does not ask for varispeed") {
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
     REQUIRE(raw->asked_rate == Catch::Approx(1.0));
 }
+
+TEST_CASE("a loop region decides how much RAM its reader gets") {
+    // Measured before this rule existed: a 3 s region against the fixed 2 s ring
+    // ran dry once per wrap, one block every 3,008 s, and the mix of two cues
+    // diverged at the first seam of the member that did not fit.
+    ReaderRegion fits;
+    fits.play_count = 0;
+    fits.loop_start = 0;
+    fits.loop_end = 48000 * 3;      // 3 s
+    REQUIRE(AudioPlayback::ring_capacity_for(fits, 48000) == 48000 * 3);
+
+    // Below the default the ring does not shrink: a short region would leave a
+    // reader with less than a block of slack for everything else it does.
+    ReaderRegion tiny;
+    tiny.play_count = 0;
+    tiny.loop_start = 0;
+    tiny.loop_end = 4800;           // 100 ms
+    REQUIRE(AudioPlayback::ring_capacity_for(tiny, 48000) ==
+            AudioPlayback::kDefaultRingSeconds * 48000);
+
+    // And past the cap it streams, which is the declared limit rather than an
+    // hour of audio held in RAM.
+    ReaderRegion huge;
+    huge.play_count = 0;
+    huge.loop_start = 0;
+    huge.loop_end = static_cast<std::int64_t>(48000) * 3600;
+    REQUIRE(AudioPlayback::ring_capacity_for(huge, 48000) ==
+            AudioPlayback::kDefaultRingSeconds * 48000);
+
+    // A cue that is not looping streams whatever its length: there is no seam
+    // to protect.
+    ReaderRegion once;
+    once.play_count = 1;
+    once.loop_start = 0;
+    once.loop_end = 48000 * 3;
+    REQUIRE(AudioPlayback::ring_capacity_for(once, 48000) ==
+            AudioPlayback::kDefaultRingSeconds * 48000);
+}

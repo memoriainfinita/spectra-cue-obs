@@ -27,6 +27,27 @@ AudioPlayback::AudioPlayback(AudioClock& clock, PrefetchPool& pool, SourceFactor
 
 AudioPlayback::~AudioPlayback() { stop(); }
 
+std::size_t AudioPlayback::ring_capacity_for(const ReaderRegion& region,
+                                             std::uint32_t rate) {
+    const std::size_t base = kDefaultRingSeconds * rate;
+    if (region.play_count != 0) return base;          // not looping: streams
+    const std::int64_t start = region.loop_start >= 0 ? region.loop_start : region.in;
+    const std::int64_t end = region.loop_end;
+    if (end <= start) return base;
+    const std::int64_t span = end - start;
+    // A region held whole costs nothing at the seam; one that does not fit runs
+    // dry once per wrap, measured at one block every 3,008 s for a 3 s region
+    // against a 2 s ring. So the ring is sized to the region rather than the
+    // region being asked to fit the ring.
+    //
+    // The cap is memory: stereo float is 384 KB per second, so the 30 s here is
+    // 11,5 MB per sounding cue. Past it the reader streams and the wrap costs a
+    // block, which is a declared limit and not a surprise.
+    const std::int64_t cap = static_cast<std::int64_t>(kMaxRingSeconds) * rate;
+    if (span > cap) return base;
+    return static_cast<std::size_t>(std::max<std::int64_t>(span, static_cast<std::int64_t>(base)));
+}
+
 bool AudioPlayback::create_for_bus(const std::string& name, const MediaSettings& settings,
                                    std::function<void()> on_finished) {
     (void)name;
@@ -40,6 +61,7 @@ bool AudioPlayback::create_for_bus(const std::string& name, const MediaSettings&
     rate_ = src->rate();
     region_ = region_from(settings, rate_);
     auto reader = std::make_unique<AudioReader>(std::move(src), region_);
+    reader->set_ring_capacity(ring_capacity_for(region_, rate_));
     if (!reader->prime()) return false;
 
     reader_ = reader.get();
@@ -167,6 +189,10 @@ void AudioPlayback::resume() {
 
 void AudioPlayback::stop() {
     if (!registered_) return;
+    if (on_slack_ && reader_) {
+        on_slack_(SlackReport{reader_->slack_measured(), reader_->min_slack(),
+                              reader_->min_slack_read(), rate_});
+    }
     clock_.remove_reconfigure_hook(this);
     clock_.remove_voice(voice_.get());
     pool_.remove(reader_);

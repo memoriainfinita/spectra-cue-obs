@@ -88,6 +88,19 @@ bool FfmpegAudioSource::build_resampler() {
                                        0, nullptr);
     av_channel_layout_uninit(&out_layout);
     if (ok < 0) return false;
+    // Mono spread across the pair at unity, which is what the old path
+    // delivers. Left to itself the resampler hands mono to every output channel
+    // at -3 dB: measured in the product, the derivation of a mono file came out
+    // a constant 0,7071 of the file, and `ffmpeg -ac 2` on the same file
+    // reproduces it sample for sample outside our code. Without this, moving a
+    // show onto C1 quietly drops the level of every mono cue.
+    if (codec_->ch_layout.nb_channels == 1 && mix_channels_ > 1) {
+        double matrix[kMaxChannels] = {};
+        for (std::size_t ch = 0; ch < mix_channels_ && ch < kMaxChannels; ++ch)
+            matrix[ch] = 1.0;
+        // stride 1: one input channel, so entry o is its weight in output o.
+        if (swr_set_matrix(swr_, matrix, 1) < 0) return false;
+    }
     return swr_init(swr_) >= 0;
 }
 

@@ -63,7 +63,12 @@ MATERIAL = os.path.join(ROOT, "poc", "tools", "material-48000.wav")
 MEMBER_MATERIAL = [os.path.join(ROOT, "poc", "tools", "member-0-400hz.wav"),
                    os.path.join(ROOT, "poc", "tools", "member-1-600hz.wav"),
                    os.path.join(ROOT, "poc", "tools", "member-2-1000hz.wav")]
-MEMBER_REGIONS_MS = [(0, 2000), (0, 3000), (0, 2500)]
+# Different lengths, so no two members put a seam in the same place, and all of
+# them inside what one reader holds: criterion 7 asks whether N cues mix, and a
+# member whose region does not fit its ring drags in a second question -- the
+# streaming wrap -- that makes neither of them readable. That one is measured on
+# its own, with --loops on a long region.
+MEMBER_REGIONS_MS = [(0, 2000), (0, 1500), (0, 1000)]
 OBS_EXE = (r"C:\Program Files (x86)\Steam\steamapps\common"
            r"\OBS Studio\bin\64bit\obs64.exe")
 LOGDIR = os.path.join(os.environ["APPDATA"], "obs-studio", "logs")
@@ -90,13 +95,18 @@ def newest_log(exclude):
 
 
 def launch_obs(derive_base, loop_debug, c1):
+    """derive_base empty: no tap. The tap fseeks, rewrites the wav header and
+    flushes on every block and for every bus, all on the clock thread, so a take
+    that reports dry blocks has to be able to answer whether the instrument
+    caused them."""
     if subprocess.run(["powershell", "-NoProfile", "-c",
                        "if (Get-Process obs64 -EA SilentlyContinue) {exit 1} else {exit 0}"],
                       capture_output=True).returncode != 0:
         raise SystemExit("OBS is already running; every take starts from a fresh launch")
 
     env = {k: v for k, v in os.environ.items() if not k.startswith("SPECTRA_")}
-    env["SPECTRA_DERIVE"] = derive_base
+    if derive_base:
+        env["SPECTRA_DERIVE"] = derive_base
     env["SPECTRA_LOOP_DEBUG"] = loop_debug
     # The whole batch alternates on this one variable. Without it every take
     # would measure the old path, and four takes of the old path agree with each
@@ -153,14 +163,19 @@ def close_obs(proc):
           file=sys.stderr)
 
 
-def build_single(p, label, loops):
-    """One audio cue looping the marked material. Returns its cue id."""
+def build_single(p, label, loops, loop_end_ms=LOOP_END_MS):
+    """One audio cue looping the marked material. Returns its cue id.
+
+    loop_end_ms moves only the way out of the region: the marks and the lead-in
+    stay where the material puts them, so a longer region is the same take with
+    one number changed.
+    """
     cue_id = p.cmd({"cmd": "add_cue", "type": "audio"})["data"]["cue_id"]
     p.cmd({"cmd": "edit_cues", "cue_ids": [cue_id],
            "patch": {"name": f"loop region {label}", "target": MATERIAL},
            "params_patch": {"loop": True, "play_count": 0, "loop_count": loops,
                             "loop_start_ms": LOOP_START_MS,
-                            "loop_end_ms": LOOP_END_MS,
+                            "loop_end_ms": loop_end_ms,
                             "media_in_ms": 0, "volume": 1.0}})
     return cue_id
 
@@ -210,6 +225,12 @@ def main():
                     help="open the tap: the take measures the C1 chain")
     ap.add_argument("--members", type=int, default=0,
                     help="0 = one cue; N = N cues under a timeline group")
+    ap.add_argument("--no-derive", action="store_true",
+                    help="run without the derivation tap: the control that says "
+                         "whether the instrument is what starves the clock")
+    ap.add_argument("--region-ms", type=int, default=0,
+                    help="override the single take's region length, to measure a "
+                         "region that does not fit a reader's ring")
     args = ap.parse_args()
     loops, label = args.loops, args.label
 
@@ -234,19 +255,20 @@ def main():
             except OSError:
                 pass
 
+    region_end = args.region_ms or LOOP_END_MS
     if args.members:
         longest = max(le - ls for ls, le in MEMBER_REGIONS_MS[:args.members])
         span = loops * longest / 1000.0
     else:
-        region_s = (LOOP_END_MS - LOOP_START_MS) / 1000.0
-        span = LOOP_END_MS / 1000.0 + loops * region_s
+        region_s = (region_end - LOOP_START_MS) / 1000.0
+        span = region_end / 1000.0 + loops * region_s
     what = f"{args.members} members" if args.members else "one cue"
     chain = "C1" if args.c1 else "old path"
     print(f"[{label}] {what} on the {chain}, {loops} turns, "
           f"about {span:.1f} s of audio")
 
     aside_autosave()
-    proc, log = launch_obs(derive_base, loop_debug, args.c1)
+    proc, log = launch_obs("" if args.no_derive else derive_base, loop_debug, args.c1)
     print(f"[{label}] up; log {os.path.basename(log)}")
 
     fired = None
@@ -269,7 +291,7 @@ def main():
                 raise SystemExit(f"[{label}] the group holds {len(checked)} "
                                  f"cues, not {args.members}")
         else:
-            fired = build_single(p, label, loops)
+            fired = build_single(p, label, loops, region_end)
             checked = [fired]
 
         # Read the gain back rather than trust the patch above.
@@ -312,6 +334,9 @@ def main():
           f"{before_fire} of them before firing")
     print(f"[{label}] restarts : {text.count('Restarting source audio')}")
     print(f"[{label}] loop dbg : {loop_debug}")
+    if args.no_derive:
+        print(f"[{label}] no derivation asked for; the log is the whole take")
+        return 0
     if not derived:
         print(f"[{label}] NO DERIVATION -- the tap never wrote; nothing to measure")
         return 1

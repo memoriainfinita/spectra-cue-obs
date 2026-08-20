@@ -38,7 +38,15 @@ public:
     bool primed() const { return primed_; }
     // A loop region no larger than the ring is held whole and read in a circle,
     // so the seam runs off RAM. Anything longer streams and is consumed.
+    // Decided at prime time, and only prime can set it: a cue primed with its
+    // head before the region is primed as streaming even when the region would
+    // fit.
     bool resident() const { return resident_; }
+    // Whether the region would fit the ring at all, and whether the window has
+    // come to hold it. The second is what actually decides that a wrap costs
+    // nothing, and a streaming reader reaches it by refilling -- see refill().
+    bool region_fits_ring() const;
+    bool holds_whole_region() const;
     void set_ring_capacity(std::size_t frames) { ring_cap_ = frames; }
     // Extends the window from the source, forgetting what the playhead passed.
     // Called only by the prefetch thread: it does I/O and it allocates nothing.
@@ -46,6 +54,19 @@ public:
     // What the window still holds ahead of the playhead. This, not the window
     // length, is what running dry is measured against.
     std::size_t ring_ahead() const;
+    // The least it ever held while the reader was RACING THE DISK, and the
+    // block where that happened. A resident reader, and a streaming one whose
+    // window has settled on its region, are racing nothing: their ahead falls to
+    // zero at every wrap by construction, and counting that would report a
+    // healthy cue as one about to fail.
+    //
+    // Why the minimum and not the count of failures: "it did not run dry" is a
+    // fact about this machine under this load and does not transfer. "It never
+    // came closer than 1,8 s" does. A take that passes with a few milliseconds
+    // of slack is telling you it will fail on a slower disk.
+    std::size_t min_slack() const { return slack_seen_ ? min_slack_ : 0; }
+    bool slack_measured() const { return slack_seen_; }
+    std::uint64_t min_slack_read() const { return min_slack_read_; }
     bool needs_refill() const;
     std::size_t ring_fill() const { return ring_len_; }
     std::size_t ring_capacity() const { return ring_cap_; }
@@ -92,6 +113,13 @@ private:
     std::int64_t src_pos_{0};           // index the source will deliver next
     bool primed_{false};
     bool resident_{false};
+    // Written on the clock thread by read(), read on the engine thread when the
+    // cue stops. Plain values, like primed_ and resident_ above: one writer, and
+    // a reader that only looks once the writer is gone.
+    std::size_t min_slack_{0};
+    std::uint64_t min_slack_read_{0};
+    std::uint64_t reads_{0};
+    bool slack_seen_{false};
 };
 
 }   // namespace spectra::host

@@ -224,6 +224,18 @@ void obs_module_post_load(void) {
                      static_cast<unsigned long long>(r.blocks),
                      static_cast<unsigned long long>(r.first_block));
             });
+            pb->set_slack_reporter([](const AudioPlayback::SlackReport& s) {
+                if (!s.measured) {
+                    blog(LOG_INFO, "spectra: prefetch slack n/a (the loop never "
+                                   "needed the disk)");
+                    return;
+                }
+                blog(LOG_INFO, "spectra: prefetch slack %.1f ms at its worst "
+                               "(%llu frames, read %llu)",
+                     s.rate ? 1000.0 * static_cast<double>(s.frames) / s.rate : 0.0,
+                     static_cast<unsigned long long>(s.frames),
+                     static_cast<unsigned long long>(s.at_read));
+            });
             return pb;
         };
     }

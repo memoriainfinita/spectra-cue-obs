@@ -59,6 +59,27 @@ public:
     using FaultReporter = std::function<void(const UnderrunRun&)>;
     void set_fault_reporter(FaultReporter r) { on_fault_ = std::move(r); }
 
+    // What the cue's reader had left in hand at its worst moment, reported once
+    // when the cue stops. Zero events is a fact about one machine under one
+    // load; the margin is what says anything about another. `measured` is false
+    // for a cue that never depended on the disk -- a resident loop -- and there
+    // the number would be meaningless rather than good.
+    struct SlackReport {
+        bool measured{false};
+        std::size_t frames{0};
+        std::uint64_t at_read{0};
+        std::uint32_t rate{48000};
+    };
+    using SlackReporter = std::function<void(const SlackReport&)>;
+    void set_slack_reporter(SlackReporter r) { on_slack_ = std::move(r); }
+
+    // How much RAM a reader gets, from its region. Public so a test can assert
+    // the sizing rule without building a cue: the rule is what decides whether
+    // a loop's seam costs anything at all.
+    static constexpr std::size_t kDefaultRingSeconds = 2;
+    static constexpr std::size_t kMaxRingSeconds = 30;
+    static std::size_t ring_capacity_for(const ReaderRegion& region, std::uint32_t rate);
+
     // Only a test reaches past the contract, to put the reader somewhere the
     // ring cannot serve without going through seek, which would re-prime it.
     AudioReader& reader_for_test() { return *reader_; }
@@ -73,6 +94,7 @@ private:
 
     std::unique_ptr<CueVoice> voice_;
     AudioReader* reader_{nullptr};
+    SlackReporter on_slack_;
     ReaderRegion region_{};
     std::uint32_t rate_{48000};
     float master_{1.0f};
