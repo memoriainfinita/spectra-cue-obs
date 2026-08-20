@@ -48,6 +48,12 @@ public:
     bool region_fits_ring() const;
     bool holds_whole_region() const;
     void set_ring_capacity(std::size_t frames) { ring_cap_ = frames; }
+    // A region too long to be held whole keeps its HEAD aside instead, so the
+    // wrap is served from RAM while the window seeks back to it. Sized from the
+    // ring rather than given a knob of its own: a quarter of it is half a second
+    // at the 2 s default, which is a hundred prefetch turns of slack.
+    static constexpr std::size_t kLoopHeadDivisor = 4;
+    std::size_t loop_head_fill() const { return head_len_; }
     // Extends the window from the source, forgetting what the playhead passed.
     // Called only by the prefetch thread: it does I/O and it allocates nothing.
     std::size_t refill();
@@ -88,6 +94,21 @@ public:
     std::int64_t out_point() const;
 
 private:
+    bool in_head(std::int64_t index) const {
+        return head_from_ >= 0 && index >= head_from_ &&
+               index < head_from_ + static_cast<std::int64_t>(head_len_);
+    }
+    bool ring_covers(std::int64_t index) const {
+        return index >= ring_first_ &&
+               index < ring_first_ + static_cast<std::int64_t>(ring_len_);
+    }
+    std::int64_t head_end() const {
+        return head_from_ + static_cast<std::int64_t>(head_len_);
+    }
+    // Loads the region's head. Only prime calls it, and only for a loop that
+    // streams: a resident reader already holds the head and everything else.
+    void load_head(std::size_t chans);
+
     // Serves absolute source indices out of the ring. Returns frames served,
     // which is short when the window ends before the request does.
     // How many frames the window still holds from `index` on, zero when it
@@ -111,6 +132,9 @@ private:
     std::int64_t ring_first_{0};        // source index of ring_[ch][0]
     std::size_t ring_len_{0};
     std::int64_t src_pos_{0};           // index the source will deliver next
+    std::vector<float> head_[8];
+    std::size_t head_len_{0};
+    std::int64_t head_from_{-1};        // source index of head_[ch][0]; -1: none
     bool primed_{false};
     bool resident_{false};
     // Written on the clock thread by read(), read on the engine thread when the

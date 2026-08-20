@@ -54,6 +54,15 @@ bool AudioReader::prime() {
     } else {
         resident_ = false;
     }
+    head_len_ = 0;
+    head_from_ = -1;
+    if (!resident_ && looping() && loop_end() > loop_start()) {
+        load_head(chans);
+        // The head is served from its own buffer, so the window starts where
+        // the head ends rather than holding the same frames twice.
+        if (start >= head_from_ && start < head_end()) start = head_end();
+    }
+
     const std::int64_t span = out_point() - start;
     if (span <= 0) { primed_ = false; resident_ = false; ring_len_ = 0; return false; }
     const std::size_t want = static_cast<std::size_t>(
@@ -68,6 +77,22 @@ bool AudioReader::prime() {
     primed_ = got > 0;
     if (!primed_) resident_ = false;
     return primed_;
+}
+
+void AudioReader::load_head(std::size_t chans) {
+    const std::int64_t span = loop_end() - loop_start();
+    const std::size_t want = static_cast<std::size_t>(std::min<std::int64_t>(
+        static_cast<std::int64_t>(ring_cap_ / kLoopHeadDivisor), span));
+    if (want == 0) return;
+    for (std::size_t ch = 0; ch < chans; ++ch)
+        if (head_[ch].size() != want) head_[ch].assign(want, 0.0f);
+    src_->seek(loop_start());
+    float* dst[kMaxChannels];
+    for (std::size_t ch = 0; ch < chans; ++ch) dst[ch] = head_[ch].data();
+    const std::size_t got = src_->read(want, dst);
+    if (got == 0) return;
+    head_from_ = loop_start();
+    head_len_ = got;
 }
 
 std::size_t AudioReader::write_from_source(std::int64_t at, std::size_t frames,
@@ -89,8 +114,17 @@ std::size_t AudioReader::write_from_source(std::int64_t at, std::size_t frames,
 }
 
 std::size_t AudioReader::ring_ahead() const {
-    const std::int64_t ahead = ring_first_ + static_cast<std::int64_t>(ring_len_) - pos_;
-    return ahead > 0 ? static_cast<std::size_t>(ahead) : 0;
+    std::size_t total = 0;
+    std::int64_t at = pos_;
+    // A reader just past a wrap is living off the head, and what it holds
+    // ahead is that plus whatever the window has brought back.
+    if (in_head(at) && !ring_covers(at)) {
+        total += static_cast<std::size_t>(head_end() - at);
+        at = head_end();
+    }
+    const std::int64_t ahead = ring_first_ + static_cast<std::int64_t>(ring_len_) - at;
+    if (at >= ring_first_ && ahead > 0) total += static_cast<std::size_t>(ahead);
+    return total;
 }
 
 bool AudioReader::region_fits_ring() const {
@@ -125,6 +159,13 @@ bool AudioReader::needs_refill() const {
 std::size_t AudioReader::refill() {
     if (!needs_refill()) return 0;
     const std::size_t chans = std::min(src_->channels(), kMaxChannels);
+    // Just past a wrap the playhead is being served from the head and the
+    // window is still where the region ended. It starts again where the head
+    // does, which is the seek the wrap no longer has to wait for.
+    if (in_head(pos_) && !ring_covers(pos_) && ring_first_ != head_end()) {
+        ring_first_ = head_end();
+        ring_len_ = 0;
+    }
     if (pos_ > ring_first_) {
         // Residency is decided at prime time, and a cue is primed with its head
         // at the in point -- BEFORE the region when there is a lead-in. So a
@@ -150,8 +191,11 @@ std::size_t AudioReader::refill() {
     const std::int64_t next = ring_first_ + static_cast<std::int64_t>(ring_len_);
     // Reading past the region would fill the window with material the wrap has
     // to give back. Devamping clears vamping(), and with it this clamp, which is
-    // what lets the reader walk out of the region.
-    const std::int64_t stop = region_fits_ring() ? loop_end() : out_point();
+    // what lets the reader walk out of the region. A region too long to be held
+    // whole is clamped just the same: what the wrap needs is kept in the head,
+    // so there is nothing to gain by streaming past the end of the region.
+    const std::int64_t stop =
+        (region_fits_ring() || (head_len_ > 0 && vamping())) ? loop_end() : out_point();
     const std::int64_t span = stop - next;
     if (span <= 0 || ring_len_ >= ring_cap_) return 0;
     const std::size_t want = static_cast<std::size_t>(
@@ -164,27 +208,57 @@ std::size_t AudioReader::refill() {
 }
 
 std::size_t AudioReader::ring_read_possible(std::int64_t index) const {
-    if (index < ring_first_) return 0;
-    const std::int64_t avail = ring_first_ + static_cast<std::int64_t>(ring_len_) - index;
-    return avail > 0 ? static_cast<std::size_t>(avail) : 0;
+    std::size_t total = 0;
+    std::int64_t at = index;
+    // The window first: before the first wrap it holds these frames itself, and
+    // the head is a copy of the same material.
+    if (ring_covers(at)) {
+        const std::int64_t avail = ring_first_ + static_cast<std::int64_t>(ring_len_) - at;
+        total += static_cast<std::size_t>(avail);
+        at += avail;
+    }
+    if (in_head(at)) {
+        total += static_cast<std::size_t>(head_end() - at);
+        at = head_end();
+        if (ring_covers(at))
+            total += static_cast<std::size_t>(
+                ring_first_ + static_cast<std::int64_t>(ring_len_) - at);
+    }
+    return total;
 }
 
 std::size_t AudioReader::ring_read(std::int64_t index, std::size_t frames,
                                    float* const* out, std::size_t offset,
                                    std::size_t chans) const {
-    if (index < ring_first_) return 0;
-    const std::int64_t avail = ring_first_ + static_cast<std::int64_t>(ring_len_) - index;
-    if (avail <= 0) return 0;
-    const std::size_t n = static_cast<std::size_t>(
-        std::min<std::int64_t>(static_cast<std::int64_t>(frames), avail));
-    // Storage is anchored at absolute index 0, not at the window start, so
-    // dropping the front of the window moves no data.
     const std::int64_t cap = static_cast<std::int64_t>(ring_cap_);
-    for (std::size_t ch = 0; ch < chans; ++ch)
-        for (std::size_t i = 0; i < n; ++i)
-            out[ch][offset + i] =
-                ring_[ch][static_cast<std::size_t>((index + static_cast<std::int64_t>(i)) % cap)];
-    return n;
+    std::size_t served = 0;
+    while (served < frames) {
+        const std::int64_t at = index + static_cast<std::int64_t>(served);
+        std::size_t n = 0;
+        if (ring_covers(at)) {
+            const std::int64_t avail = ring_first_ + static_cast<std::int64_t>(ring_len_) - at;
+            n = static_cast<std::size_t>(
+                std::min<std::int64_t>(static_cast<std::int64_t>(frames - served), avail));
+            // Storage is anchored at absolute index 0, not at the window start,
+            // so dropping the front of the window moves no data.
+            for (std::size_t ch = 0; ch < chans; ++ch)
+                for (std::size_t i = 0; i < n; ++i)
+                    out[ch][offset + served + i] =
+                        ring_[ch][static_cast<std::size_t>(
+                            (at + static_cast<std::int64_t>(i)) % cap)];
+        } else if (in_head(at)) {
+            const std::int64_t avail = head_end() - at;
+            n = static_cast<std::size_t>(
+                std::min<std::int64_t>(static_cast<std::int64_t>(frames - served), avail));
+            const std::size_t from = static_cast<std::size_t>(at - head_from_);
+            for (std::size_t ch = 0; ch < chans; ++ch)
+                for (std::size_t i = 0; i < n; ++i)
+                    out[ch][offset + served + i] = head_[ch][from + i];
+        }
+        if (n == 0) break;
+        served += n;
+    }
+    return served;
 }
 
 void AudioReader::set_position(std::int64_t index) {
@@ -203,8 +277,11 @@ void AudioReader::set_region(ReaderRegion region) {
     loops_done_ = 0;
     devamped_ = false;
     // The window that was loaded may span the wrong region now, so residency is
-    // dropped and recomputed by the next prime rather than assumed to hold.
+    // dropped and recomputed by the next prime rather than assumed to hold. The
+    // head belonged to the old region and goes with it.
     resident_ = false;
+    head_len_ = 0;
+    head_from_ = -1;
     set_position(pos_);
 }
 
@@ -271,7 +348,14 @@ AudioReader::ReadState AudioReader::read(std::size_t frames, float* const* out) 
     // anything arrived late -- measured, a take whose streaming phase was
     // comfortable reported 5,3 ms, and the moment it named was the walk out of
     // the loop on the last turn.
-    const std::int64_t left = out_point() - pos_;
+    // What is still ahead of the playhead before it depends on the disk again.
+    // For a streaming loop that is the rest of the region plus the head held
+    // aside, because the seam itself is served from RAM: without the head in
+    // this sum the last blocks before every wrap read as a reader about to
+    // starve, which is the same artefact the file end produces.
+    const std::int64_t left = (head_len_ > 0 && vamping())
+        ? (loop_end() - pos_) + static_cast<std::int64_t>(head_len_)
+        : out_point() - pos_;
     if (primed_ && !resident_ && !holds_whole_region() && !finished_ &&
         left > static_cast<std::int64_t>(ring_cap_)) {
         const std::size_t ahead = ring_ahead();

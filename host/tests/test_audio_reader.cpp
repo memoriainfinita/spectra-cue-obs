@@ -357,3 +357,74 @@ TEST_CASE("a resident reader rejoins the prefetch when its turns run out") {
     REQUIRE(r.read(256, b.out) == AudioReader::ReadState::ok);
     REQUIRE(b.l[0] == 256.0f);
 }
+
+TEST_CASE("a region larger than the ring wraps without running dry") {
+    // Measured in the product: a region that does not fit the ring is not
+    // resident, its window only ever moves forward, and every wrap finds
+    // nothing to read -- one dry block per turn, for ever. Enlarging the ring
+    // only moves the boundary (11,5 MB per cue at the 30 s cap); what removes
+    // the seam is keeping the head of the region aside, so the wrap is served
+    // from RAM while the window seeks back to it.
+    ReaderRegion rg;
+    rg.in = 0;
+    rg.loop_start = 0;
+    rg.loop_end = 1000;         // four times the ring
+    rg.play_count = 0;
+    AudioReader r(src(5000), rg);
+    r.set_ring_capacity(256);
+    REQUIRE(r.prime());
+    REQUIRE_FALSE(r.resident());
+    REQUIRE_FALSE(r.region_fits_ring());
+
+    Buf b(50);
+    for (int i = 0; i < 20; ++i) {          // 1000 frames: up to the wrap
+        REQUIRE(r.read(50, b.out) == AudioReader::ReadState::ok);
+        while (r.needs_refill() && r.refill() > 0) {}
+    }
+    REQUIRE(r.position() == 1000);
+
+    // The wrap itself, with the prefetch thread not yet back.
+    REQUIRE(r.read(50, b.out) == AudioReader::ReadState::ok);
+    REQUIRE(b.l[0] == 0.0f);
+    REQUIRE(b.l[49] == 49.0f);
+    REQUIRE(r.loops_done() == 1);
+
+    // And it keeps going, across the join between what was held aside and what
+    // the window brings back.
+    for (int i = 1; i < 8; ++i) {
+        while (r.needs_refill() && r.refill() > 0) {}
+        REQUIRE(r.read(50, b.out) == AudioReader::ReadState::ok);
+        REQUIRE(b.l[0] == static_cast<float>(i * 50));
+    }
+}
+
+TEST_CASE("the slack of a streaming loop is not read off the end of its region") {
+    // The same exclusion the file end already gets, for the same reason. Nearing
+    // the loop end the window holds less and less ahead because the region ends
+    // there, not because anything arrived late -- and what comes next is the
+    // head, which is in RAM. Measured in the product before this: a 35 s region
+    // that never ran dry reported 13,3 ms of worst slack, and the moment it
+    // named was the last block before the seam.
+    ReaderRegion rg;
+    rg.in = 0;
+    rg.loop_start = 0;
+    rg.loop_end = 24000;
+    rg.play_count = 0;
+    AudioReader r(src(90000), rg);
+    r.set_ring_capacity(4096);          // region is six rings: it streams
+    REQUIRE(r.prime());
+    REQUIRE_FALSE(r.resident());
+
+    Buf b(256);
+    for (int i = 0; i < 100; ++i) {     // past the wrap
+        while (r.needs_refill() && r.refill() > 0) {}
+        REQUIRE(r.read(256, b.out) == AudioReader::ReadState::ok);
+    }
+    REQUIRE(r.loops_done() == 1);
+    REQUIRE(r.slack_measured());
+    // The window is refilled between every read here, so nothing ever arrived
+    // late. What is left is the head being consumed for the one read between
+    // the wrap and the refill that follows it, and that is a real margin.
+    INFO("worst slack " << r.min_slack() << " frames at read " << r.min_slack_read());
+    REQUIRE(r.min_slack() >= 512);
+}

@@ -41,8 +41,9 @@ std::size_t AudioPlayback::ring_capacity_for(const ReaderRegion& region,
     // region being asked to fit the ring.
     //
     // The cap is memory: stereo float is 384 KB per second, so the 30 s here is
-    // 11,5 MB per sounding cue. Past it the reader streams and the wrap costs a
-    // block, which is a declared limit and not a surprise.
+    // 11,5 MB per sounding cue. Past it the reader streams, and its wrap is
+    // served from the head of the region that AudioReader keeps aside
+    // (kLoopHeadDivisor) rather than costing a block.
     const std::int64_t cap = static_cast<std::int64_t>(kMaxRingSeconds) * rate;
     if (span > cap) return base;
     return static_cast<std::size_t>(std::max<std::int64_t>(span, static_cast<std::int64_t>(base)));
