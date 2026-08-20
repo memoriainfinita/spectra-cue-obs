@@ -30,3 +30,37 @@ def test_a_scenario_never_declares_a_criterion_without_a_bound():
                   bounds={})
     missing = [c.name for c in sc.criteria if c.name not in sc.bounds]
     assert missing == ["c"]
+
+
+def test_the_order_starts_with_the_buffer_one_in_its_own_process():
+    # The buffer criterion dies as soon as the session plays anything: the
+    # global audio buffer of OBS is monotonic.
+    assert ORDER[0].name == "buffer"
+    assert ORDER[0].own_process is True
+
+
+def test_no_other_scenario_asks_for_its_own_process():
+    # Every extra process is a full OBS launch, which is the cost this batch
+    # exists to stop paying seven times over.
+    assert [s.name for s in ORDER if s.own_process] == ["buffer"]
+
+
+def test_every_scenario_has_a_bound_for_each_criterion_it_declares():
+    for s in ORDER:
+        for c in s.criteria:
+            assert c.name in s.bounds, f"{s.name} declares {c.name} with no bound"
+
+
+def test_every_criterion_names_a_bus_the_scenario_declared():
+    for s in ORDER:
+        for c in s.criteria:
+            assert c.bus in s.buses, f"{s.name}/{c.name} reads from a bus it did not declare"
+
+
+def test_names_are_unique():
+    names = [s.name for s in ORDER]
+    assert len(names) == len(set(names))
+
+
+def test_only_picks_one_scenario():
+    assert [s.name for s in select("buffer")] == ["buffer"]

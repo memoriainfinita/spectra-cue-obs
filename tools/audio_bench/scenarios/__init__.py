@@ -5,8 +5,9 @@ An explicit list, not a scan of the directory: the order matters -- the buffer
 scenario runs first and in its own process -- and an order that depends on how
 the filesystem lists a directory is an order that changes by itself.
 """
+from scenarios.buffer import BufferScenario
 
-ORDER = []
+ORDER = [BufferScenario()]
 
 
 def select(only):
