@@ -165,3 +165,50 @@ def test_a_member_starting_a_block_late_is_measured_not_absorbed():
         cut = os.path.join(d, "trimmed.wav")
         trim(der, cut, o.sample, RATE * 5)
         assert compare_mix(cut, members, start_offsets=o.starts).exact
+
+
+def test_starts_that_a_grid_search_cannot_tell_apart_are_measured():
+    # The reading this replaced: the block grid answered [0, -3072, -3072] with
+    # a mismatch of zero on this very take, because a constant tone shifted by
+    # whole periods fits the sum exactly. Those were the numbers reported for
+    # the product in s120 and read as a finding about the product.
+    from derivation_origin import locate_mix
+    from expected_mix import expected_mix as mix
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, hz in enumerate((400, 600, 1000)):
+            p = os.path.join(d, f"m{i}.wav")
+            _member(p, hz)
+            paths.append(p)
+        members = [(paths[0], 0, 2000), (paths[1], 0, 1500), (paths[2], 0, 1000)]
+        lead = 61_000
+        truth = [0, 2048, 3072]
+        body = mix(members, RATE * 4, start_offsets=truth)
+        der = os.path.join(d, "derive.wav")
+        _write(der, array.array("h", [0] * lead + list(body)))
+
+        o = locate_mix(der, members)
+        assert o.sample == lead
+        assert o.starts == truth
+        assert o.probe_mismatch == 0
+
+
+def test_a_member_that_enters_first_is_placed_first_whatever_the_order():
+    # The list order is the show's, not the take's: the second member starting
+    # ahead of the first is exactly the case worth measuring.
+    from derivation_origin import locate_mix
+    from expected_mix import expected_mix as mix
+    with tempfile.TemporaryDirectory() as d:
+        a = os.path.join(d, "m0.wav")
+        b = os.path.join(d, "m1.wav")
+        _member(a, 400)
+        _member(b, 600)
+        members = [(a, 0, 2000), (b, 0, 1500)]
+        lead = 30_000
+        body = mix(members, RATE * 4, start_offsets=[1024, 0])
+        der = os.path.join(d, "derive.wav")
+        _write(der, array.array("h", [0] * lead + list(body)))
+
+        o = locate_mix(der, members)
+        assert o.sample == lead
+        assert o.starts == [1024, 0]

@@ -131,75 +131,140 @@ class MixOrigin:
 SILENCE = 200          # same guard as locate_marks and derived_marks
 
 
-def signal_onset(derived_path, step=48, win=480):
-    """First sample of the first window carrying signal, to a window's accuracy.
+PEEL_S = 5             # seconds of each member subtracted from the residual
 
-    Only a seed for the search below, which is why a peak threshold is enough
-    here and is not enough anywhere else in this file. The members of a mix take
-    sit at amplitude 5000 (make_material), well above any dither on a bus that
-    is otherwise idle.
 
-    Not a per-member onset: telling members apart by their tone bands looks
-    workable and is not. A window straddling a member's start holds only a
-    fragment of its tone, and a fragment is spectrally flat -- measured, the
-    window at the first member's start satisfied the second member's band too,
-    and both members came back as starting together whatever the truth was.
+def _onset(residual, start=0, step=48, win=480):
+    """First sample of the first window of `residual` carrying signal.
+
+    A window's accuracy is all this needs: it seeds the fit below, and only the
+    fit decides anything. A peak threshold is enough here and is not enough
+    anywhere else in this file -- the members sit at amplitude 5000
+    (make_material), well above any dither on a bus that is otherwise idle.
+
+    Telling members apart by their tone bands instead looks workable and is not.
+    A window straddling a member's start holds only a fragment of its tone, and
+    a fragment is spectrally flat: measured in s120, the window at the first
+    member's start satisfied the second member's band too, and both came back as
+    starting together whatever the truth was. Subtracting a placed member is
+    what makes the next onset unambiguous.
     """
-    a, _ = _read(derived_path)
-    for i in range(0, len(a) - win, step):
-        if max(abs(x) for x in a[i:i + win]) >= SILENCE:
+    for i in range(start, len(residual) - win, step):
+        if max(abs(x) for x in residual[i:i + win]) >= SILENCE:
             return i
     return None
 
 
-def locate_mix(derived_path, members, block=1024, max_blocks=3,
-               window=WINDOW, probe_ms=200):
+FLOOR = 32             # what the residual holds when nothing is sounding
+
+
+def _departure(residual, seed):
+    """The sample where the residual leaves its floor, from `seed` on.
+
+    This is the next member's file position 0, and it is read rather than
+    searched: every member's material starts at an exact zero and rises above
+    the floor on its very next sample (make_material.make_member), and peeling
+    keeps the residual at its floor until the member enters. What is left below
+    is rounding -- the tap sums in float and quantizes once, the concatenations
+    subtracted here are already quantized -- plus whatever the bus carries when
+    idle.
+    """
+    i = seed
+    while i < len(residual) and abs(residual[i]) <= FLOOR:
+        i += 1
+    if i >= len(residual):
+        return None
+    return i - 1
+
+
+def _refine(residual, concat, at, probe, pre, slack=8):
+    """The departure, adjusted against the member's own material.
+
+    Kept to a few samples on purpose. A wide search would walk onto another
+    period of the tone and fit it exactly, which is the failure this module
+    exists to avoid; the comparison also reaches `pre` samples behind the
+    candidate, where the member contributes nothing and the residual is still at
+    its floor.
+    """
+    best, best_err = None, None
+    for cand in range(max(pre, at - slack), at + slack + 1):
+        if cand + probe > len(residual):
+            break
+        err = sum(abs(residual[cand + k]) for k in range(-pre, 0))
+        err += sum(abs(residual[cand + k] - concat[k]) for k in range(probe))
+        if best_err is None or err < best_err:
+            best, best_err = cand, err
+    return best
+
+
+def locate_mix(derived_path, members, probe_ms=20, pre_ms=10):
     """Origin and per-member starts for a take of N cues on one bus.
 
-    Two cues fired together go through the engine, and whether they land on the
-    same block of the clock is a property of the product, not an assumption the
-    bench may make. The first member anchors the timeline and every other member
-    is searched over the block grid; the winning combination is then judged by a
-    sample-exact comparison over the whole take, which a wrong combination does
-    not survive.
+    One member is placed at a time and subtracted from what is left, so each is
+    found against a residual that still holds nothing but the members after it.
 
-    probe_mismatch is what says the fit is real. A combination is only ever
-    chosen as the least bad of the grid, so a product that started a cue off a
-    block boundary would leave the winner mismatching -- and that is a finding
-    to report, not a reason to widen the search until something fits.
+    Why not a search over the block grid, which is what this did until s121: a
+    member's material is a constant pure tone (make_material.make_member), so
+    its contribution repeats every period -- 120, 80 and 48 samples for the 400,
+    600 and 1000 Hz trio. Whole-period shifts of the starts fit the sum exactly,
+    which makes an exact fit no evidence at all, and the grid returned the least
+    bad of a family of equals with a mismatch of zero. Measured against a
+    synthetic take whose starts were [0, 2048, 3072] by construction, it
+    answered [0, -3072, -3072] -- the same numbers it gave for the product's
+    take in s120, where they were read as a finding about the product.
 
-    Cost is the grid to the power of the members after the first, so this is for
-    the two or three of a mix take and not for a full show.
+    The order the members are placed in is the order they enter, which need not
+    be the order of `members`: each onset is offered to every member still
+    unplaced and the one that explains it best takes it.
     """
     derived, rate = _read(derived_path)
-    base = signal_onset(derived_path)
-    if base is None:
-        return None
     probe = rate * probe_ms // 1000
+    pre = rate * pre_ms // 1000
+    residual = array.array("i", derived)
 
-    grid = [k * block for k in range(-max_blocks, max_blocks + 1)]
-    combos = [[0]]
-    for _ in members[1:]:
-        combos = [c + [g] for c in combos for g in grid]
+    # Long enough to subtract over the whole stretch the search walks, not just
+    # over the probe: a member placed here has to stay subtracted while the next
+    # one is looked for.
+    cover = rate * PEEL_S
+    concats = []
+    for path, ls, le in members:
+        span = max(1, rate * (le - ls) // 1000)
+        concats.append(expected_concat(path, ls, le, cover // span + 2))
 
-    best = None      # (err, origin, starts)
-    for starts in combos:
-        expected = expected_mix(members, probe, start_offsets=starts)
-        # The anchor is member 0, and member 0 need not be the member that
-        # started first: the reach forward carries the whole grid so a take
-        # where a later member came in first is still inside the search.
-        for cand in range(max(0, base - window),
-                          base + window + max_blocks * block + 1):
-            if cand + probe > len(derived):
+    placed = {}
+    seek_from = 0
+    while len(placed) < len(members):
+        seed = _onset(residual, seek_from)
+        if seed is None:
+            return None
+        at = _departure(residual, seed)
+        if at is None:
+            return None
+        # Which member entered there is decided by its material, and the tones
+        # are far enough apart that this is not a close call.
+        best = None
+        for n in range(len(members)):
+            if n in placed:
                 continue
-            err = sum(abs(derived[cand + k] - expected[k])
-                      for k in range(0, probe, 8))
+            cand = _refine(residual, concats[n], at, probe, pre)
+            if cand is None:
+                continue
+            err = sum(abs(residual[cand + k] - concats[n][k]) for k in range(probe))
             if best is None or err < best[0]:
-                best = (err, cand, starts)
-    if best is None:
-        return None
+                best = (err, n, cand)
+        if best is None:
+            return None
+        _, n, at = best
+        placed[n] = at
+        c = concats[n]
+        for k in range(min(len(c), len(residual) - at)):
+            residual[at + k] -= c[k]
+        # Members that start together leave the residual departing at the same
+        # sample, so the next round starts from here and not after it.
+        seek_from = max(0, at - pre)
 
-    _, origin, starts = best
+    origin = min(placed.values())
+    starts = [placed[n] - origin for n in range(len(members))]
     expected = expected_mix(members, probe, start_offsets=starts)
     mismatch = sum(1 for k in range(probe) if derived[origin + k] != expected[k])
     return MixOrigin(sample=origin, starts=starts, probe_mismatch=mismatch)
