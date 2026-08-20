@@ -14,6 +14,7 @@
 #include <util/platform.h>
 
 #include <c1_tap.h>
+#include <member_gain.h>
 #include <ffmpeg_audio_source.h>
 #include <obs_source_sink.h>
 #include <spectra_host/corner_pin.h>
@@ -624,17 +625,22 @@ void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
         // through: the clock pulls, mixes and emits. Video cues keep arriving
         // here for as long as they are decoded by a media source.
         const float g = master * ctx->gain.load();
+        const float bal = obs_source_get_balance_value(source);
         const std::size_t nch = ctx->self->mix_channels_;
         const float* in[MAX_AUDIO_CHANNELS] = {};
         for (std::size_t ch = 0; ch < nch; ++ch)
             in[ch] = reinterpret_cast<const float*>(audio->data[ch]);
-        if (g != 1.0f) {
+        bool unity = true;
+        for (std::size_t ch = 0; ch < nch && unity; ++ch)
+            unity = member_channel_gain(g, bal, ch) == 1.0f;
+        if (!unity) {
             const float* scaled[MAX_AUDIO_CHANNELS] = {};
             for (std::size_t ch = 0; ch < nch; ++ch) {
                 auto& buf = ctx->member->scaled[ch];
                 if (buf.size() < audio->frames) buf.resize(audio->frames);
+                const float cg = member_channel_gain(g, bal, ch);
                 for (std::uint32_t i = 0; i < audio->frames; ++i)
-                    buf[i] = in[ch] ? in[ch][i] * g : 0.0f;
+                    buf[i] = in[ch] ? in[ch][i] * cg : 0.0f;
                 scaled[ch] = buf.data();
             }
             ctx->self->clock_.push_foreign(ctx->member, scaled, audio->frames);
