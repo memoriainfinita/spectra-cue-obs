@@ -13,7 +13,6 @@
 #include <media-io/audio-io.h>
 #include <util/platform.h>
 
-#include <c1_tap.h>
 #include <member_gain.h>
 #include <ffmpeg_audio_source.h>
 #include <obs_source_sink.h>
@@ -369,12 +368,12 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
         const std::uint32_t rate = oai.samples_per_sec;
         const std::size_t chans = get_audio_channels(oai.speakers);
         // OBS can be reset to another mix format while the show runs, and every
-        // ring then holds the old one. Noticed here because this is where the
+        // buffer then holds the old one. Noticed here because this is where the
         // format is read; the clock stops, has its voices rebuilt and restarts.
         const bool changed = rate != mix_rate_ || chans != mix_channels_;
         mix_rate_ = rate;
         mix_channels_ = chans;
-        if (changed && c1_enabled() && clock_started_) clock_.reconfigure(rate, chans);
+        if (changed && clock_started_) clock_.reconfigure(rate, chans);
     }
     obs_source_t* source = obs_source_create("spectra_bus", name.c_str(), nullptr, nullptr);
     if (!source) return SourceHandle{};
@@ -390,10 +389,8 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
         if (*t) bus->tap = std::move(t);
     }
     SourceHandle h{source};
-    if (c1_enabled()) {
-        bus->sink = std::make_unique<ObsSourceSink>(source, mix_rate_, mix_channels_,
-                                                    &bus->balance, bus->tap.get());
-    }
+    bus->sink = std::make_unique<ObsSourceSink>(source, mix_rate_, mix_channels_,
+                                                &bus->balance, bus->tap.get());
     ObsSourceSink* sink = bus->sink.get();
     {
         std::lock_guard<std::mutex> lk(bus_mx_);
@@ -408,7 +405,7 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
 }
 
 void RealObsBackend::start_audio_engine() {
-    if (clock_started_ || !c1_enabled()) return;
+    if (clock_started_) return;
     clock_started_ = true;
     clock_.set_anchor(os_gettime_ns());
     prefetch_.start();
@@ -422,12 +419,13 @@ void RealObsBackend::stop_audio_engine() {
     prefetch_.stop();
 }
 
-// LOCK ORDER RULE: never call into libobs while holding bus_mx_. The capture
-// callback runs under libobs' internal audio_cb_mutex and takes bus_mx_; a
-// libobs call under bus_mx_ that also takes audio_cb_mutex (add/remove capture
-// callback) would deadlock the engine thread against the audio thread. So:
-// mutate the maps under bus_mx_, do libobs calls outside it, and keep the
-// extracted Member/CaptureCtx alive (locals) until the callback is removed.
+// LOCK ORDER RULE: never call into libobs while holding bus_mx_. It was written
+// against the mixing callback, which took bus_mx_ under libobs' internal
+// audio_cb_mutex; the callback no longer takes the lock, so that particular
+// deadlock is gone, but the rule stays because the maps are still mutated from
+// the engine thread while audio threads read what they point at. So: mutate the
+// maps under bus_mx_, do libobs calls outside it, and keep the extracted
+// Member/CaptureCtx alive (locals) until the callback is removed.
 
 void RealObsBackend::destroy_bus(SourceHandle h) {
     auto* source = static_cast<obs_source*>(h.ptr);
@@ -454,18 +452,16 @@ void RealObsBackend::destroy_bus(SourceHandle h) {
                                                  ctx.get());
         obs_source_remove_active_child(source, ctx->member->source);
     }
-    if (c1_enabled()) {
-        // The bus goes out of the clock before its sink is freed with the state.
-        for (auto& m : bus->members) clock_.remove_foreign(m.get());
-        clock_.remove_bus(source);
-        // Once, on the way out, on the engine thread: what this bus actually
-        // handed over. The peak is the useful half even when nothing clipped,
-        // because it says how much room the show had left.
-        if (bus->sink) {
-            blog(LOG_INFO, "spectra: bus peak %.4f, %llu sample(s) over full scale",
-                 static_cast<double>(bus->sink->peak()),
-                 static_cast<unsigned long long>(bus->sink->clipped()));
-        }
+    // The bus goes out of the clock before its sink is freed with the state.
+    for (auto& m : bus->members) clock_.remove_foreign(m.get());
+    clock_.remove_bus(source);
+    // Once, on the way out, on the engine thread: what this bus actually handed
+    // over. The peak is the useful half even when nothing clipped, because it
+    // says how much room the show had left.
+    if (bus->sink) {
+        blog(LOG_INFO, "spectra: bus peak %.4f, %llu sample(s) over full scale",
+             static_cast<double>(bus->sink->peak()),
+             static_cast<unsigned long long>(bus->sink->clipped()));
     }
     signal_handler_t* sh = obs_source_get_signal_handler(source);
     signal_handler_disconnect(sh, "volume", on_bus_volume, bus.get());
@@ -488,19 +484,13 @@ void RealObsBackend::attach_to_bus(SourceHandle bus_h, SourceHandle member_h) {
         ctx->self = this;
         ctx->bus = it->second.get();
         ctx->member = m.get();   // gain stays at its 1.0 default (non-copyable atomic)
-        // First member becomes the bus clock (drives the mix from its callback).
-        bool has_clock = false;
-        for (auto& mem : it->second->members) if (mem->is_clock) { has_clock = true; break; }
-        m->is_clock = !has_clock;
         it->second->members.push_back(std::move(m));
         capture_ctx_[{member, bus_src}] = std::move(ctx);
     }
-    if (c1_enabled()) {
-        // A member that libobs decodes is a pushed foreign source to the clock,
-        // routed by the same table an audio cue's voice uses.
-        clock_.add_foreign(ctx_raw->member);
-        clock_.set_sends(ctx_raw->member, {RoutedSend{bus_src, 1.0f}});
-    }
+    // A member that libobs decodes is a pushed foreign source to the clock,
+    // routed by the same table an audio cue's voice uses.
+    clock_.add_foreign(ctx_raw->member);
+    clock_.set_sends(ctx_raw->member, {RoutedSend{bus_src, 1.0f}});
     // Active child so the media decodes; capture feeds the mix; direct path
     // silenced — the member's audio reaches OBS only through the bus.
     obs_source_add_active_child(bus_src, member);
@@ -527,15 +517,8 @@ void RealObsBackend::detach_from_bus(SourceHandle bus_h, SourceHandle member_h) 
             auto& ms = it->second->members;
             for (auto mit = ms.begin(); mit != ms.end(); ++mit) {
                 if ((*mit)->source == member) {
-                    bool was_clock = (*mit)->is_clock;
                     m = std::move(*mit);
                     ms.erase(mit);
-                    // Promote a survivor to clock; clear its backlog so the mix
-                    // resumes without accumulated latency.
-                    if (was_clock && !ms.empty()) {
-                        ms.front()->is_clock = true;
-                        for (auto& ring : ms.front()->ring) ring.clear();
-                    }
                     break;
                 }
             }
@@ -544,7 +527,7 @@ void RealObsBackend::detach_from_bus(SourceHandle bus_h, SourceHandle member_h) 
     if (ctx) obs_source_remove_audio_capture_callback(member, on_member_audio, ctx.get());
     // Only after the callback is gone: the clock must not be handed a member
     // whose next push is already in flight.
-    if (c1_enabled() && m) clock_.remove_foreign(m.get());
+    if (m) clock_.remove_foreign(m.get());
     obs_source_remove_active_child(bus_src, member);
 }
 
@@ -600,128 +583,41 @@ void RealObsBackend::set_source_name(SourceHandle h, const std::string& n) {
     if (h) obs_source_set_name(static_cast<obs_source*>(h.ptr), n.c_str());
 }
 
-// Audio-thread callback for every member. Non-clock members buffer their
-// gain-applied samples into a ring. The clock member (elected in attach_to_bus)
-// drives the bus output: it takes its own frames as the mix base, adds up to
-// ad->frames of each other member's buffered samples, and emits the result on
-// OBS' real audio clock (out.timestamp = audio->timestamp). Driving output from
-// the audio clock (not a wall-clock pump) is what stops the growing buffering.
+// Audio-thread callback for every member: the door audio libobs decodes comes
+// in through. It applies the member's gain and its source pan and hands the
+// block to the clock, which mixes every voice and emits the bus itself. Video
+// cues arrive here for as long as they are decoded by a media source.
 //
-// LOCK ORDER RULE (unchanged): build the mix and drain rings under bus_mx_, then
-// release it before calling obs_source_output_audio — libobs must never be
-// called while bus_mx_ is held (see the note above destroy_bus).
-//
-// Limitation: if only the clock member's cue is paused per-cue while others play,
-// the bus falls silent until the clock resumes or is replaced (transport pause,
-// which pauses every cue, is unaffected). Acceptable for now; a dedicated silent
-// clock source per bus would remove it.
+// Nothing is emitted from this thread, so the lock-order rule the mixing
+// callback lived under no longer applies: bus_mx_ is not taken here.
 void RealObsBackend::on_member_audio(void* param, obs_source_t* source,
                                      const struct audio_data* audio, bool muted) {
     auto* ctx = static_cast<CaptureCtx*>(param);
     if (!audio->frames) return;
     float master = muted ? 0.0f : obs_source_get_volume(source);
-    if (c1_enabled()) {
-        // With the tap open this is only the door foreign audio comes in
-        // through: the clock pulls, mixes and emits. Video cues keep arriving
-        // here for as long as they are decoded by a media source.
-        const float g = master * ctx->gain.load();
-        const float bal = obs_source_get_balance_value(source);
-        const std::size_t nch = ctx->self->mix_channels_;
-        const float* in[MAX_AUDIO_CHANNELS] = {};
-        for (std::size_t ch = 0; ch < nch; ++ch)
-            in[ch] = reinterpret_cast<const float*>(audio->data[ch]);
-        bool unity = true;
-        for (std::size_t ch = 0; ch < nch && unity; ++ch)
-            unity = member_channel_gain(g, bal, ch) == 1.0f;
-        if (!unity) {
-            const float* scaled[MAX_AUDIO_CHANNELS] = {};
-            for (std::size_t ch = 0; ch < nch; ++ch) {
-                auto& buf = ctx->member->scaled[ch];
-                if (buf.size() < audio->frames) buf.resize(audio->frames);
-                const float cg = member_channel_gain(g, bal, ch);
-                for (std::uint32_t i = 0; i < audio->frames; ++i)
-                    buf[i] = in[ch] ? in[ch][i] * cg : 0.0f;
-                scaled[ch] = buf.data();
-            }
-            ctx->self->clock_.push_foreign(ctx->member, scaled, audio->frames);
-            return;
+    const float g = master * ctx->gain.load();
+    const float bal = obs_source_get_balance_value(source);
+    const std::size_t nch = ctx->self->mix_channels_;
+    const float* in[MAX_AUDIO_CHANNELS] = {};
+    for (std::size_t ch = 0; ch < nch; ++ch)
+        in[ch] = reinterpret_cast<const float*>(audio->data[ch]);
+    bool unity = true;
+    for (std::size_t ch = 0; ch < nch && unity; ++ch)
+        unity = member_channel_gain(g, bal, ch) == 1.0f;
+    if (!unity) {
+        const float* scaled[MAX_AUDIO_CHANNELS] = {};
+        for (std::size_t ch = 0; ch < nch; ++ch) {
+            auto& buf = ctx->member->scaled[ch];
+            if (buf.size() < audio->frames) buf.resize(audio->frames);
+            const float cg = member_channel_gain(g, bal, ch);
+            for (std::uint32_t i = 0; i < audio->frames; ++i)
+                buf[i] = in[ch] ? in[ch][i] * cg : 0.0f;
+            scaled[ch] = buf.data();
         }
-        ctx->self->clock_.push_foreign(ctx->member, in, audio->frames);
+        ctx->self->clock_.push_foreign(ctx->member, scaled, audio->frames);
         return;
     }
-    float gain = master * ctx->gain.load();   // master × this send's trim
-    // Per-source pan (spec 2026-07-27): attenuate the opposite channel (ch 0 = L,
-    // ch 1 = R), same shape as the bus balance below but applied per member.
-    const float sbal = obs_source_get_balance_value(source) * 2.0f - 1.0f;
-    const float sgl = sbal > 0.0f ? 1.0f - sbal : 1.0f;   // left channel gain
-    const float sgr = sbal < 0.0f ? 1.0f + sbal : 1.0f;   // right channel gain
-    const auto chan_gain = [&](std::size_t ch) {
-        return gain * (ch == 0 ? sgl : ch == 1 ? sgr : 1.0f);
-    };
-    const std::uint32_t frames = audio->frames;
-    const std::size_t chans = ctx->self->mix_channels_;
-    bool is_clock = false;
-    std::vector<float> mix[MAX_AUDIO_CHANNELS];
-    {
-        std::lock_guard<std::mutex> lk(ctx->self->bus_mx_);
-        is_clock = ctx->member->is_clock;
-        if (!is_clock) {
-            for (std::size_t ch = 0; ch < chans; ++ch) {
-                const float* in = reinterpret_cast<const float*>(audio->data[ch]);
-                if (!in) continue;
-                auto& ring = ctx->member->ring[ch];
-                const float cg = chan_gain(ch);
-                for (std::uint32_t i = 0; i < frames; ++i)
-                    ring.push_back(in[i] * cg);
-                while (ring.size() > ctx->self->mix_rate_)   // cap ~1 s
-                    ring.pop_front();
-            }
-        } else {
-            for (std::size_t ch = 0; ch < chans; ++ch) {
-                mix[ch].resize(frames);
-                const float* in = reinterpret_cast<const float*>(audio->data[ch]);
-                const float cg = chan_gain(ch);
-                for (std::uint32_t i = 0; i < frames; ++i)
-                    mix[ch][i] = in ? in[i] * cg : 0.0f;
-            }
-            for (auto& m : ctx->bus->members) {
-                if (m.get() == ctx->member) continue;   // clock feeds from ad->data, not a ring
-                for (std::size_t ch = 0; ch < chans; ++ch) {
-                    auto& ring = m->ring[ch];
-                    std::size_t n = std::min<std::size_t>(frames, ring.size());
-                    for (std::size_t i = 0; i < n; ++i) {
-                        mix[ch][i] += ring.front();
-                        ring.pop_front();
-                    }
-                }
-            }
-        }
-    }
-    if (!is_clock) return;
-    // Stereo balance: attenuate the opposite side (ch 0 = L, ch 1 = R).
-    // ctx->bus stays valid: destroy_bus removes this callback before freeing.
-    const float bal = ctx->bus->balance.load();
-    if (bal != 0.0f && chans >= 2) {
-        const float gl = bal > 0.0f ? 1.0f - bal : 1.0f;
-        const float gr = bal < 0.0f ? 1.0f + bal : 1.0f;
-        for (std::uint32_t i = 0; i < frames; ++i) {
-            mix[0][i] *= gl;
-            mix[1][i] *= gr;
-        }
-    }
-    struct obs_source_audio out = {};
-    for (std::size_t ch = 0; ch < chans; ++ch)
-        out.data[ch] = reinterpret_cast<const std::uint8_t*>(mix[ch].data());
-    out.frames = frames;
-    out.format = AUDIO_FORMAT_FLOAT_PLANAR;
-    out.samples_per_sec = ctx->self->mix_rate_;
-    out.speakers = static_cast<enum speaker_layout>(chans);
-    out.timestamp = audio->timestamp;
-    // Tapped here, on the same side of obs_source_output_audio as the PoC tap,
-    // so the two paths are comparable sample for sample. Channel 0: the bench
-    // analyzers read a flat mono array.
-    if (ctx->bus->tap) ctx->bus->tap->write(mix[0].data(), frames);
-    obs_source_output_audio(ctx->bus->source, &out);
+    ctx->self->clock_.push_foreign(ctx->member, in, audio->frames);
 }
 
 // ---- OBS environment control (obs cue-type) ----

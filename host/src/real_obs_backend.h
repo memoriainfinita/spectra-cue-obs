@@ -8,7 +8,6 @@
 
 #include <atomic>
 #include <cstdint>
-#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -103,44 +102,39 @@ private:
 
     struct Member {
         obs_source* source{nullptr};
-        std::deque<float> ring[MAX_AUDIO_CHANNELS];   // gain applied at capture
-        // C1 path only: where the member's gain is applied before the block is
-        // handed to the clock. Grown on first use, never per callback.
+        // Where the member's gain and pan are applied before the block is handed
+        // to the clock. Grown on first use, never per callback.
         std::vector<float> scaled[MAX_AUDIO_CHANNELS];
-        bool is_clock{false};   // the clock member drives the bus mix from its audio callback
     };
     struct BusState {
         obs_source* source{nullptr};
-        // The C1 way out. Null with the tap closed, when the capture callback
-        // still mixes and emits as it always did.
+        // Where the clock writes this bus' mix on its way to libobs.
         std::unique_ptr<ObsSourceSink> sink;
         std::function<void(float, bool)> on_level;
         std::vector<std::unique_ptr<Member>> members;
-        std::atomic<float> balance{0.0f};   // read by the audio thread mix
-        // Bench instrumentation, gated by SPECTRA_DERIVE. Unset, no file is
-        // opened and the mix path is unchanged. Written only by the clock
-        // member's callback, of which there is one per bus.
+        std::atomic<float> balance{0.0f};   // read by the sink on the clock thread
+        // Instrumentation the audio suite measures from, gated by SPECTRA_DERIVE.
+        // Unset, no file is opened and the mix path is unchanged. Written by the
+        // sink, on the clock thread, one file per bus.
         std::unique_ptr<DerivationTap> tap;
     };
     struct CaptureCtx { RealObsBackend* self; BusState* bus; Member* member; std::atomic<float> gain{1.0f}; };
 
-    // The clock member's audio callback drives the mix: it emits the bus output
-    // on OBS' real audio clock (ad->timestamp / ad->frames), so no wall-clock
-    // pump thread is needed and OBS never sees timestamp drift / growing buffering.
+    // The door audio decoded by libobs comes in through: gain and pan, then
+    // straight to the clock, which mixes it with the cues' own voices.
     static void on_member_audio(void* param, obs_source_t* source,
                                 const struct audio_data* audio, bool muted);
     static void on_bus_volume(void* data, calldata_t* cd);
     static void on_bus_mute(void* data, calldata_t* cd);
     BusState* bus_state(SourceHandle h);
 
-    std::mutex bus_mx_;                 // guards buses_/members/rings (audio threads)
+    std::mutex bus_mx_;                 // guards buses_/members (engine vs. audio threads)
     std::map<obs_source*, std::unique_ptr<BusState>> buses_;
     std::map<std::pair<obs_source*, obs_source*>, std::unique_ptr<CaptureCtx>> capture_ctx_;  // (member,bus) -> ctx
     std::size_t mix_channels_{2};
     std::uint32_t mix_rate_{48000};
 
-    // The clock lives with the buses it feeds. Started only when the tap is
-    // open; with it closed nothing here runs and the old path is untouched.
+    // The clock lives with the buses it feeds, and starts with the first one.
     AudioClock clock_{48000, 2};
     PrefetchPool prefetch_;
     bool clock_started_{false};

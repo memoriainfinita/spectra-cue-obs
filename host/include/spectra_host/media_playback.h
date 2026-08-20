@@ -37,9 +37,11 @@ std::optional<spectra::Ms> finite_loop_duration(
     spectra::Ms media_in, std::optional<spectra::Ms> media_out,
     std::optional<spectra::Ms> loop_start, std::optional<spectra::Ms> loop_end);
 
-// TEMPORARY (session 104), for the loop-duration overshoot in the TODO. Opens
-// nothing unless SPECTRA_LOOP_DEBUG names a file, so every build that does not
-// set it behaves and performs exactly as before. Remove once diagnosed.
+// The instrument of the polled loop. Audio left this path with the engine's own
+// clock; video is what still loops by polling media_time and seeking, and this
+// is what was used to diagnose it. Opens nothing unless SPECTRA_LOOP_DEBUG names
+// a file, so every build that does not set it behaves and performs as if it were
+// not here.
 inline std::FILE* loop_debug_file() {
     static std::FILE* f = [] {
         const char* p = std::getenv("SPECTRA_LOOP_DEBUG");
@@ -48,11 +50,12 @@ inline std::FILE* loop_debug_file() {
     return f;
 }
 
-// Channel + media-source lifecycle + volume (with fade). Shared by audio and
-// video cue instances. Start is split in two so a video instance can inject
-// set_geometry between source creation and channel assignment (ordering
-// contract in the geometry seam): call create(), then set geometry on handle(),
-// then attach_to_channel().
+// Channel + media-source lifecycle + volume (with fade). Video cue instances run
+// on this; audio cues get their own reader and clock from the factory the plugin
+// hands the cue type, and only fall back here when built without one. Start is
+// split in two so a video instance can inject set_geometry between source
+// creation and channel assignment (ordering contract in the geometry seam):
+// call create(), then set geometry on handle(), then attach_to_channel().
 class MediaPlayback : public Playback {
 public:
     MediaPlayback(ObsBackend& obs, ChannelPool& pool) : obs_(obs), pool_(&pool) {}
@@ -325,9 +328,8 @@ private:
         return fadeout_gain(remaining, window, fade_out_curve_);
     }
 
-    // TEMPORARY (session 104). One line per interesting transition. Polls
-    // media_time, which is a getter on every backend, so the log cannot move
-    // the thing it is measuring. extra carries whatever the call site knows
+    // One line per interesting transition. Polls media_time, which is a getter
+    // on every backend, so the log cannot move the thing it is measuring. extra carries whatever the call site knows
     // that the members do not (a position read before a seek, a tick count).
     void dbg(const char* tag, long long extra = -1) {
         std::FILE* f = loop_debug_file();

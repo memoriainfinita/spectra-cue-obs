@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <catch2/catch_amalgamated.hpp>
-#include <c1_tap.h>
 #include <spectra_host/audio_cue.h>
 #include <spectra_host/bus_manager.h>
 #include <spectra_host/media_playback.h>
@@ -13,19 +12,9 @@
 using namespace spectra;
 using namespace spectra::host;
 
-TEST_CASE("the tap reads the environment once and only opens on an explicit value") {
-    // Asserting the parse, not a function against its own argument: the second
-    // is a test that cannot fail.
-    REQUIRE(c1_tap_from_env(nullptr) == false);
-    REQUIRE(c1_tap_from_env("") == false);
-    REQUIRE(c1_tap_from_env("0") == false);
-    REQUIRE(c1_tap_from_env("1") == true);
-    REQUIRE(c1_tap_from_env("on") == true);
-}
-
 TEST_CASE("audio cue uses whichever playback its factory returns") {
-    // The cue must not know which chain it got: that is what lets the tap decide
-    // once at startup instead of per cue.
+    // The cue must not know which playback it got: the factory decides, once,
+    // at startup.
     FakeObsBackend obs;
     ChannelPool pool{50, 55};
     spectra::EventBus events;
@@ -34,7 +23,7 @@ TEST_CASE("audio cue uses whichever playback its factory returns") {
     show.buses.push_back(spectra::Bus::main());
     buses.reconcile(show);
 
-    auto path = std::filesystem::temp_directory_path() / "spectra-c1-tap.wav";
+    auto path = std::filesystem::temp_directory_path() / "spectra-audio-factory.wav";
     std::ofstream(path.string(), std::ios::binary) << "RIFF";
 
     int built = 0;

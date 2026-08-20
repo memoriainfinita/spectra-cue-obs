@@ -209,25 +209,26 @@ El target `spectra-obs` está gated por `BUILD_SPECTRA_PLUGIN` (OFF por defecto)
 de tests no toca OBS/Qt. `plugin_main.cpp` incluye los headers de core/host ANTES que Qt: la
 macro `emit` de Qt choca con el método privado `Engine::emit`.
 
-### El grifo de C1 (s119)
+### La derivación (`SPECTRA_DERIVE`)
 
-`SPECTRA_C1` elige la cadena de audio **una vez por sesión de OBS**, no por cue: dos cues en motores
-distintos serían dos relojes tirando de los mismos buses.
+Instrumentación permanente: es de donde la suite de audio lee lo que el producto entregó, antes del
+mezclador y del dispositivo. No es un grifo temporal.
 
-- Sin definir, vacia, `0`, `off` o `false`: cadena vieja. `AudioClock` no arranca y
-  `on_member_audio` mezcla y emite como siempre.
-- Cualquier otro valor (`1`, `on`): cadena C1. Cada bus construye su `ObsSourceSink`, el reloj y el
-  hilo de prefetch arrancan al crearse el primer bus, las cues de audio se reproducen con
-  `AudioPlayback` sobre el decodificador propio, y las de video siguen entrando por
-  `on_member_audio` como miembros ajenos empujados.
+- Sin definir: no se abre ningún archivo y el camino de audio queda exactamente igual.
+- Con un valor: **un archivo wav por bus**, nombrado por el **nombre de la fuente**
+  (`Spectra Bus: Main`), no por el id del bus. Lo escribe el sink, en el hilo del reloj.
+- El archivo se abre con `"wb"` al **crear el bus** (`real_obs_backend.cpp:386`): recrear un bus
+  trunca lo ya medido, así que los buses son de la sesión y no se destruyen entre escenarios.
 
-Lanzar OBS con la cadena nueva:
+Lanzar OBS con la derivación puesta:
 
 ```
-$env:SPECTRA_C1 = "1"
+$env:SPECTRA_DERIVE = "$env:TEMP\derive-<etiqueta>"
 ```
 
-El grifo es temporal: se retira en la tarea 20 del plan de C1, cuando el camino viejo salga.
+La cadena de audio ya no se elige: **todas las cues de audio se reproducen con `AudioPlayback`**
+sobre el decodificador propio, y las de vídeo entran por `on_member_audio` como miembros ajenos
+empujados al reloj. El grifo `SPECTRA_C1` salió con el camino viejo.
 
 ### Instalación en OBS
 

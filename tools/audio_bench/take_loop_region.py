@@ -34,8 +34,8 @@ built explicitly, because SPECTRA_* variables from an earlier launch survive in
 the harness and a take once came out in a configuration nobody asked for.
 
 Usage:
-  python take_loop_region.py --label c1-a --c1 --loops 20
-  python take_loop_region.py --label mix-a --c1 --members 2
+  python take_loop_region.py --label loop-a --loops 20
+  python take_loop_region.py --label mix-a --members 2
 """
 import argparse
 import json
@@ -94,7 +94,7 @@ def newest_log(exclude):
     return os.path.join(LOGDIR, logs[-1])
 
 
-def launch_obs(derive_base, loop_debug, c1):
+def launch_obs(derive_base, loop_debug):
     """derive_base empty: no tap. The tap fseeks, rewrites the wav header and
     flushes on every block and for every bus, all on the clock thread, so a take
     that reports dry blocks has to be able to answer whether the instrument
@@ -108,11 +108,6 @@ def launch_obs(derive_base, loop_debug, c1):
     if derive_base:
         env["SPECTRA_DERIVE"] = derive_base
     env["SPECTRA_LOOP_DEBUG"] = loop_debug
-    # The whole batch alternates on this one variable. Without it every take
-    # would measure the old path, and four takes of the old path agree with each
-    # other to the last digit (s114) -- which reads exactly like a confirmation.
-    if c1:
-        env["SPECTRA_C1"] = "1"
 
     before = {f for f in os.listdir(LOGDIR) if f.endswith(".txt")}
     proc = subprocess.Popen([OBS_EXE, "--remote-debugging-port=9222"],
@@ -233,8 +228,6 @@ def main():
                     help="turns of the region; 20 covers the 16,04 s spacing "
                          "of the dry block s119 found")
     ap.add_argument("--label", default="product")
-    ap.add_argument("--c1", action="store_true",
-                    help="open the tap: the take measures the C1 chain")
     ap.add_argument("--members", type=int, default=0,
                     help="0 = one cue; N = N cues under a timeline group")
     ap.add_argument("--no-derive", action="store_true",
@@ -287,12 +280,10 @@ def main():
         region_s = (region_end - region_start) / 1000.0
         span = region_end / 1000.0 + loops * region_s
     what = f"{args.members} members" if args.members else "one cue"
-    chain = "C1" if args.c1 else "old path"
-    print(f"[{label}] {what} on the {chain}, {loops} turns, "
-          f"about {span:.1f} s of audio")
+    print(f"[{label}] {what}, {loops} turns, about {span:.1f} s of audio")
 
     aside_autosave()
-    proc, log = launch_obs("" if args.no_derive else derive_base, loop_debug, args.c1)
+    proc, log = launch_obs("" if args.no_derive else derive_base, loop_debug)
     print(f"[{label}] up; log {os.path.basename(log)}")
 
     fired = None

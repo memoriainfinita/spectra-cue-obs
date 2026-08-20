@@ -11,7 +11,6 @@
 #include <spectra/engine_thread.h>
 #include <spectra_host/app_settings.h>
 #include <spectra_host/plugin_registry.h>
-#include <c1_tap.h>
 #include <ffmpeg_audio_source.h>
 #include <peaks_service.h>
 #include <spectra_host/audio_cue.h>
@@ -200,45 +199,42 @@ void obs_module_post_load(void) {
     g_buses->set_warn([](const std::string& w) {
         obs_log(LOG_WARNING, "spectra: %s", w.c_str());
     });
-    // The chain is chosen once, here, for the whole session. With the tap
-    // closed the cue builds a media source exactly as it always has.
-    AudioCueType::PlaybackFactory audio_factory;
-    if (c1_enabled()) {
-        audio_factory = [] () -> std::unique_ptr<Playback> {
-            auto pb = std::make_unique<AudioPlayback>(
-                g_backend.audio_clock(), g_backend.prefetch_pool(),
-                [](const std::string& file) -> std::unique_ptr<AudioSource> {
-                    struct obs_audio_info oai;
-                    std::uint32_t rate = 48000;
-                    std::size_t chans = 2;
-                    if (obs_get_audio_info(&oai)) {
-                        rate = oai.samples_per_sec;
-                        chans = get_audio_channels(oai.speakers);
-                    }
-                    return FfmpegAudioSource::open(file, rate, chans);
-                });
-            // One line per contiguous stretch, with its length in blocks: a
-            // sustained underrun is 47 blocks a second and would bury the log.
-            pb->set_fault_reporter([](const UnderrunRun& r) {
-                blog(LOG_WARNING, "spectra: audio ran dry for %llu blocks from block %llu",
-                     static_cast<unsigned long long>(r.blocks),
-                     static_cast<unsigned long long>(r.first_block));
-            });
-            pb->set_slack_reporter([](const AudioPlayback::SlackReport& s) {
-                if (!s.measured) {
-                    blog(LOG_INFO, "spectra: prefetch slack n/a (the loop never "
-                                   "needed the disk)");
-                    return;
+    // Every audio cue plays through the engine's own reader and clock.
+    AudioCueType::PlaybackFactory audio_factory =
+        [] () -> std::unique_ptr<Playback> {
+        auto pb = std::make_unique<AudioPlayback>(
+            g_backend.audio_clock(), g_backend.prefetch_pool(),
+            [](const std::string& file) -> std::unique_ptr<AudioSource> {
+                struct obs_audio_info oai;
+                std::uint32_t rate = 48000;
+                std::size_t chans = 2;
+                if (obs_get_audio_info(&oai)) {
+                    rate = oai.samples_per_sec;
+                    chans = get_audio_channels(oai.speakers);
                 }
-                blog(LOG_INFO, "spectra: prefetch slack %.1f ms at its worst "
-                               "(%llu frames, read %llu)",
-                     s.rate ? 1000.0 * static_cast<double>(s.frames) / s.rate : 0.0,
-                     static_cast<unsigned long long>(s.frames),
-                     static_cast<unsigned long long>(s.at_read));
+                return FfmpegAudioSource::open(file, rate, chans);
             });
-            return pb;
-        };
-    }
+        // One line per contiguous stretch, with its length in blocks: a
+        // sustained underrun is 47 blocks a second and would bury the log.
+        pb->set_fault_reporter([](const UnderrunRun& r) {
+            blog(LOG_WARNING, "spectra: audio ran dry for %llu blocks from block %llu",
+                 static_cast<unsigned long long>(r.blocks),
+                 static_cast<unsigned long long>(r.first_block));
+        });
+        pb->set_slack_reporter([](const AudioPlayback::SlackReport& s) {
+            if (!s.measured) {
+                blog(LOG_INFO, "spectra: prefetch slack n/a (the loop never "
+                               "needed the disk)");
+                return;
+            }
+            blog(LOG_INFO, "spectra: prefetch slack %.1f ms at its worst "
+                           "(%llu frames, read %llu)",
+                 s.rate ? 1000.0 * static_cast<double>(s.frames) / s.rate : 0.0,
+                 static_cast<unsigned long long>(s.frames),
+                 static_cast<unsigned long long>(s.at_read));
+        });
+        return pb;
+    };
     g_registry.register_type(
         std::make_shared<AudioCueType>(g_backend, *g_buses, std::move(audio_factory)));
     g_registry.register_type(
