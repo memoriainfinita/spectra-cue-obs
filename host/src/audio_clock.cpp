@@ -86,12 +86,25 @@ void AudioClock::remove_bus(void* key) {
 
 void AudioClock::add_voice(void* key, CueVoice* voice) {
     std::lock_guard<std::mutex> lock(mx_);
-    voices_[key] = VoiceState{key, voice};
+    pending_[key] = VoiceState{key, voice};
+}
+
+void AudioClock::release_pending() {
+    std::lock_guard<std::mutex> lock(mx_);
+    if (pending_.empty()) return;
+    for (auto& e : pending_) voices_[e.first] = e.second;
+    pending_.clear();
+    // One publish for the whole burst: two publishes would put the second
+    // voice a block behind the first, which is the defect this exists to
+    // remove.
     publish_voices();
 }
 
 void AudioClock::remove_voice(void* key) {
     std::lock_guard<std::mutex> lock(mx_);
+    // A cue can be stopped before it was ever released, so both sides are
+    // cleared.
+    pending_.erase(key);
     voices_.erase(key);
     publish_voices();
     routing_.remove_voice(key);

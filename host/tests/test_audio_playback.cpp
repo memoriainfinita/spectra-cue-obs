@@ -31,6 +31,7 @@ TEST_CASE("a started cue reaches its bus") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
     c.render_block();
@@ -48,6 +49,7 @@ TEST_CASE("the in point is where the first sample comes from") {
     s.file = "x.wav";
     s.start_ms = Ms{1000};                  // 48000 samples in
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
     pb->apply_in_point();
@@ -64,6 +66,7 @@ TEST_CASE("a seek does not pause anything") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
     // seek is relative to the in point, the same convention as today's
@@ -83,6 +86,7 @@ TEST_CASE("stop takes the voice out of the clock") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
     c.render_block();
@@ -104,6 +108,7 @@ TEST_CASE("a finished cue reports once through update") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [&] { ++finished; }));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     c.render_block();
     REQUIRE(finished == 0);                 // the clock never calls up
@@ -123,6 +128,7 @@ TEST_CASE("the master posted before a block is the gain that block carries") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(0.25f);
     c.render_block();
@@ -139,6 +145,7 @@ TEST_CASE("a paused cue holds its position instead of advancing") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
     c.render_block();
@@ -164,6 +171,7 @@ TEST_CASE("the region of a looping cue comes from the settings in milliseconds")
     s.loop_end_ms = Ms{20};        // 960
     s.start_ms = Ms{10};
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
     REQUIRE(pb->vamping());
@@ -185,6 +193,7 @@ TEST_CASE("a cue that runs dry reports it through update") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     std::vector<UnderrunRun> seen;
     pb->set_fault_reporter([&](const UnderrunRun& r) { seen.push_back(r); });
@@ -212,6 +221,7 @@ TEST_CASE("a mix format change rebuilds the cue where it was") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
     c.render_block();                       // 1024 samples in: 21 ms
@@ -248,6 +258,7 @@ TEST_CASE("varispeed reaches the source that decodes") {
     s.file = "x.wav";
     s.rate = 2.0;
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     REQUIRE(raw != nullptr);
     REQUIRE(raw->asked_rate == Catch::Approx(2.0));
 }
@@ -265,6 +276,7 @@ TEST_CASE("a cue at normal speed does not ask for varispeed") {
     MediaSettings s;
     s.file = "x.wav";
     REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
     REQUIRE(raw->asked_rate == Catch::Approx(1.0));
 }
 

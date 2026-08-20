@@ -54,6 +54,7 @@ TEST_CASE("rendering a block allocates nothing") {
     CueVoice v(std::move(rd), 48000);
     c.add_voice(&v, &v);
     c.set_sends(&v, {{&a, 1.0f}});
+    c.release_pending();
     c.render_block();                       // warm any first-call state
     const std::size_t before = c.allocations_during_render();
     for (int i = 0; i < 200; ++i) c.render_block();

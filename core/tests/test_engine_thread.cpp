@@ -2,6 +2,7 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/engine_thread.h>
 
+#include <atomic>
 #include <chrono>
 #include <future>
 #include <thread>
@@ -91,4 +92,29 @@ TEST_CASE("stop is idempotent and the destructor joins cleanly", "[engine_thread
     et->stop();
     et->stop();
     REQUIRE_NOTHROW(et.reset());
+}
+
+// The host needs one moment per pass where a burst of cue starts is over: N
+// cues fired by one GO are started inside a single command, and whatever they
+// registered has to be released together or they reach the output one after
+// the other. Only this loop knows where a pass ends.
+TEST_CASE("the after-pass hook runs after the commands of that pass",
+          "[engine_thread]") {
+    CueTypeRegistry registry;
+    EventBus bus;
+    EngineThread et(registry, bus);
+
+    std::atomic<int> passes{0};
+    std::atomic<int> at_command{-1};
+    et.set_after_pass([&passes] { ++passes; });
+
+    std::promise<void> done;
+    et.post([&](Engine&) { at_command = passes.load(); });
+    et.post([&done](Engine&) { done.set_value(); });
+    REQUIRE(done.get_future().wait_for(2s) == std::future_status::ready);
+    REQUIRE(at_command >= 0);          // the hook was installed, not ignored
+    std::this_thread::sleep_for(50ms);
+    // A hook that only ever ran before the command would be no release point
+    // at all.
+    REQUIRE(passes.load() > at_command.load());
 }

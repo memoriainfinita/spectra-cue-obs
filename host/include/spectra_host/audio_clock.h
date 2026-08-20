@@ -32,7 +32,16 @@ public:
 
     void add_bus(void* key, BusSink* sink);
     void remove_bus(void* key);
+    // Registers a voice without making it audible. Preparing a cue costs a
+    // file open and a prime, so a voice that went live at the end of its own
+    // preparation started whenever that happened to finish -- measured in the
+    // product at 0, +2048 and +3072 samples for three children of one timeline
+    // group, which are supposed to start together.
     void add_voice(void* key, CueVoice* voice);
+    // Publishes everything registered since the last call, on one block. The
+    // engine loop calls it at the end of each of its passes, so cues started
+    // together become audible together.
+    void release_pending();
     void remove_voice(void* key);
     void add_foreign(void* key);
     void remove_foreign(void* key);
@@ -102,6 +111,7 @@ private:
     mutable std::mutex mx_;                       // engine side only
     std::map<void*, std::unique_ptr<BusState>> buses_;
     std::map<void*, VoiceState> voices_;
+    std::map<void*, VoiceState> pending_;
     std::map<void*, std::unique_ptr<ForeignState>> foreigns_;
 
     std::shared_ptr<const BusList> live_buses_;

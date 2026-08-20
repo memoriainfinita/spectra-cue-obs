@@ -22,6 +22,12 @@ public:
     void post(std::function<void(Engine&)> cmd);
     void stop();
 
+    // Called once at the end of every pass of the loop, after that pass's
+    // commands and its tick. It marks the end of a burst of work: N cues fired
+    // by one GO are started inside a single command, and the host releases
+    // together what they registered. Nothing else knows where a pass ends.
+    void set_after_pass(std::function<void()> fn);
+
 private:
     void run();
 
@@ -31,6 +37,7 @@ private:
     std::condition_variable cv_;
     std::deque<std::function<void(Engine&)>> queue_;
     bool stopping_{false};
+    std::function<void()> after_pass_;
     std::thread thread_;
 };
 

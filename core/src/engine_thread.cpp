@@ -23,6 +23,11 @@ void EngineThread::post(std::function<void(Engine&)> cmd) {
     cv_.notify_one();
 }
 
+void EngineThread::set_after_pass(std::function<void()> fn) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    after_pass_ = std::move(fn);
+}
+
 void EngineThread::stop() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -59,6 +64,18 @@ void EngineThread::run() {
         if (now >= next_tick) {
             next_tick = now + 5ms;
             engine_.tick();
+        }
+        std::function<void()> after;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            after = after_pass_;
+        }
+        if (after) {
+            try {
+                after();
+            } catch (...) {
+                // Same rule as a command: the loop outlives what it calls.
+            }
         }
     }
 }

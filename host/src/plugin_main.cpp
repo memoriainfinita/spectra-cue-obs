@@ -260,6 +260,11 @@ void obs_module_post_load(void) {
     g_registry.register_type(std::make_shared<HttpCueType>(*g_http));
     // EngineThread runs its own loop and ticks every ~5 ms; we only post().
     g_engine = std::make_unique<EngineThread>(g_registry, g_bus);
+    // Where a burst of cue starts ends. Every voice registered during a pass is
+    // published on one block, so the children of a timeline group -- and any
+    // cues one GO fires -- reach the buses together instead of one after the
+    // other, each whenever its own file open and prime finished.
+    g_engine->set_after_pass([] { g_backend.audio_clock().release_pending(); });
     // An obs action that fails does so on the OBS UI thread, after the cue
     // instance is gone. Same route as the HTTP sender above: post to the engine
     // thread (single-emitter invariant), which emits cue_error. Until this, the
