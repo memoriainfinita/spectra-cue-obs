@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-20 (sesión 121)
+last_updated: 2026-08-20 (sesión 122)
 ---
 
 # plugin spectra v0 — State
@@ -21,8 +21,10 @@ last_updated: 2026-08-20 (sesión 121)
 
 ## System
 
-- OBS Studio 32.2.1 (Steam actualizó desde 32.1.1 el 2026-08-16; trae FFmpeg 8, y eso obliga a la
-  release de obs-deps con la que se compilan los plugins — ver `docs/build-notes.md`)
+- OBS Studio 32.2.2 (leído del log del 2026-08-20 07:00:24, línea `OBS 32.2.2 (64-bit, windows)`;
+  aquí figuraba 32.2.1 y Steam había vuelto a actualizar sin que el proyecto se enterara. Desde la
+  32.1.1 trae FFmpeg 8, y eso obliga a la release de obs-deps con la que se compilan los plugins —
+  ver `docs/build-notes.md`)
 - Windows 10 Pro
 
 ## Build
@@ -34,13 +36,28 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
+- [ ] **Ejecutar el plan de la suite de audio** (`docs/superpowers/plans/2026-08-20-audio-suite.md`,
+  20 tareas), **inline, decidido en s122**. Lleva dentro la tarea 20 de C1 como paso 2, por decisión
+  del usuario: la suite se construye sobre una cadena única. Spec en
+  `docs/superpowers/specs/2026-08-20-audio-suite-design.md`. Lo que el plan **no** cierra por
+  lectura: las tareas 12 a 18 llevan los tests enteros pero la implementación descrita a nivel de
+  qué analizador envuelve cada lector, no el cuerpo
+- [ ] **El pan de una cue de vídeo no suena en la cadena de C1** (encontrado en s122 leyendo el
+  código, sin medir). El camino viejo lee `obs_source_get_balance_value` y atenúa el canal contrario
+  (`real_obs_backend.cpp:649`); el de C1 aplica solo ganancia antes de `push_foreign`, y
+  `AudioClock::push_foreign` (`audio_clock.h:52`) no recibe pan. Las cues de vídeo sí tienen
+  envolvente de pan (`video_cue.cpp:43` → `set_source_balance`, `:563`). El balance **de bus** sí
+  está portado (`obs_source_sink.cpp:21-29`). Es la tarea 1 del plan de la suite, y va **antes** de
+  retirar el camino viejo
 - [ ] **Terminar C1: tarea 20, retirar el camino viejo**. Las 19 primeras del plan
   (`docs/superpowers/plans/2026-08-19-c1-audio-engine.md`) están hechas y commiteadas; la 19 cerró en
   s120 con **los siete criterios en verde** (`docs/poc-resultados.md`, novena tanda). Con la 20 caen
   el grifo `SPECTRA_C1`, el mezclado de `on_member_audio` y, en la UI, `mixdown`, `computePeaks` y
   `computePeaksRange` de `waveform_peaks.mjs`, que desde s119 no tienen más consumidor que sus
-  propios tests. Decidir de paso qué pasa con `SPECTRA_DERIVE`, que es el grifo del banco y la única
-  forma de volver a medir cualquiera de los siete criterios
+  propios tests. **`on_member_audio` no desaparece**: con C1 sigue siendo la puerta del audio ajeno,
+  las cues de vídeo (comprobado en s122); lo que se retira es su mitad mezcladora. **Decidido en
+  s122 sobre `SPECTRA_DERIVE`**: se queda, deja de ser grifo temporal y pasa a ser la
+  instrumentación de la que vive la suite
 - [ ] **Nuestros buses hacen crecer el búfer global de OBS unos 150 ms al arrancar** (medido en s121:
   21 ms en `Spectra Bus: Monitor` y 128 ms en `Spectra Bus: FX`, los dos antes de disparar ninguna
   cue, y ninguno después). Ese búfer es monótono para toda la sesión. La vía sin comprobar es
@@ -163,6 +180,45 @@ con número.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-20 — Sesión 122: una suite que mide el audio, y el pan que no sonaba
+
+Petición: si el camino viejo hace falta para algo, y diseñar una suite de pruebas rápida que mida el
+audio de la app y sirva de regresión al tocar el motor o añadir plugins. Sesión de diseño: no se
+tocó código del producto. Salieron un spec (commiteado, `0201f41`) y un plan de 20 tareas.
+
+- **El camino viejo no hace falta como motor, pero borrarlo no es solo borrar.** Leyendo el código:
+  `on_member_audio` sobrevive a la tarea 20 como puerta del audio ajeno, y **el pan por fuente vive
+  solo en la rama vieja**, así que hoy el pan de una cue de vídeo no suena con `SPECTRA_C1=1`. Ya
+  en el TODO y como tarea 1 del plan.
+- **Decisiones del usuario sobre la suite**: solo la interna de desarrollo —la del usuario, el
+  informe de capacidad de máquina, se aplaza hasta terminar la app—; **un solo nivel real** dentro de
+  OBS, descartado el nivel rápido offline; pasadas aisladas **más** una pasada final de carga;
+  alcance, todo lo que se lee de la derivación, fuera las cues que no hacen ruido; **no** se hace
+  como plugin, porque el instrumento no debe ser parte de lo que mide; y el plan lleva dentro la
+  tarea 20 en vez de ir después de ella.
+- **De dónde sale el tiempo**: un solo arranque de OBS para toda la tanda —la regla del proceso
+  fresco protege **un** criterio, el búfer, que se lleva su propio proceso—, varios criterios por
+  pasada, y material corto donde el criterio es local. Estimado en dos o tres minutos, `[PENDIENTE]`
+  hasta la primera tanda.
+- **Cinco batidas de huecos, dos en el spec y tres en el plan.** Las que cambiaron mecánica: trocear
+  la derivación **por longitud leída del archivo**, no por marca —`head_origin` devuelve la primera
+  marca del archivo y `locate` solo escanea 90 s, así que del segundo escenario en adelante todos
+  caerían sobre la marca del primero—; **hay una derivación por bus**, no una; los criterios que
+  salen del log necesitan **ventana temporal**, apoyada en el `HH:MM:SS.mmm` de las líneas; **los
+  buses son de la sesión**, porque el tap se crea con el bus y el archivo se abre con `"wb"`, de modo
+  que recrear un bus truncaría lo medido antes; y la ruta de la derivación se nombra con el **nombre
+  de la fuente** (`Spectra Bus: Main`), no con el id del bus (`main`), que habría dejado todos los
+  criterios en "no medido" sin pista.
+- **Errores míos corregidos en las batidas**: una cifra falsa (dije doce módulos del banco, son 15
+  con 13 tests), un test cuya aritmética daba 150 donde son 50, tests que reventaban con `IndexError`
+  contra un registro que su propia tarea deja vacío, y un `git add -A`.
+- **OBS es 32.2.2**, no la 32.2.1 que figuraba en System: leído del log, no supuesto. Corregido
+  arriba. Es el motivo por el que el informe de la suite lleva cabecera con versión, dll y máquina.
+- **Queda en la máquina**: OBS cerrado, sin tomas hechas. Los tres autosaves apartados de s121 siguen
+  sin trackear.
+- **Sin hacer**: ejecutar el plan, **inline y en la próxima sesión** (decisión del usuario). Y
+  expandir las tareas 12 a 18 a código completo, si se prefiere el plan cerrado hasta la última línea.
 
 ### 2026-08-20 — Sesión 121: lo que quedó abierto de las 19 tareas, y una medida que iba al revés
 
