@@ -624,16 +624,26 @@ sí. La máquina es un i5-6500 de 4 hilos, más cerca del caso peor que del mejo
 
 #### Abierto
 
+Lo de abajo se escribió al cerrar la novena tanda. Queda como estaba, con lo que s121 encontró
+marcado en cada punto: la primera lectura era del instrumento y no del producto.
+
 - **Los hijos de un grupo timeline no arrancan en el mismo bloque**: 3072 muestras, 64 ms, y los
   miembros 1 y 2 antes que el 0. Consistente en las dos tomas de mezcla, con ajuste exacto sobre los
   primeros 200 ms. Mecanismo sin establecer.
+  **s121: el número y el sentido eran un artefacto del analizador.** La verdad sobre estas mismas
+  dos tomas es 0, +2048 y +3072, en el orden en que el motor los lanza. El defecto del producto es
+  real y está arreglado; el "1 y 2 antes que el 0" no existió.
 - **El evento de búfer que queda es anterior al disparo**, y aparece en unas tomas y no en otras. El
   criterio 5 se cumple después de disparar, no en términos absolutos.
 - **Regiones de más de 30 s siguen en streaming** y su vuelta cuesta un bloque. Es el límite declarado
   del tope de anillo, no un defecto.
+  **s121: arreglado.** El lector guarda aparte la cabecera de la región y la vuelta se sirve de RAM.
 - El `adding 21 milliseconds` de s119 **no se reprodujo** con material wav. Sigue abierto, acotado a mp3
   o a la ruta de streaming.
+  **s121: reproducido con mp3 y explicado.** No es de la reproducción ni del mp3: son los buses al
+  arrancar, antes de disparar ninguna cue.
 - `close_obs` agotó sus tres intentos una vez y dejó OBS vivo, lo que hizo abortar la toma siguiente.
+  **s121: arreglado**, y el arreglo salvó una toma el mismo día.
 
 #### Límites de esta tanda
 
@@ -648,6 +658,104 @@ sí. La máquina es un i5-6500 de 4 hilos, más cerca del caso peor que del mejo
 **Queda en la máquina**: OBS cerrado; dll desplegado a las 03:03 con cuatro `.bak` al lado
 (`.2026-08-20-s120{,-b,-c,-d}.bak`); derivaciones y recortes de las tomas en `%TEMP%`
 (`derive-{f,g,h}-*`); autosaves de `01-tour` apartados por el arnés.
+
+### Décima tanda, s121: lo que quedó abierto de la novena, medido y cerrado
+
+Tres tomas, todas con C1 y el dll de las 06:46. Dos de ellas responden preguntas que la novena
+dejó abiertas; la tercera comprueba un arreglo del producto.
+
+| Pregunta | Antes (s119/s120) | Ahora |
+|---|---|---|
+| tres hijos de un grupo timeline, arranque | 0, +2048, +3072 muestras | **0, 0, 0**, ajuste exacto |
+| región de 35 s, 3 vueltas: bloques secos | uno por vuelta | **0** |
+| región de 35 s: holgura en el peor momento | 13,3 ms (lectura contaminada) | **484,0 ms** |
+| `adding N milliseconds` con mp3 | visto en s119, sin explicar | **3 eventos, los tres antes del disparo** |
+
+#### El desfase de los hijos era del instrumento, y el defecto del producto era otro
+
+`locate_mix` buscaba los desplazamientos de los miembros en la rejilla de bloques y validaba con
+comparación exacta. El material de cada miembro es un **tono puro constante** de 30 s
+(`make_material.make_member`), así que su aportación se repite cada periodo —120, 80 y 48 muestras
+para el trío de 400, 600 y 1000 Hz— y cualquier combinación desplazada en periodos enteros encaja
+igual de exacta. Un ajuste exacto no era, por tanto, una medida.
+
+Comprobado contra una respuesta conocida: sobre una toma sintética construida con arranques
+[0, 2048, 3072], el método de rejilla contestó **[0, -3072, -3072] con `probe_mismatch` 0**, que son
+los mismos números que dio sobre la toma del producto en s120.
+
+La verdad sobre las dos tomas de s120, leída pelando un miembro cada vez: el miembro 0 arranca en la
+muestra 215040 y 225280 —fronteras de bloque exactas—, el 1 a +2048 y el 2 a +3072. El orden es el
+orden en que el motor los lanza.
+
+El analizador pasa a colocar un miembro cada vez y a restarlo de lo que queda. La posición no se
+busca: se **lee** donde el residuo abandona su suelo, porque el material de cada miembro empieza en
+un cero exacto y el pelado mantiene el residuo en su suelo hasta que entra el siguiente. Eso es lo
+que rompe el alias, y no hay ventana de búsqueda que pueda caminar a otro periodo.
+
+#### El defecto del producto: nada alineaba el arranque de N cues
+
+Una voz se hacía audible en `clock_.add_voice`, al final de su propia preparación —abrir el archivo
+y cebar hasta 2 s de audio—, y los hijos de un grupo timeline se lanzan en serie dentro de una sola
+pasada del motor. Cada uno sonaba cuando terminaba lo suyo.
+
+Ahora una voz se registra **en espera** y se publica en lote: el bucle del motor llama a
+`release_pending()` al final de cada pasada, después de sus comandos y de su tick. La garantía es
+más general que el grupo: **todo lo que arranca en la misma pasada suena en el mismo bloque**, lo
+que cubre también varias cues disparadas por un mismo GO. Medido en el producto: `starts=[0, 0, 0]`.
+
+#### La vuelta de una región larga ya no cuesta un bloque
+
+El lector guarda aparte la cabecera de la región —un cuarto del anillo, medio segundo con el anillo
+por defecto de 2 s— cuando la región no cabe entera. La vuelta se sirve de esa copia mientras la
+ventana busca hacia atrás, en el hilo de prefetch. Región de 35 s, tres vueltas: cero bloques secos,
+cero eventos de búfer, cero reinicios.
+
+La primera toma de esta región dio **13,3 ms** de holgura y el momento que nombraba era el último
+bloque antes de la costura. Es el mismo artefacto que el final del archivo, que ya estaba excluido:
+acercándose al final de la región la ventana tiene menos por delante porque la región acaba ahí, no
+porque nada llegara tarde, y lo que viene después está en RAM. La holgura de un bucle en streaming
+pasa a contar el resto de la región **más la cabecera guardada**. La misma toma, con la medida
+arreglada: **484,0 ms**, que es la cabecera menos lo que se consume entre la vuelta y el primer
+rellenado.
+
+#### El `adding 21 milliseconds` no es de la reproducción
+
+Reproducido con `material-44100.mp3`, que es donde s119 lo vio. Los tres eventos de la toma caen
+**antes de disparar la cue**, mientras OBS carga la escena:
+
+- `21 ms (source: Audio del escritorio)` — una fuente del usuario, no nuestra
+- `21 ms (source: Spectra Bus: Monitor)`
+- `128 ms (source: Spectra Bus: FX)`
+
+Después del disparo, ninguno. La hipótesis de s120 —mp3 o la ruta de streaming— queda refutada: el
+mp3 da los mismos eventos, en la misma fase, que el wav.
+
+Lo que sí dice la toma es que **nuestros buses hacen que OBS crezca su búfer global unos 150 ms al
+arrancar**, y ese búfer es monótono para toda la sesión. Adelantar la marca de tiempo del reloj un
+bloque lo quitaría si la causa es que OBS quiere una delantera, pero eso desplaza el audio contra el
+vídeo y no se toca sin medir el sincronismo. Queda como pregunta con número, no como defecto sin
+explicar.
+
+#### Cuatro arreglos del banco
+
+- El remiendo de cabecera del wav pasa a hacerse **en cada bloque** (`round6.cpp`), como el grifo del
+  producto. Cada 256 dejaba hasta 5,5 s escritos y sin declarar si OBS no completaba su apagado.
+- `run_take.ps1` y `take_loop_region.py` comprueban que la derivación **cubre la toma**, no solo que
+  pasa de 44 bytes.
+- `close_obs` escala sus esperas a 45, 60 y 90 s y **la toma que deja OBS vivo es la que lo dice**,
+  saliendo con 2. En s120 lo decía la toma siguiente, al negarse a arrancar. El mismo día en que se
+  arregló, el tercer intento salvó una toma.
+- `--material` se hace absoluta. Una toma corrió con la cue rota y el bus a cero porque OBS resuelve
+  una ruta relativa contra su propio directorio, y la comprobación de existencia del arnés había
+  pasado contra otro directorio.
+
+#### Límites de esta tanda
+
+- Una máquina, una versión de OBS, una tasa de mezcla.
+- La región larga se midió con **tres vueltas**, no con veinte.
+- El material de la región larga es un tono constante sin marcas, así que la toma se lee del log:
+  no dice nada sobre exactitud ni sobre costuras, solo sobre bloques secos y holgura.
+- La toma de mezcla es de **cinco vueltas**, que es lo que hace falta para leer los arranques.
 
 ## Mecanismos verificados en código propio
 

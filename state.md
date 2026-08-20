@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-20 (sesión 120)
+last_updated: 2026-08-20 (sesión 121)
 ---
 
 # plugin spectra v0 — State
@@ -41,27 +41,15 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   `computePeaksRange` de `waveform_peaks.mjs`, que desde s119 no tienen más consumidor que sus
   propios tests. Decidir de paso qué pasa con `SPECTRA_DERIVE`, que es el grifo del banco y la única
   forma de volver a medir cualquiera de los siete criterios
-- [ ] **El `adding 21 milliseconds of audio buffering` de s119, sin reproducir y sin explicar**. En la
-  novena tanda (s120) **no aparece** con material wav a 48 kHz: el único evento de búfer que queda es
-  anterior al disparo de la cue y sale en unas tomas y no en otras, o sea que es del arranque de OBS y
-  no de C1. Queda acotado a mp3 o a la ruta de streaming, que es donde s119 lo vio. Su compañero de
-  TODO —el bloque seco cada 16,04 s— sí quedó explicado y arreglado en s120
-- [ ] **Los hijos de un grupo timeline no arrancan en el mismo bloque** (s120): 3072 muestras, 64 ms,
-  y los miembros 1 y 2 antes que el 0. Consistente en las dos tomas de mezcla, con ajuste exacto
-  sobre los primeros 200 ms, así que no es ruido de medida. Mecanismo sin establecer; la sospecha sin
-  comprobar es el tiempo de cebado de cada lector, que no es igual
-- [ ] **Regiones de más de 30 s siguen en streaming y su vuelta cuesta un bloque seco** (s120). Es el
-  tope del anillo dimensionado a la región (`AudioPlayback::kMaxRingSeconds`, 11,5 MB por cue
-  sonando), no un defecto. El arreglo de verdad sería cebar por delante de la costura en vez de
-  ampliar el anillo; retomar solo si aparecen bucles largos de verdad
+- [ ] **Nuestros buses hacen crecer el búfer global de OBS unos 150 ms al arrancar** (medido en s121:
+  21 ms en `Spectra Bus: Monitor` y 128 ms en `Spectra Bus: FX`, los dos antes de disparar ninguna
+  cue, y ninguno después). Ese búfer es monótono para toda la sesión. La vía sin comprobar es
+  adelantar un bloque la marca de tiempo del reloj, y no se toca sin medir antes el sincronismo con
+  el vídeo, porque desplaza el audio contra él
 - [ ] **E5 sin medir: coste de CPU de una frontera contra otra** (recorte decidido en s117 para
   acortar la tanda de 18 tomas a 13). Son cinco tomas —`idle` más `e5-{F1,F2}-{2,4}`, ~12,5 min—
   con las ventanas de CPU puestas. Solo hace falta si la CPU llega a importar: la decisión de F2
   se sostiene sin ella
-- [ ] **Dos defectos del banco de la séptima tanda, sin arreglar** (s117, detalle en
-  `docs/poc-resultados.md`): el remiendo de cabecera cada 256 bloques (`round6.cpp:103`) deja
-  hasta 5,5 s sin declarar si OBS no completa el apagado, y `run_take` solo comprueba que el wav
-  pase de 44 bytes. No se tocaron a mitad de tanda para no romper la comparabilidad
 - [ ] **Sacar de `poc/` lo que queda de la suite** (petición del usuario en s113: que sirva como
   herramienta de desarrollo de la app, no del banco). **Los cinco analizadores de Python ya salieron
   en s114** a `tools/audio_bench/`, con sus tests, porque el arnés del producto los consume. Queda
@@ -175,6 +163,45 @@ con número.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-20 — Sesión 121: lo que quedó abierto de las 19 tareas, y una medida que iba al revés
+
+Petición: leer state y arreglar primero lo que surgió al hacer las 19 tareas de C1, antes de la 20.
+Entraron los cinco puntos de esa lista. Suites: core de 260 casos a 261, host de 624 a 626, banco de
+Python 83. Tres tomas con OBS. Números en `docs/poc-resultados.md`, décima tanda.
+
+- **El desfase de arranque entre hijos de un grupo timeline iba al revés, y era del instrumento.**
+  `locate_mix` buscaba en la rejilla de bloques y validaba con comparación exacta, pero el material de
+  cada miembro es un tono puro constante: cualquier desplazamiento en periodos enteros —120, 80 y 48
+  muestras— encaja igual de exacto. Reproducido contra una respuesta conocida: sobre una toma
+  sintética construida con [0, 2048, 3072] contestó **[0, -3072, -3072] con mismatch 0**, los mismos
+  números que dio del producto en s120. `probe_mismatch == 0` no era certificado de nada.
+- **El defecto del producto sí era real, y el otro.** Una voz se hacía audible al final de su propia
+  preparación (abrir archivo y cebar hasta 2 s), y los hijos se lanzan en serie: 0, +2048, +3072.
+  Ahora la voz se registra en espera y se publica en lote, con un `set_after_pass` nuevo en
+  `EngineThread` y `release_pending()` en `AudioClock`. La garantía es más general que el grupo:
+  **todo lo que arranca en la misma pasada del motor suena en el mismo bloque**. Medido en el
+  producto: `[0, 0, 0]`.
+- **Las regiones de más de 30 s ya no cuestan un bloque seco por vuelta.** El lector guarda aparte la
+  cabecera de la región —un cuarto del anillo— y la vuelta se sirve de RAM mientras la ventana busca
+  hacia atrás. Región de 35 s, tres vueltas: cero secos, cero búfer, cero reinicios.
+- **La holgura de un bucle en streaming se medía contra el final de la región**, y daba 13,3 ms
+  nombrando el último bloque antes de la costura. Es el mismo artefacto que el final del archivo, que
+  ya estaba excluido. Arreglado: la misma toma da **484,0 ms**.
+- **El `adding 21 milliseconds` de s119, reproducido con mp3 y explicado.** Los tres eventos de la
+  toma caen antes de disparar la cue, y uno es de una fuente del usuario. No es de la reproducción ni
+  del mp3. Lo que deja es una pregunta nueva con número, ya en el TODO.
+- **Cuatro arreglos del banco**, tres de la lista y uno encontrado usándolo: cabecera del wav en cada
+  bloque, comprobación de que la derivación cubre la toma, `close_obs` con esperas escaladas y salida
+  2 en la toma que deja OBS vivo —el tercer intento salvó una toma el mismo día—, y `--material` en
+  ruta absoluta, tras una toma que corrió con la cue rota y el bus a cero.
+- **Dos errores míos de método**: recorté la salida del build a la última línea y me tragué un error
+  de compilación, midiendo un binario viejo durante tres vueltas; y un `Copy-Item` de restauración
+  dejó marcas de tiempo que el build incremental no vio, lo que pedía `--clean-first`.
+- **Queda en la máquina**: OBS **cerrado**; dll desplegado a las 06:46 con dos `.bak` al lado
+  (`.2026-08-20-s121{,-b}.bak`); derivaciones de las tres tomas en `%TEMP%` (`derive-s121-*`).
+- **Sin hacer**: la tarea 20 del plan de C1, retirar el camino viejo. Sigue siendo lo que abre la
+  próxima sesión.
 
 ### 2026-08-20 — Sesión 120: los siete criterios de C1, en verde, y cuatro defectos que solo se veían midiendo
 
