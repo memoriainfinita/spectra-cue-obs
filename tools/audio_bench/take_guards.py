@@ -51,3 +51,23 @@ def unity_gain_problems(params):
             if s.get("level") != 1.0:
                 problems.append(f"send to {s.get('bus')} is {s.get('level')}, not 1.0")
     return problems
+
+
+def blocks_exactness(params):
+    """Why this cue's gain rules out a sample-for-sample comparison.
+
+    Split from unity_gain_problems, which speaks for a whole take: a batch runs
+    fades and bus trims on purpose, and those scenarios are valid takes that
+    simply cannot carry the exactness criteria. Empty list = nothing in the way.
+
+    Absent keys are problems, not passes, for the same reason as above: the
+    configuration nobody set reads as compliant. The legacy volume_envelope key
+    counts as a volume lane because the product's parser reads it as one.
+    """
+    problems = unity_gain_problems(params)
+    for lane in params.get("automation", []):
+        if lane.get("target") in ("volume", "pan"):
+            problems.append(f"an automation lane moves {lane['target']}")
+    if params.get("volume_envelope"):
+        problems.append("a legacy volume_envelope moves volume")
+    return problems

@@ -1,6 +1,6 @@
 import pytest
 
-from take_guards import buffering_count, unity_gain_problems
+from take_guards import blocks_exactness, buffering_count, unity_gain_problems
 
 
 def test_a_clean_log_counts_zero():
@@ -61,3 +61,48 @@ def test_an_empty_send_list_is_a_problem():
     # and silence reads as a mute take, not as a misconfiguration.
     assert unity_gain_problems({"volume": 1.0, "sends": []}) == \
         ["the cue sends to no bus"]
+
+
+def test_unity_gain_blocks_nothing():
+    assert blocks_exactness({"volume": 1.0, "sends": [{"bus": "main", "level": 1.0}]}) == []
+
+
+def test_a_volume_below_unity_blocks_exactness():
+    out = blocks_exactness({"volume": 0.5, "sends": [{"bus": "main", "level": 1.0}]})
+    assert len(out) == 1
+    assert "0.5" in out[0]
+
+
+def test_a_send_trim_blocks_exactness():
+    out = blocks_exactness({"volume": 1.0, "sends": [{"bus": "main", "level": 0.25}]})
+    assert len(out) == 1
+    assert "0.25" in out[0]
+
+
+def test_an_automation_lane_on_volume_blocks_exactness():
+    # A fade is a gain that moves. The take is valid; what it cannot carry is a
+    # sample-for-sample comparison against the file.
+    out = blocks_exactness({"volume": 1.0, "sends": [{"bus": "main", "level": 1.0}],
+                            "automation": [{"target": "volume", "points": [[0, 0.0]]}]})
+    assert len(out) == 1
+    assert "volume" in out[0]
+
+
+def test_an_automation_lane_on_another_target_does_not_block_it():
+    out = blocks_exactness({"volume": 1.0, "sends": [{"bus": "main", "level": 1.0}],
+                            "automation": [{"target": "rate", "points": [[0, 1.0]]}]})
+    assert out == []
+
+
+def test_the_legacy_envelope_key_blocks_it_too():
+    # The parser still reads volume_envelope as a volume lane, so a cue written
+    # that way moves the gain while looking like it has no automation at all.
+    out = blocks_exactness({"volume": 1.0, "sends": [{"bus": "main", "level": 1.0}],
+                            "volume_envelope": [[0, 0.0], [1000, 1.0]]})
+    assert len(out) == 1
+    assert "volume" in out[0]
+
+
+def test_absent_keys_are_problems_rather_than_passes():
+    # The configuration that looks compliant because nobody set it.
+    assert blocks_exactness({}) != []
