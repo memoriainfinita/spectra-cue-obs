@@ -68,7 +68,12 @@ def _frames(path):
 
 
 def read_log(path):
-    text = open(path, errors="ignore").read()
+    return read_log_text(open(path, errors="ignore").read())
+
+
+def read_log_text(text):
+    """The same reading off text already in hand: the suite windows the log by
+    scenario, so what it holds is a stretch and not a file."""
     return {
         "buffering": buffering_count(text),
         "restarts": text.count("Restarting source audio"),

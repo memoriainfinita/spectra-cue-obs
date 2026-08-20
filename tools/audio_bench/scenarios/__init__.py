@@ -6,8 +6,9 @@ scenario runs first and in its own process -- and an order that depends on how
 the filesystem lists a directory is an order that changes by itself.
 """
 from scenarios.buffer import BufferScenario
+from scenarios.loop import LoopScenario
 
-ORDER = [BufferScenario()]
+ORDER = [BufferScenario(), LoopScenario()]
 
 
 def select(only):
