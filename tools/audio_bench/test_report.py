@@ -26,8 +26,13 @@ def test_the_text_says_unmeasured_rather_than_leaving_a_blank():
 def test_a_stale_dll_is_called_out_in_the_header():
     # s121 measured a stale binary for three turns. The report says it before
     # any number, because every number below it is about another build.
-    out = render_text({**HEADER, "dll_current": False}, _rows())
-    assert "AVISO" in out.splitlines()[1]
+    # Afirmado contra la intencion y no contra el indice de linea: el aviso
+    # tiene que ir por delante de la primera fila, no en un renglon concreto,
+    # que es lo que rompio al ganar la cabecera la linea del show.
+    lines = render_text({**HEADER, "dll_current": False}, _rows()).splitlines()
+    warning = next(n for n, l in enumerate(lines) if "AVISO" in l)
+    first_row = next(n for n, l in enumerate(lines) if "C2 period" in l)
+    assert warning < first_row
 
 
 def test_a_failure_outranks_an_unmeasured_in_the_exit_code():
@@ -67,3 +72,25 @@ def test_compare_warns_when_the_headers_do_not_match():
     b = to_json({**HEADER, "obs": "33.0.0"}, _rows())
     out = compare(a, b)
     assert out.splitlines()[0].startswith("AVISO")
+
+
+def test_the_header_names_the_show_the_batch_measured_against():
+    header = {"obs": "32.2.2", "dll": "2026-08-21 01:13", "machine": "box",
+              "seconds": 298.4, "show": r"C:\Temp\audio-suite-x\suite.spectra"}
+    assert "suite.spectra" in render_text(header, [])
+
+
+def test_two_batches_are_not_called_incomparable_just_for_their_show_path():
+    # The show path carries the batch timestamp, so it changes every batch.
+    # In _HEADER_KEYS it would fire the warning always, and a warning that
+    # always fires is one everybody learns to ignore.
+    a = {"header": {"obs": "32.2.2", "dll": "d", "machine": "box",
+                    "show": "a.spectra"}, "rows": []}
+    b = {"header": {"obs": "32.2.2", "dll": "d", "machine": "box",
+                    "show": "b.spectra"}, "rows": []}
+    assert "cabeceras difieren" not in compare(a, b)
+
+
+def test_a_report_written_before_the_show_key_existed_still_renders():
+    header = {"obs": "32.2.2", "dll": "d", "machine": "box", "seconds": 1.0}
+    render_text(header, [])

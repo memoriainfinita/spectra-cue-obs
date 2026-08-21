@@ -7,6 +7,10 @@ believing themselves the same.
 """
 from dataclasses import asdict
 
+# La ruta del show NO entra aqui, aunque este en la cabecera: lleva la marca
+# de tiempo de la carpeta de artefactos y cambia en toda tanda, asi que el aviso
+# saltaria siempre y nadie volveria a leerlo. Es evidencia de contra que se
+# midio, no un motivo para declarar dos tandas incomparables.
 _HEADER_KEYS = ("obs", "dll", "machine")
 
 
@@ -18,8 +22,11 @@ def _status_text(r):
 
 
 def render_text(header, rows):
+    # Con .get y no header['show']: un informe escrito antes de que esta clave
+    # existiera se sigue pudiendo renderizar, y compare los lee.
     out = [f"OBS {header['obs']}  dll {header['dll']}  "
-           f"maquina {header['machine']}  {header['seconds']:.1f} s"]
+           f"maquina {header['machine']}  {header['seconds']:.1f} s",
+           f"show {header.get('show', '-')}"]
     if not header.get("dll_current", True):
         out.append("AVISO: el dll desplegado es mas viejo que el ultimo C++ tocado")
     out.append("")
