@@ -73,9 +73,14 @@ Alternativas descartadas:
 | `build(panel)` crea cues y devuelve el id a disparar | `cues()` devuelve las cues declaradas |
 | — | `fires()` devuelve el id a disparar, o `None` |
 | `teardown(panel)` borra las cues | desaparece |
-| `material()` | igual |
+| `material()` | desaparece |
 | `during(panel)` | igual, solo transporte |
 | `duration()`, `criteria`, `bounds`, `buses` | igual |
+
+`material()` se retira porque **no lo llama nadie**: comprobado en esta sesión sobre `tools/` entero,
+no aparece fuera de las propias definiciones de los ocho escenarios. El spec de s122 lo describía
+como "qué archivos necesita, generados por `make_material`", y ese paso nunca se cableó. Con `cues()`
+declarando los `target`, su papel lo cubre la prueba de que todo `target` existe en disco.
 
 `build()` y `teardown()` se retiran de la clase base y de los ocho escenarios. `run_batch` deja de
 llamarlos. El `SETTLE_S` del bloque `finally` **se queda**: es lo que da tiempo a que la línea de
@@ -103,10 +108,38 @@ holgura aterrice dentro de la ventana del escenario, medido en s123.
 `colliding_paths()` **se queda**. Los nombres los elegimos nosotros y no deberían chocar, pero es la
 guarda que convierte un choque en "no medido" en vez de en un número falso.
 
+`open_session(derive_base, needed_buses)` pierde `needed_buses` y gana la ruta del show.
+
+## Un show por tanda, no uno por sesión
+
+Una tanda abre OBS **dos veces**: `buffer` corre en proceso propio y el resto comparten sesión
+(`run_suite.main`). El show se genera **una vez**, al empezar la tanda, y las dos sesiones abren el
+mismo archivo.
+
+Consecuencia buscada: la sesión de `buffer` abre el show completo, que es lo que tiene que medir —lo
+que cuestan abrir el show y construir los buses—. Generar un show recortado por sesión le haría
+medir el coste de abrir un show vacío, que no es el coste real de ninguna tanda.
+
 ## Lo que declara el show
 
-Buses: `main` (nombre `Main`) y `fx` (nombre `FX`). Las derivaciones quedan `Spectra Bus: Main` y
-`Spectra Bus: FX`, que no colisionan bajo `normcase`. Los envíos nombran el bus por id.
+Buses: **tres**, `main` (nombre `Main`), `fx` (nombre `FX`) y `monitor` (nombre `Monitor`, con
+`routing.monitoring: "monitor_only"` y `tracks: 2`). Las derivaciones quedan `Spectra Bus: Main`,
+`Spectra Bus: FX` y `Spectra Bus: Monitor`, que no colisionan bajo `normcase`. Los envíos nombran el
+bus por id.
+
+**El bus de monitorización no lo lee ningún criterio, y se declara a propósito.** Es lo que el
+escenario `buffer` mide: s121 midió 21 ms de búfer global en `Spectra Bus: Monitor` y 128 ms en
+`Spectra Bus: FX`, y el TODO abierto de los ~150 ms es sobre esos dos. Un show que declarase solo
+los buses cuyas derivaciones se leen dejaría el criterio C5 midiendo dos tercios de lo que mide hoy,
+sin ponerse rojo —su cota es 250 por arriba— y sin que nada lo dijera. Es el bus que hoy trae
+`01-tour.spectra` como `tour-bus-monitor`, así que la medida sigue siendo comparable con s121 y s123.
+
+Por eso el conjunto de buses del show es una **lista explícita** en `suite_show.py`, no
+`buses_needed()`. Un test comprueba que esa lista cubre todo lo que `buses_needed()` pide: la lista
+puede traer de más, nunca de menos.
+
+En `scenarios/routing.py`, `FX_BUS` pasa de `"FX"` —que era un **nombre**, y por eso hacía falta
+resolverlo contra el snapshot— a `"fx"`, que es el id declarado.
 
 Cues: 19 en una sola lista, dos de ellas grupos.
 
@@ -121,6 +154,25 @@ Cues: 19 en una sola lista, dos de ellas grupos.
 | `streaming` | `suite-streaming` | región de 35 s, 2 vueltas |
 | `load` | `suite-load` + 8 hijos | grupo timeline, `volume` 1/8 por hijo |
 
+**Campos que el show tiene que traer aunque parezcan de adorno:**
+
+- `number` en cada cue. Sin él, `cue_from_json` las numera todas como `"0"`
+  (`core/src/show_io.cpp:324`). El generador las numera secuencialmente; los hijos de un grupo, con
+  el decimal que ya usa `01-tour` (`6.1`, `6.2`).
+- `active_list_id` apuntando a la lista de la suite. La suite dispara por id explícito, pero un
+  show cuya lista activa no existe deja el cabezal en ningún sitio.
+
+**Diferencia conocida en `video`:** hoy la segunda pasada re-dispara la **misma** cue, ya caliente de
+la primera; con dos cues, la segunda entra en frío. El criterio es una razón de RMS entre las dos
+pasadas y no mide arranque, así que no debería moverse — pero es un cambio real y se mira en la
+tanda de validación, no se da por bueno.
+
+**Diferencia conocida en la sesión compartida:** las 19 cues coexisten desde que se abre el show, y
+`snapshot_json` calcula la duración natural de **todas** las cues del show
+(`host/src/bridge_snapshot.cpp:69-71`), lo que toca los doce archivos de material. Hoy las cues
+aparecían de una en una. Se vigila en la tanda de validación por si mueve C5 o la holgura del primer
+escenario.
+
 Los recuentos son argumentos de constructor —`MixScenario(members=3)`, `LoadScenario(cues=8)`,
 `LoopScenario(loops=5)`—, así que el show se genera **desde las mismas instancias** que corre la
 tanda: `main()` pasa el resultado de `select(args.only)` a `write_show` y a `run_batch`. Efecto
@@ -128,13 +180,36 @@ lateral: con `--only loop` el show trae solo esa cue.
 
 ## La guarda contra el show mal generado
 
-El parser ignora en silencio las claves que no reconoce (lección de s119). Sin guarda, escribir
-`loop_end` en vez de `loop_end_ms` deja el criterio en verde sobre una cue que no hace lo que dice.
+**Qué sí caza `verify_show`.** Tras `open_show`, el corredor lee el show cargado y lo compara con lo
+declarado: cue declarada que no está, `target` distinto, param declarado cuyo valor cargado no
+coincide, grupo cuyos hijos no están. Un escenario con discrepancias sale **"no medido" con
+mensaje**, por el mismo camino que ya usa `colliding_paths`.
 
-Tras `open_show`, el corredor lee el show cargado y llama a `verify_show`. Un escenario con
-discrepancias sale **"no medido" con mensaje**, por el mismo camino que ya usa `colliding_paths`.
-Discrepancias que cuentan: cue declarada que no está, `target` distinto, param declarado cuyo valor
-cargado no coincide.
+**Qué NO caza, y es distinto de lo que este documento afirmaba antes.** Una clave de param mal
+escrita pasa la guarda. `show_io` guarda `params` **verbatim**, como blob opaco
+(`core/src/show_io.cpp:345`), y el núcleo nunca los interpreta; quien los lee es
+`audio_params_from_cue`, que aplica defaults en silencio clave por clave
+(`host/src/audio_params.cpp:18-52`). Así que `loop_end` en vez de `loop_end_ms` se declara, se
+guarda, se carga y se compara **igual a sí mismo**: la guarda no tiene contra qué contrastarlo.
+
+Lo que sí caza una clave mal escrita es **el criterio que depende de ella, poniéndose rojo**. Un
+`loop_end_ms` perdido rompe el periodo y las marcas; un `sends` perdido manda todo a `main` a unidad
+y dispara el error de nivel de `fx`; un `volume` perdido en `load` satura la suma y dispara el pico
+de bus. Los params cuya pérdida no mueve ningún criterio son los que ya valen su default —
+`media_in_ms: 0`— y por definición no cambian nada.
+
+Como red **antes** de pagar una tanda de 300 s, la lista blanca de claves es un test offline (ver
+Pruebas), no trabajo del corredor.
+
+**Cuándo corre.** Una vez por sesión de OBS, justo después de `open_show`, no una vez por escenario:
+el show es el mismo durante toda la sesión. Las discrepancias se reparten al escenario que declaró
+cada cue, que es lo que permite dejar en "no medido" solo a ese y medir el resto.
+
+**Una migración que sí reescribe params al cargar.** `cue_from_json` mueve un `duration_ms` de una
+cue de audio o vídeo a `params.media_out_ms` y borra el original
+(`core/src/show_io.cpp:346-356`). El show de la suite **no declara `duration_ms`**: donde haga falta
+un punto de salida, se declara `media_out_ms` directamente. Declarar `duration_ms` daría una
+discrepancia real de `verify_show` que no sería un defecto.
 
 `SNAP` (`tools/debug/probe_cue_clicks.py:50`) proyecta hoy solo `buses` y los ids vivos. La lectura
 nueva **no toca ese módulo compartido**: el banco añade su propia expresión sobre `panel.ev()`, que
@@ -162,7 +237,22 @@ Del generador, en `tools/audio_bench/test_suite_show.py`:
 - **Anti-deriva**: los params declarados coinciden con las constantes contra las que juzgan los
   criterios — `loop_end_ms` es `LOOP_END_MS`, el envío a `fx` es el de `SENDS`
 
-De `verify_show`: que detecta una cue que falta, un param cambiado y una clave ignorada.
+- **Lista blanca de claves**: toda clave de param que la suite declara es una de las que
+  `host/src/audio_params.cpp` lee — `loop`, `play_count`, `rate`, `sends` (`bus`, `level`), `bus`,
+  `volume`, `media_in_ms`, `media_out_ms`, `loop_start_ms`, `loop_end_ms`, `loop_count`,
+  `automation`. Es la red que caza una clave mal escrita **antes** de pagar una tanda de 300 s, ya
+  que `verify_show` no puede. La lista va escrita en el test con su referencia al archivo, no
+  extraída del C++ por grep: un grep que se rompe con un cambio de formato del código deja el test
+  pasando por accidente
+- Ningún cue declara `duration_ms`
+
+De `verify_show`: que detecta una cue que falta, un `target` cambiado, un param con otro valor y un
+grupo sin sus hijos.
+
+**Los nueve `test_scenario_*.py` existentes entran en el alcance.** Dos afirman contra
+`cue_params()`, que se pliega dentro de `cues()`: `test_scenario_envelopes.py:38` y
+`test_scenario_routing.py:36`. El resto se revisa uno a uno al retirar `build`, `teardown` y
+`material`.
 
 Implementación con TDD: el test antes que el generador.
 
