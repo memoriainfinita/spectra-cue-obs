@@ -30,6 +30,18 @@ class Scenario:
         """Files this scenario needs. Returns a dict of role -> path."""
         raise NotImplementedError
 
+    def cues(self):
+        """Las cues que este escenario declara en el show.
+
+        Declaradas, no construidas: el editor no entra en el camino de nada que
+        se mida. Los grupos traen sus hijos dentro.
+        """
+        raise NotImplementedError
+
+    def fires(self):
+        """El id que el corredor dispara, o None si no dispara nada."""
+        raise NotImplementedError
+
     def build(self, panel):
         """Create the cues and return the id to fire."""
         raise NotImplementedError

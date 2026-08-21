@@ -20,6 +20,7 @@ import os
 from bounds import Bound
 from read_criteria import read_log_text
 from scenarios.base import Criterion, Scenario
+from suite_show import audio_cue
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
@@ -56,6 +57,16 @@ class StreamingScenario(Scenario):
 
     def material(self):
         return {"tone": MATERIAL}
+
+    def cues(self):
+        ls, le = REGION_MS
+        return [audio_cue("suite-streaming", "suite streaming", MATERIAL,
+                          {"loop": True, "play_count": 0, "loop_count": TURNS,
+                           "loop_start_ms": ls, "loop_end_ms": le,
+                           "media_in_ms": 0, "volume": 1.0})]
+
+    def fires(self):
+        return "suite-streaming"
 
     def build(self, panel):
         ls, le = REGION_MS

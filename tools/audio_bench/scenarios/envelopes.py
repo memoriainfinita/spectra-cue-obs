@@ -24,6 +24,7 @@ from derived_marks import mark_runs
 from envelope_shape import envelope_error
 from make_material import LOOP_START_MS
 from scenarios.base import Criterion, Scenario
+from suite_show import audio_cue
 
 RATE = 48000
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -126,6 +127,13 @@ class EnvelopeScenario(Scenario):
         return {"volume": 1.0, "sends": [{"bus": "main", "level": 1.0}],
                 "loop": False, "play_count": 1, "media_in_ms": 0,
                 "automation": [{"target": "volume", "points": self.points()}]}
+
+    def cues(self):
+        return [audio_cue("suite-envelopes", "suite envelopes", MATERIAL,
+                          self.cue_params())]
+
+    def fires(self):
+        return "suite-envelopes"
 
     def build(self, panel):
         cue_id = panel.cmd({"cmd": "add_cue", "type": "audio"})["data"]["cue_id"]

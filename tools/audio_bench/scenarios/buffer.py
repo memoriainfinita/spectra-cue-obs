@@ -42,6 +42,12 @@ class BufferScenario(Scenario):
     def material(self):
         return {}
 
+    def cues(self):
+        return []          # mide lo que cuesta abrir el show, no una cue
+
+    def fires(self):
+        return None
+
     def build(self, panel):
         return None      # fires nothing
 

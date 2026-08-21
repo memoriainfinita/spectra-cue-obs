@@ -17,6 +17,7 @@ from derived_marks import mark_runs
 from expected_loop import expected_concat
 from make_material import LOOP_END_MS, LOOP_START_MS, MARK_MS
 from read_criteria import read_log_text, seam_reference
+from suite_show import audio_cue
 from scenarios.base import Criterion, Scenario
 from seam_transients import seam_report
 
@@ -121,6 +122,17 @@ class LoopScenario(Scenario):
 
     def material(self):
         return {"marked": MATERIAL}
+
+    def cues(self):
+        return [audio_cue("suite-loop", "suite loop", MATERIAL,
+                          {"loop": True, "play_count": 0,
+                           "loop_count": self.loops,
+                           "loop_start_ms": LOOP_START_MS,
+                           "loop_end_ms": LOOP_END_MS,
+                           "media_in_ms": 0, "volume": 1.0})]
+
+    def fires(self):
+        return "suite-loop"
 
     def build(self, panel):
         cue_id = panel.cmd({"cmd": "add_cue", "type": "audio"})["data"]["cue_id"]

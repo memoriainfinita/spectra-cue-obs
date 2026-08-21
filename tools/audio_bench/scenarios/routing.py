@@ -21,17 +21,17 @@ from derivation_origin import head_origin, trim
 from envelope_shape import envelope_error
 from make_material import LOOP_START_MS
 from scenarios.base import Criterion, Scenario
+from suite_show import audio_cue
 
 RATE = 48000
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 MATERIAL = os.path.join(ROOT, "poc", "tools", "material-48000.wav")
 
-# The name the show already carries. Asking for "fx" instead created a SECOND
-# bus, and on Windows both taps opened one file: the derivation names are not
-# case sensitive there, and the empty bus wrote silence over the one that
-# sounded. Measured on the first real batch.
-FX_BUS = "FX"
+# El id del bus tal como lo declara el show de la suite. Antes era el NOMBRE
+# ("FX") porque el bus lo creaba add_bus acunando su propio id, y habia que
+# resolverlo contra el snapshot. Ahora lo declara el show.
+FX_BUS = "fx"
 SENDS = {"main": 1.0, FX_BUS: 0.5}
 JUDGED_MS = 2000        # from the origin on; the material is 5 s long
 
@@ -68,6 +68,13 @@ class RoutingScenario(Scenario):
                 "sends": [{"bus": bus, "level": level}
                           for bus, level in SENDS.items()],
                 "loop": False, "play_count": 1, "media_in_ms": 0}
+
+    def cues(self):
+        return [audio_cue("suite-routing", "suite routing", MATERIAL,
+                          self.cue_params())]
+
+    def fires(self):
+        return "suite-routing"
 
     def build(self, panel):
         # A send names the bus by id, and the second bus was created by add_bus,

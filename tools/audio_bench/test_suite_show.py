@@ -2,6 +2,12 @@
 import json
 import os
 
+from make_material import LOOP_END_MS, LOOP_START_MS
+from scenarios.buffer import BufferScenario
+from scenarios.envelopes import EnvelopeScenario
+from scenarios.loop import LoopScenario
+from scenarios.routing import FX_BUS, SENDS, RoutingScenario
+from scenarios.streaming import REGION_MS, TURNS, StreamingScenario
 from suite_show import (BUSES, LIST_ID, audio_cue, build_show, group_cue,
                         verify_show, video_cue, write_show)
 
@@ -174,3 +180,48 @@ def test_a_float_that_survived_a_json_round_trip_is_not_a_discrepancy():
     declared = [audio_cue("a", "a", "x.wav", {"volume": 0.1 + 0.2})]
     got = [audio_cue("a", "a", "x.wav", {"volume": 0.30000000000000004})]
     assert verify_show(declared, _loaded(got)) == []
+
+
+def test_the_buffer_scenario_declares_no_cue_and_fires_nothing():
+    sc = BufferScenario()
+    assert sc.cues() == []
+    assert sc.fires() is None
+
+
+def test_the_loop_cue_declares_the_region_its_criteria_judge_against():
+    # The anti-drift check: the params and the bounds that read them have to
+    # keep saying the same thing, and nothing else makes that fail loudly.
+    sc = LoopScenario()
+    cue = sc.cues()[0]
+    assert cue["id"] == sc.fires() == "suite-loop"
+    assert cue["params"]["loop_start_ms"] == LOOP_START_MS
+    assert cue["params"]["loop_end_ms"] == LOOP_END_MS
+    assert cue["params"]["loop_count"] == sc.loops
+    assert cue["params"]["loop"] is True
+
+
+def test_the_envelope_cue_declares_the_automation_the_criterion_reads():
+    sc = EnvelopeScenario()
+    cue = sc.cues()[0]
+    assert cue["id"] == sc.fires() == "suite-envelopes"
+    assert cue["params"] == sc.cue_params()
+    assert cue["params"]["automation"][0]["target"] == "volume"
+
+
+def test_the_routing_cue_declares_both_sends_by_bus_id():
+    # FX_BUS is the bus ID now, not its name: the show declares it, so there is
+    # nothing left to resolve against the snapshot.
+    sc = RoutingScenario()
+    cue = sc.cues()[0]
+    assert cue["id"] == sc.fires() == "suite-routing"
+    assert FX_BUS == "fx"
+    assert {s["bus"]: s["level"] for s in cue["params"]["sends"]} == SENDS
+
+
+def test_the_streaming_cue_declares_the_region_past_the_ring_cap():
+    sc = StreamingScenario()
+    cue = sc.cues()[0]
+    assert cue["id"] == sc.fires() == "suite-streaming"
+    assert (cue["params"]["loop_start_ms"],
+            cue["params"]["loop_end_ms"]) == REGION_MS
+    assert cue["params"]["loop_count"] == TURNS

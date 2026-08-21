@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0
-from scenarios.routing import RoutingScenario
+from scenarios.routing import FX_BUS, RoutingScenario
 
 
-def test_the_scenario_reads_from_two_buses():
-    # "FX" with the case the show uses: a bus asked for as "fx" is a second bus,
-    # and on Windows its derivation lands on the same file as the first one's.
-    assert {c.bus for c in RoutingScenario().criteria} == {"main", "FX"}
+def test_every_criterion_reads_from_a_bus_the_show_declares():
+    # The bus ID, not its name: the suite's show declares it, so there is
+    # nothing left to resolve against the snapshot.
+    assert {c.bus for c in RoutingScenario().criteria} == {"main", FX_BUS}
 
 
 def test_every_bus_it_reads_from_is_one_it_declared():
@@ -25,7 +25,7 @@ def test_the_runner_creates_every_bus_any_scenario_declares():
     # scenario's stretch.
     from run_suite import buses_needed
     from scenarios import ORDER
-    assert "FX" in buses_needed(ORDER)
+    assert FX_BUS in buses_needed(ORDER)
 
 
 def test_the_sends_it_declares_are_the_ones_it_reads_against():
