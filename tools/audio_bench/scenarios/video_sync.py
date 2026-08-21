@@ -119,7 +119,6 @@ class VideoSyncScenario(Scenario):
         # the top -- a hard pan leaves nothing for the second pass to be.
         self.pan = -0.8
         self.expected_ratio = 1.0 + self.pan     # 0.2 of the first pass
-        self._cue = None
         super().__init__(
             name="video",
             buses=["main"],
@@ -135,9 +134,6 @@ class VideoSyncScenario(Scenario):
             })
 
     # ---- material and cues ----
-
-    def material(self):
-        return {"clip": CLIP}
 
     def pan_points(self, value):
         return [[0, value], [10000, value]]
@@ -156,14 +152,6 @@ class VideoSyncScenario(Scenario):
     def fires(self):
         return LEFT
 
-    def build(self, panel):
-        cue_id = panel.cmd({"cmd": "add_cue", "type": "video"})["data"]["cue_id"]
-        panel.cmd({"cmd": "edit_cues", "cue_ids": [cue_id],
-                   "patch": {"name": "suite video", "target": CLIP},
-                   "params_patch": self.cue_params(self.pan)})
-        self._cue = cue_id
-        return cue_id
-
     def during(self, panel):
         """La segunda pasada, panoramizada al otro lado, dentro del mismo tramo.
 
@@ -181,11 +169,6 @@ class VideoSyncScenario(Scenario):
 
     def duration(self):
         return PASS_S * 2 + GAP_S
-
-    def teardown(self, panel):
-        if self._cue:
-            panel.cmd({"cmd": "remove_cue", "cue_id": self._cue})
-            self._cue = None
 
     # ---- readings ----
 

@@ -58,7 +58,6 @@ def start_offsets(derived, members, regions=None):
 class MixScenario(Scenario):
     def __init__(self, members=3):
         self.members = members
-        self._group = None
         self._starts = {}
         super().__init__(
             name="mix",
@@ -76,9 +75,6 @@ class MixScenario(Scenario):
             })
 
     # ---- material and cues ----
-
-    def material(self):
-        return {f"member {n}": MEMBER_MATERIAL[n] for n in range(self.members)}
 
     def cues(self):
         """Un grupo timeline arranca a todos sus hijos a la vez, y el pre-wait
@@ -102,47 +98,12 @@ class MixScenario(Scenario):
     def fires(self):
         return "suite-mix"
 
-    def build(self, panel):
-        """A timeline group starts every child at once and each child's pre-wait
-        is its offset, which is the only way through the bridge to fire N cues
-        without N round trips between them."""
-        group_id = panel.cmd({"cmd": "add_cue", "type": "group",
-                              "mode": "timeline"})["data"]["cue_id"]
-        panel.cmd({"cmd": "edit_cues", "cue_ids": [group_id],
-                   "patch": {"name": "suite mix"}})
-        for n in range(self.members):
-            ls, le = MEMBER_REGIONS_MS[n]
-            # parent_id lives inside `location` (bridge_commands.cpp): at the top
-            # level of the body it is read by nobody, and the cue lands at the
-            # end of the active list instead of inside the group. Silently.
-            child = panel.cmd({"cmd": "add_cue", "type": "audio",
-                               "location": {"parent_id": group_id}})["data"]["cue_id"]
-            # pre_wait_ms is a cue field and not a param (show_io.cpp), and in a
-            # timeline group it is the child's offset. Zero is the default; it is
-            # stated because the whole question is whether the children start
-            # together, and an assumption that decides the answer belongs in sight.
-            panel.cmd({"cmd": "edit_cues", "cue_ids": [child],
-                       "patch": {"name": f"member {n}",
-                                 "target": MEMBER_MATERIAL[n], "pre_wait_ms": 0},
-                       "params_patch": {"loop": True, "play_count": 0,
-                                        "loop_count": self.loops(),
-                                        "loop_start_ms": ls, "loop_end_ms": le,
-                                        "media_in_ms": 0, "volume": 1.0}})
-        self._group = group_id
-        return group_id
-
     def loops(self):
         return 5
 
     def duration(self):
         longest = max(le - ls for ls, le in MEMBER_REGIONS_MS[:self.members])
         return self.loops() * longest / 1000.0
-
-    def teardown(self, panel):
-        if self._group:
-            # Removing the group takes its children with it.
-            panel.cmd({"cmd": "remove_cue", "cue_id": self._group})
-            self._group = None
 
     # ---- readings ----
 

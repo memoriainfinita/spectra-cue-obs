@@ -70,7 +70,6 @@ def period_ms(derived, source, loops=3):
 class LoopScenario(Scenario):
     def __init__(self, loops=5):
         self.loops = loops
-        self._cue = None
         self._prepared = {}
         super().__init__(
             name="loop",
@@ -120,9 +119,6 @@ class LoopScenario(Scenario):
 
     # ---- material and cues ----
 
-    def material(self):
-        return {"marked": MATERIAL}
-
     def cues(self):
         return [audio_cue("suite-loop", "suite loop", MATERIAL,
                           {"loop": True, "play_count": 0,
@@ -134,25 +130,8 @@ class LoopScenario(Scenario):
     def fires(self):
         return "suite-loop"
 
-    def build(self, panel):
-        cue_id = panel.cmd({"cmd": "add_cue", "type": "audio"})["data"]["cue_id"]
-        panel.cmd({"cmd": "edit_cues", "cue_ids": [cue_id],
-                   "patch": {"name": "suite loop", "target": MATERIAL},
-                   "params_patch": {"loop": True, "play_count": 0,
-                                    "loop_count": self.loops,
-                                    "loop_start_ms": LOOP_START_MS,
-                                    "loop_end_ms": LOOP_END_MS,
-                                    "media_in_ms": 0, "volume": 1.0}})
-        self._cue = cue_id
-        return cue_id
-
     def duration(self):
         return LOOP_END_MS / 1000.0 + self.loops * (PERIOD_MS / 1000.0)
-
-    def teardown(self, panel):
-        if self._cue:
-            panel.cmd({"cmd": "remove_cue", "cue_id": self._cue})
-            self._cue = None
 
     # ---- readings ----
 

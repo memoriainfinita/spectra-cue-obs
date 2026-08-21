@@ -31,7 +31,6 @@ TURNS = 2
 
 class StreamingScenario(Scenario):
     def __init__(self):
-        self._cue = None
         super().__init__(
             name="streaming",
             buses=["main"],
@@ -55,9 +54,6 @@ class StreamingScenario(Scenario):
 
     # ---- material and cues ----
 
-    def material(self):
-        return {"tone": MATERIAL}
-
     def cues(self):
         ls, le = REGION_MS
         return [audio_cue("suite-streaming", "suite streaming", MATERIAL,
@@ -68,26 +64,9 @@ class StreamingScenario(Scenario):
     def fires(self):
         return "suite-streaming"
 
-    def build(self, panel):
-        ls, le = REGION_MS
-        cue_id = panel.cmd({"cmd": "add_cue", "type": "audio"})["data"]["cue_id"]
-        panel.cmd({"cmd": "edit_cues", "cue_ids": [cue_id],
-                   "patch": {"name": "suite streaming", "target": MATERIAL},
-                   "params_patch": {"loop": True, "play_count": 0,
-                                    "loop_count": TURNS,
-                                    "loop_start_ms": ls, "loop_end_ms": le,
-                                    "media_in_ms": 0, "volume": 1.0}})
-        self._cue = cue_id
-        return cue_id
-
     def duration(self):
         ls, le = REGION_MS
         return TURNS * (le - ls) / 1000.0
-
-    def teardown(self, panel):
-        if self._cue:
-            panel.cmd({"cmd": "remove_cue", "cue_id": self._cue})
-            self._cue = None
 
     # ---- readings ----
 

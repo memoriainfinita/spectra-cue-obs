@@ -51,7 +51,6 @@ class LoadScenario(Scenario):
         # El recuento se guarda como `count` y no como `cues`: el metodo cues()
         # lo taparia, y `sc.cues()` levantaria TypeError sobre un entero.
         self.count = cues
-        self._group = None
         super().__init__(
             name="load",
             buses=["main"],
@@ -75,9 +74,6 @@ class LoadScenario(Scenario):
 
     # ---- material and cues ----
 
-    def material(self):
-        return {f"tone {n}": MATERIAL[n % len(MATERIAL)] for n in range(self.count)}
-
     def cues(self):
         children = []
         for n in range(self.count):
@@ -99,38 +95,8 @@ class LoadScenario(Scenario):
     def fires(self):
         return "suite-load"
 
-    def build(self, panel):
-        group_id = panel.cmd({"cmd": "add_cue", "type": "group",
-                              "mode": "timeline"})["data"]["cue_id"]
-        panel.cmd({"cmd": "edit_cues", "cue_ids": [group_id],
-                   "patch": {"name": "suite load"}})
-        for n in range(self.count):
-            ls, le = REGIONS_MS[n % len(REGIONS_MS)]
-            child = panel.cmd({"cmd": "add_cue", "type": "audio",
-                               "location": {"parent_id": group_id}})["data"]["cue_id"]
-            panel.cmd({"cmd": "edit_cues", "cue_ids": [child],
-                       "patch": {"name": f"load {n}",
-                                 "target": MATERIAL[n % len(MATERIAL)],
-                                 "pre_wait_ms": 0},
-                       # The sum of N tones at unity would clip on its own, and a
-                       # clipped sum would answer the bus-peak criterion with the
-                       # scenario's own arithmetic. Each cue is trimmed so the
-                       # sum stays inside full scale by construction.
-                       "params_patch": {"loop": True, "play_count": 0,
-                                        "loop_count": 0,
-                                        "loop_start_ms": ls, "loop_end_ms": le,
-                                        "media_in_ms": 0,
-                                        "volume": round(1.0 / self.count, 4)}})
-        self._group = group_id
-        return group_id
-
     def duration(self):
         return RUN_S
-
-    def teardown(self, panel):
-        if self._group:
-            panel.cmd({"cmd": "remove_cue", "cue_id": self._group})
-            self._group = None
 
     # ---- readings ----
 

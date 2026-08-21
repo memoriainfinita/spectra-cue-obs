@@ -26,6 +26,8 @@ from make_material import LOOP_START_MS
 from scenarios.base import Criterion, Scenario
 from suite_show import audio_cue
 
+CUE = "suite-envelopes"
+
 RATE = 48000
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
@@ -93,7 +95,6 @@ def seek_error_ms(path, seek_to_ms=SEEK_TO_MS, mark_ms=LOOP_START_MS):
 
 class EnvelopeScenario(Scenario):
     def __init__(self):
-        self._cue = None
         super().__init__(
             name="envelopes",
             buses=["main"],
@@ -116,9 +117,6 @@ class EnvelopeScenario(Scenario):
 
     # ---- material and cues ----
 
-    def material(self):
-        return {"marked": MATERIAL}
-
     def points(self):
         return [[0, 0.0], [FADE_END_MS, 1.0]]
 
@@ -129,35 +127,22 @@ class EnvelopeScenario(Scenario):
                 "automation": [{"target": "volume", "points": self.points()}]}
 
     def cues(self):
-        return [audio_cue("suite-envelopes", "suite envelopes", MATERIAL,
+        return [audio_cue(CUE, "suite envelopes", MATERIAL,
                           self.cue_params())]
 
     def fires(self):
-        return "suite-envelopes"
-
-    def build(self, panel):
-        cue_id = panel.cmd({"cmd": "add_cue", "type": "audio"})["data"]["cue_id"]
-        panel.cmd({"cmd": "edit_cues", "cue_ids": [cue_id],
-                   "patch": {"name": "suite envelopes", "target": MATERIAL},
-                   "params_patch": self.cue_params()})
-        self._cue = cue_id
-        return cue_id
+        return CUE
 
     def during(self, panel):
         """Pause, seek back to just before the head mark, resume."""
         time.sleep(PAUSE_AT_S)
-        panel.cmd({"cmd": "pause_cue", "cue_id": self._cue})
+        panel.cmd({"cmd": "pause_cue", "cue_id": CUE})
         time.sleep(GAP_MS * 2 / 1000.0)
-        panel.cmd({"cmd": "seek_cue", "cue_id": self._cue, "position_ms": SEEK_TO_MS})
-        panel.cmd({"cmd": "resume_cue", "cue_id": self._cue})
+        panel.cmd({"cmd": "seek_cue", "cue_id": CUE, "position_ms": SEEK_TO_MS})
+        panel.cmd({"cmd": "resume_cue", "cue_id": CUE})
 
     def duration(self):
         return 8.0
-
-    def teardown(self, panel):
-        if self._cue:
-            panel.cmd({"cmd": "remove_cue", "cue_id": self._cue})
-            self._cue = None
 
     # ---- readings ----
 

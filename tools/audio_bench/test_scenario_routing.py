@@ -19,13 +19,12 @@ def test_it_declares_no_exactness_criterion():
     assert not any(n.startswith("C6") or n.startswith("C7") for n in names)
 
 
-def test_the_runner_creates_every_bus_any_scenario_declares():
-    # The buses belong to the session: a scenario that created its own would
-    # reopen the derivation file with "wb" and truncate every earlier
-    # scenario's stretch.
-    from run_suite import buses_needed
-    from scenarios import ORDER
-    assert FX_BUS in buses_needed(ORDER)
+def test_the_show_declares_the_bus_this_scenario_reads():
+    # The buses belong to the session and come declared in the batch's show: a
+    # scenario that created its own would reopen the derivation file with "wb"
+    # and truncate every earlier scenario's stretch.
+    from suite_show import BUSES
+    assert FX_BUS in {b["id"] for b in BUSES}
 
 
 def test_the_sends_it_declares_are_the_ones_it_reads_against():

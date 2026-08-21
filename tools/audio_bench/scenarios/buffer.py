@@ -39,20 +39,11 @@ class BufferScenario(Scenario):
                                                     "DESKTOP-O01O7CH: 0 y 64 ms; "
                                                     "s121 midio 149")})
 
-    def material(self):
-        return {}
-
     def cues(self):
         return []          # mide lo que cuesta abrir el show, no una cue
 
     def fires(self):
         return None
 
-    def build(self, panel):
-        return None      # fires nothing
-
     def duration(self):
         return 0.0
-
-    def teardown(self, panel):
-        pass

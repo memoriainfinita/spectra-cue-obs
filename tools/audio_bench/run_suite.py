@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0
-"""One batch: one OBS process, several scenarios inside, one report.
+"""One batch: one OBS process per session, several scenarios inside, one report.
 
-The runner is the only piece that knows about processes and about buses. It
-creates every bus any scenario will need, once, at session start, and destroys
-none of them: the tap is created with the bus and named after it, so a recreated
-bus truncates the derivation.
+The runner is the only piece that knows about processes and about the show. The
+buses come declared in the show the batch generates, so nothing here creates one
+and nothing destroys one: the tap is created with the bus and named after it, so
+a recreated bus truncates the derivation.
 
 Nothing is deleted when a batch fails. The derivation is the only evidence of
 what happened, and a bench that tidies away the proof of a failure nobody has
@@ -35,7 +35,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
 # obs-websocket on 4455 with no authentication. The suite drives everything it
 # needs through the panel, and pulling in that dependency for nothing would put
 # an unauthenticated socket in the path of every batch.
-from probe_cue_clicks import Panel, aside_autosave  # noqa: E402
+from probe_cue_clicks import Panel  # noqa: E402
 
 from bounds import judge  # noqa: E402
 from derivation_slice import derivation_path, frames_now, slice_from  # noqa: E402
@@ -43,9 +43,9 @@ from log_window import slice_log  # noqa: E402
 from obs_session import close, launch  # noqa: E402
 from report import compare, exit_code, render_text, to_json  # noqa: E402
 from scenarios import select  # noqa: E402
+from suite_show import verify_show, write_show  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SHOW = os.path.join(ROOT, "examples", "shows", "01-tour.spectra")
 # The DEPLOYED dll, not the build output: OBS loads this one, and a build that
 # was never copied over is exactly the case this check exists to catch.
 DLL = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "obs-studio",
@@ -60,6 +60,20 @@ TAIL_S = 3.0
 
 
 _OBS_VERSION = re.compile(r"^\d{2}:\d{2}:\d{2}\.\d{3}: OBS ([\d.]+) \(", re.M)
+
+# El snapshot del panel proyecta hoy solo buses y los ids vivos
+# (probe_cue_clicks.py:50). El show cargado hace falta entero para comprobarlo
+# contra lo declarado, y no se toca ese modulo compartido: la expresion vive
+# aqui, sobre panel.ev(), que ya es publica. Son 19 cues.
+SHOW_READ = """(async () => {
+  const r = await fetch('/api/snapshot', {headers:{'x-spectra-token':window.SPECTRA_TOKEN}});
+  const s = await r.json();
+  return {lists: ((s.show || {}).lists) || []};
+})()"""
+
+
+def loaded_show(panel):
+    return panel.ev(SHOW_READ)
 
 
 def stamp(t):
@@ -102,9 +116,9 @@ def bus_paths(snapshot, derive_base):
     tap names its file after the SOURCE name ("Spectra Bus: Main"). Resolved off
     the snapshot rather than assumed, so a renamed bus moves the path with it.
 
-    Keyed by name as well as by id, because add_bus mints its own id
-    (bridge_commands.cpp) and a scenario that asks for a second bus can only
-    name it. An id already in the map wins: ids are what the show speaks.
+    Keyed by name as well as by id because a bus the suite did not declare --
+    one the user's own show brought -- can only be named. An id already in the
+    map wins: ids are what the show speaks.
     """
     out = {}
     for b in snapshot.get("buses", []):
@@ -145,6 +159,7 @@ def run_batch(scenarios, panel, derive_base, log_path, artifacts):
     rows = []
     paths = bus_paths(panel.snap(), derive_base)
     clobbered = colliding_paths(paths)
+    loaded = loaded_show(panel)
     for sc in scenarios:
         missing = [b for b in sc.buses if b not in paths]
         if missing:
@@ -157,11 +172,19 @@ def run_batch(scenarios, panel, derive_base, log_path, artifacts):
                   f"derivacion {shared}", file=sys.stderr)
             rows += _unmeasured(sc)
             continue
+        # El show se lee una vez por sesion y se reparte por escenario: asi
+        # solo queda sin medir el que declaro la cue que no volvio.
+        problems = verify_show(sc.cues(), loaded)
+        if problems:
+            print(f"[{sc.name}] no medido: el show cargado no coincide con lo "
+                  f"declarado: {problems}", file=sys.stderr)
+            rows += _unmeasured(sc)
+            continue
         origins = {bus: frames_now(paths[bus]) for bus in sc.buses}
         t0 = stamp(time.time())
         fired, failed = None, False
         try:
-            fired = sc.build(panel)
+            fired = sc.fires()
             # A scenario may deliberately fire nothing: the buffer one measures
             # what opening the show and building the buses already cost.
             if fired is not None:
@@ -183,10 +206,6 @@ def run_batch(scenarios, panel, derive_base, log_path, artifacts):
             # landed 400 ms past a window that had been sealed the instant panic
             # returned, and the criterion came back unmeasured with the number
             # sitting in the log.
-            try:
-                sc.teardown(panel)
-            except Exception as ex:
-                print(f"[{sc.name}] teardown incompleto: {ex}", file=sys.stderr)
             time.sleep(SETTLE_S)
             t1 = stamp(time.time())
         if failed:
@@ -209,47 +228,21 @@ def run_batch(scenarios, panel, derive_base, log_path, artifacts):
     return rows
 
 
-def buses_needed(scenarios):
-    """Every bus any scenario reads from, once, in a stable order.
-
-    The runner creates these at session start and destroys none: a scenario that
-    made its own would reopen the derivation file with "wb" and truncate every
-    earlier scenario's stretch.
-    """
-    return sorted({b for s in scenarios for b in s.buses})
-
-
-def ensure_buses(panel, needed):
-    """Create the buses a scenario asks for that the show does not bring.
-
-    Only ever creates. Destroying one would truncate its derivation, and the
-    derivation is the batch's evidence.
-    """
-    have = panel.snap().get("buses", [])
-    # Case-insensitively: the show calls a bus "FX", and asking for "fx" made a
-    # second one whose derivation landed on the same file.
-    known = {b["id"].lower() for b in have} | {b["name"].lower() for b in have}
-    for name in needed:
-        if name.lower() not in known:
-            panel.cmd({"cmd": "add_bus", "name": name})
-            time.sleep(0.5)
-
-
-def open_session(derive_base, needed_buses):
-    """Launch OBS, open the show, quiet it, and make sure the buses exist."""
+def open_session(derive_base, show_path):
+    """Arranca OBS y abre el show de la tanda. Los buses vienen dentro."""
     proc, log = launch(derive_base)
     panel = Panel()
-    panel.cmd({"cmd": "open_show", "path": SHOW, "force": True, "from_autosave": False})
+    panel.cmd({"cmd": "open_show", "path": show_path, "force": True,
+               "from_autosave": False})
     time.sleep(SETTLE_S)
     panel.cmd({"cmd": "panic"})
     time.sleep(SETTLE_S)
-    ensure_buses(panel, needed_buses)
     return proc, log, panel
 
 
-def _run_session(scenarios, derive_base, artifacts, needed_buses):
+def _run_session(scenarios, derive_base, artifacts, show_path):
     """One OBS process, from launch to close. Returns (rows, obs version)."""
-    proc, log, panel = open_session(derive_base, needed_buses)
+    proc, log, panel = open_session(derive_base, show_path)
     try:
         rows = run_batch(scenarios, panel, derive_base, log, artifacts)
         return rows, obs_version(open(log, errors="ignore").read())
@@ -282,11 +275,17 @@ def main():
     if not scenarios:
         raise SystemExit("no scenarios registered yet")
 
-    aside_autosave()
     artifacts = os.path.join(os.environ.get("TEMP", "."),
                              "audio-suite-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(artifacts, exist_ok=True)
     derive_base = os.path.join(artifacts, "derive")
+    # Un show por tanda, y las dos sesiones abren el mismo. La del bufer tiene
+    # que abrir el show completo: lo que mide es lo que cuestan abrirlo y
+    # construir los buses, y un show recortado le haria medir otra cosa.
+    #
+    # Despues de la comprobacion del dll: una tanda que va a abortar por binario
+    # viejo no deja un show huerfano.
+    show_path = write_show(scenarios, os.path.join(artifacts, "suite.spectra"))
 
     t_start = time.time()
     rows, version = [], "unknown"
@@ -294,19 +293,19 @@ def main():
     # they measure is what opening the show and building the buses costs, and a
     # session that already paid it cannot be asked again.
     for sc in [s for s in scenarios if s.own_process]:
-        got, version = _run_session([sc], derive_base, artifacts, sc.buses)
+        got, version = _run_session([sc], derive_base, artifacts, show_path)
         rows += got
 
     shared = [s for s in scenarios if not s.own_process]
     if shared:
-        needed = buses_needed(shared)
-        got, version = _run_session(shared, derive_base, artifacts, needed)
+        got, version = _run_session(shared, derive_base, artifacts, show_path)
         rows += got
 
     header = {"obs": version,
               "dll": time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(DLL))),
               "machine": platform.node(),
               "seconds": time.time() - t_start,
+              "show": show_path,
               "dll_current": current}
     text = render_text(header, rows)
     print(text, end="")

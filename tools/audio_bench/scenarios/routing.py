@@ -38,7 +38,6 @@ JUDGED_MS = 2000        # from the origin on; the material is 5 s long
 
 class RoutingScenario(Scenario):
     def __init__(self):
-        self._cue = None
         super().__init__(
             name="routing",
             buses=["main", FX_BUS],
@@ -60,9 +59,6 @@ class RoutingScenario(Scenario):
 
     # ---- material and cues ----
 
-    def material(self):
-        return {"marked": MATERIAL}
-
     def cue_params(self):
         return {"volume": 1.0,
                 "sends": [{"bus": bus, "level": level}
@@ -76,33 +72,8 @@ class RoutingScenario(Scenario):
     def fires(self):
         return "suite-routing"
 
-    def build(self, panel):
-        # A send names the bus by id, and the second bus was created by add_bus,
-        # which mints its own. Resolve off the snapshot, by id or by name and
-        # case-insensitively: the show calls the first bus "main" and names its
-        # source "Main".
-        handles = {}
-        for b in panel.snap().get("buses", []):
-            handles[b["id"].lower()] = b["id"]
-            handles.setdefault(b["name"].lower(), b["id"])
-        sends = [{"bus": handles.get(bus.lower(), bus), "level": level}
-                 for bus, level in SENDS.items()]
-        cue_id = panel.cmd({"cmd": "add_cue", "type": "audio"})["data"]["cue_id"]
-        params = dict(self.cue_params())
-        params["sends"] = sends
-        panel.cmd({"cmd": "edit_cues", "cue_ids": [cue_id],
-                   "patch": {"name": "suite routing", "target": MATERIAL},
-                   "params_patch": params})
-        self._cue = cue_id
-        return cue_id
-
     def duration(self):
         return 5.0
-
-    def teardown(self, panel):
-        if self._cue:
-            panel.cmd({"cmd": "remove_cue", "cue_id": self._cue})
-            self._cue = None
 
     # ---- readings ----
 
