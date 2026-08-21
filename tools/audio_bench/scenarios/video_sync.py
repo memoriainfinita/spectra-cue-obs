@@ -41,6 +41,7 @@ import wave
 
 from bounds import Bound
 from scenarios.base import Criterion, Scenario
+from suite_show import video_cue
 
 RATE = 48000
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -49,6 +50,9 @@ CLIP = os.path.join(ROOT, "host", "data", "video", "clip.mp4")
 
 PASS_S = 4.0            # each pass of the clip
 GAP_S = 1.5             # silence between the two passes
+
+LEFT = "suite-video-left"
+RIGHT = "suite-video-right"
 SILENCE = 200
 GAP_MS = 400            # a gap has to be at least this long to split on
 
@@ -143,6 +147,15 @@ class VideoSyncScenario(Scenario):
                 "loop": False, "play_count": 1, "media_in_ms": 0,
                 "automation": [{"target": "pan", "points": self.pan_points(pan)}]}
 
+    def cues(self):
+        return [video_cue(LEFT, "suite video left", CLIP,
+                          self.cue_params(self.pan)),
+                video_cue(RIGHT, "suite video right", CLIP,
+                          self.cue_params(-self.pan))]
+
+    def fires(self):
+        return LEFT
+
     def build(self, panel):
         cue_id = panel.cmd({"cmd": "add_cue", "type": "video"})["data"]["cue_id"]
         panel.cmd({"cmd": "edit_cues", "cue_ids": [cue_id],
@@ -152,14 +165,18 @@ class VideoSyncScenario(Scenario):
         return cue_id
 
     def during(self, panel):
-        """The second pass, panned the other way, inside the same stretch."""
+        """La segunda pasada, panoramizada al otro lado, dentro del mismo tramo.
+
+        Dos cues y no una editada a media pasada: el criterio lee la razon de
+        RMS entre las dos pasadas y no como se pidieron, asi que el editor sale
+        entero del camino de lo medido. Diferencia conocida contra el metodo
+        viejo: la segunda cue entra en frio donde antes se re-disparaba
+        caliente.
+        """
         time.sleep(PASS_S)
-        panel.cmd({"cmd": "stop_cue", "cue_id": self._cue})
+        panel.cmd({"cmd": "stop_cue", "cue_id": LEFT})
         time.sleep(GAP_S)
-        panel.cmd({"cmd": "edit_cues", "cue_ids": [self._cue],
-                   "patch": {},
-                   "params_patch": self.cue_params(-self.pan)})
-        panel.cmd({"cmd": "play_cue", "cue_id": self._cue})
+        panel.cmd({"cmd": "play_cue", "cue_id": RIGHT})
         time.sleep(PASS_S)
 
     def duration(self):

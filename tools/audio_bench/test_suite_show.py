@@ -10,6 +10,7 @@ from scenarios.loop import LoopScenario
 from scenarios.mix import MEMBER_REGIONS_MS, MixScenario
 from scenarios.routing import FX_BUS, SENDS, RoutingScenario
 from scenarios.streaming import REGION_MS, TURNS, StreamingScenario
+from scenarios.video_sync import VideoSyncScenario
 from suite_show import (BUSES, LIST_ID, audio_cue, build_show, group_cue,
                         verify_show, video_cue, write_show)
 
@@ -271,3 +272,21 @@ def test_each_load_cue_declares_a_region_from_the_list():
         ls, le = REGIONS_MS[n % len(REGIONS_MS)]
         assert (child["params"]["loop_start_ms"],
                 child["params"]["loop_end_ms"]) == (ls, le)
+
+
+def test_video_declares_two_cues_panned_opposite_ways():
+    # Two cues rather than one edited mid-stretch: the criterion reads the RMS
+    # ratio between the two passes, not how they were asked for, so the editor
+    # can leave the measured path entirely.
+    sc = VideoSyncScenario()
+    left, right = sc.cues()
+    assert left["id"] == sc.fires() == "suite-video-left"
+    assert right["id"] == "suite-video-right"
+    assert left["params"] == sc.cue_params(sc.pan)
+    assert right["params"] == sc.cue_params(-sc.pan)
+
+
+def test_both_video_cues_point_at_the_same_clip():
+    left, right = VideoSyncScenario().cues()
+    assert left["target"] == right["target"]
+    assert left["type"] == right["type"] == "video"
