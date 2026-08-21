@@ -3,7 +3,7 @@ import json
 import os
 
 from suite_show import (BUSES, LIST_ID, audio_cue, build_show, group_cue,
-                        video_cue, write_show)
+                        verify_show, video_cue, write_show)
 
 
 class Stub:
@@ -104,3 +104,73 @@ def test_write_show_leaves_a_file_that_parses(tmp_path):
     with open(path, encoding="utf-8") as f:
         assert json.load(f)["lists"][0]["cues"][0]["id"] == "a"
     assert os.path.splitext(path)[1] == ".spectra"
+
+
+def _loaded(cues):
+    return {"lists": [{"id": LIST_ID, "cues": cues}]}
+
+
+def test_a_show_that_came_back_as_declared_has_nothing_to_say():
+    declared = [audio_cue("a", "a", "x.wav", {"volume": 1.0, "loop": True})]
+    assert verify_show(declared, _loaded(declared)) == []
+
+
+def test_a_missing_cue_is_reported_by_id():
+    declared = [audio_cue("a", "a", "x.wav", {})]
+    problems = verify_show(declared, _loaded([]))
+    assert len(problems) == 1
+    assert "a" in problems[0]
+
+
+def test_a_changed_target_is_reported():
+    declared = [audio_cue("a", "a", "x.wav", {})]
+    got = [audio_cue("a", "a", "otro.wav", {})]
+    assert any("target" in p for p in verify_show(declared, _loaded(got)))
+
+
+def test_a_changed_type_is_reported():
+    declared = [audio_cue("a", "a", "x.wav", {})]
+    got = [video_cue("a", "a", "x.wav", {})]
+    assert any("type" in p for p in verify_show(declared, _loaded(got)))
+
+
+def test_a_param_with_another_value_is_reported():
+    declared = [audio_cue("a", "a", "x.wav", {"volume": 1.0})]
+    got = [audio_cue("a", "a", "x.wav", {"volume": 0.5})]
+    assert any("volume" in p for p in verify_show(declared, _loaded(got)))
+
+
+def test_a_param_the_host_dropped_is_reported():
+    declared = [audio_cue("a", "a", "x.wav", {"loop_end_ms": 2000})]
+    got = [audio_cue("a", "a", "x.wav", {})]
+    assert any("loop_end_ms" in p for p in verify_show(declared, _loaded(got)))
+
+
+def test_a_param_the_host_added_is_not_a_discrepancy():
+    # The comparison is one-directional on purpose: the host fills defaults the
+    # suite never declared, and calling those a defect would leave every
+    # scenario unmeasured.
+    declared = [audio_cue("a", "a", "x.wav", {"volume": 1.0})]
+    got = [audio_cue("a", "a", "x.wav", {"volume": 1.0, "rate": 1.0})]
+    assert verify_show(declared, _loaded(got)) == []
+
+
+def test_a_group_that_lost_a_child_is_reported():
+    kid = audio_cue("kid", "kid", "x.wav", {})
+    declared = [group_cue("g", "g", [kid])]
+    got = [group_cue("g", "g", [])]
+    assert any("hijos" in p for p in verify_show(declared, _loaded(got)))
+
+
+def test_a_child_is_checked_like_any_other_cue():
+    kid = audio_cue("kid", "kid", "x.wav", {"volume": 1.0})
+    broken = audio_cue("kid", "kid", "x.wav", {"volume": 0.25})
+    assert any("volume" in p
+               for p in verify_show([group_cue("g", "g", [kid])],
+                                    _loaded([group_cue("g", "g", [broken])])))
+
+
+def test_a_float_that_survived_a_json_round_trip_is_not_a_discrepancy():
+    declared = [audio_cue("a", "a", "x.wav", {"volume": 0.1 + 0.2})]
+    got = [audio_cue("a", "a", "x.wav", {"volume": 0.30000000000000004})]
+    assert verify_show(declared, _loaded(got)) == []

@@ -84,3 +84,69 @@ def write_show(scenarios, path):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(build_show(scenarios), f, indent=2)
     return path
+
+
+def _flatten(cues):
+    """Cue id -> cue, bajando por los hijos."""
+    out = {}
+    for c in cues:
+        out[c["id"]] = c
+        out.update(_flatten(c.get("children", [])))
+    return out
+
+
+def _same(a, b):
+    """Si dos valores declarado y cargado dicen lo mismo.
+
+    Los numeros con tolerancia: el valor da una vuelta por JSON y por el doble
+    de C++, y una comparacion exacta convertiria eso en un defecto del producto.
+    """
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return all(k in b and _same(v, b[k]) for k, v in a.items())
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def verify_show(declared, loaded):
+    """Que se declaro y no volvio igual del show que el host cargo.
+
+    En un solo sentido: el host rellena defaults que la suite nunca declaro, y
+    llamar defecto a eso dejaria todos los escenarios sin medir.
+
+    No caza una clave de param mal escrita. `show_io` guarda `params` verbatim
+    (`core/src/show_io.cpp:345`) y `audio_params_from_cue` la ignora aplicando
+    su default (`host/src/audio_params.cpp:18-52`), asi que declarado y cargado
+    coinciden aunque la clave no sirva para nada. Eso lo cubre el test de lista
+    blanca, y en ultima instancia el criterio que depende del param.
+    """
+    have = _flatten([c for lst in loaded.get("lists", [])
+                     for c in lst.get("cues", [])])
+    bad = []
+    for cue_id, cue in _flatten(declared).items():
+        got = have.get(cue_id)
+        if got is None:
+            bad.append(f"{cue_id}: no esta en el show cargado")
+            continue
+        if got.get("type") != cue["type"]:
+            bad.append(f"{cue_id}: type {got.get('type')!r}, "
+                       f"declarado {cue['type']!r}")
+        if got.get("target") != cue["target"]:
+            bad.append(f"{cue_id}: target {got.get('target')!r}, "
+                       f"declarado {cue['target']!r}")
+        loaded_params = got.get("params", {})
+        for k, v in cue["params"].items():
+            if k not in loaded_params:
+                bad.append(f"{cue_id}: falta el param {k}")
+            elif not _same(v, loaded_params[k]):
+                bad.append(f"{cue_id}: param {k} = {loaded_params[k]!r}, "
+                           f"declarado {v!r}")
+        want = [c["id"] for c in cue.get("children", [])]
+        mine = [c.get("id") for c in got.get("children", [])]
+        if want != mine:
+            bad.append(f"{cue_id}: hijos {mine}, declarados {want}")
+    return bad
