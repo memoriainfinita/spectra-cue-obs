@@ -7,8 +7,9 @@ the filesystem lists a directory is an order that changes by itself.
 """
 from scenarios.buffer import BufferScenario
 from scenarios.loop import LoopScenario
+from scenarios.mix import MixScenario
 
-ORDER = [BufferScenario(), LoopScenario()]
+ORDER = [BufferScenario(), LoopScenario(), MixScenario()]
 
 
 def select(only):
