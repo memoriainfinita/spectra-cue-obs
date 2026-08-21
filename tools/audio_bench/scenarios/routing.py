@@ -49,10 +49,13 @@ class RoutingScenario(Scenario):
                           lambda cut, text, sc: sc.level_error(cut, FX_BUS), FX_BUS),
             ],
             bounds={
-                "main send level error": Bound(limit=None, direction="max",
-                                               origin="[PENDIENTE]"),
-                "fx send level error": Bound(limit=None, direction="max",
-                                             origin="[PENDIENTE]"),
+                # 0,0087 and 0,0043 of level measured. A send that reached
+                # nothing reads as its whole trim -- 1.0 and 0.5 -- so anything
+                # under a tenth is decisively "the send arrived".
+                "main send level error": Bound(limit=0.05, direction="max",
+                                               origin="s123, undecima tanda, DESKTOP-O01O7CH: 0,0087"),
+                "fx send level error": Bound(limit=0.05, direction="max",
+                                             origin="s123, undecima tanda, DESKTOP-O01O7CH: 0,0043"),
             })
 
     # ---- material and cues ----

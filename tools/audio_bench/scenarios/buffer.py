@@ -29,8 +29,15 @@ class BufferScenario(Scenario):
             buses=["main"],
             criteria=[Criterion("C5 buffering ms",
                                 lambda cut, text, sc: buffering_ms(text), "main")],
-            bounds={"C5 buffering ms": Bound(limit=None, direction="max",
-                                             origin="[PENDIENTE]")})
+            # What this guards is a session that starts already buffered. The
+            # quantity moves between batches on one machine -- 0 ms and 64 ms an
+            # hour apart, and 149 ms in s121 with the same buses -- so the limit
+            # sits above all of them. A bound that flaps between green and red
+            # on the same code is a bound everyone learns to ignore.
+            bounds={"C5 buffering ms": Bound(limit=250, direction="max",
+                                             origin="s123, undecima tanda, "
+                                                    "DESKTOP-O01O7CH: 0 y 64 ms; "
+                                                    "s121 midio 149")})
 
     def material(self):
         return {}

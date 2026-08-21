@@ -757,6 +757,82 @@ explicar.
   no dice nada sobre exactitud ni sobre costuras, solo sobre bloques secos y holgura.
 - La toma de mezcla es de **cinco vueltas**, que es lo que hace falta para leer los arranques.
 
+### Undécima tanda, s123: la suite de audio, tres tandas y su primera vez en verde
+
+OBS 32.2.2, dll del 2026-08-21 01:13, `DESKTOP-O01O7CH`. Tres tandas de la suite entera: dos de
+ensayo, la tercera con los umbrales ya puestos. Duraciones: 228,5 s, 210,2 s y **229,2 s**, contra
+los dos o tres minutos que el spec estimó.
+
+| Escenario | Criterio | Medido | Umbral |
+|---|---|---|---|
+| buffer | C5 búfer añadido | 0 ms y 64 ms | 250 ms |
+| loop | C1 marcas cortas | 0 | 0, exacto |
+| loop | C2 desviación del periodo | 1,0 ms | 1,0 ms |
+| loop | C3 pico de costura | 523 | 700 |
+| loop | C6 no exacto | 0 | 0, exacto |
+| loop | tramos secos | 0 | 0, exacto |
+| loop | holgura de prefetch | 973,3 y 994,7 ms | 400 ms |
+| mix | C7 muestras discrepantes | 0 de 480.000 | 0, exacto |
+| mix | desfase de arranque | 0 muestras | 0, exacto |
+| envelopes | error de envolvente | 0,0049 | 0,05 |
+| envelopes | error de posición del seek | 1,0 ms | 5,0 ms |
+| routing | error de nivel, send a main | 0,0087 y 0,0245 | 0,05 |
+| routing | error de nivel, send a FX | 0,0043 y 0,0143 | 0,05 |
+| video | pan aplicado | 0,00058 y 0,0000201 | 0,05 |
+| load | bloques secos | 0 | 0, exacto |
+| load | reinicios | 0 | 0, exacto |
+| load | pico de bus | 0,1193 | 1,0 |
+
+#### El pan de vídeo, cerrado con número
+
+El defecto que abrió esta sesión —el pan de una cue de vídeo no sonaba en la cadena nueva— se lee
+como la distancia entre el nivel que conserva la pasada panoramizada en contra y el que el pan pide.
+Un pan que no llega a nada da 0,8; medido, **0,00058 y 0,0000201**. La lectura no necesita
+instrumento estéreo: la misma cue suena dos veces dentro del tramo, panoramizada a un lado y al
+otro, y el tap escribe el canal 0.
+
+El pan es de 0,8 y no de 1,0 a propósito: un pan duro vacía el canal, y un tramo vacío no es una
+segunda pasada — no se distingue de una cue que no sonó.
+
+#### Tres defectos del instrumento, los tres encontrados usándolo
+
+- **La mezcla comparaba también la cola posterior al fin de las cues**: 159.958 muestras
+  discrepantes sobre la misma toma que, recortada a las cinco vueltas pedidas, da **0 de 480.000**.
+  `read_criteria` sí recortaba; el escenario no lo copió.
+- **Dos buses cuyos nombres solo difieren en mayúsculas comparten archivo en Windows.** El escenario
+  pidió un bus `fx` cuando el show ya traía `FX`, se creó un duplicado, y los dos taps abrieron la
+  misma ruta con `"wb"`: el bus sin cues escribió silencio encima del que sonaba, y el criterio leyó
+  un pico de cero. El corredor compara nombres sin distinguir caso y, si dos buses caen en una ruta,
+  da sus criterios por no medidos en vez de leer un archivo pisado. El nombrado del tap no lo evita.
+- **Un umbral por debajo de la resolución del instrumento.** El plan pedía el periodo con medio
+  milisegundo de tolerancia; `derived_marks` avanza de 48 en 48 muestras y una concatenación exacta
+  por construcción ya lee 2001,0 en su primer periodo. Un tope de 0,5 ms habría fallado contra el
+  instrumento, no contra el producto.
+
+Y un cuarto del plan, corregido antes de medir: C2 se juzgaba como "periodo por debajo de 2000,5
+ms", que da por bueno el 1963 del camino viejo. Se juzga la distancia al periodo pedido, en los dos
+sentidos.
+
+#### Lo que esta suite no mide
+
+- **El desfase entre el audio de una cue de vídeo y el de una de audio.** Colocar los dos en el
+  tiempo exige tener los dos materiales como archivos que el analizador pueda restar, y lo que el
+  clip lleva es AAC a 44100 que OBS remuestrea al entrar. Una extracción propia sería un segundo
+  remuestreador, y su desacuerdo con el primero se leería como un desfase que el producto no tiene.
+  Lo cerraría un clip cuyo audio sea el material marcado del banco, muxeado a la tasa de mezcla.
+- **La holgura de prefetch bajo carga.** El plugin la reporta por cue y contesta n/a cuando el bucle
+  se sirvió entero de RAM, que es el caso de las ocho cues de esa pasada: sus regiones son de uno a
+  dos segundos y medio y un lector sostiene treinta. La holgura se mide en el escenario del bucle,
+  donde el lector sí va a disco.
+
+#### Límites de esta tanda
+
+- Una máquina, una versión de OBS, una tasa de mezcla.
+- Las dos primeras tandas corrieron con la máquina reproduciendo vídeo. Los criterios de muestras no
+  se ven afectados —la derivación se toma antes del mezclador y del dispositivo—; los de plazo sí, y
+  la holgura de la tercera (973,3 ms) es de hecho la peor de las tres.
+- Los umbrales salen de estas tomas con holgura explícita, no clavados a lo medido.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`

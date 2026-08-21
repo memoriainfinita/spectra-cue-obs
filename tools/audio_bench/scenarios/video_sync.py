@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0
-"""A video cue's audio: that its pan is applied, and where it lands in time.
+"""A video cue's audio: that its pan is applied.
+
+Where it lands in TIME is not measured here, and is not guessed either. Placing
+a video cue's audio against an audio cue's needs both members as files the
+analyzer can subtract (derivation_origin.locate_mix), and what this clip carries
+is AAC at 44100 that OBS resamples on its way in. An extraction of our own would
+be a second resampler, and a disagreement between the two would be read as an
+offset the product does not have. What would close it: a clip whose audio track
+is the bench's own marked material, muxed at the mix rate -- then the marks
+place it, the way they place everything else here.
 
 This is the scenario that guards the defect the first task of this plan fixed.
 With the new chain a video cue's pan reached nothing at all: the old path read
@@ -112,13 +121,13 @@ class VideoSyncScenario(Scenario):
             buses=["main"],
             criteria=[
                 Criterion("video pan applied", self._pan_applied, "main"),
-                Criterion("video audio offset ms", self._offset, "main"),
             ],
             bounds={
-                "video pan applied": Bound(limit=None, direction="max",
-                                           origin="[PENDIENTE]"),
-                "video audio offset ms": Bound(limit=None, direction="max",
-                                               origin="[PENDIENTE]"),
+                # 0,00058 away from the attenuation the pan asks for. A pan
+                # that reached nothing -- the defect this exists for -- reads
+                # 0,8, so a limit of 0,05 separates the two by a factor of 16.
+                "video pan applied": Bound(limit=0.05, direction="max",
+                                           origin="s123, undecima tanda, DESKTOP-O01O7CH: 0,00058"),
             })
 
     # ---- material and cues ----
@@ -169,19 +178,3 @@ class VideoSyncScenario(Scenario):
         nothing."""
         ratio = pass_level_ratio(cut)
         return None if ratio is None else abs(ratio - self.expected_ratio)
-
-    def _offset(self, cut, text, sc):
-        """Not measured, and deliberately not guessed.
-
-        Placing a video cue's audio in time against an audio cue's needs both
-        members as files the analyzer can subtract (derivation_origin.locate_mix),
-        and what this clip carries is AAC at 44100 that OBS resamples on its way
-        in. An extraction of our own would be a second resampler, and a
-        disagreement between the two would be read as a offset the product does
-        not have.
-
-        What would close it: a clip whose audio track is the bench's own marked
-        material, muxed at the mix rate. Then the marks place it, the way they
-        place everything else here.
-        """
-        return None

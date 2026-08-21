@@ -78,6 +78,12 @@ def test_the_ratio_the_scenario_expects_matches_the_pan_it_asks_for():
     assert sc.expected_ratio == pytest.approx(1.0 - abs(sc.pan))
 
 
+def test_it_declares_only_what_it_can_read():
+    # The time offset is a known gap, written down in the module and in state,
+    # not a criterion that reports "not measured" on every batch forever.
+    assert {c.name for c in VideoSyncScenario().criteria} == {"video pan applied"}
+
+
 def test_the_scenario_asks_for_a_pan_that_is_not_centred():
     # The defect this scenario exists for: with the new chain, a video cue's pan
     # was applied to nothing. A centred pan would pass either way.

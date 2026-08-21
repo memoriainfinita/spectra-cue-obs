@@ -98,14 +98,23 @@ class LoopScenario(Scenario):
                 "C2 period drift ms": Bound(limit=1.0, direction="max",
                                             origin="s120 novena tanda + the 1 ms "
                                                    "step of derived_marks"),
-                "C3 seam peak": Bound(limit=None, direction="max",
-                                      origin="[PENDIENTE]"),
+                # 523, the same peak a concatenation correct by construction
+                # gives (s120). Zero is not reachable: the seam joins two marks
+                # at a zero crossing with different slopes. The limit is the
+                # reference with room, not the measurement.
+                "C3 seam peak": Bound(limit=700, direction="max",
+                                      origin="s123, undecima tanda, DESKTOP-O01O7CH: 523, igual que la "
+                                             "referencia correcta de s120"),
                 "C6 not exact": Bound(limit=0, direction="exact",
                                       origin="s120, novena tanda, box-a"),
                 "dry stretches": Bound(limit=0, direction="exact",
                                        origin="s120, novena tanda, box-a"),
-                "prefetch slack ms": Bound(limit=None, direction="min",
-                                           origin="[PENDIENTE]"),
+                # 994,7 ms of room at its worst, and 978,7 in s120. Half of it
+                # is the limit: what transfers to another machine is the margin,
+                # and a slower disk eats margin before it starves a reader.
+                "prefetch slack ms": Bound(limit=400.0, direction="min",
+                                           origin="s123, undecima tanda, DESKTOP-O01O7CH: 994,7 ms; "
+                                                  "s120 midio 978,7"),
             })
 
     # ---- material and cues ----

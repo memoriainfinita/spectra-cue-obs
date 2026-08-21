@@ -101,10 +101,16 @@ class EnvelopeScenario(Scenario):
                 Criterion("seek position error ms", self._seek, "main"),
             ],
             bounds={
-                "envelope error": Bound(limit=None, direction="max",
-                                        origin="[PENDIENTE]"),
-                "seek position error ms": Bound(limit=None, direction="max",
-                                                origin="[PENDIENTE]"),
+                # 0,0049 of gain measured. The limit is well above it: the
+                # reading is an RMS ratio over 10 ms windows, and the last
+                # window of a fade is read against a gain that moved inside it.
+                "envelope error": Bound(limit=0.05, direction="max",
+                                        origin="s123, undecima tanda, DESKTOP-O01O7CH: 0,0049"),
+                # 1 ms, which IS the resolution of mark_runs: this cannot read
+                # better than a step. Five of them is the limit.
+                "seek position error ms": Bound(limit=5.0, direction="max",
+                                                origin="s123, undecima tanda, DESKTOP-O01O7CH: 1 ms, un paso "
+                                                       "de derived_marks"),
             })
 
     # ---- material and cues ----

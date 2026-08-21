@@ -4,12 +4,20 @@
 Under load the question changes. A sample-for-sample comparison would need every
 cue's start placed against every other, which is the mix scenario's question at
 a size where a single misplacement makes the whole reading meaningless. What is
-asked here is survival: did a reader run dry, how much room did the worst one
-have, did libobs restart a source, and did the sum stay inside full scale.
+asked here is survival: did a reader run dry, did libobs restart a source, and
+did the sum stay inside full scale.
 
 The load varies; the length does not. Two batches whose load passes ran for
 different times would not be comparable, and comparability is the point of a
 regression net.
+
+Prefetch slack is NOT among the criteria, and its absence is deliberate. The
+plugin reports it per cue, and it reports n/a when the loop was held whole and
+never raced the disk -- which is every cue here, because the regions are one to
+two and a half seconds and a reader holds thirty. Measured on the eleventh
+batch: n/a for all of them. A criterion that can never report is a criterion
+that leaves every batch saying "some things were not measured", and the loop
+scenario does measure slack, on the take where a reader does stream.
 
 The bus peak is read off the derivation and not off the log. The plugin does
 write a peak line, but only when the bus is destroyed -- on the way out of the
@@ -46,15 +54,12 @@ class LoadScenario(Scenario):
             buses=["main"],
             criteria=[
                 Criterion("dry blocks", self._dry, "main"),
-                Criterion("prefetch slack ms", self._slack, "main"),
                 Criterion("restarts", self._restarts, "main"),
                 Criterion("bus peak", self._peak, "main"),
             ],
             bounds={
                 "dry blocks": Bound(limit=0, direction="exact",
                                     origin="s120, novena tanda, box-a"),
-                "prefetch slack ms": Bound(limit=None, direction="min",
-                                           origin="[PENDIENTE]"),
                 "restarts": Bound(limit=0, direction="exact",
                                   origin="s120, novena tanda, box-a: cero en toda "
                                          "la sesion"),
@@ -107,12 +112,6 @@ class LoadScenario(Scenario):
 
     def _dry(self, cut, text, sc):
         return read_log_text(text)["dry_lines"]
-
-    def _slack(self, cut, text, sc):
-        """The worst room any reader had. None when nothing reported it: a loop
-        held whole never raced the disk, and 0 there would read as starvation."""
-        slack = read_log_text(text)["slack_ms"]
-        return min(slack) if slack else None
 
     def _restarts(self, cut, text, sc):
         return read_log_text(text)["restarts"]

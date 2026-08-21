@@ -235,6 +235,31 @@ La cadena de audio ya no se elige: **todas las cues de audio se reproducen con `
 sobre el decodificador propio, y las de vídeo entran por `on_member_audio` como miembros ajenos
 empujados al reloj. El grifo `SPECTRA_C1` salió con el camino viejo.
 
+### La suite de audio
+
+```
+python tools/audio_bench/run_suite.py
+python tools/audio_bench/run_suite.py --only loop
+python tools/audio_bench/run_suite.py --compare a.json b.json
+```
+
+Con OBS **cerrado** antes de empezar: el corredor se niega a arrancar si ya hay uno, y él mismo abre
+y cierra los que necesita. Aborta si el dll desplegado es más viejo que el último `.cpp`/`.h`
+tocado — medir un binario viejo es peor que no medir (s121).
+
+Dos procesos por tanda: el escenario del búfer va en el suyo, porque el búfer global de OBS es
+monótono y una sesión que ya reprodujo no puede hablar de él; los otros seis comparten uno.
+
+- **Código de salida 0**: todo pasó.
+- **1**: algún criterio falló.
+- **2**: sin fallos, pero algo no se pudo medir. Un fallo manda sobre un no medido.
+
+Artefactos en `%TEMP%\audio-suite-<fecha>\`: las derivaciones por bus, un recorte por escenario y
+`report.json`. En verde se borran los wav y se deja el informe; **en rojo no se borra nada**, que es
+la única prueba de qué pasó.
+
+Mientras corre, no compilar ni lanzar tests: contamina los criterios de plazo.
+
 ### Instalación en OBS
 
 `%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`

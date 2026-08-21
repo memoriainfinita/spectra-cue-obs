@@ -7,7 +7,10 @@ from scenarios.load import LoadScenario
 
 def test_it_measures_survival_rather_than_exactness():
     names = {c.name for c in LoadScenario().criteria}
-    assert names == {"dry blocks", "prefetch slack ms", "restarts", "bus peak"}
+    # No prefetch slack: the plugin reports n/a for a loop held whole, which is
+    # every cue here, and a criterion that can never report leaves every batch
+    # saying something was not measured.
+    assert names == {"dry blocks", "restarts", "bus peak"}
 
 
 def test_more_cues_do_not_change_how_long_it_runs():
