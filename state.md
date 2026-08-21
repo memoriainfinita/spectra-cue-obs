@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-20 (sesión 122)
+last_updated: 2026-08-21 (sesión 123)
 ---
 
 # plugin spectra v0 — State
@@ -36,28 +36,22 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **Ejecutar el plan de la suite de audio** (`docs/superpowers/plans/2026-08-20-audio-suite.md`,
-  20 tareas), **inline, decidido en s122**. Lleva dentro la tarea 20 de C1 como paso 2, por decisión
-  del usuario: la suite se construye sobre una cadena única. Spec en
-  `docs/superpowers/specs/2026-08-20-audio-suite-design.md`. Lo que el plan **no** cierra por
-  lectura: las tareas 12 a 18 llevan los tests enteros pero la implementación descrita a nivel de
-  qué analizador envuelve cada lector, no el cuerpo
-- [ ] **El pan de una cue de vídeo no suena en la cadena de C1** (encontrado en s122 leyendo el
-  código, sin medir). El camino viejo lee `obs_source_get_balance_value` y atenúa el canal contrario
-  (`real_obs_backend.cpp:649`); el de C1 aplica solo ganancia antes de `push_foreign`, y
-  `AudioClock::push_foreign` (`audio_clock.h:52`) no recibe pan. Las cues de vídeo sí tienen
-  envolvente de pan (`video_cue.cpp:43` → `set_source_balance`, `:563`). El balance **de bus** sí
-  está portado (`obs_source_sink.cpp:21-29`). Es la tarea 1 del plan de la suite, y va **antes** de
-  retirar el camino viejo
-- [ ] **Terminar C1: tarea 20, retirar el camino viejo**. Las 19 primeras del plan
-  (`docs/superpowers/plans/2026-08-19-c1-audio-engine.md`) están hechas y commiteadas; la 19 cerró en
-  s120 con **los siete criterios en verde** (`docs/poc-resultados.md`, novena tanda). Con la 20 caen
-  el grifo `SPECTRA_C1`, el mezclado de `on_member_audio` y, en la UI, `mixdown`, `computePeaks` y
-  `computePeaksRange` de `waveform_peaks.mjs`, que desde s119 no tienen más consumidor que sus
-  propios tests. **`on_member_audio` no desaparece**: con C1 sigue siendo la puerta del audio ajeno,
-  las cues de vídeo (comprobado en s122); lo que se retira es su mitad mezcladora. **Decidido en
-  s122 sobre `SPECTRA_DERIVE`**: se queda, deja de ser grifo temporal y pasa a ser la
-  instrumentación de la que vive la suite
+- [ ] **La suite debería abrir un show propio, no el de ejemplo** (propuesta del usuario en s123,
+  aceptada). Hoy cada escenario construye sus cues por el bridge sobre `01-tour.spectra` y le aparta
+  el autosave: se mide de paso el editor, y un defecto en `add_cue`/`edit_cues` sale como criterio
+  "no medido". Un show propio declararía también **los buses**, que es lo que habría evitado el
+  choque `FX`/`fx` de esta sesión. No commiteado: las cues llevan rutas absolutas, así que lo genera
+  el banco en `%TEMP%` al empezar la tanda. Se hace **después** de tener umbrales, para validarlo
+  contra los que tiene que reproducir
+- [ ] **El desfase entre el audio de una cue de vídeo y el de una de audio sigue sin medirse**
+  (hueco declarado en s123, `scenarios/video_sync.py`). Colocar los dos en el tiempo exige los dos
+  materiales como archivos que el analizador pueda restar, y el clip lleva AAC a 44100 que OBS
+  remuestrea al entrar; una extracción propia sería un segundo remuestreador. Lo cerraría **un clip
+  cuyo audio sea el material marcado del banco**, muxeado a la tasa de mezcla
+- [ ] **Dos buses cuyos nombres solo difieren en mayúsculas comparten derivación en Windows**
+  (medido en s123). `derivation_file_name` sanea el nombre pero no lo desambigua, los dos taps abren
+  la misma ruta con `"wb"` y lo que queda no es de ninguno. El corredor lo detecta y da esos
+  criterios por no medidos (`run_suite.colliding_paths`); el nombrado del tap no lo evita
 - [ ] **Nuestros buses hacen crecer el búfer global de OBS unos 150 ms al arrancar** (medido en s121:
   21 ms en `Spectra Bus: Monitor` y 128 ms en `Spectra Bus: FX`, los dos antes de disparar ninguna
   cue, y ninguno después). Ese búfer es monótono para toda la sesión. La vía sin comprobar es
@@ -73,16 +67,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   dentro lo de C++ —`WasapiOutput`, `LoopbackProbe`, `producer.h`, `transport.h`— y el runner
   `run_tests.ps1`, que hoy orquesta las ocho suites de C++ del banco. **No moverlo a mitad de una
   tanda de medición**: rompe la comparabilidad
-- [ ] **El bucle del producto sigue roto hasta que C1 aterrice**: `pause`/`seek`/`resume`
-  reinicia el audio de la fuente en cada vuelta. **Diagnóstico corregido en s114 midiendo la
-  derivación**: no entra tarde, **sale pronto**. Toca **1000→2962**, con 38 ms menos de región por
-  vuelta y periodo de 1963,0 ms contra los 2000,0 de C1. El `1170→3048` de s105-s107 venía de
-  `media_time()`, que reporta el frame decodificado por adelantado. El error es **determinista**:
-  dos tomas idénticas hasta el último dígito. Vía C decidida y PoC en verde
-  (`docs/poc-resultados.md`, sexta tanda). La instrumentación `SPECTRA_LOOP_DEBUG`
-  (`media_playback.h`) y el grifo `SPECTRA_DERIVE` (`real_obs_backend.cpp`) siguen puestos, los dos
-  gateados: decidir al cerrar cuál se retira y cuál se queda como herramienta. Detalle histórico en
-  `.archive/state-todo-archive-2026-08-16-s112.md`
 - [ ] **Una escritura serie congela el bridge entero** (s102, remedido en s103). `caps_.dispatch`
   corre inline en el hilo de Qt (`bridge_server.cpp:294`), sin el `engine_.post` que sí usan los
   comandos (`:338`). Medido: una petición lanzada dentro de una escritura de 2011 ms tardó
@@ -166,6 +150,12 @@ Quinta ronda del PoC, cerrada en s113: preguntas 1 y 2 medidas, resultados en
 Sexta tanda, s114: producto contra C1 con el mismo instrumento y el mismo día. Cierra la duda de si
 los números de s107 eran comparables con los del PoC. No lo eran, y el diagnóstico cambió.
 
+Undécima tanda, s123: la suite de audio ejecutada entera. Cierra el plan de la suite, la tarea 20 de
+C1 (el camino viejo fuera), el pan de vídeo, y el bucle del producto, que era lo que C1 venía a
+arreglar: periodo 2000,0 ms, exactitud contra la concatenación y cero reinicios, medidos por la
+suite y no por una toma suelta. Cierra también la decisión sobre los dos grifos: `SPECTRA_DERIVE` se
+queda como instrumentación de la suite y `SPECTRA_LOOP_DEBUG` como instrumento del bucle de vídeo.
+
 Séptima tanda, s117: la frontera del bus medida bajo las dos lecturas. F2 gana en todos los
 criterios que discriminan y C1 se diseña sobre ella. Cierra también el TODO del anillo de s107,
 con número.
@@ -180,6 +170,43 @@ con número.
 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
+
+### 2026-08-21 — Sesión 123: la suite de audio, ejecutada entera y en verde
+
+Petición: leer state y continuar; luego, arreglar y ver antes de cerrar. Se ejecutó el plan de la
+suite completo, **las 20 tareas, inline**, con un commit por tarea. Suites: host de 626 a 630 casos,
+UI de 300 a 290 tests, banco de Python de **83 a 193**. Cinco tandas reales dentro de OBS. Números en
+`docs/poc-resultados.md`, undécima tanda.
+
+- **El pan de una cue de vídeo ya suena en la cadena nueva, y hay un criterio que lo vigila.** La
+  aritmética salió a `member_channel_gain` (`host/src/member_gain.h`), probada sin libobs. Medido en
+  el producto: **0,00058 de distancia** al pan pedido, contra el 0,8 que daría un pan que no llega a
+  nada.
+- **El camino viejo se fue**: −424/+135 líneas. Cayeron `c1_tap.{h,cpp}`, la mitad mezcladora de
+  `on_member_audio` con su anillo por miembro y su miembro-reloj, y `mixdown`/`computePeaks`/
+  `computePeaksRange` de la UI. `SPECTRA_DERIVE` pasa a documentarse como instrumentación permanente.
+  El instrumento del bucle (`SPECTRA_LOOP_DEBUG`) **se queda**, decidido con el usuario: el bucle de
+  vídeo es el único consumidor que queda del camino de sondeo y seek, y la suite no lo cubre.
+- **La suite mide 19 criterios en siete escenarios, en un solo proceso salvo el del búfer**, y la
+  tanda entera dura **298,4 s**. Todos verdes, con margen, y cada umbral con su origen escrito.
+- **Cuatro defectos del plan, corregidos al ejecutarlo.** C2 se juzgaba solo por arriba y daba por
+  bueno el 1963 del camino viejo; su tolerancia estaba **por debajo de la resolución del
+  instrumento**, que avanza de 48 en 48 muestras; los tests de la guarda de ganancia nombraban el
+  envío como `gain` cuando la clave del producto es `level`; y el criterio del pan se pedía con un
+  lector estéreo que este proyecto no tiene.
+- **Cuatro defectos del instrumento, todos encontrados usándolo**: la mezcla comparaba la cola
+  posterior al fin de las cues (159.958 discrepancias falsas contra 0 en 480.000 recortado); un bus
+  pedido como `fx` sobre un show que traía `FX` duplicó el bus y, por la insensibilidad a mayúsculas
+  de Windows, dejó dos taps sobre un archivo; la ventana del escenario se cerraba antes de que la cue
+  escribiera su holgura; y un umbral de búfer al que se le veía parpadear entre 0 y 64 ms.
+- **La toma vieja salió del árbol** tras comprobar que la suite da todo lo suyo: el escenario
+  `streaming` mide la región de 35 s que solo ella medía —**0 tramos secos, 492,0 ms de holgura**,
+  contra los 484,0 de s121—. Archivada en `.archive/take_loop_region-2026-08-21.py` (no va a git,
+  `.archive` está ignorado).
+- **Queda en la máquina**: OBS **cerrado**; dll desplegado a la 01:13 con un `.bak` al lado
+  (`.2026-08-21-s123.bak`); artefactos de las tandas en `%TEMP%` (`audio-suite-2026*`); **cinco**
+  autosaves de `01-tour` apartados sin trackear, tres de s121 y dos nuevos.
+- **Sin hacer**: el show propio de la suite, que es lo que abre la próxima sesión.
 
 ### 2026-08-20 — Sesión 122: una suite que mide el audio, y el pan que no sonaba
 
