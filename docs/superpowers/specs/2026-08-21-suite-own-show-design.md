@@ -101,9 +101,13 @@ holgura aterrice dentro de la ventana del escenario, medido en s123.
 - `aside_autosave()` — no hay show de ejemplo que proteger. Aquí muere la causa de los autosaves.
 - La constante `SHOW` — pasa a ser el archivo generado en la carpeta de artefactos de la tanda,
   junto a la derivación y el informe.
-- La resolución por nombre e insensible a mayúsculas de `bus_paths()` y de `routing.build()`
-  (`scenarios/routing.py:72-82`): existía porque `add_bus` acuñaba su propio id. Los ids del show
-  son los que piden los escenarios.
+- La resolución por snapshot de `routing.build()` (`scenarios/routing.py:72-82`): existía porque
+  `add_bus` acuñaba su propio id. Los ids del show son los que piden los escenarios, y `FX_BUS` pasa
+  de nombre (`"FX"`) a id (`"fx"`).
+
+`bus_paths()` **sí se queda entera**, indexado por nombre incluido. `test_run_suite.py:78-84`
+documenta ese indexado con un caso propio —un bus alcanzable por su nombre además de por su id— y
+retirarlo sería borrar una prueba a cambio de nada.
 
 `colliding_paths()` **se queda**. Los nombres los elegimos nosotros y no deberían chocar, pero es la
 guarda que convierte un choque en "no medido" en vez de en un número falso.
