@@ -757,11 +757,13 @@ explicar.
   no dice nada sobre exactitud ni sobre costuras, solo sobre bloques secos y holgura.
 - La toma de mezcla es de **cinco vueltas**, que es lo que hace falta para leer los arranques.
 
-### Undécima tanda, s123: la suite de audio, tres tandas y su primera vez en verde
+### Undécima tanda, s123: la suite de audio, cinco tandas y sus diecinueve criterios en verde
 
-OBS 32.2.2, dll del 2026-08-21 01:13, `DESKTOP-O01O7CH`. Tres tandas de la suite entera: dos de
-ensayo, la tercera con los umbrales ya puestos. Duraciones: 228,5 s, 210,2 s y **229,2 s**, contra
-los dos o tres minutos que el spec estimó.
+OBS 32.2.2, dll del 2026-08-21 01:13, `DESKTOP-O01O7CH`. Cinco tandas de la suite entera: dos de
+ensayo, una con los umbrales puestos, una cuarta con el escenario de streaming dentro y una quinta
+de confirmación, **los diecinueve criterios en verde y código de salida 0**. Duraciones: 228,5 s,
+210,2 s, 229,2 s, 313,7 s y **298,4 s** con el escenario largo dentro, contra los dos o tres minutos
+que el spec estimó.
 
 | Escenario | Criterio | Medido | Umbral |
 |---|---|---|---|
@@ -781,6 +783,8 @@ los dos o tres minutos que el spec estimó.
 | video | pan aplicado | 0,00058 y 0,0000201 | 0,05 |
 | load | bloques secos | 0 | 0, exacto |
 | load | reinicios | 0 | 0, exacto |
+| streaming | tramos secos, región de 35 s | 0 | 0, exacto |
+| streaming | holgura de prefetch | 492,0 ms | 200 ms |
 | load | pico de bus | 0,1193 | 1,0 |
 
 #### El pan de vídeo, cerrado con número
@@ -794,7 +798,15 @@ otro, y el tap escribe el canal 0.
 El pan es de 0,8 y no de 1,0 a propósito: un pan duro vacía el canal, y un tramo vacío no es una
 segunda pasada — no se distingue de una cue que no sonó.
 
-#### Tres defectos del instrumento, los tres encontrados usándolo
+#### La región que no cabe en el lector, medida sin la toma vieja
+
+`take_loop_region.py` daba una cosa que ningún escenario daba: una región de 35 s, mayor que los ~30
+que un lector sostiene, donde cada vuelta es una carrera real contra el disco. Antes de s121 secaba
+un bloque por vuelta. El escenario `streaming` la mide sobre un tono de 90 s: **0 tramos secos** y
+**492,0 ms** de holgura en el peor momento, contra los 484,0 de s121. Con eso la toma sale del árbol,
+archivada en `.archive/take_loop_region-2026-08-21.py`.
+
+#### Cuatro defectos del instrumento, los cuatro encontrados usándolo
 
 - **La mezcla comparaba también la cola posterior al fin de las cues**: 159.958 muestras
   discrepantes sobre la misma toma que, recortada a las cinco vueltas pedidas, da **0 de 480.000**.
@@ -804,6 +816,11 @@ segunda pasada — no se distingue de una cue que no sonó.
   misma ruta con `"wb"`: el bus sin cues escribió silencio encima del que sonaba, y el criterio leyó
   un pico de cero. El corredor compara nombres sin distinguir caso y, si dos buses caen en una ruta,
   da sus criterios por no medidos en vez de leer un archivo pisado. El nombrado del tap no lo evita.
+- **La ventana del escenario se cerraba antes de que la cue terminara de hablar.** La holgura de
+  prefetch se escribe al parar la cue, no antes, y el corredor sellaba el fin de la ventana en
+  cuanto `panic` devolvía. La línea de la pasada de streaming cayó 400 ms fuera: el criterio salió
+  "no medido" con el número en el log. Ahora la ventana se cierra después del desmontaje y de un
+  asiento.
 - **Un umbral por debajo de la resolución del instrumento.** El plan pedía el periodo con medio
   milisegundo de tolerancia; `derived_marks` avanza de 48 en 48 muestras y una concatenación exacta
   por construcción ya lee 2001,0 en su primer periodo. Un tope de 0,5 ms habría fallado contra el
@@ -822,8 +839,8 @@ sentidos.
   Lo cerraría un clip cuyo audio sea el material marcado del banco, muxeado a la tasa de mezcla.
 - **La holgura de prefetch bajo carga.** El plugin la reporta por cue y contesta n/a cuando el bucle
   se sirvió entero de RAM, que es el caso de las ocho cues de esa pasada: sus regiones son de uno a
-  dos segundos y medio y un lector sostiene treinta. La holgura se mide en el escenario del bucle,
-  donde el lector sí va a disco.
+  dos segundos y medio y un lector sostiene treinta. La holgura se mide en el escenario del bucle y
+  en el de streaming, donde el lector sí va a disco.
 
 #### Límites de esta tanda
 
@@ -831,7 +848,9 @@ sentidos.
 - Las dos primeras tandas corrieron con la máquina reproduciendo vídeo. Los criterios de muestras no
   se ven afectados —la derivación se toma antes del mezclador y del dispositivo—; los de plazo sí, y
   la holgura de la tercera (973,3 ms) es de hecho la peor de las tres.
-- Los umbrales salen de estas tomas con holgura explícita, no clavados a lo medido.
+- Los umbrales salen de estas tomas con holgura explícita, no clavados a lo medido. El del búfer se
+  fijó dos veces: 100 ms dejaba un margen de 36 sobre una cantidad que se movió entre 0 y 64 en una
+  hora, y un umbral que parpadea entre tandas sobre el mismo código es un umbral que se ignora.
 
 ## Mecanismos verificados en código propio
 

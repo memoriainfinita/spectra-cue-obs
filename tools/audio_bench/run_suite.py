@@ -177,12 +177,18 @@ def run_batch(scenarios, panel, derive_base, log_path, artifacts):
             rows += _unmeasured(sc)
             failed = True
         finally:
-            t1 = stamp(time.time())
+            # Stop, let go, and only then close the window. What a cue reports on
+            # the way out -- its prefetch slack -- is written after the stop is
+            # asked for, not before: measured on the eleventh batch, a slack line
+            # landed 400 ms past a window that had been sealed the instant panic
+            # returned, and the criterion came back unmeasured with the number
+            # sitting in the log.
             try:
                 sc.teardown(panel)
             except Exception as ex:
                 print(f"[{sc.name}] teardown incompleto: {ex}", file=sys.stderr)
             time.sleep(SETTLE_S)
+            t1 = stamp(time.time())
         if failed:
             continue
         whole = open(log_path, errors="ignore").read()

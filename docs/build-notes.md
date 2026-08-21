@@ -260,6 +260,10 @@ la única prueba de qué pasó.
 
 Mientras corre, no compilar ni lanzar tests: contamina los criterios de plazo.
 
+La toma suelta que la precedió, `take_loop_region.py`, salió del árbol en s123: sus dos modos —el
+bucle simple y la mezcla de N cues— son escenarios de la suite, y la región de 35 s que solo ella
+medía es el escenario `streaming`. Queda archivada en `.archive/take_loop_region-2026-08-21.py`.
+
 ### Instalación en OBS
 
 `%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`

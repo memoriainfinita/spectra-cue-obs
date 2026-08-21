@@ -246,7 +246,7 @@ def main():
         return 0
 
     if args.members:
-        from take_loop_region import MEMBER_MATERIAL, MEMBER_REGIONS_MS
+        from scenarios.mix import MEMBER_MATERIAL, MEMBER_REGIONS_MS
         return mix(args.derived, args.log, args.loops,
                    MEMBER_MATERIAL[:args.members],
                    MEMBER_REGIONS_MS[:args.members], keep)

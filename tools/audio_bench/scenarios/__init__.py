@@ -11,10 +11,12 @@ from scenarios.load import LoadScenario
 from scenarios.loop import LoopScenario
 from scenarios.mix import MixScenario
 from scenarios.routing import RoutingScenario
+from scenarios.streaming import StreamingScenario
 from scenarios.video_sync import VideoSyncScenario
 
 ORDER = [BufferScenario(), LoopScenario(), MixScenario(), EnvelopeScenario(),
-         RoutingScenario(), VideoSyncScenario(), LoadScenario()]
+         RoutingScenario(), VideoSyncScenario(), StreamingScenario(),
+         LoadScenario()]
 
 
 def select(only):
