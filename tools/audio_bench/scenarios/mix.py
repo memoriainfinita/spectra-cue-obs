@@ -15,7 +15,7 @@ import os
 import wave
 
 from bounds import Bound
-from derivation_origin import locate_mix
+from derivation_origin import locate_mix, trim
 from expected_mix import compare_mix
 from scenarios.base import Criterion, Scenario
 
@@ -133,12 +133,25 @@ class MixScenario(Scenario):
             self._starts[key] = locate_mix(cut, self._members())
         return self._starts[key]
 
+    def judged_samples(self):
+        longest = max(le - ls for ls, le in MEMBER_REGIONS_MS[:self.members])
+        return RATE * longest * self.loops() // 1000
+
     def _differing(self, cut, text, sc):
-        """How many samples of the sum are not what the members add up to."""
+        """How many samples of the sum are not what the members add up to.
+
+        Trimmed to the turns that were asked for before comparing. Without the
+        trim the tail after the cues stop is compared against material that
+        keeps going, and the whole stretch fails: measured on the first real
+        batch, 159.958 differing samples untrimmed against 0 in 480.000
+        trimmed, on the same take.
+        """
         o = self._origin(cut)
         if o is None:
             return None
-        r = compare_mix(cut, self._members(), start_offsets=o.starts)
+        judged = os.path.splitext(cut)[0] + "-judged.wav"
+        trim(cut, judged, o.sample, self.judged_samples())
+        r = compare_mix(judged, self._members(), start_offsets=o.starts)
         return r.differing
 
     def _alignment(self, cut, text, sc):

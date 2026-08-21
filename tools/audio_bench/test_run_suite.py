@@ -86,3 +86,20 @@ def test_a_bus_is_reachable_by_its_name_too(snapshot_alias=None):
 
 def test_a_snapshot_with_no_buses_maps_nothing_rather_than_guessing():
     assert bus_paths({}, "d") == {}
+
+
+def test_two_buses_that_share_a_file_are_reported_rather_than_read():
+    # Windows filenames are not case sensitive: "FX" and "fx" are one file, both
+    # taps open it with "wb", and what is left is neither bus. Measured on the
+    # first real batch, where the empty one wrote silence over the one that
+    # sounded.
+    from run_suite import colliding_paths
+    snap = {"buses": [{"id": "a1", "name": "FX"}, {"id": "b2", "name": "fx"}]}
+    paths = bus_paths(snap, "d")
+    assert colliding_paths(paths)
+
+
+def test_buses_with_distinct_names_collide_with_nothing():
+    from run_suite import colliding_paths
+    snap = {"buses": [{"id": "main", "name": "Main"}, {"id": "a1", "name": "FX"}]}
+    assert colliding_paths(bus_paths(snap, "d")) == set()

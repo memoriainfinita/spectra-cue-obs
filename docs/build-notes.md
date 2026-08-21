@@ -219,6 +219,11 @@ mezclador y del dispositivo. No es un grifo temporal.
   (`Spectra Bus: Main`), no por el id del bus. Lo escribe el sink, en el hilo del reloj.
 - El archivo se abre con `"wb"` al **crear el bus** (`real_obs_backend.cpp:386`): recrear un bus
   trunca lo ya medido, así que los buses son de la sesión y no se destruyen entre escenarios.
+- **Dos buses cuyos nombres solo difieren en mayúsculas comparten archivo en Windows** (visto en la
+  undécima tanda, s123): `FX` y `fx` dan la misma ruta, los dos taps la abren con `"wb"` y escriben
+  cada uno en su offset. Lo que queda no es de ninguno de los dos — en aquella tanda, un bus sin
+  cues escribió silencio encima del que sonaba. El corredor lo detecta y da los criterios de esos
+  buses por no medidos (`run_suite.colliding_paths`), pero el nombrado del tap no lo evita.
 
 Lanzar OBS con la derivación puesta:
 

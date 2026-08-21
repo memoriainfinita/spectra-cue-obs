@@ -114,6 +114,28 @@ def bus_paths(snapshot, derive_base):
     return out
 
 
+def colliding_paths(paths):
+    """Derivation paths that more than one bus would write to.
+
+    Windows filenames are not case sensitive, so two buses whose names differ
+    only in case -- "FX" and "fx" -- share one file. Both taps open it with "wb"
+    and write at their own offsets, and what is left is neither bus. Measured on
+    the first real batch: a bus with no cues wrote silence over the one that
+    sounded, and the criterion read a peak of zero.
+
+    Returns the set of paths involved, so the criteria that read them come back
+    unmeasured instead of believing a clobbered file.
+    """
+    seen, bad = {}, set()
+    for handle, path in paths.items():
+        key = os.path.normcase(path)
+        if key in seen and seen[key] != path:
+            bad.add(path)
+            bad.add(seen[key])
+        seen.setdefault(key, path)
+    return bad
+
+
 def _unmeasured(sc):
     return [(sc.name, c.name, judge(None, sc.bounds[c.name])) for c in sc.criteria]
 
@@ -122,10 +144,17 @@ def run_batch(scenarios, panel, derive_base, log_path, artifacts):
     """Every scenario in one session. Returns the report rows."""
     rows = []
     paths = bus_paths(panel.snap(), derive_base)
+    clobbered = colliding_paths(paths)
     for sc in scenarios:
         missing = [b for b in sc.buses if b not in paths]
         if missing:
             print(f"[{sc.name}] no medido: sin bus {missing}", file=sys.stderr)
+            rows += _unmeasured(sc)
+            continue
+        shared = [b for b in sc.buses if paths[b] in clobbered]
+        if shared:
+            print(f"[{sc.name}] no medido: dos buses escriben la misma "
+                  f"derivacion {shared}", file=sys.stderr)
             rows += _unmeasured(sc)
             continue
         origins = {bus: frames_now(paths[bus]) for bus in sc.buses}
@@ -191,9 +220,11 @@ def ensure_buses(panel, needed):
     derivation is the batch's evidence.
     """
     have = panel.snap().get("buses", [])
-    known = {b["id"] for b in have} | {b["name"] for b in have}
+    # Case-insensitively: the show calls a bus "FX", and asking for "fx" made a
+    # second one whose derivation landed on the same file.
+    known = {b["id"].lower() for b in have} | {b["name"].lower() for b in have}
     for name in needed:
-        if name not in known:
+        if name.lower() not in known:
             panel.cmd({"cmd": "add_bus", "name": name})
             time.sleep(0.5)
 

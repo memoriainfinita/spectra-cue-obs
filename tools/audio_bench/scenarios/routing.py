@@ -27,7 +27,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 MATERIAL = os.path.join(ROOT, "poc", "tools", "material-48000.wav")
 
-FX_BUS = "fx"
+# The name the show already carries. Asking for "fx" instead created a SECOND
+# bus, and on Windows both taps opened one file: the derivation names are not
+# case sensitive there, and the empty bus wrote silence over the one that
+# sounded. Measured on the first real batch.
+FX_BUS = "FX"
 SENDS = {"main": 1.0, FX_BUS: 0.5}
 JUDGED_MS = 2000        # from the origin on; the material is 5 s long
 

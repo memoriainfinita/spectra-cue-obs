@@ -164,7 +164,11 @@ class VideoSyncScenario(Scenario):
     # ---- readings ----
 
     def _pan_applied(self, cut, text, sc):
-        return pass_level_ratio(cut)
+        """Distance between the level the second pass kept and the one the pan
+        asks for. Zero is a pan applied exactly; 0.8 is a pan that reached
+        nothing."""
+        ratio = pass_level_ratio(cut)
+        return None if ratio is None else abs(ratio - self.expected_ratio)
 
     def _offset(self, cut, text, sc):
         """Not measured, and deliberately not guessed.
