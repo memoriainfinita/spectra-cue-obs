@@ -3,6 +3,7 @@ import json
 import os
 
 from make_material import LOOP_END_MS, LOOP_START_MS
+from scenarios import ORDER
 from scenarios.buffer import BufferScenario
 from scenarios.envelopes import EnvelopeScenario
 from scenarios.load import REGIONS_MS, LoadScenario
@@ -290,3 +291,93 @@ def test_both_video_cues_point_at_the_same_clip():
     left, right = VideoSyncScenario().cues()
     assert left["target"] == right["target"]
     assert left["type"] == right["type"] == "video"
+
+
+# Las claves de param que el host lee de verdad, de
+# `host/src/audio_params.cpp:18-52` y de `lane_points` en `audio_cue.cpp:38-39`.
+# Escritas aqui y no sacadas del C++ por grep: un grep que se rompe con un
+# cambio de formato del codigo deja el test pasando por accidente.
+#
+# Es la unica red que caza una clave mal escrita antes de pagar una tanda de
+# 300 s. verify_show no puede: `params` se guarda verbatim (show_io.cpp:345) y
+# audio_params_from_cue aplica su default en silencio.
+PARAM_KEYS = {"loop", "play_count", "rate", "sends", "bus", "volume",
+              "media_in_ms", "media_out_ms", "loop_start_ms", "loop_end_ms",
+              "loop_count", "automation"}
+MONITORING = {"none", "monitor_only", "monitor_and_output"}
+
+
+def _all_cues(show):
+    def walk(cues):
+        for c in cues:
+            yield c
+            yield from walk(c.get("children", []))
+    return list(walk([c for l in show["lists"] for c in l["cues"]]))
+
+
+def test_the_batch_show_declares_nineteen_cues():
+    assert len(_all_cues(build_show(ORDER))) == 19
+
+
+def test_no_two_cues_share_an_id():
+    ids = [c["id"] for c in _all_cues(build_show(ORDER))]
+    assert len(ids) == len(set(ids))
+
+
+def test_every_fired_id_is_a_cue_in_the_show():
+    show = build_show(ORDER)
+    ids = {c["id"] for c in _all_cues(show)}
+    for sc in ORDER:
+        if sc.fires() is not None:
+            assert sc.fires() in ids, f"{sc.name} dispara un id que no existe"
+
+
+def test_every_target_exists_on_disk():
+    # A target that is not there gets relinked at load (show_io.cpp:261-268),
+    # which would rewrite the path under the suite without saying so.
+    for c in _all_cues(build_show(ORDER)):
+        if c["type"] != "group":
+            assert os.path.isfile(c["target"]), f"{c['id']}: {c['target']}"
+
+
+def test_every_declared_param_key_is_one_the_host_reads():
+    for c in _all_cues(build_show(ORDER)):
+        unknown = set(c["params"]) - PARAM_KEYS
+        assert not unknown, f"{c['id']} declara {unknown}"
+
+
+def test_no_cue_in_the_batch_show_declares_duration_ms():
+    for c in _all_cues(build_show(ORDER)):
+        assert "duration_ms" not in c
+
+
+def test_the_bus_list_covers_every_bus_any_scenario_reads():
+    # It may carry more -- the monitoring bus is declared for the buffer
+    # criterion and no criterion reads its derivation -- but never fewer.
+    declared = {b["id"] for b in BUSES}
+    for sc in ORDER:
+        assert set(sc.buses) <= declared, f"{sc.name} lee un bus sin declarar"
+
+
+def test_no_two_buses_land_on_the_same_derivation_file():
+    # Windows filenames are not case sensitive, and both taps open the file
+    # with "wb": what is left is neither bus (measured in s123).
+    names = [os.path.normcase("Spectra Bus: " + b["name"]) for b in BUSES]
+    assert len(names) == len(set(names))
+
+
+def test_every_bus_routing_uses_keys_the_manager_reads():
+    # apply_routing reads "tracks" and "monitoring" and falls back to the
+    # manager's default on anything else (bus_manager.cpp:50-58), so a mistyped
+    # key leaves the bus quietly unrouted and verify_show cannot see it.
+    for b in BUSES:
+        assert set(b["routing"]) <= {"tracks", "monitoring"}
+        if "monitoring" in b["routing"]:
+            assert b["routing"]["monitoring"] in MONITORING
+        if "tracks" in b["routing"]:
+            assert isinstance(b["routing"]["tracks"], int)
+
+
+def test_a_show_built_for_one_scenario_carries_only_its_cues():
+    show = build_show([sc for sc in ORDER if sc.name == "loop"])
+    assert [c["id"] for c in _all_cues(show)] == ["suite-loop"]
