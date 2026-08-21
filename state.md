@@ -52,6 +52,12 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   (medido en s123). `derivation_file_name` sanea el nombre pero no lo desambigua, los dos taps abren
   la misma ruta con `"wb"` y lo que queda no es de ninguno. El corredor lo detecta y da esos
   criterios por no medidos (`run_suite.colliding_paths`); el nombrado del tap no lo evita
+- [ ] **Mantenimiento pendiente de este archivo y del árbol** (propuesto en s123, sin hacer).
+  `state.md` va por 945 líneas, muy por encima de las ~600 que piden archivar: mover el History de
+  las sesiones 108-119 a `.archive/state-history-2026-08b.md`, por concatenación y comprobado con
+  diff. Y hay **siete autosaves de `01-tour` apartados y sin trackear** —tres de s121, cuatro de las
+  tandas de s123—: el arnés genera uno por tanda. Mover a `.archive/`, que git ya ignora. El show
+  propio de la suite elimina la causa
 - [ ] **Nuestros buses hacen crecer el búfer global de OBS unos 150 ms al arrancar** (medido en s121:
   21 ms en `Spectra Bus: Monitor` y 128 ms en `Spectra Bus: FX`, los dos antes de disparar ninguna
   cue, y ninguno después). Ese búfer es monótono para toda la sesión. La vía sin comprobar es
@@ -203,6 +209,12 @@ UI de 300 a 290 tests, banco de Python de **83 a 193**. Cinco tandas reales dent
   `streaming` mide la región de 35 s que solo ella medía —**0 tramos secos, 492,0 ms de holgura**,
   contra los 484,0 de s121—. Archivada en `.archive/take_loop_region-2026-08-21.py` (no va a git,
   `.archive` está ignorado).
+- **Un hueco que señalé y no apunté, encontrado al repasar la sesión antes de cerrarla**: los tests
+  del host incluyen headers que viven en `src` —`member_gain.h`, y `c1_tap.h` antes que él desde
+  s119—, pero `src` solo entraba en el include path **dentro de la guarda de FFmpeg**. Sin obs-deps
+  el target no compilaba, que es justo lo contrario de lo que `host/CMakeLists.txt` promete en su
+  cabecera. Arreglado y **comprobado configurando sin deps**, no dando la promesa por buena. La
+  lección es de registro: un hueco que solo vive en la conversación se pierde al cerrar.
 - **Queda en la máquina**: OBS **cerrado**; dll desplegado a la 01:13 con un `.bak` al lado
   (`.2026-08-21-s123.bak`); artefactos de las tandas en `%TEMP%` (`audio-suite-2026*`); **cinco**
   autosaves de `01-tour` apartados sin trackear, tres de s121 y dos nuevos.

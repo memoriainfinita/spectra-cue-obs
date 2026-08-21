@@ -153,7 +153,12 @@ add_executable(spectra-host-tests
     tests/test_example_shows.cpp
 )
 target_link_libraries(spectra-host-tests PRIVATE spectra-core)
-target_include_directories(spectra-host-tests PRIVATE include tests)
+# src too, unconditionally: a few tests reach for a header that lives beside the
+# implementation (member_gain.h, c1_tap.h before it). Inside the FFmpeg guard
+# below, as it was, the target stops compiling at all on a machine without
+# obs-deps -- which is exactly what the note at the top of this file promises
+# still works.
+target_include_directories(spectra-host-tests PRIVATE include tests src)
 target_compile_definitions(spectra-host-tests PRIVATE
     SPECTRA_HOST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     SPECTRA_EXAMPLE_SHOWS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../examples/shows")
@@ -167,7 +172,7 @@ if(SPECTRA_HAVE_FFMPEG)
         tests/wav_fixtures.cpp
         tests/test_ffmpeg_audio_source.cpp
         tests/test_peaks_service.cpp)
-    target_include_directories(spectra-host-tests PRIVATE ${FFMPEG_INCLUDE_DIR} src)
+    target_include_directories(spectra-host-tests PRIVATE ${FFMPEG_INCLUDE_DIR})
     target_link_libraries(spectra-host-tests PRIVATE ${SPECTRA_FFMPEG_LIBS})
     target_compile_definitions(spectra-host-tests PRIVATE SPECTRA_HAVE_FFMPEG=1)
 endif()
