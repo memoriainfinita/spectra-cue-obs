@@ -7,13 +7,14 @@ the filesystem lists a directory is an order that changes by itself.
 """
 from scenarios.buffer import BufferScenario
 from scenarios.envelopes import EnvelopeScenario
+from scenarios.load import LoadScenario
 from scenarios.loop import LoopScenario
 from scenarios.mix import MixScenario
 from scenarios.routing import RoutingScenario
 from scenarios.video_sync import VideoSyncScenario
 
 ORDER = [BufferScenario(), LoopScenario(), MixScenario(), EnvelopeScenario(),
-         RoutingScenario(), VideoSyncScenario()]
+         RoutingScenario(), VideoSyncScenario(), LoadScenario()]
 
 
 def select(only):
