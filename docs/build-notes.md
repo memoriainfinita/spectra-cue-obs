@@ -216,14 +216,18 @@ mezclador y del dispositivo. No es un grifo temporal.
 
 - Sin definir: no se abre ningún archivo y el camino de audio queda exactamente igual.
 - Con un valor: **un archivo wav por bus**, nombrado por el **nombre de la fuente**
-  (`Spectra Bus: Main`), no por el id del bus. Lo escribe el sink, en el hilo del reloj.
+  (`Spectra Bus: Main`), no por el id del bus, más una etiqueta de cuatro hex al final
+  (`base-Spectra Bus_ Main-0092.wav`). Lo escribe el sink, en el hilo del reloj.
 - El archivo se abre con `"wb"` al **crear el bus** (`real_obs_backend.cpp:386`): recrear un bus
   trunca lo ya medido, así que los buses son de la sesión y no se destruyen entre escenarios.
-- **Dos buses cuyos nombres solo difieren en mayúsculas comparten archivo en Windows** (visto en la
-  undécima tanda, s123): `FX` y `fx` dan la misma ruta, los dos taps la abren con `"wb"` y escriben
-  cada uno en su offset. Lo que queda no es de ninguno de los dos — en aquella tanda, un bus sin
-  cues escribió silencio encima del que sonaba. El corredor lo detecta y da los criterios de esos
-  buses por no medidos (`run_suite.colliding_paths`), pero el nombrado del tap no lo evita.
+- **La etiqueta es lo que separa dos buses cuyos nombres solo difieren en mayúsculas** (arreglado en
+  s125). Antes `FX` y `fx` daban la misma ruta, los dos taps la abrían con `"wb"` y escribían cada
+  uno en su offset; lo que quedaba no era de ninguno de los dos — en la undécima tanda (s123) un bus
+  sin cues escribió silencio encima del que sonaba. La etiqueta es FNV-1a del nombre exacto, 16 bits
+  bajos, y está escrita **dos veces**: `derivation_name_tag` (`derivation_tap.h`) y `_name_tag`
+  (`derivation_slice.py`), cada una con sus literales fijados en sus tests para que separarse cueste
+  un rojo. `run_suite.colliding_paths` se queda: ya no caza este caso, pero es lo que hay entre un
+  archivo pisado y un criterio que se lo cree.
 
 Lanzar OBS con la derivación puesta:
 

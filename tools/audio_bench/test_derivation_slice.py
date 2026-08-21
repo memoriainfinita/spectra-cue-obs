@@ -62,11 +62,26 @@ def test_the_derivation_is_named_after_the_bus_source_not_its_id():
     # "Spectra Bus: Main" (bus_manager.cpp), and the tap names its file after
     # THAT. Building the path from the id would look for a file nobody writes,
     # and every criterion would come back unmeasured with no clue why.
-    assert derivation_path("d", "Spectra Bus: Main") == "d-Spectra Bus_ Main.wav"
+    assert derivation_path("d", "Spectra Bus: Main") == "d-Spectra Bus_ Main-0092.wav"
 
 
 def test_every_character_windows_forbids_is_replaced():
     # A colon opens an alternate data stream, and what stays on disk is a
     # zero-byte file that reads exactly like a tap that never wrote
     # (derivation_tap.h).
-    assert derivation_path("d", 'a<b>c:d"e/f\g|h?i*j') == "d-a_b_c_d_e_f_g_h_i_j.wav"
+    assert derivation_path("d", 'a<b>c:d"e/f\g|h?i*j') == "d-a_b_c_d_e_f_g_h_i_j-5b0a.wav"
+
+
+def test_two_bus_names_that_differ_only_in_case_get_different_files():
+    # Measured in s123: both taps opened one file with "wb" and what was left
+    # belonged to neither bus.
+    assert derivation_path("b", "FX") == "b-FX-47b3.wav"
+    assert derivation_path("b", "fx") == "b-fx-c733.wav"
+
+
+def test_the_tag_matches_the_literals_the_host_test_pins():
+    # The same strings appear in host/tests/test_derivation_tap.cpp. If one side
+    # is edited alone, one of the two suites goes red instead of the bench
+    # quietly reading a path the product never writes.
+    assert derivation_path("base", "Spectra Bus: Main") == "base-Spectra Bus_ Main-0092.wav"
+    assert derivation_path("base", "Spectra Bus: FX") == "base-Spectra Bus_ FX-a6c5.wav"

@@ -48,16 +48,32 @@ struct TempFile {
 // tap that never wrote.
 TEST_CASE("a bus name with a colon does not become an NTFS stream") {
     REQUIRE(derivation_file_name("base", "Spectra Bus: Main") ==
-            "base-Spectra Bus_ Main.wav");
+            "base-Spectra Bus_ Main-0092.wav");
 }
 
 TEST_CASE("every character Windows forbids in a name is replaced") {
     REQUIRE(derivation_file_name("b", "a<b>c:d\"e/f\\g|h?i*j") ==
-            "b-a_b_c_d_e_f_g_h_i_j.wav");
+            "b-a_b_c_d_e_f_g_h_i_j-5b0a.wav");
 }
 
 TEST_CASE("an ordinary bus name is left alone") {
-    REQUIRE(derivation_file_name("/tmp/take", "Main") == "/tmp/take-Main.wav");
+    REQUIRE(derivation_file_name("/tmp/take", "Main") == "/tmp/take-Main-7928.wav");
+}
+
+// Measured in s123: a bus asked for as "fx" on a show that carried "FX" left
+// two taps on one file, and the criterion read a peak of zero. The names differ
+// and the paths have to differ with them, whatever Windows thinks of case.
+TEST_CASE("two bus names that differ only in case get different files") {
+    REQUIRE(derivation_file_name("b", "FX") == "b-FX-47b3.wav");
+    REQUIRE(derivation_file_name("b", "fx") == "b-fx-c733.wav");
+}
+
+// The tag is written out rather than recomputed: the bench mirrors this
+// function in Python (derivation_slice.derivation_path) and a shared formula is
+// how the two drift apart with nothing failing on either side.
+TEST_CASE("the tag of a name is a fixed string, not whatever the formula says") {
+    REQUIRE(derivation_name_tag("Spectra Bus: Main") == "0092");
+    REQUIRE(derivation_name_tag("Spectra Bus: FX") == "a6c5");
 }
 
 // The header is what makes or breaks a take: a wrong size field and the

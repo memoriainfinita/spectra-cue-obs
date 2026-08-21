@@ -25,12 +25,32 @@ namespace spectra::host {
 // one is "Spectra Bus: Main", and a colon in a Windows path opens an alternate
 // data stream. Measured -- the derivation went into a stream, and what was left
 // on disk was a zero-byte file that read exactly like a tap that never wrote.
+//
+// Sanitising alone is not enough to tell two buses apart. Windows compares file
+// names without case, so "FX" and "fx" are one file: both taps open it with
+// "wb" and write at their own offsets, and what is left belongs to neither
+// (measured s123 -- a bus with no cues wrote silence over the one that sounded
+// and the criterion read a peak of zero). The exact name is therefore folded
+// into a short tag that case cannot collapse. A tag and not the whole name: the
+// readable part stays, because these files get read out of a temp directory by
+// a person.
+inline std::string derivation_name_tag(const std::string& bus_name) {
+    std::uint32_t h = 2166136261u;   // FNV-1a, 32 bit
+    for (unsigned char c : bus_name) {
+        h ^= c;
+        h *= 16777619u;
+    }
+    char out[5];
+    std::snprintf(out, sizeof(out), "%04x", static_cast<unsigned>(h & 0xffffu));
+    return std::string(out);
+}
+
 inline std::string derivation_file_name(const std::string& base,
                                         const std::string& bus_name) {
     std::string safe = bus_name;
     for (char& c : safe)
         if (std::strchr("<>:\"/\\|?*", c) != nullptr) c = '_';
-    return base + "-" + safe + ".wav";
+    return base + "-" + safe + "-" + derivation_name_tag(bus_name) + ".wav";
 }
 
 class DerivationTap {

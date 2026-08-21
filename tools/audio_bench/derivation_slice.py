@@ -31,7 +31,21 @@ def derivation_path(base, bus_display_name):
     building this from the id yields a path nobody ever writes.
     """
     safe = "".join("_" if ch in _FORBIDDEN else ch for ch in bus_display_name)
-    return f"{base}-{safe}.wav"
+    return f"{base}-{safe}-{_name_tag(bus_display_name)}.wav"
+
+
+def _name_tag(bus_display_name):
+    """FNV-1a of the exact name, low 16 bits. Mirrors derivation_name_tag.
+
+    Sanitising cannot tell "FX" from "fx" and neither can Windows, so without
+    this the two buses share one file and what is left belongs to neither. Both
+    sides pin the expected strings literally on purpose: a formula copied twice
+    is how the two drift apart with nothing failing.
+    """
+    h = 2166136261
+    for b in bus_display_name.encode("utf-8"):
+        h = ((h ^ b) * 16777619) & 0xffffffff
+    return f"{h & 0xffff:04x}"
 
 
 def frames_now(path):

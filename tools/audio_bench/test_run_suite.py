@@ -71,8 +71,8 @@ def test_a_bus_id_maps_to_the_file_its_source_name_produces():
     # id opens nothing, and every criterion comes back unmeasured.
     snap = {"buses": [{"id": "main", "name": "Main"}, {"id": "fx", "name": "FX"}]}
     got = bus_paths(snap, "d")
-    assert got["main"] == "d-Spectra Bus_ Main.wav"
-    assert got["fx"] == "d-Spectra Bus_ FX.wav"
+    assert got["main"] == "d-Spectra Bus_ Main-0092.wav"
+    assert got["fx"] == "d-Spectra Bus_ FX-a6c5.wav"
 
 
 def test_a_bus_is_reachable_by_its_name_too(snapshot_alias=None):
@@ -81,22 +81,30 @@ def test_a_bus_is_reachable_by_its_name_too(snapshot_alias=None):
     # has, and looking one up by name must not come back empty.
     snap = {"buses": [{"id": "b7f31a02", "name": "FX"}]}
     got = bus_paths(snap, "d")
-    assert got["FX"] == got["b7f31a02"] == "d-Spectra Bus_ FX.wav"
+    assert got["FX"] == got["b7f31a02"] == "d-Spectra Bus_ FX-a6c5.wav"
 
 
 def test_a_snapshot_with_no_buses_maps_nothing_rather_than_guessing():
     assert bus_paths({}, "d") == {}
 
 
-def test_two_buses_that_share_a_file_are_reported_rather_than_read():
-    # Windows filenames are not case sensitive: "FX" and "fx" are one file, both
-    # taps open it with "wb", and what is left is neither bus. Measured on the
-    # first real batch, where the empty one wrote silence over the one that
-    # sounded.
+def test_two_buses_that_differ_only_in_case_no_longer_share_a_file():
+    # They did, and it cost a criterion: "FX" and "fx" are one file on Windows,
+    # both taps opened it with "wb", and the empty bus wrote silence over the one
+    # that sounded. The name tag is what separates them now.
     from run_suite import colliding_paths
     snap = {"buses": [{"id": "a1", "name": "FX"}, {"id": "b2", "name": "fx"}]}
     paths = bus_paths(snap, "d")
-    assert colliding_paths(paths)
+    assert paths["a1"] != paths["b2"]
+    assert colliding_paths(paths) == set()
+
+
+def test_a_shared_file_is_still_reported_rather_than_read():
+    # The detector stays even though the naming no longer produces a collision:
+    # it is what stands between a clobbered file and a criterion that believes
+    # it, and the next thing that shares a path will not be case.
+    from run_suite import colliding_paths
+    assert colliding_paths({"a1": "d-Bus.wav", "b2": "d-bus.wav"}) ==         {"d-Bus.wav", "d-bus.wav"}
 
 
 def test_buses_with_distinct_names_collide_with_nothing():
