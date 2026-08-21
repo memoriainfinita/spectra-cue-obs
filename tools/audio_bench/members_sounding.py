@@ -19,8 +19,8 @@ def check_members(path, expected_members):
     with open(path) as f:
         for line in f:
             parts = line.split()
-            # A half-written last line is normal: the census is flushed every
-            # second and OBS gets killed rather than closed.
+            # A half-written last line is normal: the census is flushed once a
+            # second, and the process can end between two flushes.
             if len(parts) < 2:
                 continue
             try:

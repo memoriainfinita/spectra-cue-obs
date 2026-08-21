@@ -192,11 +192,18 @@ Python de 239 a 245. Un commit por frente.
 - **Dos decisiones del usuario**: E5 se cierra sin medir (la decisión de F2 se sostiene sin ella), y
   la capacidad `obs` sin crear fuentes **es un hueco**, no una frontera. Lo segundo deja trabajo de
   C++ acotado en el TODO, que es el único frente nuevo de la sesión y viene de una pregunta vieja.
-- **Queda en la máquina**: OBS **cerrado** en toda la sesión; dll compilado a las 21:57 y **sin
-  desplegar**.
-- **Sin hacer, y es lo que abre la próxima sesión**: el lector que se seca tras el seek. Y dos smokes
-  en vivo que este lote deja a deber — que el centinela deja arrancar tras matar OBS, y que una
-  escritura serie larga ya no congela el bridge.
+- **El centinela, probado en vivo.** Con uno huérfano plantado a mano, el arranque lo borra
+  (`cleared a stale crash sentinel: run_deadbeef-...`), OBS levanta bridge y panel, y sólo queda el
+  de la sesión nueva. Confirmado también por el otro lado: un cierre limpio deja el directorio vacío.
+  De paso, dos cosas que el TODO no decía bien: **el banco nunca mata OBS** (`close` es WM_CLOSE con
+  esperas escaladas), así que el de s124 se mató a mano; y matarlo tiene una consecuencia peor que el
+  diálogo — arranca en modo seguro y deshabilita el plugin. Corregido en `build-notes.md` y en un
+  comentario de `members_sounding.py` que repetía lo mismo.
+- **Queda en la máquina**: OBS **cerrado**; dll desplegado a las 21:57 con un `.bak` al lado
+  (`.2026-08-21-s125.bak`).
+- **Sin probar en vivo**: la escritura serie. Ver la congelación pide un aparato que baje el control
+  de flujo; los tests cubren el reparto y el orden, no el cable.
+- **Sin hacer, y es lo que abre la próxima sesión**: el lector que se seca tras el seek.
 
 ### 2026-08-21 — Sesión 124: la suite sobre su propio show, y un lector que se seca tras un seek
 

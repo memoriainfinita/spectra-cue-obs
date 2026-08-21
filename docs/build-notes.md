@@ -282,9 +282,12 @@ Artefactos en `%TEMP%\audio-suite-<fecha>\`: `suite.spectra` —el show contra e
 las derivaciones por bus, un recorte por escenario y `report.json`. En verde se borran los wav y se
 dejan el informe y el show; **en rojo no se borra nada**, que es la única prueba de qué pasó.
 
-Si una tanda acaba matando OBS, el arranque siguiente se queda en el diálogo de cierre sucio y el
-corredor solo dice `timed out waiting for the bridge`. Hay que cerrar OBS a mano antes de
-reintentar (visto en s124).
+**No matar OBS.** Un cierre en seco lo arranca en modo seguro, que deshabilita el plugin; el banco
+nunca lo mata (`obs_session.close` es WM_CLOSE con esperas escaladas y devuelve si se fue). Si aun
+así queda uno muerto a mano, el arranque siguiente ya no se atasca: `launch()` borra los centinelas
+`run_*` huérfanos de `%APPDATA%\obs-studio\.sentinel\` antes de lanzar, que es lo que OBS lee como
+cierre sucio (`CrashHandler.cpp:135-137, 203-224`). Verificado en s125 con un centinela plantado a
+mano: se borra, OBS levanta bridge y panel, y sólo queda el de la sesión nueva.
 
 Mientras corre, no compilar ni lanzar tests: contamina los criterios de plazo.
 
