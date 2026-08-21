@@ -18,6 +18,7 @@ from bounds import Bound
 from derivation_origin import locate_mix, trim
 from expected_mix import compare_mix
 from scenarios.base import Criterion, Scenario
+from suite_show import audio_cue, group_cue
 
 RATE = 48000
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -78,6 +79,28 @@ class MixScenario(Scenario):
 
     def material(self):
         return {f"member {n}": MEMBER_MATERIAL[n] for n in range(self.members)}
+
+    def cues(self):
+        """Un grupo timeline arranca a todos sus hijos a la vez, y el pre-wait
+        de cada uno es su desfase."""
+        children = []
+        for n in range(self.members):
+            ls, le = MEMBER_REGIONS_MS[n]
+            # pre_wait_ms es campo de cue y no param (show_io.cpp). Cero es el
+            # default; se declara porque la pregunta del escenario es si los
+            # hijos arrancan juntos, y una suposicion que decide la respuesta
+            # va a la vista.
+            children.append(audio_cue(f"suite-mix-{n}", f"member {n}",
+                                      MEMBER_MATERIAL[n],
+                                      {"loop": True, "play_count": 0,
+                                       "loop_count": self.loops(),
+                                       "loop_start_ms": ls, "loop_end_ms": le,
+                                       "media_in_ms": 0, "volume": 1.0},
+                                      pre_wait_ms=0))
+        return [group_cue("suite-mix", "suite mix", children)]
+
+    def fires(self):
+        return "suite-mix"
 
     def build(self, panel):
         """A timeline group starts every child at once and each child's pre-wait

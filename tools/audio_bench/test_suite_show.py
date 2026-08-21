@@ -5,7 +5,9 @@ import os
 from make_material import LOOP_END_MS, LOOP_START_MS
 from scenarios.buffer import BufferScenario
 from scenarios.envelopes import EnvelopeScenario
+from scenarios.load import REGIONS_MS, LoadScenario
 from scenarios.loop import LoopScenario
+from scenarios.mix import MEMBER_REGIONS_MS, MixScenario
 from scenarios.routing import FX_BUS, SENDS, RoutingScenario
 from scenarios.streaming import REGION_MS, TURNS, StreamingScenario
 from suite_show import (BUSES, LIST_ID, audio_cue, build_show, group_cue,
@@ -225,3 +227,47 @@ def test_the_streaming_cue_declares_the_region_past_the_ring_cap():
     assert (cue["params"]["loop_start_ms"],
             cue["params"]["loop_end_ms"]) == REGION_MS
     assert cue["params"]["loop_count"] == TURNS
+
+
+def test_the_mix_group_starts_every_member_at_the_same_offset():
+    sc = MixScenario()
+    group = sc.cues()[0]
+    assert group["id"] == sc.fires() == "suite-mix"
+    assert group["group_mode"] == "timeline"
+    assert [c["id"] for c in group["children"]] == \
+        [f"suite-mix-{n}" for n in range(sc.members)]
+    # Zero is the default; it is declared because the whole question this
+    # scenario asks is whether the children start together.
+    assert {c["pre_wait_ms"] for c in group["children"]} == {0}
+
+
+def test_each_mix_member_declares_the_region_its_criterion_judges():
+    sc = MixScenario()
+    for n, child in enumerate(sc.cues()[0]["children"]):
+        ls, le = MEMBER_REGIONS_MS[n]
+        assert (child["params"]["loop_start_ms"],
+                child["params"]["loop_end_ms"]) == (ls, le)
+
+
+def test_the_load_group_declares_one_cue_per_count():
+    sc = LoadScenario()
+    group = sc.cues()[0]
+    assert group["id"] == sc.fires() == "suite-load"
+    assert len(group["children"]) == sc.count
+
+
+def test_the_load_cues_are_trimmed_so_their_sum_stays_inside_full_scale():
+    # A clipped sum would answer the bus-peak criterion with the scenario's own
+    # arithmetic instead of with the product's.
+    sc = LoadScenario()
+    children = sc.cues()[0]["children"]
+    assert {c["params"]["volume"] for c in children} == {round(1.0 / sc.count, 4)}
+    assert sum(c["params"]["volume"] for c in children) <= 1.0
+
+
+def test_each_load_cue_declares_a_region_from_the_list():
+    sc = LoadScenario()
+    for n, child in enumerate(sc.cues()[0]["children"]):
+        ls, le = REGIONS_MS[n % len(REGIONS_MS)]
+        assert (child["params"]["loop_start_ms"],
+                child["params"]["loop_end_ms"]) == (ls, le)

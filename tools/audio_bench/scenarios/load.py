@@ -31,6 +31,7 @@ import wave
 from bounds import Bound
 from read_criteria import read_log_text
 from scenarios.base import Criterion, Scenario
+from suite_show import audio_cue, group_cue
 
 RATE = 48000
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -47,7 +48,9 @@ RUN_S = 20.0
 
 class LoadScenario(Scenario):
     def __init__(self, cues=8):
-        self.cues = cues
+        # El recuento se guarda como `count` y no como `cues`: el metodo cues()
+        # lo taparia, y `sc.cues()` levantaria TypeError sobre un entero.
+        self.count = cues
         self._group = None
         super().__init__(
             name="load",
@@ -73,14 +76,35 @@ class LoadScenario(Scenario):
     # ---- material and cues ----
 
     def material(self):
-        return {f"tone {n}": MATERIAL[n % len(MATERIAL)] for n in range(self.cues)}
+        return {f"tone {n}": MATERIAL[n % len(MATERIAL)] for n in range(self.count)}
+
+    def cues(self):
+        children = []
+        for n in range(self.count):
+            ls, le = REGIONS_MS[n % len(REGIONS_MS)]
+            # La suma de N tonos al unity clipearia sola, y una suma clipeada
+            # contestaria al criterio de pico de bus con la aritmetica del
+            # escenario. Cada cue va recortada para que la suma quepa por
+            # construccion.
+            children.append(audio_cue(f"suite-load-{n}", f"load {n}",
+                                      MATERIAL[n % len(MATERIAL)],
+                                      {"loop": True, "play_count": 0,
+                                       "loop_count": 0,
+                                       "loop_start_ms": ls, "loop_end_ms": le,
+                                       "media_in_ms": 0,
+                                       "volume": round(1.0 / self.count, 4)},
+                                      pre_wait_ms=0))
+        return [group_cue("suite-load", "suite load", children)]
+
+    def fires(self):
+        return "suite-load"
 
     def build(self, panel):
         group_id = panel.cmd({"cmd": "add_cue", "type": "group",
                               "mode": "timeline"})["data"]["cue_id"]
         panel.cmd({"cmd": "edit_cues", "cue_ids": [group_id],
                    "patch": {"name": "suite load"}})
-        for n in range(self.cues):
+        for n in range(self.count):
             ls, le = REGIONS_MS[n % len(REGIONS_MS)]
             child = panel.cmd({"cmd": "add_cue", "type": "audio",
                                "location": {"parent_id": group_id}})["data"]["cue_id"]
@@ -96,7 +120,7 @@ class LoadScenario(Scenario):
                                         "loop_count": 0,
                                         "loop_start_ms": ls, "loop_end_ms": le,
                                         "media_in_ms": 0,
-                                        "volume": round(1.0 / self.cues, 4)}})
+                                        "volume": round(1.0 / self.count, 4)}})
         self._group = group_id
         return group_id
 
