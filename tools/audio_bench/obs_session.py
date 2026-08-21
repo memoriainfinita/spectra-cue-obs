@@ -19,6 +19,21 @@ OBS_EXE = (r"C:\Program Files (x86)\Steam\steamapps\common"
            r"\OBS Studio\bin\64bit\obs64.exe")
 LOGDIR = os.path.join(os.environ["APPDATA"], "obs-studio", "logs")
 READY = "spectra: bridge on"
+SENTINELS = os.path.join(os.environ["APPDATA"], "obs-studio", ".sentinel")
+
+
+def clear_stale_sentinels(sentinel_dir=SENTINELS):
+    """OBS marks a live run with a run_<uuid> file here and removes it on a
+    clean exit; a stray one on startup is what it reads as a crash and what
+    puts the recovery dialog in front of the next batch. There is no flag for
+    it. Only safe because launch() has already proved no OBS is running, so
+    every file left here belongs to a run that is over."""
+    if not os.path.isdir(sentinel_dir):
+        return []
+    gone = [f for f in os.listdir(sentinel_dir) if f.startswith("run_")]
+    for f in gone:
+        os.remove(os.path.join(sentinel_dir, f))
+    return gone
 
 
 def newest_log(exclude):
@@ -42,6 +57,9 @@ def launch(derive_base, env_extra=None):
                        "if (Get-Process obs64 -EA SilentlyContinue) {exit 1} else {exit 0}"],
                       capture_output=True).returncode != 0:
         raise SystemExit("OBS is already running; every take starts from a fresh launch")
+
+    for stale in clear_stale_sentinels():
+        print(f"cleared a stale crash sentinel: {stale}", file=sys.stderr)
 
     env = {k: v for k, v in os.environ.items() if not k.startswith("SPECTRA_")}
     if derive_base:
