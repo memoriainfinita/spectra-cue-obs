@@ -208,7 +208,7 @@ UI de 300 a 290 tests, banco de Python de **83 a 193**. Cinco tandas reales dent
   `computePeaksRange` de la UI. `SPECTRA_DERIVE` pasa a documentarse como instrumentación permanente.
   El instrumento del bucle (`SPECTRA_LOOP_DEBUG`) **se queda**, decidido con el usuario: el bucle de
   vídeo es el único consumidor que queda del camino de sondeo y seek, y la suite no lo cubre.
-- **La suite mide 19 criterios en siete escenarios, en un solo proceso salvo el del búfer**, y la
+- **La suite mide 19 criterios en ocho escenarios, en un solo proceso salvo el del búfer**, y la
   tanda entera dura **298,4 s**. Todos verdes, con margen, y cada umbral con su origen escrito.
 - **Cuatro defectos del plan, corregidos al ejecutarlo.** C2 se juzgaba solo por arriba y daba por
   bueno el 1963 del camino viejo; su tolerancia estaba **por debajo de la resolución del

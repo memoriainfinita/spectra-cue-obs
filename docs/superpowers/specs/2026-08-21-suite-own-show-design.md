@@ -120,6 +120,10 @@ Consecuencia buscada: la sesión de `buffer` abre el show completo, que es lo qu
 que cuestan abrir el show y construir los buses—. Generar un show recortado por sesión le haría
 medir el coste de abrir un show vacío, que no es el coste real de ninguna tanda.
 
+Se escribe en `main()`, en la carpeta de artefactos de la tanda, **después** de la comprobación del
+dll y antes de la primera sesión: una tanda que va a abortar por binario viejo no deja un show
+huérfano. Con extensión `.spectra`, como los demás.
+
 ## Lo que declara el show
 
 Buses: **tres**, `main` (nombre `Main`), `fx` (nombre `FX`) y `monitor` (nombre `Monitor`, con
@@ -137,6 +141,22 @@ sin ponerse rojo —su cota es 250 por arriba— y sin que nada lo dijera. Es el
 Por eso el conjunto de buses del show es una **lista explícita** en `suite_show.py`, no
 `buses_needed()`. Un test comprueba que esa lista cubre todo lo que `buses_needed()` pide: la lista
 puede traer de más, nunca de menos.
+
+**El `routing` del bus es otro blob opaco, y declararlo mal vaciaría este arreglo en silencio.**
+`bus_from_json` lo guarda verbatim (`core/src/show_io.cpp:86`) y quien lo interpreta es
+`BusManager::apply_routing` (`host/src/bus_manager.cpp:50-58`), que lee `tracks` —máscara, por
+defecto `0x3F`— y `monitoring` —cadena, valores válidos `none`, `monitor_only` y
+`monitor_and_output`, `mon_parse` en `bus_manager.cpp:16-21`—, y ante cualquier otra cosa cae al
+default del gestor. Un `monitoring` mal escrito daría un bus que no monitoriza, C5 perdería los
+21 ms igual, y `verify_show` no podría verlo: es el mismo blob opaco que los params.
+
+Por eso el show declara **las formas exactas que trae `01-tour.spectra`**: `routing: {}` en `main` y
+en `fx`, y `{"monitoring": "monitor_only", "tracks": 2}` en `monitor`. Copiadas, no deducidas, que es
+lo que mantiene C5 comparable con s121 y s123.
+
+El id del bus principal es `main` y no es cosmético: `kMainBusId` vale `"main"`
+(`core/include/spectra/show.h:15`) y es el destino al que `audio_params_from_cue` manda todo envío
+sin bus (`host/src/audio_params.cpp:29-36`).
 
 En `scenarios/routing.py`, `FX_BUS` pasa de `"FX"` —que era un **nombre**, y por eso hacía falta
 resolverlo contra el snapshot— a `"fx"`, que es el id declarado.
@@ -245,6 +265,9 @@ Del generador, en `tools/audio_bench/test_suite_show.py`:
   extraída del C++ por grep: un grep que se rompe con un cambio de formato del código deja el test
   pasando por accidente
 - Ningún cue declara `duration_ms`
+- **El `routing` de cada bus usa claves que el gestor lee**: `monitoring` con uno de los tres
+  valores que acepta `mon_parse`, y `tracks` entero. Misma razón que la lista blanca de params, y el
+  mismo motivo por el que `verify_show` no puede cubrirlo
 
 De `verify_show`: que detecta una cue que falta, un `target` cambiado, un param con otro valor y un
 grupo sin sus hijos.
@@ -268,3 +291,15 @@ sin causa es señal de que el show declaró algo distinto de lo que construía e
 
 La cabecera gana la ruta del show generado, junto a `obs`, `dll` y `machine`. Es la evidencia de
 contra qué se midió, y ahora cambia por tanda.
+
+**Y precisamente por eso no entra en `_HEADER_KEYS`** (`tools/audio_bench/report.py:10`). Esa tupla
+—hoy `obs`, `dll`, `machine`— es la que hace que `compare` avise de que dos tandas no son
+comparables. La ruta del show lleva la marca de tiempo de la carpeta de artefactos, así que cambia
+en **toda** tanda: meterla ahí haría saltar el aviso siempre, y un aviso que salta siempre es un
+aviso que todo el mundo aprende a ignorar. El propio banco ya razona así en `dll_is_current`.
+
+`render_text` nombra las claves de la cabecera una a una (`report.py:21-22`), así que `report.py` y
+`test_report.py` entran en el alcance del cambio.
+
+Los informes anteriores no traen la clave `show`. `compare` lee la cabecera con `.get`
+(`report.py:51`), así que el informe de s123 sigue comparándose sin tocarlo.
