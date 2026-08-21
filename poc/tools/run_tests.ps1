@@ -1,8 +1,12 @@
-# Todas las suites del banco, en un comando.
+# Todas las suites del PoC, en un comando.
 #
 # Cinco invocaciones distintas con su PATH y sus variables no son repetibles: se
 # olvida una y el verde es parcial. Esto compila y corre las cinco, y devuelve
 # codigo distinto de cero si alguna falla.
+#
+# Solo el PoC. Las suites de la app tienen su propio corredor desde s125
+# (tools/run_tests.ps1): este arbol esta aparcado con el propio PoC, y un
+# corredor que alcanzara los dos ataria lo vivo a lo parado.
 #
 #   .\run_tests.ps1            corre todo
 #   .\run_tests.ps1 -NoBuild   corre lo que ya este construido
@@ -16,8 +20,8 @@ $poc = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $poc "build_x64"
 $bin = Join-Path $build "RelWithDebInfo"
 $deps = Join-Path $poc ".deps\obs-deps-2026-07-15-x64\bin"
-# Los analizadores y el generador de material viven fuera del banco desde s114:
-# los usa tambien el arnes del producto, y poc/ esta ignorado por git.
+# El generador de material vive fuera desde s114: lo usa tambien el arnes del
+# producto. Se le llama desde aqui, pero sus tests son del corredor de la app.
 $bench = Join-Path (Split-Path -Parent $poc) "tools\audio_bench"
 
 # Los ejecutables de C++ cargan las DLL de FFmpeg de obs-deps, y los tests de
@@ -76,10 +80,9 @@ foreach ($s in $suites) {
     }
 }
 
-# Dos carpetas desde s114: los analizadores se fueron a tools/audio_bench y las
-# sondas del banco se quedaron aqui. Correr una sola dejaria el verde a medias,
-# que es exactamente lo que esta suite existe para evitar.
-foreach ($dir in @($PSScriptRoot, $bench)) {
+# Solo las sondas que se quedaron aqui: los analizadores se fueron a
+# tools/audio_bench en s114 y los corre el corredor de la app.
+foreach ($dir in @($PSScriptRoot)) {
     $name = Split-Path -Leaf $dir
     Write-Host "== python ($name)" -ForegroundColor Cyan
     Push-Location $dir

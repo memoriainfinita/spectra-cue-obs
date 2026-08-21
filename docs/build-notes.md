@@ -8,6 +8,22 @@ Movido desde `state.md` el 2026-08-14 (sesión 100), tal cual, por rangos de lí
 CMake no está en el PATH de la sesión: anteponer `C:\Program Files\CMake\bin`.
 El CWD de la shell puede variar entre llamadas: usar rutas absolutas o `-S`/`-B` explícitos.
 
+### Todas las suites de la app en un comando
+
+```
+.\tools\run_tests.ps1            corre todo
+.\tools\run_tests.ps1 -NoBuild   corre lo que ya este construido
+```
+
+Cinco suites en tres lenguajes: core, host, UI, el plugin de referencia y el banco de Python. Pone
+las DLL de obs-deps en el PATH, configura `core/build` y `host/build` si faltan (con el prefijo, o
+las piezas sobre FFmpeg quedan fuera sin avisar), filtra el build por `": error"` y no por la última
+línea, y sigue con las demás cuando una falla. Sale distinto de cero si alguna se puso roja.
+Verificado en s125 por los dos caminos: las cinco en verde, y una forzada a rojo reportando y
+saliendo con 1.
+
+`poc/tools/run_tests.ps1` es el del PoC y solo alcanza `poc/`.
+
 ### Tests (core y host, sin OBS ni Qt)
 
 - Core: `cmake -S core -B core/build` + `cmake --build core/build --config Debug`.
