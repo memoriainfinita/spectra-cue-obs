@@ -6,10 +6,11 @@ scenario runs first and in its own process -- and an order that depends on how
 the filesystem lists a directory is an order that changes by itself.
 """
 from scenarios.buffer import BufferScenario
+from scenarios.envelopes import EnvelopeScenario
 from scenarios.loop import LoopScenario
 from scenarios.mix import MixScenario
 
-ORDER = [BufferScenario(), LoopScenario(), MixScenario()]
+ORDER = [BufferScenario(), LoopScenario(), MixScenario(), EnvelopeScenario()]
 
 
 def select(only):

@@ -38,6 +38,16 @@ class Scenario:
         """Seconds of audio that have to sound."""
         raise NotImplementedError
 
+    def during(self, panel):
+        """Anything the scenario does while its audio plays.
+
+        Transport lives here: a pause, a seek and a resume are what the fourth
+        scenario measures, and they have to happen inside the stretch. Whatever
+        this spends is taken off the wait that follows, so a scenario that acts
+        for two seconds still sounds for as long as duration() says.
+        """
+        return None
+
     def teardown(self, panel):
         """Remove the cues this scenario created. Never a bus."""
         raise NotImplementedError

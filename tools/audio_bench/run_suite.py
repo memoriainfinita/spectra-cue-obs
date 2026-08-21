@@ -137,7 +137,10 @@ def run_batch(scenarios, panel, derive_base, log_path, artifacts):
             # what opening the show and building the buses already cost.
             if fired is not None:
                 panel.cmd({"cmd": "play_cue", "cue_id": fired})
-            time.sleep(sc.duration() + TAIL_S)
+            played_at = time.time()
+            sc.during(panel)
+            # What during() spent is part of the stretch, not extra to it.
+            time.sleep(max(0.0, sc.duration() + TAIL_S - (time.time() - played_at)))
             if fired is not None:
                 panel.cmd({"cmd": "panic"})
         except Exception as ex:
