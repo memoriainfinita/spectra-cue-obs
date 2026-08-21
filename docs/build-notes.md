@@ -254,9 +254,17 @@ monótono y una sesión que ya reprodujo no puede hablar de él; los otros siete
 - **1**: algún criterio falló.
 - **2**: sin fallos, pero algo no se pudo medir. Un fallo manda sobre un no medido.
 
-Artefactos en `%TEMP%\audio-suite-<fecha>\`: las derivaciones por bus, un recorte por escenario y
-`report.json`. En verde se borran los wav y se deja el informe; **en rojo no se borra nada**, que es
-la única prueba de qué pasó.
+El show lo genera el banco al empezar cada tanda, en la carpeta de artefactos, y lo abren las dos
+sesiones. No se commitea: sus `target` son rutas absolutas al material. Ahí vienen declarados los
+tres buses y las 19 cues, así que ningún escenario crea ni edita nada.
+
+Artefactos en `%TEMP%\audio-suite-<fecha>\`: `suite.spectra` —el show contra el que se midió—,
+las derivaciones por bus, un recorte por escenario y `report.json`. En verde se borran los wav y se
+dejan el informe y el show; **en rojo no se borra nada**, que es la única prueba de qué pasó.
+
+Si una tanda acaba matando OBS, el arranque siguiente se queda en el diálogo de cierre sucio y el
+corredor solo dice `timed out waiting for the bridge`. Hay que cerrar OBS a mano antes de
+reintentar (visto en s124).
 
 Mientras corre, no compilar ni lanzar tests: contamina los criterios de plazo.
 

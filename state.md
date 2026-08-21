@@ -36,13 +36,21 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **La suite debería abrir un show propio, no el de ejemplo** (propuesta del usuario en s123,
-  aceptada). Hoy cada escenario construye sus cues por el bridge sobre `01-tour.spectra` y le aparta
-  el autosave: se mide de paso el editor, y un defecto en `add_cue`/`edit_cues` sale como criterio
-  "no medido". Un show propio declararía también **los buses**, que es lo que habría evitado el
-  choque `FX`/`fx` de esta sesión. No commiteado: las cues llevan rutas absolutas, así que lo genera
-  el banco en `%TEMP%` al empezar la tanda. Se hace **después** de tener umbrales, para validarlo
-  contra los que tiene que reproducir
+- [ ] **Un lector se seca tras un seek, dentro de una tanda entera** (medido en s124, duodécima
+  tanda). Tras `pause_cue` + `seek_cue` + `resume_cue`, la cue suena **418 ms y el tramo se queda
+  mudo 11,5 s**, mientras la cue sigue viva hasta el `panic`. El seek **no cae mal**: el audio
+  posterior encaja en el material a 985 ms, con los 900 pedidos. En solitario (`--only envelopes`)
+  la misma cue emite `cue_finished` 4103 ms tras el resume, que es lo correcto, dos veces seguidas.
+  Intermitente: verde en la primera tanda de s124, rojo en la tercera. Descartado con evidencia que
+  sea el búfer global —la sesión que falló registró cero eventos de búfer—. Artefactos de la tanda
+  roja conservados en `%TEMP%/audio-suite-20260821-202534`. Relacionado: en la segunda tanda el
+  audio de OBS se atascó en ese mismo punto del mismo escenario, con once eventos de búfer en un
+  milisegundo hasta el tope de 960 ms y sin cierre limpio
+- [ ] **Tras matar OBS, la tanda siguiente no puede arrancar** (visto en s124). El corredor mata OBS
+  cuando una sesión no responde; el arranque siguiente se queda en el diálogo de cierre sucio y el
+  corredor solo dice `timed out waiting for the bridge; OBS may be showing a dialog`. Hay que
+  cerrarlo a mano. OBS acepta `--disable-shutdown-check`, que lo saltaría, pero no está probado
+  contra este banco y `obs_session.launch` hoy solo pasa `--remote-debugging-port`
 - [ ] **El desfase entre el audio de una cue de vídeo y el de una de audio sigue sin medirse**
   (hueco declarado en s123, `scenarios/video_sync.py`). Colocar los dos en el tiempo exige los dos
   materiales como archivos que el analizador pueda restar, y el clip lleva AAC a 44100 que OBS
@@ -172,7 +180,42 @@ Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-20
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
 
-### 2026-08-21 — Sesión 124: mantenimiento de state.md y del árbol
+### 2026-08-21 — Sesión 124: la suite sobre su propio show, y un lector que se seca tras un seek
+
+Petición: leer state, archivar y mantener, y luego continuar. Se ejecutaron las nueve tareas del plan
+del show propio, inline y con un commit por tarea. Banco de Python de **193 a 239 tests**. Tres
+tandas enteras dentro de OBS y dos pasadas de un solo escenario. Números en `docs/poc-resultados.md`,
+duodécima tanda.
+
+- **La suite abre un show que genera ella**, con los tres buses y las 19 cues declarados. `build()`,
+  `teardown()` y `material()` salen del contrato de `Scenario`; entran `cues()` y `fires()`. En todo
+  `tools/audio_bench/` no queda un solo `add_cue`, `edit_cues`, `remove_cue` ni `add_bus`.
+- **`video` mide el pan con dos cues** en vez de editar una a mitad del tramo, que era el único sitio
+  donde el editor estaba dentro de lo medido.
+- **La primera tanda: 19 de 19 en verde, 299,1 s** contra los 298,4 de s123, y catorce criterios con
+  el mismo margen **al bit**. La suite resultó ser mucho más determinista de lo que suponía.
+- **El bus de monitorización se declara aunque ningún criterio lea su derivación**, y el log lo
+  confirma: 21 ms de búfer atribuidos a `Spectra Bus: Monitor`. Sin él, C5 habría medido dos tercios
+  de lo que mide sin llegar a ponerse rojo. Salió de la primera batida de huecos del spec.
+- **Un hallazgo del producto, y es lo que queda abierto**: tras un pause + seek + resume dentro de
+  una tanda, un lector entrega 418 ms y se seca. Ya en el TODO con su evidencia.
+- **Tres batidas de huecos antes de ejecutar: 22 en total.** Dos cambiaron el diseño (el bus de
+  monitorización; `verify_show` no puede cazar una clave de param mal escrita, porque `show_io`
+  guarda `params` verbatim y `audio_params` aplica defaults en silencio) y una corrigió algo que yo
+  mismo había añadido una ronda antes (la ruta del show en `_HEADER_KEYS` habría hecho saltar el
+  aviso de comparación en toda tanda). La tercera batida predijo el `TypeError` de `load.cues`
+  tapando el método `cues()`, que luego apareció literalmente al correr el test.
+- **Tres cifras falsas corregidas en el registro**: `state.md` decía 19 criterios en siete
+  escenarios y son ocho; `build-notes.md` decía que seis escenarios comparten la segunda sesión y
+  son siete; y el History de s123 contaba cinco autosaves donde había siete.
+- **Mantenimiento**: History de s108-119 archivado por concatenación y verificado con diff
+  (`state.md` de 957 a 359 líneas), y los siete autosaves apartados fuera del árbol.
+- **Queda en la máquina**: OBS **cerrado**; dll del 2026-08-21 01:13, sin tocar C++ en toda la
+  sesión; artefactos de las tandas en `%TEMP%` (`audio-suite-2026*`), con los de la tanda roja
+  conservados a propósito.
+- **Sin hacer**: la causa del lector que se seca. Es lo que abre la próxima sesión.
+
+### 2026-08-21 — Sesión 124 (apertura): mantenimiento de state.md y del árbol
 
 Petición: leer state, y archivar y mantener. Sin código y sin tomas.
 

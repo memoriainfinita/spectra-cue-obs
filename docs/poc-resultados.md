@@ -852,6 +852,59 @@ sentidos.
   fijó dos veces: 100 ms dejaba un margen de 36 sobre una cantidad que se movió entre 0 y 64 en una
   hora, y un umbral que parpadea entre tandas sobre el mismo código es un umbral que se ignora.
 
+### Duodécima tanda, s124: la suite sobre su propio show
+
+OBS 32.2.2, dll del 2026-08-21 01:13, `DESKTOP-O01O7CH`. Show generado por tanda en
+`%TEMP%/audio-suite-<fecha>/suite.spectra`, con los tres buses y las 19 cues declaradas. Tres
+tandas enteras y dos pasadas de un solo escenario.
+
+**Primera tanda: los diecinueve criterios en verde, 299,1 s** contra los 298,4 de s123. Comparada
+con el informe de s123 (`--compare`), catorce criterios dan el mismo margen **al bit** y cinco se
+mueven poco y en las dos direcciones:
+
+| Criterio | s123 | s124, primera tanda | Lectura |
+|---|---|---|---|
+| buffer C5 | 0 ms | 42 ms | 21 de `Spectra Bus: Monitor` + 21 de `Spectra Bus: Main`, leídos del log |
+| envelopes, error de envolvente | 0,02833 | 0,02471 | mejor |
+| routing, nivel a main | 0,02859 | 0,02448 | mejor |
+| routing, nivel a fx | 0,00432 | 0,01431 | peor, a un tercio del tope |
+| video, pan aplicado | 0,00083 | 0,00299 | peor; la segunda cue entra en frío, previsto en el spec |
+
+**El bus de monitorización llegó a existir**, que es lo que este trabajo tenía que asegurar: el log
+de OBS atribuye 21 ms de búfer a `Spectra Bus: Monitor` y otros 21 a `Spectra Bus: Main`, y las tres
+fuentes `Spectra Bus: Main/FX/Monitor` aparecen en el volcado de escena de las dos sesiones. Sin
+declararlo, C5 habría leído la mitad sin ponerse rojo.
+
+**Segunda tanda: la sesión compartida se atascó** durante `envelopes`, justo tras su `pause_cue`. El
+log del plugin acaba en `cue_paused` y el de OBS en una ráfaga de once eventos de búfer en el mismo
+milisegundo hasta `Max audio buffering reached!` y 960 ms, sin cierre limpio. El corredor mató OBS y
+los cinco escenarios siguientes salieron "no medido".
+
+**Tercera tanda: 18 de 19, con `envelopes / error de posición del seek` en 84 ms contra un tope de
+5.** El resto de números, idénticos al bit a los de la primera.
+
+**Qué es ese 84 ms, medido sobre los artefactos que la tanda roja conservó** (`audio-suite-20260821-202534`):
+
+- El seek **no cayó mal**: el audio posterior al resume encaja en el material a **985 ms**, con los
+  900 pedidos más la marca de cabecera.
+- Lo que falla es que tras el resume suenan **418 ms y el tramo se queda mudo 11,5 s**, mientras la
+  cue sigue viva hasta que la para el `panic` 8,6 s después. En las dos pasadas del escenario en
+  solitario, la misma cue emite `cue_finished` **4103 ms** tras el resume, que es exactamente
+  5000 − 900.
+- Es decir: un lector que entrega una ráfaga corta tras el seek y se seca. Encaja con el atasco de
+  la segunda tanda, en el mismo punto del mismo escenario.
+
+**Intermitente y dependiente del contexto de la tanda**: en solitario, `--only envelopes` da 1 ms
+dos veces seguidas y el mismo error de envolvente al bit. En tanda entera dio 1 ms en la primera y
+84 ms en la tercera.
+
+**Hipótesis descartada con evidencia**: no es el búfer global. La sesión compartida de la tercera
+tanda registró **cero** eventos de búfer y aun así falló el criterio.
+
+**Un hueco del banco, encontrado de paso**: cuando el corredor tiene que matar OBS, el arranque
+siguiente queda bloqueado por el diálogo de cierre sucio, y el corredor solo dice
+`timed out waiting for the bridge; OBS may be showing a dialog`. Hubo que cerrarlo a mano.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
