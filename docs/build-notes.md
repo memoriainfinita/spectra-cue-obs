@@ -248,7 +248,7 @@ y cierra los que necesita. Aborta si el dll desplegado es más viejo que el últ
 tocado — medir un binario viejo es peor que no medir (s121).
 
 Dos procesos por tanda: el escenario del búfer va en el suyo, porque el búfer global de OBS es
-monótono y una sesión que ya reprodujo no puede hablar de él; los otros seis comparten uno.
+monótono y una sesión que ya reprodujo no puede hablar de él; los otros siete comparten uno.
 
 - **Código de salida 0**: todo pasó.
 - **1**: algún criterio falló.

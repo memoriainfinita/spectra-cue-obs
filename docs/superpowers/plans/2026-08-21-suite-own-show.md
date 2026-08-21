@@ -1019,6 +1019,17 @@ Expected: PASS. Si `test_the_batch_show_declares_nineteen_cues` falla, contar an
 número: 1 (loop) + 4 (mix) + 1 (envelopes) + 1 (routing) + 2 (video) + 1 (streaming) + 9 (load) = 19,
 con `buffer` a cero.
 
+**`test_every_target_exists_on_disk` depende de material que no está en git**, y conviene saberlo
+antes de leerlo como un fallo del plan. Comprobado en la sesión 124: `host/data/video/clip.mp4` sí
+está trackeado, pero los wav de `poc/tools/` los ignora `poc/.gitignore:34`. Se regeneran con
+`make_material.py`, que escribe **en el directorio actual**, así que hay que correrlo desde ahí:
+
+```bash
+cd poc/tools && python ../../tools/audio_bench/make_material.py
+```
+
+En este árbol ya están (generados el 2026-08-16), así que el test debería pasar sin hacer nada.
+
 - [ ] **Step 3: Commit**
 
 ```bash
@@ -1049,10 +1060,32 @@ De `scenarios/base.py`, borrar `build()`, `teardown()` y `material()`.
 aparece fuera de las propias definiciones. Con `cues()` declarando los `target`, su papel lo cubre
 `test_every_target_exists_on_disk`.
 
-De los ocho escenarios, borrar sus `build()`, `teardown()` y `material()`, y el atributo `self._cue`
-o `self._group` que solo servía al teardown. `envelopes` conserva `self._cue`: su `during()` pausa y
-busca sobre él — sustituirlo por la constante `"suite-envelopes"`, como hace `video`, y borrar el
-atributo.
+De los ocho escenarios, borrar sus `build()`, `teardown()` y `material()`, y con ellos `self._cue`
+(en `envelopes`, `loop`, `routing`, `streaming`, `video`) y `self._group` (en `mix`, `load`), que
+solo servían al teardown.
+
+**Dos atributos privados NO se borran**, y confundirlos con los anteriores rompería dos criterios sin
+dejar rastro en ningún test: `loop._prepared` (`scenarios/loop.py:73`, cache de `_trimmed` que evita
+volver a escanear 90 s de audio por criterio) y `mix._starts` (`scenarios/mix.py:61`, cache de
+`locate_mix`). Son caches de **lectura**, no del ciclo de vida de la cue.
+
+`envelopes.during()` se apoya hoy en `self._cue`. Pasa a la constante, como `video`:
+
+```python
+CUE = "suite-envelopes"
+```
+
+```python
+    def during(self, panel):
+        """Pausa, busca justo antes de la marca de cabecera, sigue."""
+        time.sleep(PAUSE_AT_S)
+        panel.cmd({"cmd": "pause_cue", "cue_id": CUE})
+        time.sleep(GAP_MS * 2 / 1000.0)
+        panel.cmd({"cmd": "seek_cue", "cue_id": CUE, "position_ms": SEEK_TO_MS})
+        panel.cmd({"cmd": "resume_cue", "cue_id": CUE})
+```
+
+y `cues()`/`fires()` de la tarea 3 pasan a usar `CUE` en vez del literal.
 
 - [ ] **Step 2: Añadir la lectura del show cargado a `run_suite.py`**
 
@@ -1172,12 +1205,61 @@ Panel`. Después de crear la carpeta de artefactos:
 Las dos llamadas pasan a `_run_session([sc], derive_base, artifacts, show_path)` y
 `_run_session(shared, derive_base, artifacts, show_path)`. La cabecera gana `"show": show_path`.
 
-- [ ] **Step 6: Comprobar que no queda editor en el banco**
+- [ ] **Step 6: Reescribir las cabeceras que el cambio deja falsas**
+
+Tres docstrings describen el contrato viejo y pasan a mentir. En este proyecto un comentario tiene
+que ser cierto, así que se reescriben en la misma tarea que los invalida, no en una batida futura.
+
+`scenarios/base.py`, cabecera del módulo. Hoy empieza con "A scenario builds its cues on the bridge,
+fires, waits out its audio and stops":
+
+```python
+"""What every scenario looks like.
+
+A scenario DECLARES its cues -- the batch's show carries them -- fires one, waits
+out its audio and stops. It never creates, edits or removes a cue, and it never
+launches OBS or touches a bus: the tap is created with the bus and the derivation
+file is named after it and opened with "wb", so a bus recreated under the same
+name truncates the file and takes every earlier scenario's stretch with it.
+"""
+```
+
+`run_suite.py`, cabecera del módulo. Hoy dice "It creates every bus any scenario will need, once, at
+session start, and destroys none of them":
+
+```python
+"""One batch: one OBS process per session, several scenarios inside, one report.
+
+The runner is the only piece that knows about processes and about the show. The
+buses come declared in the show the batch generates, so nothing here creates one
+and nothing destroys one: the tap is created with the bus and named after it, so
+a recreated bus truncates the derivation.
+"""
+```
+
+El resto de esa cabecera —los artefactos que no se borran, las rutas absolutas, el uso— se conserva
+tal cual.
+
+`run_suite.bus_paths()`, cuyo segundo párrafo explica el indexado por nombre "because add_bus mints
+its own id". `add_bus` sale del banco en esta tarea, así que la razón pasa a ser la que queda:
+
+```python
+    Keyed by name as well as by id because a bus the suite did not declare -- one
+    the user's own show brought -- can only be named. An id already in the map
+    wins: ids are what the show speaks.
+```
+
+Y el razonamiento del grupo timeline que hoy vive en `mix.build()` —"the only way through the bridge
+to fire N cues without N round trips between them"— se muda al `cues()` de la tarea 4, reescrito:
+ya no hay ida y vuelta que ahorrar, y lo que queda cierto es que un grupo timeline arranca a todos
+sus hijos a la vez y el `pre_wait_ms` de cada uno es su desfase.
+
+- [ ] **Step 7: Comprobar que no queda editor en el banco**
 
 Run: `grep -rn "add_cue\|edit_cues\|remove_cue\|add_bus" tools/audio_bench/`
 Expected: sin resultados. Es la comprobación de que el plan hizo lo que dice su título.
 
-- [ ] **Step 7: Correr el banco entero**
+- [ ] **Step 8: Correr el banco entero**
 
 Run: `python -m pytest tools/audio_bench -q`
 Expected: PASS. Los nueve `test_scenario_*.py` no llaman a `build`, `teardown` ni `material`
@@ -1185,7 +1267,7 @@ Expected: PASS. Los nueve `test_scenario_*.py` no llaman a `build`, `teardown` n
 (`test_scenario_envelopes.py:38`, `test_scenario_routing.py:36`) siguen valiendo porque ese método
 sobrevive dentro de `cues()`.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 9: Commit**
 
 ```bash
 git add tools/audio_bench/run_suite.py tools/audio_bench/scenarios/
@@ -1313,7 +1395,20 @@ Un número que se mueva se investiga. **No se reajusta ninguna cota** para tapar
 Duodécima tanda: cabecera con OBS, dll, máquina y **ruta del show**, los 19 criterios con su número
 y su margen, y qué se movió respecto de s123.
 
-- [ ] **Step 5: Cerrar en `state.md`**
+- [ ] **Step 5: Actualizar `docs/build-notes.md`**
+
+La sección "La suite de audio" (`docs/build-notes.md:238-266`) describe la tanda y sus artefactos.
+Dos cambios:
+
+- La lista de artefactos gana el show generado: hoy dice "las derivaciones por bus, un recorte por
+  escenario y `report.json`", y ahora también `suite.spectra`, que es contra lo que se midió.
+- Una línea sobre de dónde sale el show: generado por tanda, no commiteado, porque sus `target` son
+  rutas absolutas al material.
+
+No tocar el resto de la sección: los códigos de salida, la regla de OBS cerrado y la de no compilar
+mientras corre siguen valiendo igual.
+
+- [ ] **Step 6: Cerrar en `state.md`**
 
 - History: entrada de la sesión con lo ocurrido.
 - TODO: sale la entrada del show propio. Sale también **la causa de los autosaves**: el arnés ya no
@@ -1323,7 +1418,7 @@ y su margen, y qué se movió respecto de s123.
   ahora los nombres los elige la suite y ya no puede tropezar sola. La entrada se reescribe, no se
   cierra.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add docs/poc-resultados.md state.md
