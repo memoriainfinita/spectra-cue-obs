@@ -64,6 +64,10 @@ bool configure(HANDLE h, const SerialConfig& cfg) {
 
 RealSerialPort::RealSerialPort() {
     cancel_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    // Started here and not in open(): a write can be queued against a port whose
+    // open is still in flight, and a job with nobody to drain it would sit
+    // there forever rather than come back as "closed".
+    writer_ = std::thread(&RealSerialPort::write_loop, this);
 }
 
 RealSerialPort::~RealSerialPort() {
@@ -76,6 +80,8 @@ RealSerialPort::~RealSerialPort() {
         std::lock_guard<std::mutex> lock(write_mutex_);
         if (handle_ != INVALID_HANDLE_VALUE) CancelIoEx(handle_, nullptr);
     }
+    queue_cv_.notify_all();
+    if (writer_.joinable()) writer_.join();
     if (reader_.joinable()) reader_.join();
     close_handle();
     if (cancel_) CloseHandle(cancel_);
@@ -152,7 +158,46 @@ void RealSerialPort::run(std::string path, SerialConfig cfg) {
     if (!stop_) emit_event(SerialEvent{SerialEvent::Kind::closed, {}, exit_error});
 }
 
-bool RealSerialPort::write(const std::vector<unsigned char>& data, std::string& error) {
+void RealSerialPort::write_async(std::vector<unsigned char> data,
+                                 std::function<void(bool, const std::string&)> done) {
+    {
+        std::lock_guard<std::mutex> lock(queue_mutex_);
+        queue_.push_back(WriteJob{std::move(data), std::move(done)});
+    }
+    queue_cv_.notify_one();
+}
+
+void RealSerialPort::write_loop() {
+    for (;;) {
+        WriteJob job;
+        {
+            std::unique_lock<std::mutex> lock(queue_mutex_);
+            queue_cv_.wait(lock, [this] { return stop_ || !queue_.empty(); });
+            // Whatever is still queued is dropped without an answer, on purpose:
+            // the port is being torn down, and the capability that would deliver
+            // the answer is going with it.
+            if (stop_) return;
+            job = std::move(queue_.front());
+            queue_.pop_front();
+        }
+        std::string error;
+        const bool ok = write_blocking(job.data, error);
+        finish_write(std::move(job.done), ok, std::move(error));
+    }
+}
+
+void RealSerialPort::finish_write(std::function<void(bool, const std::string&)> done, bool ok,
+                                  std::string error) {
+    if (!done) return;
+    // Same crossing the events make, and for the same reason: capability
+    // delivery runs on the Qt thread. Qt drops a queued call whose object died
+    // first, which is what makes a port torn down mid-write safe here.
+    QMetaObject::invokeMethod(this, [done = std::move(done), ok, error = std::move(error)] {
+        done(ok, error);
+    }, Qt::QueuedConnection);
+}
+
+bool RealSerialPort::write_blocking(const std::vector<unsigned char>& data, std::string& error) {
     std::lock_guard<std::mutex> lock(write_mutex_);
     if (handle_ == INVALID_HANDLE_VALUE) { error = "closed"; return false; }
     OVERLAPPED ov{};

@@ -33,15 +33,24 @@ struct SerialPortInfo {
 // form, so the real implementation opens on its own reader thread and the answer
 // comes back as an event like every other slow thing in this phase.
 //
-// write() is synchronous but bounded: the implementation caps how long it will
-// wait, because a device holding flow control off would otherwise block the Qt
-// thread. On expiry it sets error to "timeout" and part of the bytes may already
-// be on the wire; anything else that goes wrong sets "closed".
+// write_async() returns immediately too, and for the same reason: the write is
+// bounded but the bound is 2000 ms plus a millisecond a byte, which is over a
+// minute at the 64 KB ceiling. Waiting for that on the caller's thread is what
+// froze the bridge (s102, remeasured s103: a request issued inside a 2011 ms
+// write took 1810 ms).
+//
+// done reports what reached the wire: "timeout" means the bound expired and part
+// of the bytes are already out, so the plugin has to resync; "closed" means the
+// port is gone. It is called on the thread the implementation writes from, so a
+// real port marshals it to the Qt thread first. It may never be called at all --
+// a port torn down with a write still queued drops it, because the only thing
+// that could hear the answer is going away with it.
 class SerialPort {
 public:
     virtual ~SerialPort() = default;
     virtual void open(const std::string& path, const SerialConfig& cfg) = 0;
-    virtual bool write(const std::vector<unsigned char>& data, std::string& error) = 0;
+    virtual void write_async(std::vector<unsigned char> data,
+                             std::function<void(bool ok, const std::string& error)> done) = 0;
     virtual void on_event(std::function<void(const SerialEvent&)> h) = 0;
 };
 

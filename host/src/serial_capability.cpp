@@ -186,10 +186,29 @@ CapabilityResult SerialCapability::do_write(const CapabilityCall& c) {
     // arrived yet, or the device went away and the plugin has not closed it.
     if ((*it)->state != Port::State::open) return CapabilityResult::bad(kErrClosed);
 
-    std::string error;
-    if (!(*it)->port->write(data, error))
-        return CapabilityResult::bad(error == "timeout" ? kErrTimeout : kErrClosed);
+    // Handed over under the lock: releasing it first would let a close between
+    // the two destroy the port this is about to write to. The port only queues
+    // here -- the wait happens on its own thread.
+    const std::string client = c.client;
+    const std::string plugin = c.plugin;
+    const auto count = static_cast<long long>(data.size());
+    (*it)->port->write_async(
+        std::move(data), [this, client, plugin, ref, count](bool ok, const std::string& error) {
+            deliver(client, plugin, ref,
+                    ok ? nlohmann::json{{"written", count}}
+                       : nlohmann::json{{"error", error == "timeout" ? kErrTimeout : kErrClosed}});
+        });
     return CapabilityResult::good();
+}
+
+void SerialCapability::deliver(const std::string& client, const std::string& plugin,
+                               const std::string& ref, nlohmann::json payload) {
+    if (!sink_) return;
+    sink_(client, nlohmann::json{{"type", "plugin_event"},
+                                 {"plugin", plugin},
+                                 {"capability", "serial"},
+                                 {"ref", ref},
+                                 {"payload", std::move(payload)}});
 }
 
 void SerialCapability::release(const std::string& client, const std::string& plugin) {

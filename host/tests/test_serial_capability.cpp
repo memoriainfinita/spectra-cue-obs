@@ -267,13 +267,67 @@ TEST_CASE("a port that failed to open stops claiming its path") {
 TEST_CASE("writing after the port announced itself reaches the seam") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
-    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    std::vector<nlohmann::json> events;
+    SerialCapability cap(&factory, [&](const std::string&, const nlohmann::json& e) {
+        events.push_back(e);
+    });
     REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+    // The open announced itself through the same sink; what is counted below is
+    // the write's answer alone.
+    events.clear();
 
     REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1, 2, 3}}}, "")).ok);
     REQUIRE(st.writes.size() == 1);
     REQUIRE(st.writes[0] == std::vector<unsigned char>{1, 2, 3});
+    // The ok above only means the bytes were taken. What reached the wire is
+    // the event, and it names how many.
+    REQUIRE(events.size() == 1);
+    REQUIRE(events[0]["capability"] == "serial");
+    REQUIRE(events[0]["ref"] == "p#1");
+    REQUIRE(events[0]["payload"]["written"] == 3);
+}
+
+TEST_CASE("a write still on the wire does not hold up the next call") {
+    FakeSerialState st;
+    st.defer_writes = true;
+    FakeSerialPortFactory factory(&st);
+    std::vector<nlohmann::json> events;
+    SerialCapability cap(&factory, [&](const std::string&, const nlohmann::json& e) {
+        events.push_back(e);
+    });
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+    // The open announced itself through the same sink; what is counted below is
+    // the write's answer alone.
+    events.clear();
+
+    // This is the shape of the freeze this replaced: a 2011 ms write held the
+    // Qt thread and a request issued inside it took 1810 ms (s102, s103).
+    REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1, 2, 3}}}, "")).ok);
+    REQUIRE(st.pending.size() == 1);
+    REQUIRE(events.empty());
+
+    REQUIRE(cap.call(serial_call("list", nlohmann::json::object(), "")).ok);
+
+    st.complete(0, true);
+    REQUIRE(events.size() == 1);
+    REQUIRE(events[0]["payload"]["written"] == 3);
+}
+
+TEST_CASE("writes reach the wire in the order they were handed over") {
+    FakeSerialState st;
+    st.defer_writes = true;
+    FakeSerialPortFactory factory(&st);
+    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+
+    REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1}}}, "")).ok);
+    REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {2}}}, "")).ok);
+    REQUIRE(st.pending.size() == 2);
+    REQUIRE(st.pending[0].data == std::vector<unsigned char>{1});
+    REQUIRE(st.pending[1].data == std::vector<unsigned char>{2});
 }
 
 TEST_CASE("writing before the open event says closed rather than pretending") {
@@ -301,16 +355,25 @@ TEST_CASE("writing to a ref nobody opened says not_found") {
 TEST_CASE("a device that stopped accepting bytes says timeout and not closed") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
-    SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
+    std::vector<nlohmann::json> events;
+    SerialCapability cap(&factory, [&](const std::string&, const nlohmann::json& e) {
+        events.push_back(e);
+    });
     REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
+    // The open announced itself through the same sink; what is counted below is
+    // the write's answer alone.
+    events.clear();
     st.write_error = "timeout";
 
     // The two are different repairs: timeout means part of the bytes are on the
-    // wire and the stream needs resyncing; closed means the port is gone.
-    auto r = cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1}}}, ""));
-    REQUIRE_FALSE(r.ok);
-    REQUIRE(r.error == std::string(kErrTimeout));
+    // wire and the stream needs resyncing; closed means the port is gone. It
+    // arrives on the ref, not as the answer to the call: nothing is known about
+    // the wire at the moment the call returns.
+    REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1}}}, "")).ok);
+    REQUIRE(events.size() == 1);
+    REQUIRE(events[0]["payload"]["error"] == std::string(kErrTimeout));
+    REQUIRE(st.writes.empty());
 }
 
 TEST_CASE("a port that went away while open says closed on the next write") {

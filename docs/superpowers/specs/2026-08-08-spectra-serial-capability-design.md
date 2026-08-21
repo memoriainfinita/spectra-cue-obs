@@ -11,6 +11,28 @@ parent: 2026-08-03-spectra-plugin-system-design.md
 Fase separada de la 5 en la auditoría de s87 (spec padre, corrección 1) por no compartir base
 construible con `udp`, `tcp`, `fs` y `process`.
 
+## Revisión: `write` sale del hilo de Qt (s125)
+
+El hueco 3 se cerró acotando la escritura, no sacándola del hilo. La cota no bastó: medido en s102 y
+remedido en s103, una petición lanzada dentro de una escritura de 2011 ms tardó 1810 ms. La cota real
+no son 2 s, son `kWriteConstMs` (2000) + `kWritePerByteMs` (1) por byte sobre el techo de 64 KB, o sea
+hasta ~67 s.
+
+Cambia, y lo de abajo hay que leerlo con esto delante:
+
+- `write` deja de ser síncrona. Contesta **en el `ref`**, con `{written}` o `{error}`, que es la regla
+  que `fs` ya sigue para lo no acotado (`fs_capability.h`). Lo que sigue siendo síncrono es el
+  rechazo: `bad_args`, `too_large`, `not_found` y `closed` se deciden sin tocar el cable. La tabla de
+  Superficie de abajo dice "síncrono con plazo acotado"; ya no.
+- El hueco 13 sigue en pie y decide el sitio: **ni el pool global**. `RealSerialPort` pasa a tener un
+  hilo escritor propio además del lector, con cola, para que el orden de entrega sea el orden en el
+  cable.
+- Una escritura no puede sobrevivir a su puerto: el destructor cancela el IO y hace join de los dos
+  hilos, y lo que quede en cola se descarta sin contestar, porque quien contestaría se va con él.
+
+Sin coste de migración: **ningún plugin llamaba a `serial.write`** (única mención,
+`examples/shot-log/README.md:26`).
+
 ## Revisión: huecos encontrados antes de ejecutar (s89)
 
 | # | Hueco | Dónde se arregla |

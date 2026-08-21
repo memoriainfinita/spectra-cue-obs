@@ -14,6 +14,11 @@ namespace spectra::host {
 // Serial for plugins: projectors, dongles, motor controllers -- the parked half
 // of show control that never moved to a network socket. Loopback-only, because
 // it is a device on this machine and not a thing on the network.
+//
+// list and open are synchronous because both are bounded; write is not, so it
+// answers on the ref (the rule FsCapability already follows). What stays
+// synchronous is the refusal: a bad argument, an unknown ref and a port that is
+// not open are all decided here without touching the wire.
 class SerialCapability : public Capability {
 public:
     using EventSink =
@@ -43,6 +48,8 @@ private:
     CapabilityResult do_list(const CapabilityCall& c);
     CapabilityResult do_open(const CapabilityCall& c);
     CapabilityResult do_write(const CapabilityCall& c);
+    void deliver(const std::string& client, const std::string& plugin, const std::string& ref,
+                 nlohmann::json payload);
 
     SerialPortFactory* factory_;
     EventSink sink_;

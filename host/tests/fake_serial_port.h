@@ -21,6 +21,25 @@ struct FakeSerialState {
     std::vector<SerialPortInfo> ports{{"COM3", "Test port (COM3)"}};
     std::string write_error;   // non-empty makes the next write fail with it
 
+    // A write that has not answered yet. The real port answers from its own
+    // thread once the device has taken the bytes, so a test that wants to see
+    // what the bridge does meanwhile needs to hold one open.
+    struct Pending {
+        std::vector<unsigned char> data;
+        std::function<void(bool, const std::string&)> done;
+    };
+    bool defer_writes{false};
+    std::vector<Pending> pending;
+
+    // Answers the write held at idx, the way the device finishing would.
+    void complete(std::size_t idx, bool ok, const std::string& error = "") {
+        if (idx >= pending.size() || !pending[idx].done) return;
+        if (ok) writes.push_back(pending[idx].data);
+        auto done = pending[idx].done;
+        pending[idx].done = nullptr;
+        done(ok, error);
+    }
+
     // Drives the port the way the device would.
     void fire(std::size_t idx, const SerialEvent& e) {
         if (idx < handlers.size() && handlers[idx]) handlers[idx](e);
@@ -33,10 +52,18 @@ public:
     void open(const std::string& path, const SerialConfig& cfg) override {
         st_->opens.push_back({path, cfg});
     }
-    bool write(const std::vector<unsigned char>& data, std::string& error) override {
-        if (!st_->write_error.empty()) { error = st_->write_error; return false; }
-        st_->writes.push_back(data);
-        return true;
+    void write_async(std::vector<unsigned char> data,
+                     std::function<void(bool, const std::string&)> done) override {
+        if (st_->defer_writes) {
+            st_->pending.push_back({std::move(data), std::move(done)});
+            return;
+        }
+        if (!st_->write_error.empty()) {
+            done(false, st_->write_error);
+            return;
+        }
+        st_->writes.push_back(std::move(data));
+        done(true, "");
     }
     void on_event(std::function<void(const SerialEvent&)> h) override {
         if (st_->handlers.size() <= idx_) st_->handlers.resize(idx_ + 1);
