@@ -10,9 +10,10 @@ from scenarios.envelopes import EnvelopeScenario
 from scenarios.loop import LoopScenario
 from scenarios.mix import MixScenario
 from scenarios.routing import RoutingScenario
+from scenarios.video_sync import VideoSyncScenario
 
 ORDER = [BufferScenario(), LoopScenario(), MixScenario(), EnvelopeScenario(),
-         RoutingScenario()]
+         RoutingScenario(), VideoSyncScenario()]
 
 
 def select(only):
