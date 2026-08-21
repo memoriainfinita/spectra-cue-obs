@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-21 (sesión 124)
+last_updated: 2026-08-21 (sesión 125)
 ---
 
 # plugin spectra v0 — State
@@ -46,50 +46,26 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   roja conservados en `%TEMP%/audio-suite-20260821-202534`. Relacionado: en la segunda tanda el
   audio de OBS se atascó en ese mismo punto del mismo escenario, con once eventos de búfer en un
   milisegundo hasta el tope de 960 ms y sin cierre limpio
-- [ ] **Tras matar OBS, la tanda siguiente no puede arrancar** (visto en s124). El corredor mata OBS
-  cuando una sesión no responde; el arranque siguiente se queda en el diálogo de cierre sucio y el
-  corredor solo dice `timed out waiting for the bridge; OBS may be showing a dialog`. Hay que
-  cerrarlo a mano. OBS acepta `--disable-shutdown-check`, que lo saltaría, pero no está probado
-  contra este banco y `obs_session.launch` hoy solo pasa `--remote-debugging-port`
 - [ ] **El desfase entre el audio de una cue de vídeo y el de una de audio sigue sin medirse**
   (hueco declarado en s123, `scenarios/video_sync.py`). Colocar los dos en el tiempo exige los dos
   materiales como archivos que el analizador pueda restar, y el clip lleva AAC a 44100 que OBS
   remuestrea al entrar; una extracción propia sería un segundo remuestreador. Lo cerraría **un clip
   cuyo audio sea el material marcado del banco**, muxeado a la tasa de mezcla
-- [ ] **Dos buses cuyos nombres solo difieren en mayúsculas comparten derivación en Windows**
-  (medido en s123). `derivation_file_name` sanea el nombre pero no lo desambigua, los dos taps abren
-  la misma ruta con `"wb"` y lo que queda no es de ninguno. El corredor lo detecta y da esos
-  criterios por no medidos (`run_suite.colliding_paths`); el nombrado del tap no lo evita
 - [ ] **Nuestros buses hacen crecer el búfer global de OBS unos 150 ms al arrancar** (medido en s121:
   21 ms en `Spectra Bus: Monitor` y 128 ms en `Spectra Bus: FX`, los dos antes de disparar ninguna
   cue, y ninguno después). Ese búfer es monótono para toda la sesión. La vía sin comprobar es
   adelantar un bloque la marca de tiempo del reloj, y no se toca sin medir antes el sincronismo con
   el vídeo, porque desplaza el audio contra él
-- [ ] **E5 sin medir: coste de CPU de una frontera contra otra** (recorte decidido en s117 para
-  acortar la tanda de 18 tomas a 13). Son cinco tomas —`idle` más `e5-{F1,F2}-{2,4}`, ~12,5 min—
-  con las ventanas de CPU puestas. Solo hace falta si la CPU llega a importar: la decisión de F2
-  se sostiene sin ella
-- [ ] **Sacar de `poc/` lo que queda de la suite** (petición del usuario en s113: que sirva como
-  herramienta de desarrollo de la app, no del banco). **Los cinco analizadores de Python ya salieron
-  en s114** a `tools/audio_bench/`, con sus tests, porque el arnés del producto los consume. Queda
-  dentro lo de C++ —`WasapiOutput`, `LoopbackProbe`, `producer.h`, `transport.h`— y el runner
-  `run_tests.ps1`, que hoy orquesta las ocho suites de C++ del banco. **No moverlo a mitad de una
-  tanda de medición**: rompe la comparabilidad
-- [ ] **Una escritura serie congela el bridge entero** (s102, remedido en s103). `caps_.dispatch`
-  corre inline en el hilo de Qt (`bridge_server.cpp:294`), sin el `engine_.post` que sí usan los
-  comandos (`:338`). Medido: una petición lanzada dentro de una escritura de 2011 ms tardó
-  1810 ms. La cota de escritura es de diseño (`kWriteConstMs` 2000 + 1 ms/byte); lo que no es de
-  diseño es que se la coma el bridge
-- [ ] **Revisar qué alcanza el puerto de depuración y si está bien documentado** (petición s104).
-  Dos preguntas: si por CDP (`--remote-debugging-port=9222`, target por título "Spectra") se llega
-  a todo lo que hace falta para conducir y sondear, y si lo que hay escrito basta para no
-  re-derivarlo cada sesión. Punto de partida verificado en s104: **hubo que salir del puerto de
-  depuración** para crear una fuente de medios en OBS, porque la capacidad `obs` solo expone
-  `enumerate`, `set_scene`, `set_source_visible`, `set_muted`, `set_filter_enabled`,
-  `trigger_transition`, `set_recording` y `set_streaming` (`obs_capability.cpp:44-87`) — no crea ni
-  destruye fuentes. Se resolvió con obs-websocket, que es una dependencia externa y **estaba sin
-  autenticación**. Decidir si eso es un hueco a cubrir o una frontera deliberada, y dejarlo escrito
-  donde toque (`docs/build-notes.md` documenta hoy el flag y las trampas de CDP, no el alcance)
+- [ ] **La capacidad `obs` no crea ni destruye fuentes, y se decidió que es un hueco** (pregunta de
+  s104, decidida por el usuario en s125). Hoy expone `enumerate`, `set_scene`, `set_source_visible`,
+  `set_muted`, `set_filter_enabled`, `trigger_transition`, `set_recording` y `set_streaming`
+  (`obs_capability.cpp:44-87`). En s104 hubo que salir por obs-websocket para crear una fuente de
+  medios, que es dependencia externa y estaba sin autenticación. Queda **implementarlo**: es C++ del
+  host más tests, y un smoke en vivo. Comprobado en s125 que hoy nada del producto ni de la suite
+  depende de obs-websocket —`run_suite.py:34-38` lo evita a propósito— y que sólo sobrevive en
+  `tools/debug/obs_audio_loopback.py`, un script de diagnóstico. La otra mitad de la pregunta de
+  s104, si lo escrito basta para no re-derivar el CDP cada sesión, sigue sin contestar
+
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -168,6 +144,10 @@ Séptima tanda, s117: la frontera del bus medida bajo las dos lecturas. F2 gana 
 criterios que discriminan y C1 se diseña sobre ella. Cierra también el TODO del anillo de s107,
 con número.
 
+Lote de TODOs baratos, s125: el arranque tras matar OBS, la escritura serie que congelaba el bridge,
+la colisión de nombres de bus por mayúsculas, el traslado de `poc/` y E5. Cinco frentes fuera de la
+lista en una sesión, sin ninguno nuevo abierto.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -179,6 +159,44 @@ con número.
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
+
+### 2026-08-21 — Sesión 125: cinco TODOs fuera de la lista, y dos que no decían la verdad
+
+Petición: leer state, y luego cerrar los TODOs cerrables y los baratos, porque cada sesión cerraba uno
+y abría dos. Sin tandas de medición. Suites: host de 630 a 634 casos, core 261, UI 290, banco de
+Python de 239 a 245. Un commit por frente.
+
+- **Dos de los cinco se apoyaban en un dato falso, y el arreglo real era otro.**
+  - *Tras matar OBS*: el TODO decía que OBS acepta `--disable-shutdown-check`. No existe — la lista
+    completa de flags está en `obs-main.cpp:963-1060`. Lo que abre el diálogo es un centinela
+    sobrante: `hasUncleanShutdown()` es cierto cuando en `%APPDATA%/obs-studio/.sentinel/` hay un
+    `run_<uuid>` que no es el de este arranque (`CrashHandler.cpp:135-137, 203-224`). El arreglo es
+    del banco, no de OBS: borrar los `run_*` antes de lanzar, seguro porque `launch()` ya ha probado
+    que no hay OBS vivo.
+  - *La escritura serie*: el TODO proponía `engine_.post`. Habría sido peor — ese hilo corre las
+    pasadas y el tick, así que una espera de hasta 67 s ahí para todas las cues. El sitio correcto ya
+    estaba documentado en `async_runner.h` y la regla en `fs_capability.h`: lo no acotado contesta en
+    el `ref`. Tampoco el pool global (hueco 13 del spec): el puerto gana un **hilo escritor propio**
+    con cola, porque el orden entregado tiene que ser el orden en el cable.
+- **La colisión de mayúsculas se cierra con una etiqueta, no con un detector.** El nombre exacto se
+  pliega en cuatro hex (FNV-1a) que el archivo lleva, escrito en los dos lados —`derivation_tap.h` y
+  `derivation_slice.py`— con los mismos literales fijados en sus tests, para que separarse cueste un
+  rojo. `colliding_paths` se queda aunque ya no cace este caso.
+- **El traslado de `poc/` era la mitad equivocada de la respuesta.** Nada fuera de `poc/` usa
+  `WasapiOutput`, `LoopbackProbe`, `producer.h` ni `transport.h`: son el aparato de medida del PoC,
+  aparcado con él. Lo mal colocado era el corredor, que alcanzaba `tools/audio_bench`, de modo que
+  correr las suites de la app pasaba por el árbol aparcado. La app estrena el suyo
+  (`tools/run_tests.ps1`, cinco suites en tres lenguajes) y el del PoC se queda en `poc/`.
+- **Verificado por los dos caminos**, no sólo por el verde: el corredor con una suite forzada a rojo
+  reporta, sigue con las demás y sale con 1.
+- **Dos decisiones del usuario**: E5 se cierra sin medir (la decisión de F2 se sostiene sin ella), y
+  la capacidad `obs` sin crear fuentes **es un hueco**, no una frontera. Lo segundo deja trabajo de
+  C++ acotado en el TODO, que es el único frente nuevo de la sesión y viene de una pregunta vieja.
+- **Queda en la máquina**: OBS **cerrado** en toda la sesión; dll compilado a las 21:57 y **sin
+  desplegar**.
+- **Sin hacer, y es lo que abre la próxima sesión**: el lector que se seca tras el seek. Y dos smokes
+  en vivo que este lote deja a deber — que el centinela deja arrancar tras matar OBS, y que una
+  escritura serie larga ya no congela el bridge.
 
 ### 2026-08-21 — Sesión 124: la suite sobre su propio show, y un lector que se seca tras un seek
 
