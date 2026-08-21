@@ -174,6 +174,16 @@ def run_batch(scenarios, panel, derive_base, log_path, artifacts):
     return rows
 
 
+def buses_needed(scenarios):
+    """Every bus any scenario reads from, once, in a stable order.
+
+    The runner creates these at session start and destroys none: a scenario that
+    made its own would reopen the derivation file with "wb" and truncate every
+    earlier scenario's stretch.
+    """
+    return sorted({b for s in scenarios for b in s.buses})
+
+
 def ensure_buses(panel, needed):
     """Create the buses a scenario asks for that the show does not bring.
 
@@ -252,7 +262,7 @@ def main():
 
     shared = [s for s in scenarios if not s.own_process]
     if shared:
-        needed = sorted({b for s in shared for b in s.buses})
+        needed = buses_needed(shared)
         got, version = _run_session(shared, derive_base, artifacts, needed)
         rows += got
 
