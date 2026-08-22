@@ -57,28 +57,23 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   distintas) y que "cart" está a cero en todo el árbol. Queda leer `host/src`, `host/include`,
   `host/data/ui`, `host/tests`, `tools/debug` y `examples`
 
+- [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario;
+  sube a frente activo en s131). Hoy `homogeneousType()` (`host/data/ui/multi_edit.mjs:29`) devuelve
+  `null` en cuanto hay mezcla y la sección de tipo desaparece entera, y el host corta con
+  `"params patch across mixed cue types"` (`host/src/bridge_commands.cpp:379`). La regla es
+  conservadora porque `params` es un bloque opaco por tipo. Pero **audio y vídeo comparten ocho
+  claves** con el mismo widget y las mismas restricciones, contadas en s131 sobre los dos
+  descriptores (`audio_cue.cpp:138`, `video_cue.cpp:175`): `file`, `sends`, `volume`, `loop`,
+  `play_count`, `loop_count`, `rate`, `media_in_ms` — state.md decía cinco. Vídeo añade las ocho de
+  geometría. Con una sola cue de vídeo en la selección desaparece el fader de volumen de todas.
+  Propuesta: intersección de los descriptores de los tipos seleccionados, mostrando solo las claves
+  comunes y con el mismo tipo de campo, y levantar el rechazo del host **solo** para esas claves.
+  Toca C++ y UI
+
 ### Abierto — aparcado
 
-- [ ] **Salir de OBS — APARCADO hasta el final del proyecto** (decisión del usuario en s114). El
-  proyecto se termina dentro de OBS, **por el vídeo**: OBS es la capa de salida desde s62
-  (multi-device descartado), y una salida propia solo de audio deja el producto con dos relojes y
-  una frontera nueva que mantener, sin ser independiente. Los números de s113 no lo contradicen:
-  clicks empatados, latencia 10 ms peor, y lo único claro a favor es la dispersión de disparo
-  (6,09 contra 18,50 ms). El argumento fuerte —el búfer global monótono— **se encoge con C1**: hoy
-  el bucle mete un `Restarting source audio` por vuelta y clava el búfer en el tope de 960 ms,
-  mientras que A1 midió **un** evento en 649 s por el camino del PoC.
-  **Qué lo reabriría**: que el búfer monótono siga mordiendo con C1 ya en el producto, o que
-  aparezca necesidad de interfaz profesional.
-  **Aparcado con él**: la licencia del SDK de Steinberg (ASIO nativo) contra la GPL-3.0 de este
-  proyecto, que sigue **sin verificar**. ASIO4ALL ya descartado en s113 (envoltorio de WDM/KS)
 - [ ] Diferidos del editor de audio, grupo C: **(4) thumbnails de vídeo** y **(6) precomputar peaks
   al importar**. Verificado en s100 que ninguno existe. Los otros cinco se cerraron entre s56 y s70
-- [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario). Hoy
-  la decisión 7 del spec deja la sección de tipo **solo con tipos homogéneos**, y el host rechaza un
-  `params_patch` sobre tipos heterogéneos. Pero audio y vídeo comparten `volume`, `rate`, `loop`,
-  `sends` y `media_in_ms`, y "bajar el volumen a estas cinco cues" es operación normal.
-  Propuesta: ofrecer la intersección por clave **y** por tipo de campo, y levantar el rechazo del host
-  solo para claves presentes en el descriptor de todos los tipos seleccionados. Toca C++ y UI
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -155,6 +150,11 @@ Los colores fuera del sistema de variables, s131: el recuento del TODO estaba co
 que no se miraba — 88 valores en el CSS y no 80, más 13 que vivían en JS y que el TODO no cubría. Lo
 que había no eran duplicados sueltos sino escalas que nadie llegó a nombrar. `:root` pasa de 13 a 50
 tokens y no queda un color fuera, salvo dos `color-mix` que se dejan a propósito. Detalle en History.
+
+Triaje de los aparcados, s131 (decisiones del usuario): **salir de OBS fuera de la lista** — la
+decisión y sus números ya están en History s114 y en `docs/poc-resultados.md`, y no necesita un TODO.
+**Familia action/integration de QLab y multi-surface se quedan.** Thumbnails de vídeo se queda: es
+feature, no deuda. Multi-edit por intersección sube a frente activo.
 
 ### Regla de esta sección (sesión 100)
 
