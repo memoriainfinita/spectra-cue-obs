@@ -45,6 +45,26 @@ public:
     void remove_voice(void* key);
     void add_foreign(void* key);
     void remove_foreign(void* key);
+    // What a member's stream lost to the unevenness of its own deliveries.
+    // The drain takes min(available, one block) and pads the rest with silence,
+    // so a period that arrived short splices that silence INTO the stream:
+    // everything after it leaves later, and a period that arrives long cannot
+    // take it back, because the drain is capped at one block. So this is not a
+    // rate to watch but a debt: frames is the delay the member has accumulated
+    // since it started, and it only ever goes up. Measured offline at 724
+    // frames over 20 deliveries averaging exactly one block.
+    struct ForeignDrain {
+        std::uint64_t frames{0};   // silence spliced in, in frames
+        std::uint32_t gaps{0};     // block periods that had to splice any
+        // What was still waiting when the block period ended, which is the
+        // other half of the same latency and the half the splices do not show:
+        // a member that delivers four blocks in one go and one block per period
+        // after that splices nothing at all, and stays three blocks late for
+        // the rest of the cue, because the drain never takes more than one.
+        std::size_t held_max{0};
+        std::size_t held_last{0};
+    };
+    ForeignDrain foreign_drain(void* key) const;
     // The source key is either a voice key or a foreign key: both route the
     // same way, which is what lets a video cue's audio reach the same buses.
     void set_sends(void* source, std::vector<RoutedSend> sends);
@@ -94,6 +114,15 @@ private:
         std::size_t cap{0};
         std::atomic<std::size_t> w{0};
         std::atomic<std::size_t> r{0};
+        // Drain side only, so plain members: what the block period did not
+        // supply, which the drain pads with silence and the stream carries from
+        // there on. See ForeignDrain.
+        std::atomic<std::uint64_t> short_frames{0};
+        std::atomic<std::uint32_t> gaps{0};
+        std::atomic<std::size_t> held_max{0};
+        std::atomic<std::size_t> held_last{0};
+        bool begun{false};
+        std::uint64_t dry_pending{0};
     };
 
     using BusList = std::vector<BusState*>;

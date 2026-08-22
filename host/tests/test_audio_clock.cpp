@@ -68,6 +68,112 @@ TEST_CASE("a pushed foreign member is drained one block at a time") {
     REQUIRE(a.blocks[1].left[600] == Catch::Approx(0.0f));
 }
 
+// [!shouldfail]: the reproduction of a defect nobody has fixed yet, kept green
+// by inversion so the suite stays honest -- it goes red the day the splice is
+// gone, and that is when this tag comes off. Not exercised by the media source
+// OBS decodes with today: nine takes in s129 reported 0 frames spliced.
+TEST_CASE("a foreign member's delay does not grow with the jitter of its deliveries",
+          "[!shouldfail]") {
+    // A media source hands libobs whole decoded packets whenever the decoder
+    // has them, so what reaches push_foreign in one block period is 1024 frames
+    // only on average. The drain takes min(available, 1024) and pads the rest
+    // of the block with silence, so a period that arrived short inserts that
+    // silence INSIDE the stream: everything after it comes out later, and the
+    // block that arrives long cannot take it back, because the drain is capped
+    // at one block. The delay is therefore the running sum of the shortfalls,
+    // and it only ever goes up.
+    //
+    // Deliveries here average exactly 1024 per period -- the source is not
+    // slow, only uneven -- and three of them fall short of the backlog by 324,
+    // 200 and 200 frames. This is the mechanism under test, not an underrun.
+    AudioClock c(48000, 2);
+    FakeBusSink a;
+    c.add_bus(&a, &a);
+    int foreign = 0;
+    c.add_foreign(&foreign);
+    c.set_sends(&foreign, {{&a, 1.0f}});
+
+    const std::vector<std::size_t> deliveries = {
+        1024, 1024, 700, 1348, 1024, 500, 1548, 1024, 300, 1748,
+        1024, 1024, 900, 1148, 1024, 1024, 600, 1448, 1024, 1024};
+    std::size_t total = 0;
+    for (std::size_t n : deliveries) total += n;
+
+    // Every frame carries its own ordinal, starting at 1, so silence is the one
+    // value the stream never contains and a gap cannot be mistaken for content.
+    std::vector<float> l, r;
+    float next = 1.0f;
+    for (std::size_t n : deliveries) {
+        l.assign(n, 0.0f);
+        for (std::size_t i = 0; i < n; ++i) l[i] = next++;
+        r = l;
+        const float* in[2] = {l.data(), r.data()};
+        c.push_foreign(&foreign, in, n);
+        c.render_block();
+    }
+    // Enough further blocks to drain whatever is still held.
+    for (int i = 0; i < 8; ++i) c.render_block();
+
+    std::vector<float> out;
+    for (const auto& b : a.blocks) out.insert(out.end(), b.left.begin(), b.left.end());
+    std::size_t first = 0;
+    while (first < out.size() && out[first] == 0.0f) ++first;
+    std::size_t last = out.size();
+    while (last > first && out[last - 1] == 0.0f) --last;
+
+    std::size_t gaps = 0;
+    for (std::size_t i = first; i < last; ++i)
+        if (out[i] == 0.0f) ++gaps;
+
+    // The instrument first, against an answer the output already holds: what
+    // foreign_drain reports has to be the silence actually counted in the
+    // stream, or the number the probe reads from the log means nothing.
+    const AudioClock::ForeignDrain d = c.foreign_drain(&foreign);
+    REQUIRE(d.frames == gaps);
+    REQUIRE(d.gaps == 3);
+
+    // 724 frames of silence spliced into a stream that was delivered whole:
+    // 15,1 ms the audio of a video cue never gets back.
+    REQUIRE(gaps == 0);
+    REQUIRE(last - first == total);
+    for (std::size_t i = first; i < last; ++i)
+        REQUIRE(out[i] == Catch::Approx(static_cast<float>(i - first + 1)));
+}
+
+TEST_CASE("a foreign member that delivers ahead stays late without splicing anything") {
+    // The other half of the same latency, and the half the splices cannot show.
+    // A source that hands over four blocks in one go and one block per period
+    // after that never leaves the drain short, so it reports no gap at all --
+    // and it is three blocks late from its first period to its last, because
+    // the drain never takes more than one block however much is waiting.
+    AudioClock c(48000, 2);
+    FakeBusSink a;
+    c.add_bus(&a, &a);
+    int foreign = 0;
+    c.add_foreign(&foreign);
+    c.set_sends(&foreign, {{&a, 1.0f}});
+
+    auto push = [&](std::size_t n) {
+        std::vector<float> l(n, 1.0f), r(n, 1.0f);
+        const float* in[2] = {l.data(), r.data()};
+        c.push_foreign(&foreign, in, n);
+    };
+    push(4 * AudioClock::kBlockFrames);
+    c.render_block();
+    for (int i = 0; i < 10; ++i) {
+        push(AudioClock::kBlockFrames);
+        c.render_block();
+    }
+
+    const AudioClock::ForeignDrain d = c.foreign_drain(&foreign);
+    REQUIRE(d.frames == 0);
+    REQUIRE(d.gaps == 0);
+    // 3072 frames still waiting at every period end: 64 ms of standing delay
+    // that nothing in this member's behaviour looks like a fault.
+    REQUIRE(d.held_max == 3 * AudioClock::kBlockFrames);
+    REQUIRE(d.held_last == 3 * AudioClock::kBlockFrames);
+}
+
 TEST_CASE("two voices sum without clipping") {
     // Today's mixer has no clamp on this path; C1 must not add one, or a mix
     // change would ride inside an engine change.

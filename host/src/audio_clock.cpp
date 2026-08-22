@@ -129,6 +129,16 @@ void AudioClock::remove_foreign(void* key) {
     routing_.publish();
 }
 
+AudioClock::ForeignDrain AudioClock::foreign_drain(void* key) const {
+    std::lock_guard<std::mutex> lock(mx_);
+    auto it = foreigns_.find(key);
+    if (it == foreigns_.end()) return {};
+    return {it->second->short_frames.load(std::memory_order_relaxed),
+            it->second->gaps.load(std::memory_order_relaxed),
+            it->second->held_max.load(std::memory_order_relaxed),
+            it->second->held_last.load(std::memory_order_relaxed)};
+}
+
 void AudioClock::set_sends(void* source, std::vector<RoutedSend> sends) {
     routing_.set_sends(source, std::move(sends));
     routing_.publish();
@@ -200,6 +210,20 @@ void AudioClock::render_block() {
             const std::size_t r = f->r.load(std::memory_order_relaxed);
             const std::size_t avail = w - r;
             const std::size_t n = std::min(avail, kBlockFrames);
+            // What is missing is only a splice once content comes after it:
+            // a member that has stopped delivering for good is silent from
+            // there to its removal, and charging that would report the tail of
+            // every cue as a fault. So it is held, and charged by the block
+            // that resumes.
+            if (n > 0) {
+                if (f->begun && f->dry_pending) {
+                    f->short_frames.fetch_add(f->dry_pending, std::memory_order_relaxed);
+                    f->gaps.fetch_add(1, std::memory_order_relaxed);
+                }
+                f->dry_pending = 0;
+                f->begun = true;
+            }
+            if (f->begun && n < kBlockFrames) f->dry_pending += kBlockFrames - n;
             for (std::size_t i = 0; i < n; ++i) {
                 const std::size_t slot = (r + i) % f->cap;
                 for (std::size_t ch = 0; ch < channels_; ++ch) scratch_[ch][i] = f->buf[ch][slot];
@@ -209,6 +233,12 @@ void AudioClock::render_block() {
                 std::fill(scratch_[ch].begin() + static_cast<std::ptrdiff_t>(n),
                           scratch_[ch].end(), 0.0f);
             f->r.store(r + n, std::memory_order_release);
+            if (f->begun) {
+                const std::size_t held = w - (r + n);
+                f->held_last.store(held, std::memory_order_relaxed);
+                if (held > f->held_max.load(std::memory_order_relaxed))
+                    f->held_max.store(held, std::memory_order_relaxed);
+            }
             mix_into(routes.get(), *buses, f->key);
         }
     }
@@ -253,6 +283,14 @@ void AudioClock::reconfigure(std::uint32_t rate, std::size_t channels) {
                 f.second->buf[ch].assign(f.second->cap, 0.0f);
             f.second->w.store(0, std::memory_order_relaxed);
             f.second->r.store(0, std::memory_order_relaxed);
+            // The stream starts over in the new format, so its debt does too:
+            // the gap between the two formats is not one the member spliced.
+            f.second->short_frames.store(0, std::memory_order_relaxed);
+            f.second->gaps.store(0, std::memory_order_relaxed);
+            f.second->held_max.store(0, std::memory_order_relaxed);
+            f.second->held_last.store(0, std::memory_order_relaxed);
+            f.second->begun = false;
+            f.second->dry_pending = 0;
         }
         for (auto& h : hooks_) hooks.push_back(h.second);
     }
