@@ -21,7 +21,7 @@ let PALETTE_CACHE = null;
 export function rowPalette() {
   if (!PALETTE_CACHE) {
     const T = theme();
-    PALETTE_CACHE = { base: T("--row"), fgDark: T("--on-accent"), fgLight: T("--cue-fg") };
+    PALETTE_CACHE = { base: T("--row"), fgDark: T("--on-accent"), fgLight: T("--on-color") };
   }
   return PALETTE_CACHE;
 }

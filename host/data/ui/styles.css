@@ -15,8 +15,11 @@
      6.78:1, --dim 4.85:1 -- all above the 4.5 floor. --dim-soft is 3.52:1 and is
      only on text nobody has to read at a glance (log timestamps, empty lists). */
   --text-2: #ccc; --text-3: #aaa; --dim-soft: #777;
-  /* Text painted on a saturated fill rather than on a surface. */
-  --on-color: #fff; --on-accent: #101010;
+  /* Text painted on a saturated fill rather than on a surface: on --accent, on
+     --broken, on a cue row tinted with the cue's own colour. Which of the two
+     wins on a cue row is a contrast measurement per cue (cue_color.mjs), and
+     that arithmetic reads the digits by position, so six of them, not three. */
+  --on-color: #ffffff; --on-accent: #101010;
   /* Translucent overlays. */
   --scrim: rgba(0,0,0,0.6); --shadow: rgba(0,0,0,0.45);
   --accent-tint: rgba(216,165,49,0.12);
@@ -38,9 +41,6 @@
   /* The three envelopes have to stay apart from each other and from the wave:
      fade orange, volume green, pan cyan. */
   --env-fade: #ff9f7f; --env-vol: #7fe0a0; --env-pan: #7fd0e0;
-  /* Text on a cue row tinted with the cue's own colour. --on-accent is the dark
-     half of the same pair; which one wins is a contrast measurement per cue. */
-  --cue-fg: #f0f2f5;
   /* Log and notice. */
   --log-type: #9ab; --log-error: #ff9a9a;
   --error-bg: #4a1f24; --error-border: #b0454f; --error-text: #ffdde0;

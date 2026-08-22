@@ -17,7 +17,7 @@ const token = (name) => {
   assert.ok(v.startsWith("#"), name + " is no longer a plain hex colour: " + v);
   return v;
 };
-const PAL = { base: token("--row"), fgDark: token("--on-accent"), fgLight: token("--cue-fg") };
+const PAL = { base: token("--row"), fgDark: token("--on-accent"), fgLight: token("--on-color") };
 
 test("the palette is the six spec colors, in order", () => {
   assert.deepEqual(PALETTE.map((p) => hex(p.value)),
@@ -41,10 +41,10 @@ test("the row background is the cue color mixed into the row base", () => {
 });
 
 test("dark backgrounds get light text, light backgrounds get near-black", () => {
-  assert.equal(rowColors(0xd1495b, PAL).fg, "#f0f2f5");   // red mix, luminance ~0.11
+  assert.equal(rowColors(0xd1495b, PAL).fg, "#ffffff");   // red mix, luminance ~0.11
   assert.equal(rowColors(0xd9c04a, PAL).fg, "#101010");   // yellow mix, luminance ~0.29
   assert.equal(rowColors(0xffffff, PAL).fg, "#101010");
-  assert.equal(rowColors(0x010101, PAL).fg, "#f0f2f5");
+  assert.equal(rowColors(0x010101, PAL).fg, "#ffffff");
 });
 
 test("the dim variant sits between the text and its background", () => {
