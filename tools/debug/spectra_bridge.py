@@ -15,6 +15,12 @@ import urllib.request
 
 import websocket
 
+SNAP = """(async () => {
+  const r = await fetch('/api/snapshot', {headers:{'x-spectra-token':window.SPECTRA_TOKEN}});
+  const s = await r.json();
+  return {buses: ((s.show || {}).buses) || [], live: (s.live || []).map(l => l.cue_id)};
+})()"""
+
 CMD = """(async (payload) => {
   const r = await fetch('/api/cmd', {method:'POST',
     headers:{'content-type':'application/json','x-spectra-token':window.SPECTRA_TOKEN},
@@ -44,6 +50,17 @@ class Panel:
                 if "exceptionDetails" in r:
                     raise RuntimeError(str(r["exceptionDetails"])[:300])
                 return r.get("result", {}).get("value")
+
+    def snap(self):
+        """Buses and live cue ids, which is all the panel snapshot projects.
+
+        It came back here after being dropped when the two probes' connections
+        were merged: run_suite reads the buses off it to resolve each one's
+        derivation path, and a batch cannot start without that. Nothing offline
+        noticed, because the only thing that calls it needs a live OBS -- which
+        is what test_spectra_bridge now guards against without one.
+        """
+        return self.ev(SNAP)
 
     def cmd(self, payload):
         r = self.ev(CMD % json.dumps(json.dumps(payload)))
