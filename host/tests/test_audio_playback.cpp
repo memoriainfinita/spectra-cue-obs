@@ -4,8 +4,11 @@
 #include <fake_bus_sink.h>
 #include <spectra_host/audio_playback.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <memory>
+#include <thread>
 #include <vector>
 
 using namespace spectra;
@@ -20,7 +23,78 @@ std::unique_ptr<AudioPlayback> make(AudioClock& c, PrefetchPool& p) {
             return std::make_unique<FakeAudioSource>(480000, 48000, 2);
         });
 }
+
+// A source that says whether two threads were ever inside it at the same time.
+// It counts rather than asserts, so the failure is a number in the test and not
+// a crash in whichever thread got there second.
+class WatchedSource : public AudioSource {
+public:
+    WatchedSource(std::atomic<int>& depth, std::atomic<int>& collisions)
+        : depth_(depth), collisions_(collisions), inner_(480000, 48000, 2) {}
+
+    std::uint32_t rate() const override { return inner_.rate(); }
+    std::size_t channels() const override { return inner_.channels(); }
+    std::int64_t length() const override { return inner_.length(); }
+    void set_rate(double r) override { inner_.set_rate(r); }
+
+    bool seek(std::int64_t index) override {
+        Inside in(*this);
+        return inner_.seek(index);
+    }
+    std::size_t read(std::size_t frames, float* const* out) override {
+        Inside in(*this);
+        return inner_.read(frames, out);
+    }
+
+private:
+    // The dwell is what makes the window wide enough to see: a decoder call is
+    // I/O, and this fake would otherwise return before any other thread could
+    // arrive.
+    struct Inside {
+        WatchedSource& s;
+        explicit Inside(WatchedSource& src) : s(src) {
+            if (s.depth_.fetch_add(1) != 0) ++s.collisions_;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        ~Inside() { s.depth_.fetch_sub(1); }
+    };
+
+    std::atomic<int>& depth_;
+    std::atomic<int>& collisions_;
+    FakeAudioSource inner_;
+};
 }   // namespace
+
+TEST_CASE("a seek never meets the prefetch thread inside the source") {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    std::atomic<int> depth{0};
+    std::atomic<int> collisions{0};
+    auto pb = std::make_unique<AudioPlayback>(
+        c, p, [&](const std::string&) -> std::unique_ptr<AudioSource> {
+            return std::make_unique<WatchedSource>(depth, collisions);
+        });
+    MediaSettings s;
+    s.file = "x.wav";
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [] {}));
+    c.release_pending();
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+
+    // The real thread, because the race is with it and not with a call to
+    // run_once this test could order as it liked.
+    p.start();
+    for (int i = 0; i < 60; ++i) {
+        pb->seek(Ms{500 + (i % 4) * 700});
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    p.stop();
+    pb->stop();
+
+    REQUIRE(collisions.load() == 0);
+}
 
 TEST_CASE("a started cue reaches its bus") {
     AudioClock c(48000, 2);

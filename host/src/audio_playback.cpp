@@ -164,6 +164,12 @@ void AudioPlayback::seek(spectra::Ms t) {
     // Repositioning may leave the ring holding nothing for the new position,
     // and refilling it is I/O. The voice goes quiet while that happens on this
     // thread, rather than the clock discovering an unprimed reader.
+    //
+    // Two threads have to be kept out, not one: the clock, which would read a
+    // reader mid-move, and the prefetch thread, which would be inside the same
+    // source. It takes the pool's turn first because set_position unprimes the
+    // reader, and an unprimed reader is exactly what the pool jumps on.
+    auto io = pool_.exclusive();
     voice_->suspend();
     reader_->set_position(target);
     if (!reader_->primed()) reader_->prime();

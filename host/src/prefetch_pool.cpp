@@ -15,6 +15,9 @@ void PrefetchPool::add(AudioReader* r) {
 }
 
 void PrefetchPool::remove(AudioReader* r) {
+    // Waits for the turn in flight before unregistering: the caller goes on to
+    // destroy the reader, and this thread may be inside it.
+    std::lock_guard<std::mutex> io(io_mx_);
     std::lock_guard<std::mutex> lock(mx_);
     readers_.erase(std::remove(readers_.begin(), readers_.end(), r), readers_.end());
 }
@@ -40,6 +43,10 @@ AudioReader* PrefetchPool::pick() const {
 }
 
 std::size_t PrefetchPool::run_once() {
+    // The pick and the read it leads to are one turn. Taken together, because
+    // between the two the reader could be repositioned by the engine and the
+    // read would then land on a source someone else is seeking.
+    std::lock_guard<std::mutex> io(io_mx_);
     AudioReader* r = pick();
     if (!r) return 0;
     // Bringing a reader back is this thread's job: priming is I/O and the clock

@@ -32,8 +32,20 @@ public:
     void start();
     void stop();
 
+    // Keeps the prefetch thread out of every registered reader while it is
+    // held. The engine takes it before repositioning a reader, the way it takes
+    // the voice's suspend against the clock thread: suspend fences off the
+    // clock and this fences off the disk, and a seek needs both.
+    [[nodiscard]] std::unique_lock<std::mutex> exclusive() {
+        return std::unique_lock<std::mutex>(io_mx_);
+    }
+
 private:
     mutable std::mutex mx_;
+    // Held for a whole turn of the pool -- the pick and the read it leads to --
+    // so that a reader cannot be repositioned, or removed, while this thread is
+    // inside its source.
+    std::mutex io_mx_;
     std::vector<AudioReader*> readers_;
     std::thread thread_;
     std::atomic<bool> running_{false};

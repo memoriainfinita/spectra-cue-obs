@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-21 (sesión 125)
+last_updated: 2026-08-22 (sesión 126)
 ---
 
 # plugin spectra v0 — State
@@ -36,16 +36,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **Un lector se seca tras un seek, dentro de una tanda entera** (medido en s124, duodécima
-  tanda). Tras `pause_cue` + `seek_cue` + `resume_cue`, la cue suena **418 ms y el tramo se queda
-  mudo 11,5 s**, mientras la cue sigue viva hasta el `panic`. El seek **no cae mal**: el audio
-  posterior encaja en el material a 985 ms, con los 900 pedidos. En solitario (`--only envelopes`)
-  la misma cue emite `cue_finished` 4103 ms tras el resume, que es lo correcto, dos veces seguidas.
-  Intermitente: verde en la primera tanda de s124, rojo en la tercera. Descartado con evidencia que
-  sea el búfer global —la sesión que falló registró cero eventos de búfer—. Artefactos de la tanda
-  roja conservados en `%TEMP%/audio-suite-20260821-202534`. Relacionado: en la segunda tanda el
-  audio de OBS se atascó en ese mismo punto del mismo escenario, con once eventos de búfer en un
-  milisegundo hasta el tope de 960 ms y sin cierre limpio
 - [ ] **El desfase entre el audio de una cue de vídeo y el de una de audio sigue sin medirse**
   (hueco declarado en s123, `scenarios/video_sync.py`). Colocar los dos en el tiempo exige los dos
   materiales como archivos que el analizador pueda restar, y el clip lleva AAC a 44100 que OBS
@@ -144,6 +134,9 @@ Séptima tanda, s117: la frontera del bus medida bajo las dos lecturas. F2 gana 
 criterios que discriminan y C1 se diseña sobre ella. Cierra también el TODO del anillo de s107,
 con número.
 
+El lector que se secaba tras un seek, s126: era una carrera entre el hilo del motor y el del
+prefetch sobre el mismo lector, no la lógica del anillo. Detalle en History.
+
 Lote de TODOs baratos, s125: el arranque tras matar OBS, la escritura serie que congelaba el bridge,
 la colisión de nombres de bus por mayúsculas, el traslado de `poc/` y E5. Cinco frentes fuera de la
 lista en una sesión, sin ninguno nuevo abierto.
@@ -159,6 +152,37 @@ lista en una sesión, sin ninguno nuevo abierto.
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
+
+### 2026-08-22 — Sesión 126: el lector que se secaba tras un seek, y no era del lector
+
+Petición: leer state y entrar con el lector que se seca. Un frente. Suite host de 634 a 635 casos;
+las otras cuatro sin cambio (core 261, UI 290, shot-log 6, banco 245). Tres tandas dentro de OBS.
+
+- **La causa no estaba en el anillo: `AudioPlayback::seek` reposiciona un lector que el hilo del
+  prefetch puede estar usando.** `voice_->suspend()` valla al hilo del reloj y a nadie más.
+  `set_position()` deja el lector sin primar una línea antes de que el motor lo prime, y `pick()`
+  devuelve de inmediato cualquier lector sin primar (`prefetch_pool.cpp:27-29`): los dos hilos
+  entran a `prime()` sobre el mismo `AVFormatContext`.
+- **Medido en los artefactos de la tanda roja de s124**: tras el resume el corte da 20.480 muestras
+  y se seca, contra 196.799 (4,1 s, hasta el final) en las tandas verdes de s123, y el material cae
+  4.032 muestras —84,0 ms exactos— tarde. El log del plugin confirma la cue viva hasta el `panic`
+  sin `cue_finished`, y OBS registra `prefetch slack 0.0 ms at its worst (0 frames, read 137)`.
+- **Dos premisas del TODO eran falsas.** "El seek no cae mal": cae 84,0 ms tarde, y es justo el
+  criterio que se pone rojo. "Un lector se seca": cierto en el efecto, pero la lógica del anillo
+  está bien.
+- **La carrera se reprodujo offline antes de tocar producto**: fuente falsa que cuenta entradas
+  concurrentes, hilo real del pool, 60 seeks, **20 colisiones**. Con el arreglo, 0.
+- **El arreglo es la valla que faltaba**: el pool sostiene un cerrojo de E/S durante toda su vuelta
+  —el pick y la lectura que sale de él— y `seek()` lo toma antes de suspender la voz. `remove()` lo
+  toma también, y eso cierra el otro agujero de la misma familia: desregistraba un lector sin
+  esperar a que el hilo saliera de él, y el llamante lo destruye a continuación.
+- **Tres tandas seguidas, 19/19 cada una**, con el seek en 1 ms, que es la resolución del
+  instrumento. Una sola no habría distinguido arreglado de afortunado: el fallo salía una de cada
+  tres.
+- **Encontrado de paso, no tocado**: `VoiceCommand::Kind::seek` no lo publica nadie; el único
+  consumidor es `cue_voice.cpp:60`.
+- **Queda en la máquina**: OBS cerrado; dll desplegado a la 01:08 con un `.bak` al lado
+  (`.2026-08-22-s126.bak`); artefactos de las tres tandas en `%TEMP%` (`audio-suite-20260822-*`).
 
 ### 2026-08-21 — Sesión 125: cinco TODOs fuera de la lista, y dos que no decían la verdad
 
