@@ -173,8 +173,8 @@ Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history
 
 ### 2026-08-23 — Sesión 131: los colores no eran duplicados, eran escalas sin nombrar
 
-Petición: leer state, triar los TODOs aparcados y hacer el de los colores. Tres commits. Suite UI
-290/290, sin cambio de recuento. Las otras cuatro **no se corrieron**: la sesión no toca C++ ni el
+Petición: leer state, triar los TODOs aparcados y hacer el de los colores. Seis commits, tres de
+ellos de documentación. Suite UI 290/290, sin cambio de recuento. Las otras cuatro **no se corrieron**: la sesión no toca C++ ni el
 banco. Un arranque de OBS y un despliegue de UI.
 
 - **El recuento del TODO estaba corto, y por el sitio que no se miraba.** Los 80 hex eran ciertos,
