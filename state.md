@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-22 (sesión 127)
+last_updated: 2026-08-22 (sesión 128)
 ---
 
 # plugin spectra v0 — State
@@ -36,16 +36,21 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **El desfase entre el audio de una cue de vídeo y el de una de audio sigue sin medirse**
-  (hueco declarado en s123, `scenarios/video_sync.py`). Colocar los dos en el tiempo exige los dos
-  materiales como archivos que el analizador pueda restar, y el clip lleva AAC a 44100 que OBS
-  remuestrea al entrar; una extracción propia sería un segundo remuestreador. Lo cerraría **un clip
-  cuyo audio sea el material marcado del banco**, muxeado a la tasa de mezcla
-- [ ] **Nuestros buses hacen crecer el búfer global de OBS unos 150 ms al arrancar** (medido en s121:
-  21 ms en `Spectra Bus: Monitor` y 128 ms en `Spectra Bus: FX`, los dos antes de disparar ninguna
-  cue, y ninguno después). Ese búfer es monótono para toda la sesión. La vía sin comprobar es
-  adelantar un bloque la marca de tiempo del reloj, y no se toca sin medir antes el sincronismo con
-  el vídeo, porque desplaza el audio contra él
+- [ ] **El desfase audio/imagen de una cue de vídeo varía entre tomas de −8 a +55 ms** (s128, nueve
+  tomas comparables de `tools/debug/probe_av_sync.py`, mediana +15,0). Lo que preocupa no es la
+  mediana —está dentro de la EBU R37 (+40/−60)— sino el **recorrido de 63 ms**, que es el doble del
+  periodo de fotograma y el triple del bloque del motor: hoy no se puede decir cuánto tardará el
+  audio de una cue de vídeo respecto a su imagen. Refutada ya la hipótesis de la fase del anillo de
+  `foreigns` (habría dado 0-21,3). Sin causa
+- [ ] **Nuestros buses hacen crecer el búfer global de OBS, y menos de lo que decía esta línea**
+  (reatribuido en s128). Sobre 17 arranques del día: **2 eventos nuestros**, 85 ms (21+64) en
+  `Spectra Bus: Monitor` al crear los buses y antes de disparar nada, y 42 ms en otra toma; más
+  **1 ajeno** de 42 ms que hasta s128 se leía como nuestro. Las cantidades son bloques enteros y el
+  primer evento es **un** tick, que es la firma de entregar con ventaja cero
+  (`audio_clock.cpp:35-38` contra `obs-audio.c:673-675`). **La ventaja de un bloque en el ancla
+  queda DESCARTADA con número** (decisión s128): dejaría la mediana del desfase audio/imagen en +36
+  y la cola en +76, fuera de la EBU R37, a cambio de un bloque de un evento que sale ~1 de cada 8
+  arranques. Cualquier vía nueva tiene que costar menos que eso
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -135,6 +140,15 @@ La capacidad `obs` crea y destruye fuentes, s127: siete verbos nuevos y obs-webs
 árbol. Detalle en History. Sigue sin contestar la otra mitad de la pregunta de s104: si lo escrito
 basta para no re-derivar el CDP cada sesión.
 
+El desfase entre el audio de una cue de vídeo y el de una de audio, s128: **0 muestras**, deriva 0,
+y el audio de una cue de vídeo vuelve a nivel unidad. Hueco declarado en s123, cerrado con
+instrumento propio y con criterio en la suite. Números en `docs/poc-resultados.md`, decimotercera
+tanda.
+
+La ventaja de un bloque en el ancla, s128: **descartada con número**, no aparcada. El coste que la
+bloqueaba desde s121 está medido y es mayor que el beneficio. Sigue viva la pregunta de qué otra
+cosa quita el búfer, ahora con la atribución arreglada.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -146,6 +160,58 @@ basta para no re-derivar el CDP cada sesión.
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
+
+### 2026-08-22 — Sesión 128: el audio contra la imagen, y una recomendación que se dio la vuelta
+
+Petición: leer state y entrar por los frentes 1 y 2 (desfase audio/vídeo y búfer global). Cinco
+commits. Banco de Python de 245 a 302 tests; las otras cuatro suites sin tocar (core 261, host 646,
+UI 290, shot-log 6). Sin compilar C++: **la sesión termina sin tocar el producto**, y eso es el
+resultado, no una tarea pendiente. Números en `docs/poc-resultados.md`, decimotercera tanda.
+
+- **El frente 1 se cierra con 0 muestras.** Las dos cues, hijas de un grupo timeline, arrancan en la
+  misma muestra de salida, y los cuatro ataques vuelven exactamente a 48000 unos de otros: deriva 0
+  sobre dos segundos, no 0 redondeado. De regalo, un desconocido que el propio módulo declaraba: el
+  audio de una cue de vídeo **vuelve a nivel unidad**.
+- **El instrumento no podía ser `locate_mix`**, que coloca miembros restándoles su material, o sea
+  creyendo el nivel al que vuelven — justo lo que no se sabía. Se lee por ataques sobre silencio,
+  con las ráfagas de las dos cues sin solapar nunca.
+- **Un defecto del generador, cazado por su propio test**: la ráfaga rampaba desde cero y un miembro
+  a un quinto de nivel cruzaba el suelo **6 muestras tarde**. El instrumento sí dependía del nivel,
+  que es lo que yo había afirmado que no. Arreglado en el material (coseno, plena amplitud desde la
+  primera muestra), no en la afirmación.
+- **Mi encadenamiento del frente 2 era falso, y lo dijo la medida.** Dije que este desfase diría
+  hacia qué lado compensar la ventaja del ancla. No lo dice: las dos cues salen por el mismo sello,
+  así que la ventaja las mueve juntas y el número se queda en 0. Lo que la ventaja mueve es el audio
+  contra la **imagen**, que no está en la derivación.
+- **Así que hubo que construir el otro instrumento**: un clip negro con un destello a plena pantalla
+  en cada ataque de su propia pista de audio, alineados en el archivo por construcción. La imagen
+  sale por un canal de OBS y el audio por nuestro bus, y se reencuentran en una grabación del
+  programa. Diez eventos con las fases repartidas dentro de un fotograma, y medio fotograma de
+  sesgo restado de la media.
+- **Audio contra imagen: mediana +15,0 ms, recorrido de −8,2 a +55,1** en nueve tomas. Una décima la
+  descartó la propia sonda por haber buffereado. La dispersión dentro de cada toma fue 27,3 ms en
+  las diez, que es el fotograma del lienzo: cuantización del instrumento, no del producto.
+- **Refutada una hipótesis mía con las tomas**: que el desfase fuese medio bloque del anillo de
+  `foreigns` (10,7 ms). Habría dado un recorrido de 0 a 21,3 y salió de 63.
+- **El criterio del búfer atribuía a los buses lo de cualquiera.** `C5` sumaba todas las líneas
+  `adding N milliseconds` sin mirar la fuente, y el único evento de seis vueltas seguidas venía de
+  `spectra-poc-loopback`, una captura WASAPI vieja de la colección de escenas, cargada antes de que
+  el plugin creara un bus. Ese número estaba a punto de dimensionar un cambio en el reloj de audio.
+  Ahora hay dos criterios y el nuestro tiene cota 0.
+- **Y la recomendación se dio la vuelta.** Empecé la sesión recomendando meter la ventaja
+  «incondicionalmente», sobre tres cifras que la medida corrigió: no son 150 ms sino 85, no es cada
+  arranque sino ~1 de 8, y no se va el búfer entero sino un bloque. Con el coste medido —mediana a
+  +36 y cola a +76, fuera de la EBU R37— el intercambio es malo. **Descartada con número.**
+- **La suite llevaba rota desde s127 y nadie lo sabía**: al reunir las conexiones de las dos sondas,
+  `Panel` perdió `snap()`, que `run_suite` llama en la primera línea de cada tanda. No se puso rojo
+  nada porque el único llamante necesita OBS vivo. Arreglado con guardián en los dos sentidos y
+  comprobado rojo contra el módulo de s127.
+- **Queda en la máquina**: OBS cerrado; dll del 2026-08-22 12:07, **sin tocar**; once grabaciones
+  nuevas en Videos (las diez de la sonda más la de la tanda); material nuevo en `poc/tools/`
+  (`attacks-*`, `flash.*`), que git ignora.
+- **Sin hacer, y es lo que abre la próxima sesión**: la causa del recorrido de 63 ms en el desfase
+  audio/imagen. Y sigue en pie, aunque no lo pedí: **`spectra-poc-loopback` está en la colección de
+  escenas del usuario** y bufferea 42 ms al arrancar; contamina cualquier medida de audio.
 
 ### 2026-08-22 — Sesión 127: la capacidad `obs` crea fuentes, y obs-websocket sale del árbol
 

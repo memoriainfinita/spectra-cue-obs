@@ -905,6 +905,69 @@ tanda registró **cero** eventos de búfer y aun así falló el criterio.
 siguiente queda bloqueado por el diálogo de cierre sucio, y el corredor solo dice
 `timed out waiting for the bridge; OBS may be showing a dialog`. Hubo que cerrarlo a mano.
 
+### Decimotercera tanda (s128, 2026-08-22, DESKTOP-O01O7CH) — el audio contra la imagen
+
+OBS 32.2.2, dll del 2026-08-22 12:07 (sin C++ tocado en toda la sesión). Instrumentos nuevos:
+`tools/audio_bench/av_offset.py` (desfase entre dos cues, sobre la derivación) y
+`tools/audio_bench/av_picture.py` + `tools/debug/probe_av_sync.py` (audio contra imagen, sobre una
+grabación del programa).
+
+**Desfase entre el audio de una cue de vídeo y el de una de audio: 0 muestras.** Hueco declarado
+desde s123 y cerrado aquí. Las dos cues, hijas de un grupo timeline, arrancan en la **misma muestra
+de salida**; los cuatro ataques de la tanda vuelven exactamente a 48000 muestras unos de otros, así
+que la deriva sobre dos segundos es **0** y no 0 redondeado.
+
+**El audio de una cue de vídeo vuelve a nivel unidad**: pico 20000, el mismo que el de la cue de
+audio. Era un desconocido declarado en `scenarios/video_sync.py` — de él dependía que `locate_mix`
+no sirviera para esta pregunta.
+
+**Audio contra imagen: mediana +15,0 ms, con el audio detrás.** Nueve tomas comparables (una décima
+descartada por la propia sonda: su sesión había buffereado, y el búfer global retrasa la mezcla
+contra la imagen justo lo que retiene, que es el mismo eje):
+
+| toma | 1 | 2 | 3 | 4 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|
+| ms | +10,2 | +55,1 | +20,0 | +6,0 | −8,2 | +9,8 | +15,0 | +15,6 | +42,7 |
+
+Mediana **+15,0**, media +18,5, recorrido **de −8,2 a +55,1**. La dispersión *dentro* de cada toma
+fue **27,3 ms en las diez**, que es el periodo de fotograma del lienzo a 30 fps: eso es la
+cuantización del instrumento, no del producto, y es lo que los diez eventos existen para promediar.
+
+**Lo que varía no es el instrumento: es el producto.** El recorrido entre tomas (63 ms) es casi el
+doble del periodo de fotograma y triple del bloque del motor. Una hipótesis quedó **refutada** por
+las tomas: que el desfase fuese medio bloque de anillo (10,7 ms), lo que habría dado un recorrido de
+0 a 21,3.
+
+**El búfer global, atribuido por fin a quien lo causa.** `C5` sumaba todas las líneas
+`adding N milliseconds` del log sin mirar la fuente. Con la atribución puesta, sobre 17 arranques
+del día:
+
+- **nuestros buses: 2 eventos.** 85 ms (21 + 64) en `Spectra Bus: Monitor` durante la creación de
+  los buses y antes de disparar ninguna cue, y 42 ms en otra toma. Las cantidades son número entero
+  de bloques —21 = 1 tick, 64 = 3, 42 = 2— y el **primer** evento es exactamente **un** tick, que es
+  la firma de entregar con ventaja cero;
+- **ajenos: 1 evento**, 42 ms de `spectra-poc-loopback`, una captura WASAPI vieja que sigue en la
+  colección de escenas y bufferea al inicializar su dispositivo, antes de que el plugin cree un solo
+  bus. Ese número se estaba leyendo como nuestro.
+
+**Decisión: la ventaja de un bloque en el ancla NO entra.** El coste, que era la única incógnita,
+está medido: desplazaría todo el reparto 21,3 ms más tarde, dejando la mediana en +36 y la cola en
++76 ms, fuera de lo que recomienda la EBU R37 (+40/−60). El beneficio es un bloque de un evento que
+ocurre en ~1 de cada 8 arranques y del que el resto se queda. La cifra de la que venía el frente
+—«unos 150 ms»— era 85 en la única toma que lo reprodujo, y parte de lo que se le atribuía era de
+otra fuente.
+
+**Validación de los instrumentos, antes de creerles nada.** `av_offset` contra tomas sintéticas con
+la respuesta puesta por construcción, incluida una de 1024 muestras exactas, y con el nivel del
+miembro de vídeo a un quinto para comprobar que la lectura no depende de él. `av_picture` contra
+clips con retardo metido: +21 ms leídos como 21,0 ± 3 y −40 como −40 ± 4; el material real se
+autocomprueba en **+0,17 ms**.
+
+**Un defecto del generador, encontrado por su propio test**: la primera versión del material de
+ataques rampaba desde cero (seno), y un miembro a un quinto de nivel cruzaba el suelo **6 muestras
+tarde**. O sea que el instrumento sí dependía del nivel, que es justo lo que se afirmaba que no.
+Arreglado en el material —coseno, la ráfaga empieza a plena amplitud— y no en la afirmación.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
