@@ -31,11 +31,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "debug"))
 
-# Panel only, deliberately: probe_cue_clicks also exports Obs, which opens
-# obs-websocket on 4455 with no authentication. The suite drives everything it
-# needs through the panel, and pulling in that dependency for nothing would put
-# an unauthenticated socket in the path of every batch.
-from probe_cue_clicks import Panel  # noqa: E402
+# The panel connection, where the probes it shares a rig with also take it.
+from spectra_bridge import Panel  # noqa: E402
 
 from bounds import judge  # noqa: E402
 from derivation_slice import derivation_path, frames_now, slice_from  # noqa: E402

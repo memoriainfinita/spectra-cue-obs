@@ -7,8 +7,8 @@
 #     NONE, captures the endpoint mix by loopback -- i.e. what is audible;
 #   - the source under test is set MONITOR_ONLY so it never reaches the mix,
 #     which leaves the loopback as the only thing feeding the recording;
-#   - obs-websocket drives StartRecord/StopRecord and the media restart, so no
-#     part of the take depends on clicking in the GUI;
+#   - the obs capability of the host drives the sources, the recording and the
+#     media restart, so no part of the take depends on clicking in the GUI;
 #   - audio_click_meter counts the transients in the result.
 #
 # What it isolates: everything downstream of OBS' monitor. The mix path is a
@@ -23,7 +23,9 @@
 #     yields a silent take, because the loopback still watches the default.
 #     The meter warns on a silent take; do not read 0 clicks as success.
 #
-# Prerequisites: obs-websocket enabled (Tools -> WebSocket Server Settings).
+# Prerequisites: OBS launched with --remote-debugging-port=9222 and the Spectra
+# panel open, which is where the bridge token lives. It talked to obs-websocket
+# until s127; the host does all of this itself now.
 # It adds its sources to whatever scene is on program, so an empty collection
 # measures the floor and the real one measures the show. Everything it creates
 # is named spectra-* and is removed by `cleanup`.
@@ -31,89 +33,74 @@
 # Usage:
 #   python obs_audio_loopback.py run [seconds]
 #   python obs_audio_loopback.py cleanup
-import json
 import os
-import subprocess
 import sys
 import tempfile
 import time
 
-import websocket
-
 import audio_click_meter
+from spectra_bridge import ObsCap, Panel
 
 TONE = "spectra-test-tone"
 LOOP = "spectra-loopback"
 LEAD_S = 3.0
 
 
-class Obs:
-    """obs-websocket v5. Auth is not handled: enable the server without it."""
-
-    def __init__(self, url="ws://127.0.0.1:4455"):
-        self.ws = websocket.create_connection(url, timeout=30, suppress_origin=True)
-        hello = json.loads(self.ws.recv())
-        assert hello["op"] == 0, hello
-        self.ws.send(json.dumps({"op": 1, "d": {"rpcVersion": 1}}))
-        assert json.loads(self.ws.recv())["op"] == 2
-        self.n = 0
-
-    def req(self, type_, data=None):
-        self.n += 1
-        rid = f"r{self.n}"
-        self.ws.send(json.dumps({"op": 6, "d": {"requestType": type_, "requestId": rid,
-                                                "requestData": data or {}}}))
-        while True:
-            m = json.loads(self.ws.recv())
-            if m["op"] == 7 and m["d"]["requestId"] == rid:
-                st = m["d"]["requestStatus"]
-                if not st["result"]:
-                    raise RuntimeError(f"{type_}: {st}")
-                return m["d"].get("responseData") or {}
-
-
-def cleanup(o):
-    names = [i["inputName"] for i in o.req("GetInputList")["inputs"]]
+def cleanup(obs):
+    names = obs.source_names()
     for n in (TONE, LOOP):
         if n in names:
-            o.req("RemoveInput", {"inputName": n})
+            obs.call("remove_source", name=n)
             print(f"removed {n}")
 
 
+def recording_path(obs, before, deadline_s=20.0):
+    """The file OBS finished writing, polled rather than read once.
+
+    The stop returns before the muxer is done, so the path is empty for a
+    moment and then becomes the new file. `before` is what it said prior to
+    recording: reading the previous take's file as this one's is a measurement
+    of the wrong thing.
+    """
+    end = time.time() + deadline_s
+    while time.time() < end:
+        path = obs.call("last_recording").get("path") or ""
+        if path and path != before and os.path.exists(path):
+            return path
+        time.sleep(0.5)
+    raise RuntimeError("OBS never named a new recording")
+
+
 def run(seconds=30.0):
-    o = Obs()
+    obs = ObsCap(Panel())
     tone_path = os.path.join(tempfile.gettempdir(), f"spectra-tone-{int(seconds)}s.wav")
     audio_click_meter.make_tone(tone_path, seconds, 48000)
 
-    scene = o.req("GetCurrentProgramScene")["sceneName"]
-    names = [i["inputName"] for i in o.req("GetInputList")["inputs"]]
+    env = obs.enumerate()
+    scene = env["program_scene"]
+    names = obs.source_names()
     if TONE in names:
-        o.req("RemoveInput", {"inputName": TONE})
-    o.req("CreateInput", {
-        "sceneName": scene, "inputName": TONE, "inputKind": "ffmpeg_source",
-        "inputSettings": {"local_file": tone_path, "is_local_file": True,
-                          "looping": False, "close_when_inactive": False,
-                          "restart_on_activate": False, "clear_on_media_end": True},
-        "sceneItemEnabled": True})
+        obs.call("remove_source", name=TONE)
+    obs.call("create_source", scene=scene, name=TONE, kind="ffmpeg_source",
+             settings={"local_file": tone_path, "is_local_file": True,
+                       "looping": False, "close_when_inactive": False,
+                       "restart_on_activate": False, "clear_on_media_end": True})
     if LOOP not in names:
-        o.req("CreateInput", {
-            "sceneName": scene, "inputName": LOOP,
-            "inputKind": "wasapi_output_capture",
-            "inputSettings": {"device_id": "default"}, "sceneItemEnabled": True})
+        obs.call("create_source", scene=scene, name=LOOP, kind="wasapi_output_capture",
+                 settings={"device_id": "default"})
 
-    o.req("SetInputAudioMonitorType",
-          {"inputName": LOOP, "monitorType": "OBS_MONITORING_TYPE_NONE"})
-    o.req("SetInputAudioMonitorType",
-          {"inputName": TONE, "monitorType": "OBS_MONITORING_TYPE_MONITOR_ONLY"})
+    obs.call("set_source_monitoring", source=LOOP, monitoring="none")
+    obs.call("set_source_monitoring", source=TONE, monitoring="monitor_only")
 
-    o.req("StartRecord")
+    before = obs.call("last_recording").get("path") or ""
+    obs.call("set_recording", active=True)
     time.sleep(LEAD_S)
-    o.req("TriggerMediaInputAction",
-          {"inputName": TONE, "mediaAction": "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART"})
+    obs.call("restart_media", source=TONE)
     print(f"tone fired {LEAD_S:.1f} s into the recording; nothing else must sound",
           flush=True)
     time.sleep(seconds + 3.0)
-    out = o.req("StopRecord")["outputPath"]
+    obs.call("set_recording", active=False)
+    out = recording_path(obs, before)
     print(f"recorded: {out}\n")
 
     audio_click_meter.count(out)
@@ -123,7 +110,7 @@ def run(seconds=30.0):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "run"
     if mode == "cleanup":
-        cleanup(Obs())
+        cleanup(ObsCap(Panel()))
         return 0
     return run(float(sys.argv[2]) if len(sys.argv) > 2 else 30.0)
 

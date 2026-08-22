@@ -13,8 +13,9 @@ Same rig as obs_audio_loopback.py, with the source under test replaced:
     never the mix -- the loopback stays the only thing feeding the recording;
   - a wasapi_output_capture on the default device records what is audible.
 
-Prerequisites: OBS with --remote-debugging-port=9222 and the panel open, plus
-obs-websocket enabled without auth (Tools -> WebSocket Server Settings).
+Prerequisites: OBS with --remote-debugging-port=9222 and the panel open. The
+loopback source is created through the host's own obs capability; obs-websocket
+is not needed here since s127.
 
 Everything it touches is put back: the cue is removed, the bus routing is
 restored to what it was, and the loopback source is deleted. Nothing is saved,
@@ -28,24 +29,15 @@ import os
 import sys
 import tempfile
 import time
-import urllib.request
-
-import websocket
 
 import audio_click_meter
+from spectra_bridge import ObsCap, Panel
 
 SHOW = ("C:/Users/mykl/OneDrive/Scriptorium/DOCS/CODING GIT/plugin spectra v0/"
         "examples/shows/01-tour.spectra")
 LOOP = "spectra-loopback"
 MAIN_BUS = "main"        # kMainBusId
 LEAD_S = 3.0
-
-CMD = """(async (payload) => {
-  const r = await fetch('/api/cmd', {method:'POST',
-    headers:{'content-type':'application/json','x-spectra-token':window.SPECTRA_TOKEN},
-    body: payload});
-  return {status: r.status, body: await r.text()};
-})(%s)"""
 
 SNAP = """(async () => {
   const r = await fetch('/api/snapshot', {headers:{'x-spectra-token':window.SPECTRA_TOKEN}});
@@ -54,61 +46,10 @@ SNAP = """(async () => {
 })()"""
 
 
-class Panel:
-    def __init__(self):
-        t = next(x for x in json.load(urllib.request.urlopen(
-            "http://127.0.0.1:9222/json/list", timeout=8)) if x.get("title") == "Spectra")
-        self.ws = websocket.create_connection(t["webSocketDebuggerUrl"], timeout=120,
-                                              suppress_origin=True)
-        self.n = 0
-
-    def ev(self, expr):
-        self.n += 1
-        cur = self.n
-        self.ws.send(json.dumps({"id": cur, "method": "Runtime.evaluate",
-                                 "params": {"expression": expr, "returnByValue": True,
-                                            "awaitPromise": True, "timeout": 20000}}))
-        while True:
-            m = json.loads(self.ws.recv())
-            if m.get("id") == cur:
-                r = m.get("result", {})
-                if "exceptionDetails" in r:
-                    raise RuntimeError(str(r["exceptionDetails"])[:300])
-                return r.get("result", {}).get("value")
-
-    def cmd(self, payload):
-        r = self.ev(CMD % json.dumps(json.dumps(payload)))
-        body = json.loads(r["body"]) if isinstance(r, dict) and r.get("body") else {}
-        if not body.get("ok"):
-            raise RuntimeError(f"{payload.get('cmd')} refused: {r}")
-        return body
-
-    def snap(self):
-        return self.ev(SNAP)
-
-
-class Obs:
-    """obs-websocket v5. Auth is not handled: enable the server without it."""
-
-    def __init__(self, url="ws://127.0.0.1:4455"):
-        self.ws = websocket.create_connection(url, timeout=30, suppress_origin=True)
-        assert json.loads(self.ws.recv())["op"] == 0
-        self.ws.send(json.dumps({"op": 1, "d": {"rpcVersion": 1}}))
-        assert json.loads(self.ws.recv())["op"] == 2
-        self.n = 0
-
-    def req(self, type_, data=None):
-        self.n += 1
-        rid = f"r{self.n}"
-        self.ws.send(json.dumps({"op": 6, "d": {"requestType": type_, "requestId": rid,
-                                                "requestData": data or {}}}))
-        while True:
-            m = json.loads(self.ws.recv())
-            if m["op"] == 7 and m["d"]["requestId"] == rid:
-                st = m["d"]["requestStatus"]
-                if not st["result"]:
-                    raise RuntimeError(f"{type_}: {st}")
-                return m["d"].get("responseData") or {}
+def snapshot(panel):
+    """Buses and live cue ids. On panel.ev() rather than in the shared module:
+    what this probe needs of the snapshot is its own business."""
+    return panel.ev(SNAP)
 
 
 def aside_autosave():
@@ -157,7 +98,7 @@ def main():
     print(f"tone: {tone}  {seconds:.0f} s")
 
     p = Panel()
-    o = Obs()
+    o = ObsCap(p)
     aside_autosave()
     p.cmd({"cmd": "open_show", "path": SHOW, "force": True, "from_autosave": False})
     time.sleep(2)
@@ -167,7 +108,7 @@ def main():
     # returns an empty routing and the restore would then flatten it.
     time.sleep(2)
 
-    bus = find_bus(p.snap(), MAIN_BUS)
+    bus = find_bus(snapshot(p), MAIN_BUS)
     if not bus:
         print("no bus in the show", file=sys.stderr)
         return 1
@@ -190,27 +131,34 @@ def main():
                "params_patch": {"loop": False, "media_in_ms": 0, "volume": 1.0}})
         print(f"cue {cue_id} -> the tone")
 
-        names = [i["inputName"] for i in o.req("GetInputList")["inputs"]]
-        if LOOP not in names:
-            scene = o.req("GetCurrentProgramScene")["sceneName"]
-            o.req("CreateInput", {
-                "sceneName": scene, "inputName": LOOP,
-                "inputKind": "wasapi_output_capture",
-                "inputSettings": {"device_id": "default"}, "sceneItemEnabled": True})
+        if LOOP not in o.source_names():
+            o.call("create_source", scene=o.enumerate()["program_scene"], name=LOOP,
+                   kind="wasapi_output_capture", settings={"device_id": "default"})
             made_loop = True
-        o.req("SetInputAudioMonitorType",
-              {"inputName": LOOP, "monitorType": "OBS_MONITORING_TYPE_NONE"})
+        o.call("set_source_monitoring", source=LOOP, monitoring="none")
 
-        o.req("StartRecord")
+        before_recording = o.call("last_recording").get("path") or ""
+        o.call("set_recording", active=True)
         time.sleep(LEAD_S)
         p.cmd({"cmd": "play_cue", "cue_id": cue_id})
         print(f"cue fired {LEAD_S:.1f} s into the recording; nothing else must sound",
               flush=True)
         time.sleep(seconds + 3.0)
-        out = o.req("StopRecord")["outputPath"]
-        # StopRecord answers before the muxer has finished the file: reading it
+        o.call("set_recording", active=False)
+        # The stop answers before the muxer has finished the file: reading it
         # straight away gives a truncated take that decodes with errors and
-        # counts nothing meaningful (hit on the first run here).
+        # counts nothing meaningful (hit on the first run here). The path only
+        # appears once OBS has closed it, and it must not be the previous one.
+        out = ""
+        deadline = time.time() + 20
+        while time.time() < deadline and not out:
+            path = o.call("last_recording").get("path") or ""
+            if path and path != before_recording:
+                out = path
+            else:
+                time.sleep(0.5)
+        if not out:
+            raise RuntimeError("OBS never named a new recording")
         wait_for_file(out)
         print(f"recorded: {out}\n")
         _, med, p95 = audio_click_meter.count(out)
@@ -226,7 +174,7 @@ def main():
             p.cmd({"cmd": "edit_bus", "bus": {"id": bus_id, "name": bus.get("name", "Main"),
                                               "routing": before_routing}})
             if made_loop:
-                o.req("RemoveInput", {"inputName": LOOP})
+                o.call("remove_source", name=LOOP)
             print("\nput back: cue removed, bus routing restored"
                   + (", loopback removed" if made_loop else ""))
         except Exception as ex:      # a broken cleanup must not hide the count
