@@ -73,14 +73,16 @@ def test_the_offsets_are_judged_on_their_magnitude():
         assert b.direction == "within"
 
 
-def test_both_bounds_are_still_to_be_taken():
-    # The first batch reports the numbers and comes back unmeasured (exit 2).
-    # A limit invented before the first reading is a limit nobody can tell
-    # demanding from generous.
+def test_the_offset_is_allowed_a_block_and_the_drift_is_not():
+    # Different questions. "Same block of the engine" is the property that
+    # makes a video cue and an audio cue summable, and one block is its width.
+    # Drift is not a width at all: both members are drained by the same clock,
+    # the same count every block, so anything but zero means an under-run.
     sc = AvSyncScenario()
-    for name, b in sc.bounds.items():
-        assert b.limit is None, name
-        assert "PENDIENTE" in b.origin
+    assert sc.bounds["av offset samples"].limit == 1024
+    assert sc.bounds["av offset drift samples"].limit == 0
+    for b in sc.bounds.values():
+        assert "s128" in b.origin and "PENDIENTE" not in b.origin
 
 
 def test_a_stretch_it_cannot_read_comes_back_unmeasured(tmp_path):

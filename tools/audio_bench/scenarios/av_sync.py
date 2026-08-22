@@ -14,15 +14,18 @@ one plays the shipped clip, whose audio is a continuous tone, and a continuous
 tone reads as an attack. Two questions sharing one cut would leave this one
 counting the other's passes.
 
-What the number is FOR. Our buses hand libobs audio with no lead at all: block N
-is stamped for the wall time it is rendered at (audio_clock.cpp:35-38), and
-libobs adds global buffering whenever a source's oldest unconsumed sample is
-older than the window being mixed (obs-audio.c:673-675). That buffering is
-monotonic for the session and has been measured at 149 ms. Giving a block of
-lead fixes it and costs 21,3 ms of our audio against everything OBS shows. This
-scenario is what says whether those 21,3 ms land on top of an offset that is
-already there or cancel one -- and afterwards, it is what stops either coming
-back unnoticed.
+What the number is, and what it is NOT. It is our engine's own playback against
+audio libobs decoded and handed us through the foreign ring -- two members of
+the same bus, asked to start in the same pass. Both leave through the same sink
+with the same timestamp, so anything that moves our buses in time moves BOTH by
+the same amount and this number does not see it. In particular it says nothing
+about the block of lead the anchor gained: that shifts every bus against what
+OBS SHOWS, and the picture is not in the derivation at all. Measuring audio
+against picture would need a flash in the clip and a recording to read it off.
+
+What it does guard is that a video cue and an audio cue land in the same block,
+which is what makes their sum mean anything -- and that the offset does not walk
+while they play, which is what an under-run in the foreign ring would look like.
 
 The two cues are children of one timeline group, so they are asked to start in
 the same pass of the engine. Whether they then SOUND together is the measurement
@@ -64,17 +67,24 @@ class AvSyncScenario(Scenario):
                 Criterion("av offset drift samples", self._drift, "main"),
             ],
             bounds={
-                # Both limits are None until the first batch takes them, which
-                # leaves the criteria unmeasured (exit 2) with the numbers in
-                # the report. That is how every bound in this suite was born; a
-                # limit invented before the first reading is a limit nobody can
-                # tell demanding from generous.
+                # One block, not zero. The reading was 0 and the property
+                # being guarded is "the two land in the same block of the
+                # engine", which is what makes the sum of a video cue and an
+                # audio cue mean anything. A limit of exactly 0 would go red
+                # the first time libobs' decoder starts up on the other side of
+                # a block boundary -- a bound that flaps on unchanged code is a
+                # bound everyone learns to ignore.
                 "av offset samples":
-                    Bound(limit=None, direction="within",
-                          origin="[PENDIENTE] primera tanda con material de ataques"),
+                    Bound(limit=1024, direction="within",
+                          origin="s128, DESKTOP-O01O7CH: 0 muestras; 1024 es un bloque"),
+                # Zero, and not softened. Both members are drained by the same
+                # clock, the same count every block, so the offset CANNOT move
+                # over a stretch unless something under-ran. Measured over the
+                # two seconds between the pairs: the four attacks came back
+                # exactly 48000 samples apart.
                 "av offset drift samples":
-                    Bound(limit=None, direction="within",
-                          origin="[PENDIENTE] primera tanda con material de ataques"),
+                    Bound(limit=0, direction="within",
+                          origin="s128, DESKTOP-O01O7CH: 0 en 2 s"),
             })
 
     # ---- material and cues ----
