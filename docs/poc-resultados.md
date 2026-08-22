@@ -946,9 +946,10 @@ del día:
   los buses y antes de disparar ninguna cue, y 42 ms en otra toma. Las cantidades son número entero
   de bloques —21 = 1 tick, 64 = 3, 42 = 2— y el **primer** evento es exactamente **un** tick, que es
   la firma de entregar con ventaja cero;
-- **ajenos: 1 evento**, 42 ms de `spectra-poc-loopback`, una captura WASAPI vieja que sigue en la
-  colección de escenas y bufferea al inicializar su dispositivo, antes de que el plugin cree un solo
-  bus. Ese número se estaba leyendo como nuestro.
+- **ajenos: 1 evento**, 42 ms de `spectra-poc-loopback`, una captura WASAPI vieja de la colección de
+  escenas que buffereaba al inicializar su dispositivo, antes de que el plugin creara un solo bus.
+  Ese número se estaba leyendo como nuestro. **Retirada por el usuario antes de las diez tomas de la
+  sonda**, que por tanto están limpias de ella: los 42 ms de la toma 5 son de nuestros buses.
 
 **Decisión: la ventaja de un bloque en el ancla NO entra.** El coste, que era la única incógnita,
 está medido: desplazaría todo el reparto 21,3 ms más tarde, dejando la mediana en +36 y la cola en

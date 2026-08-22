@@ -17,6 +17,11 @@ launches came from a stale wasapi_output_capture left in the scene collection --
 42 ms added while its device initialised, before the plugin had built a single
 bus. Reported as ours, that number would have sized a change to the audio clock.
 
+That particular source was removed later the same day, so it is not there to be
+found any more. The split stays: the next stale capture, NDI output or browser
+source in someone's collection will do exactly the same thing, and the whole
+point is that this scenario can now say so instead of charging it to us.
+
 The total stays, because a session that starts already buffered is late whoever
 made it late. What it no longer does is answer for us.
 """

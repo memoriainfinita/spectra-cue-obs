@@ -209,9 +209,11 @@ resultado, no una tarea pendiente. Números en `docs/poc-resultados.md`, decimot
 - **Queda en la máquina**: OBS cerrado; dll del 2026-08-22 12:07, **sin tocar**; once grabaciones
   nuevas en Videos (las diez de la sonda más la de la tanda); material nuevo en `poc/tools/`
   (`attacks-*`, `flash.*`), que git ignora.
+- **`spectra-poc-loopback`, fuera**: el usuario la quitó de su colección de escenas **antes de las
+  tomas de la sonda**, así que las diez corrieron sin ella. Eso deja los 42 ms de la toma 5
+  inequívocamente atribuidos a nuestros buses, y no a la captura vieja.
 - **Sin hacer, y es lo que abre la próxima sesión**: la causa del recorrido de 63 ms en el desfase
-  audio/imagen. Y sigue en pie, aunque no lo pedí: **`spectra-poc-loopback` está en la colección de
-  escenas del usuario** y bufferea 42 ms al arrancar; contamina cualquier medida de audio.
+  audio/imagen.
 
 ### 2026-08-22 — Sesión 127: la capacidad `obs` crea fuentes, y obs-websocket sale del árbol
 
