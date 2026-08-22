@@ -72,8 +72,9 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — aparcado
 
-- [ ] Diferidos del editor de audio, grupo C: **(4) thumbnails de vídeo** y **(6) precomputar peaks
-  al importar**. Verificado en s100 que ninguno existe. Los otros cinco se cerraron entre s56 y s70
+- [ ] Diferido del editor de audio, grupo C: **(4) thumbnails de vídeo**. Verificado en s131 que
+  sigue sin existir — los únicos `thumb` del árbol son el pulgar del scroll del waveform. Feature,
+  no deuda. Los otros cinco del grupo se cerraron entre s56 y s70
 - [ ] **Familia action/integration restante de QLab** (`investigacion-hallazgos-3.md` §E/F, solapa
   §7/Plan 4): Light/DMX, MIDI File, Timecode, Script, GoTo/Target/Wait/Memo. Paraguas, sin priorizar
 - [ ] **Multi-surface — IDEA PARADA** (`investigacion-hallazgos-3.md` §D): mismo vídeo en N geometrías
@@ -154,7 +155,9 @@ tokens y no queda un color fuera, salvo dos `color-mix` que se dejan a propósit
 Triaje de los aparcados, s131 (decisiones del usuario): **salir de OBS fuera de la lista** — la
 decisión y sus números ya están en History s114 y en `docs/poc-resultados.md`, y no necesita un TODO.
 **Familia action/integration de QLab y multi-surface se quedan.** Thumbnails de vídeo se queda: es
-feature, no deuda. Multi-edit por intersección sube a frente activo.
+feature, no deuda. **Precomputar peaks al importar, fuera**: optimización sin síntoma medido —
+ninguna sesión ha registrado lentitud ahí, y hoy se calculan bajo demanda (`peaks_service.h`), con
+caché solo de metadatos en la UI. Multi-edit por intersección sube a frente activo.
 
 ### Regla de esta sección (sesión 100)
 
