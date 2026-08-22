@@ -76,12 +76,17 @@ struct GeometryParams {
     CornerPin corners{};    // identity by default: no warp
 };
 
+// Outcome of an edit the caller is waiting on. The capability maps each to one
+// word of the fixed error vocabulary.
+enum class ObsEdit { ok, no_such_scene, no_such_source, name_taken, unknown_kind };
+
 struct ObsHotkeyInfo {
     std::string name;         // stable registration name (obs_hotkey_get_name)
     std::string description;  // human-readable (obs_hotkey_get_description)
 };
 struct ObsEnvironment {
     std::vector<std::string> scenes;
+    std::string program_scene;   // which of them is live
     std::map<std::string, std::vector<std::string>> scene_sources;
     std::vector<std::string> audio_sources;
     std::map<std::string, std::vector<std::string>> source_filters;
@@ -191,6 +196,27 @@ public:
     virtual void set_streaming(bool active) = 0;    // idempotent
     // By stable registration name.
     virtual void trigger_hotkey(const std::string& hotkey_name, const std::string& cue_id) = 0;
+
+    // --- Source lifecycle, for the obs capability only ---
+    // No cue-type reaches these: they answer their caller instead of reporting
+    // to a row, which is why they return a result and take no cue id. They run
+    // on the calling thread, like enumerate_environment, because the caller
+    // needs the answer; the setters above have nothing to answer and are queued.
+    // settings crosses as JSON text so this seam keeps its own vocabulary; the
+    // real backend hands it to obs_data_create_from_json.
+    virtual ObsEdit create_source(const std::string& scene, const std::string& name,
+                                  const std::string& kind, const std::string& settings_json,
+                                  bool visible) = 0;
+    virtual ObsEdit remove_source(const std::string& name) = 0;
+    virtual ObsEdit set_source_settings(const std::string& name,
+                                        const std::string& settings_json) = 0;
+    virtual ObsEdit set_source_monitoring(const std::string& source, MonitoringType) = 0;
+    virtual ObsEdit restart_media(const std::string& source) = 0;
+    virtual std::vector<std::string> source_kinds() = 0;
+    // Where OBS wrote the last finished recording. Empty until there is one:
+    // a caller that just stopped one polls this, because the file is finished
+    // after the stop returns.
+    virtual std::string last_recording() = 0;
 
     // Where a failure of the setters above goes. Set once at startup; unset
     // means the OBS log is still the only destination.

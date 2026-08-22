@@ -82,6 +82,20 @@ public:
     void set_recording(bool active) override;
     void set_streaming(bool active) override;
     void trigger_hotkey(const std::string& hotkey_name, const std::string& cue_id) override;
+    // Source lifecycle (obs capability). Inline on the calling thread: the
+    // caller waits for the answer, and libobs source creation and scene-item
+    // insertion are already done off the UI thread here (create_bus, the
+    // visual wrappers).
+    ObsEdit create_source(const std::string& scene, const std::string& name,
+                          const std::string& kind, const std::string& settings_json,
+                          bool visible) override;
+    ObsEdit remove_source(const std::string& name) override;
+    ObsEdit set_source_settings(const std::string& name,
+                                const std::string& settings_json) override;
+    ObsEdit set_source_monitoring(const std::string& source, MonitoringType) override;
+    ObsEdit restart_media(const std::string& source) override;
+    std::vector<std::string> source_kinds() override;
+    std::string last_recording() override;
     void set_error_reporter(
         std::function<void(const std::string&, const std::string&)> fn) override {
         error_reporter_ = std::move(fn);

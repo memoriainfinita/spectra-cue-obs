@@ -2,6 +2,7 @@
 #pragma once
 #include <spectra_host/obs_backend.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <vector>
@@ -205,6 +206,63 @@ public:
     void trigger_hotkey(const std::string& name, const std::string& cue) override {
         obs_calls.push_back({{"op", "trigger_hotkey"}, {"hotkey", name}, {"cue", cue}});
     }
+
+    // --- Source lifecycle ---
+    // Kept against env, so a test asserts on what a later enumerate shows and
+    // not on a recorded call: creating a source and finding it in the scene is
+    // the behaviour, the log is not.
+    std::vector<std::string> kinds{"ffmpeg_source", "wasapi_output_capture"};
+    std::map<std::string, std::string> created_kinds;
+    std::map<std::string, std::string> created_settings;
+    std::map<std::string, bool> created_visible;
+    std::map<std::string, MonitoringType> named_monitoring;
+
+    bool env_has_source(const std::string& name) const {
+        for (const auto& entry : env.scene_sources)
+            for (const auto& s : entry.second)
+                if (s == name) return true;
+        return false;
+    }
+    ObsEdit create_source(const std::string& scene, const std::string& name,
+                          const std::string& kind, const std::string& settings_json,
+                          bool visible) override {
+        if (std::find(env.scenes.begin(), env.scenes.end(), scene) == env.scenes.end())
+            return ObsEdit::no_such_scene;
+        if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end())
+            return ObsEdit::unknown_kind;
+        if (env_has_source(name)) return ObsEdit::name_taken;
+        env.scene_sources[scene].push_back(name);
+        created_kinds[name] = kind;
+        created_settings[name] = settings_json;
+        created_visible[name] = visible;
+        return ObsEdit::ok;
+    }
+    ObsEdit remove_source(const std::string& name) override {
+        for (auto& entry : env.scene_sources) {
+            auto it = std::find(entry.second.begin(), entry.second.end(), name);
+            if (it != entry.second.end()) { entry.second.erase(it); return ObsEdit::ok; }
+        }
+        return ObsEdit::no_such_source;
+    }
+    ObsEdit set_source_settings(const std::string& name,
+                                const std::string& settings_json) override {
+        if (!env_has_source(name)) return ObsEdit::no_such_source;
+        created_settings[name] = settings_json;
+        return ObsEdit::ok;
+    }
+    ObsEdit set_source_monitoring(const std::string& source, MonitoringType t) override {
+        if (!env_has_source(source)) return ObsEdit::no_such_source;
+        named_monitoring[source] = t;
+        return ObsEdit::ok;
+    }
+    ObsEdit restart_media(const std::string& source) override {
+        if (!env_has_source(source)) return ObsEdit::no_such_source;
+        obs_calls.push_back({{"op", "restart_media"}, {"source", source}});
+        return ObsEdit::ok;
+    }
+    std::vector<std::string> source_kinds() override { return kinds; }
+    std::string last_recording_path;
+    std::string last_recording() override { return last_recording_path; }
     // The reporter the real backend calls from the UI thread. Tests that want to
     // see a report call report() by hand: this fake never fails an action.
     std::function<void(const std::string&, const std::string&)> reporter;

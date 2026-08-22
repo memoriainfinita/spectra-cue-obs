@@ -20,6 +20,34 @@ bool bool_arg(const nlohmann::json& a, const char* key, bool& out) {
 // cue id, so it reaches the toast and the Log without marking a row.
 const std::string kNoCue;
 
+// The lifecycle verbs answer their caller instead of reporting, so each outcome
+// needs a word of the fixed vocabulary.
+CapabilityResult from_edit(ObsEdit e) {
+    switch (e) {
+        case ObsEdit::ok: return CapabilityResult::good();
+        case ObsEdit::name_taken: return CapabilityResult::bad(kErrBusy);
+        case ObsEdit::unknown_kind: return CapabilityResult::bad(kErrBadArgs);
+        default: return CapabilityResult::bad(kErrNotFound);   // scene or source
+    }
+}
+// settings crosses the seam as JSON text (obs_backend.h). A string or an array
+// where the object goes is refused, not stringified: obs_data_create_from_json
+// would take "\"x\"" and build a source with no settings at all.
+bool settings_arg(const nlohmann::json& a, std::string& out) {
+    if (!a.contains("settings") || !a["settings"].is_object()) return false;
+    out = a["settings"].dump();
+    return true;
+}
+bool monitoring_arg(const nlohmann::json& a, MonitoringType& out) {
+    std::string word;
+    if (!str_arg(a, "monitoring", word)) return false;
+    if (word == "none") out = MonitoringType::none;
+    else if (word == "monitor_only") out = MonitoringType::monitor_only;
+    else if (word == "monitor_and_output") out = MonitoringType::monitor_and_output;
+    else return false;
+    return true;
+}
+
 nlohmann::json environment_json(const ObsEnvironment& e) {
     nlohmann::json scene_sources = nlohmann::json::object();
     for (const auto& entry : e.scene_sources) scene_sources[entry.first] = entry.second;
@@ -29,6 +57,7 @@ nlohmann::json environment_json(const ObsEnvironment& e) {
     for (const auto& h : e.hotkeys)
         hotkeys.push_back({{"name", h.name}, {"description", h.description}});
     return {{"scenes", e.scenes},
+            {"program_scene", e.program_scene},
             {"scene_sources", scene_sources},
             {"audio_sources", e.audio_sources},
             {"source_filters", filters},
@@ -89,6 +118,40 @@ CapabilityResult ObsCapability::call(const CapabilityCall& c) {
         obs_.trigger_hotkey(s1, kNoCue);
         return CapabilityResult::good();
     }
+    if (c.method == "create_source") {
+        std::string scene, settings;
+        bool visible = true;
+        if (!str_arg(a, "scene", scene) || !str_arg(a, "name", s1) ||
+            !str_arg(a, "kind", s2) || !settings_arg(a, settings))
+            return CapabilityResult::bad(kErrBadArgs);
+        if (a.contains("visible") && !bool_arg(a, "visible", visible))
+            return CapabilityResult::bad(kErrBadArgs);
+        return from_edit(obs_.create_source(scene, s1, s2, settings, visible));
+    }
+    if (c.method == "remove_source") {
+        if (!str_arg(a, "name", s1)) return CapabilityResult::bad(kErrBadArgs);
+        return from_edit(obs_.remove_source(s1));
+    }
+    if (c.method == "set_source_settings") {
+        std::string settings;
+        if (!str_arg(a, "name", s1) || !settings_arg(a, settings))
+            return CapabilityResult::bad(kErrBadArgs);
+        return from_edit(obs_.set_source_settings(s1, settings));
+    }
+    if (c.method == "set_source_monitoring") {
+        MonitoringType type{};
+        if (!str_arg(a, "source", s1) || !monitoring_arg(a, type))
+            return CapabilityResult::bad(kErrBadArgs);
+        return from_edit(obs_.set_source_monitoring(s1, type));
+    }
+    if (c.method == "restart_media") {
+        if (!str_arg(a, "source", s1)) return CapabilityResult::bad(kErrBadArgs);
+        return from_edit(obs_.restart_media(s1));
+    }
+    if (c.method == "source_kinds")
+        return CapabilityResult::good({{"kinds", obs_.source_kinds()}});
+    if (c.method == "last_recording")
+        return CapabilityResult::good({{"path", obs_.last_recording()}});
     return CapabilityResult::bad(kErrUnknownMethod);
 }
 

@@ -168,7 +168,7 @@ await udp.close({ ref });
 
 | Capability | Methods | Reachable from the LAN |
 |------------|---------|------------------------|
-| `obs` | `enumerate`, `set_scene`, `set_source_visible`, `set_muted`, `set_filter_enabled`, `trigger_transition`, `set_recording`, `set_streaming`, `trigger_hotkey` | yes |
+| `obs` | `enumerate`, `source_kinds`, `last_recording`, `set_scene`, `set_source_visible`, `set_muted`, `set_filter_enabled`, `trigger_transition`, `set_recording`, `set_streaming`, `trigger_hotkey`, `create_source`, `remove_source`, `set_source_settings`, `set_source_monitoring`, `restart_media` | yes |
 | `midi` | `send`, `listen`, `ports` | yes |
 | `http` | `request` | yes |
 | `udp` | `send`, `listen`, `join`, `leave` | yes |
@@ -180,6 +180,33 @@ await udp.close({ ref });
 
 **Bytes always cross as arrays of integers 0-255**, never as strings. One
 encoding on the wire, everywhere.
+
+**`obs.create_source` puts a source in a scene and leaves it there.** Nothing
+removes it when your plugin is disabled or the panel reloads: what you create
+belongs to the user's collection until somebody calls `remove_source`.
+
+```js
+const obs = ctx.capability("obs");
+await obs.create_source({
+  scene: "Main", name: "tone", kind: "ffmpeg_source",
+  settings: { local_file: "C:/tmp/tone.wav", is_local_file: true },
+});
+await obs.set_source_monitoring({ source: "tone", monitoring: "monitor_only" });
+await obs.restart_media({ source: "tone" });
+await obs.remove_source({ name: "tone" });
+```
+
+`enumerate` also names the scene on program (`program_scene`), and
+`last_recording` gives the path OBS wrote the last finished recording to --
+empty until there is one, and worth polling after `set_recording({active:
+false})`, because OBS finishes the file after the stop returns.
+
+`settings` is the same object OBS writes in its scene collection, passed
+through untouched; `kind` must be one of `obs.source_kinds()`, and anything
+else is `bad_args`. Source names are one namespace across the whole
+collection, so a name already taken comes back as `busy` rather than creating
+a second source nobody can address by name. `visible` is optional and defaults
+to true. `monitoring` is `none`, `monitor_only` or `monitor_and_output`.
 
 **`midi.send` takes an output port by name, and a name that is not there is
 `not_found`.** Take the name from `midi.ports`, which lists the output side.

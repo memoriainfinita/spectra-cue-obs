@@ -702,6 +702,11 @@ ObsEnvironment RealObsBackend::enumerate_environment() {
     }
     obs_frontend_source_list_free(&scenes);
     obs_enum_sources(enum_audio_cb, &env);
+    if (obs_source_t* prog = obs_frontend_get_current_scene()) {
+        const char* nm = obs_source_get_name(prog);
+        if (nm) env.program_scene = nm;
+        obs_source_release(prog);
+    }
     obs_enum_hotkeys([](void* param, obs_hotkey_id, obs_hotkey_t* key) -> bool {
         auto* e = static_cast<ObsEnvironment*>(param);
         const char* name = obs_hotkey_get_name(key);
@@ -810,6 +815,90 @@ void RealObsBackend::trigger_hotkey(const std::string& hotkey_name,
         obs_hotkey_trigger_routed_callback(ctx.id, true);
         obs_hotkey_trigger_routed_callback(ctx.id, false);
     });
+}
+
+// ---- Source lifecycle (obs capability) ----
+
+std::vector<std::string> RealObsBackend::source_kinds() {
+    std::vector<std::string> out;
+    const char* id = nullptr;
+    for (std::size_t i = 0; obs_enum_input_types(i, &id); ++i)
+        if (id) out.push_back(id);
+    return out;
+}
+
+ObsEdit RealObsBackend::create_source(const std::string& scene, const std::string& name,
+                                      const std::string& kind,
+                                      const std::string& settings_json, bool visible) {
+    obs_source_t* sc = obs_get_source_by_name(scene.c_str());
+    obs_scene_t* target = sc ? obs_scene_from_source(sc) : nullptr;
+    if (!target) { if (sc) obs_source_release(sc); return ObsEdit::no_such_scene; }
+    std::vector<std::string> kinds = source_kinds();
+    if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) {
+        obs_source_release(sc);
+        return ObsEdit::unknown_kind;
+    }
+    // One namespace for every source in the collection: a name already taken is
+    // refused rather than letting obs_source_create hand back a second source
+    // under the same name, which obs_get_source_by_name could not tell apart.
+    if (obs_source_t* clash = obs_get_source_by_name(name.c_str())) {
+        obs_source_release(clash);
+        obs_source_release(sc);
+        return ObsEdit::name_taken;
+    }
+    obs_data_t* settings = obs_data_create_from_json(settings_json.c_str());
+    obs_source_t* created = obs_source_create(kind.c_str(), name.c_str(), settings, nullptr);
+    obs_data_release(settings);
+    if (!created) { obs_source_release(sc); return ObsEdit::unknown_kind; }
+    obs_sceneitem_t* item = obs_scene_add(target, created);
+    if (item) obs_sceneitem_set_visible(item, visible);
+    // The scene item holds the reference from here on.
+    obs_source_release(created);
+    obs_source_release(sc);
+    return ObsEdit::ok;
+}
+
+ObsEdit RealObsBackend::remove_source(const std::string& name) {
+    obs_source_t* s = obs_get_source_by_name(name.c_str());
+    if (!s) return ObsEdit::no_such_source;
+    obs_source_remove(s);   // signals every scene holding it to drop its item
+    obs_source_release(s);
+    return ObsEdit::ok;
+}
+
+ObsEdit RealObsBackend::set_source_settings(const std::string& name,
+                                            const std::string& settings_json) {
+    obs_source_t* s = obs_get_source_by_name(name.c_str());
+    if (!s) return ObsEdit::no_such_source;
+    obs_data_t* settings = obs_data_create_from_json(settings_json.c_str());
+    obs_source_update(s, settings);
+    obs_data_release(settings);
+    obs_source_release(s);
+    return ObsEdit::ok;
+}
+
+ObsEdit RealObsBackend::set_source_monitoring(const std::string& source, MonitoringType t) {
+    obs_source_t* s = obs_get_source_by_name(source.c_str());
+    if (!s) return ObsEdit::no_such_source;
+    obs_monitoring_type mt = OBS_MONITORING_TYPE_NONE;
+    if (t == MonitoringType::monitor_only) mt = OBS_MONITORING_TYPE_MONITOR_ONLY;
+    else if (t == MonitoringType::monitor_and_output) mt = OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT;
+    obs_source_set_monitoring_type(s, mt);
+    obs_source_release(s);
+    return ObsEdit::ok;
+}
+
+std::string RealObsBackend::last_recording() {
+    const char* path = obs_frontend_get_last_recording();
+    return path ? std::string(path) : std::string();
+}
+
+ObsEdit RealObsBackend::restart_media(const std::string& source) {
+    obs_source_t* s = obs_get_source_by_name(source.c_str());
+    if (!s) return ObsEdit::no_such_source;
+    obs_source_media_restart(s);
+    obs_source_release(s);
+    return ObsEdit::ok;
 }
 
 }  // namespace spectra::host
