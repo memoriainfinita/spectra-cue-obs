@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-22 (sesión 128)
+last_updated: 2026-08-22 (sesión 129)
 ---
 
 # plugin spectra v0 — State
@@ -36,21 +36,21 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **El desfase audio/imagen de una cue de vídeo varía entre tomas de −8 a +55 ms** (s128, nueve
-  tomas comparables de `tools/debug/probe_av_sync.py`, mediana +15,0). Lo que preocupa no es la
-  mediana —está dentro de la EBU R37 (+40/−60)— sino el **recorrido de 63 ms**, que es el doble del
-  periodo de fotograma y el triple del bloque del motor: hoy no se puede decir cuánto tardará el
-  audio de una cue de vídeo respecto a su imagen. Refutada ya la hipótesis de la fase del anillo de
-  `foreigns` (habría dado 0-21,3). Sin causa
-- [ ] **Nuestros buses hacen crecer el búfer global de OBS, y menos de lo que decía esta línea**
-  (reatribuido en s128). Sobre 17 arranques del día: **2 eventos nuestros**, 85 ms (21+64) en
-  `Spectra Bus: Monitor` al crear los buses y antes de disparar nada, y 42 ms en otra toma; más
-  **1 ajeno** de 42 ms que hasta s128 se leía como nuestro. Las cantidades son bloques enteros y el
-  primer evento es **un** tick, que es la firma de entregar con ventaja cero
-  (`audio_clock.cpp:35-38` contra `obs-audio.c:673-675`). **La ventaja de un bloque en el ancla
-  queda DESCARTADA con número** (decisión s128): dejaría la mediana del desfase audio/imagen en +36
-  y la cola en +76, fuera de la EBU R37, a cambio de un bloque de un evento que sale ~1 de cada 8
-  arranques. Cualquier vía nueva tiene que costar menos que eso
+- [ ] **El reloj de audio pierde tiempo contra el reloj del sistema y no lo recupera** (s129, y es
+  lo que abre la próxima sesión). La ventaja con la que entregamos a libobs —el sello del bloque
+  contra `os_gettime_ns()` al entregarlo— **nunca es positiva**: entre −0,3 y −106,7 ms sobre 44
+  tomas. Y en dos de ellas la rejilla se quedó **medio bloque largo por detrás y ya nunca volvió**
+  (mínima −103,3 con máxima −51,9; mínima −75,0 con máxima −50,5). Las sesiones que hacen crecer el
+  búfer global son exactamente esas, que es la condición de `obs-audio.c:673-675`. Instrumento ya
+  puesto (`ObsSourceSink::lead`, volcado al destruir el bus); falta la causa de que el bucle de
+  `AudioClock::start` no recupere, y el arreglo
+- [ ] **El desfase audio/imagen de una cue de vídeo: el bamboleo es nuestro, el nivel no** (s129).
+  Con una fuente normal de OBS tocando el mismo clip en la misma grabación, que cancela fichero,
+  sesión, encoders y camino de imagen: la referencia varía **4 ms** entre tomas limpias y nuestra
+  cue **31**. Nuestra cue va **por delante** de una fuente de OBS unos 10-20 ms. **No es
+  perceptible** —el usuario no lo ve con destello y tono, que es el peor caso— y no se trabaja por
+  la sincronía: el interés es que hoy no se puede *afirmar* cuánto tarda. Probablemente cae solo si
+  cae el frente del reloj; si no, medir de nuevo con la referencia, nunca en absoluto
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -149,6 +149,14 @@ La ventaja de un bloque en el ancla, s128: **descartada con número**, no aparca
 bloqueaba desde s121 está medido y es mayor que el beneficio. Sigue viva la pregunta de qué otra
 cosa quita el búfer, ahora con la atribución arreglada.
 
+El empalme de silencio del camino ajeno, s129: mecanismo real, **probado offline** (724 muestras en
+3 huecos con entregas de media exactamente un bloque) y **no disparado por el decodificador de OBS**
+(0 en todas las tomas donde se midió). Queda como test invertido, no como frente.
+
+La ventaja de un bloque en el ancla, s129: **sigue descartada, y ahora por otro motivo**. No por lo
+que costaría —el cálculo de s128 llevaba dentro el sesgo del instrumento— sino porque **no llega**:
+21,3 ms no cubren una deriva de 100.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -160,6 +168,53 @@ cosa quita el búfer, ahora con la atribución arreglada.
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
+
+### 2026-08-22 — Sesión 129: cuatro hipótesis mías, y la que faltaba era una referencia
+
+Petición: leer state y entrar por los frentes 1 y 2. 44 tomas de la sonda, tres despliegues del dll,
+cinco suites en verde al cerrar (core 261, host 648, UI 290, shot-log 6, banco 303). Números en
+`docs/poc-resultados.md`, decimocuarta tanda.
+
+- **Empecé con una hipótesis buena que resultó no ser la causa.** El drenaje del anillo ajeno empalma
+  silencio dentro del flujo cuando un periodo llega corto, y eso no se recupera nunca. Reproducido
+  offline antes de tocar producto: **724 muestras en 3 huecos** con entregas de media exactamente un
+  bloque. En el producto, **0 en todas las tomas**. El mecanismo existe; el decodificador de OBS no
+  lo dispara.
+- **La segunda hipótesis la mató un control.** Cambiar quién pone el sonido —miembro que libobs
+  decodifica contra voz que lee la app— deja el recorrido idéntico: 35,7 contra 35,8 ms.
+- **La tercera la mató la aritmética de las propias tomas.** Los diez eventos de cada toma se
+  desplazan **rígidamente** (21 tomas con `min == max` dentro de 0,1 ms), así que lo que se mueve no
+  es la rejilla de fotogramas de la imagen.
+- **La cuarta la maté con repeticiones.** Dije que podía ser del muxer porque dos grabaciones de un
+  arranque dieron +2,8 y +18,8. Con cinco arranques × dos grabaciones × dos disparos: entre disparos
+  14,7 ms **y es artefacto** (idéntico en 7 de 10, o sea cuantización), entre grabaciones 0-6 ms,
+  entre arranques **+0,7 a +78,1**. El desfase es una constante del arranque.
+- **Lo que faltaba era una referencia fuera del camino**, y la pidió el usuario preguntando si no
+  sería cómo mido. Una fuente normal de OBS tocando el mismo clip en la misma grabación cancela
+  fichero, sesión, encoders y hasta el camino de imagen. Resultado: la referencia varía **4 ms** y
+  nuestra cue **31**. El arnés está estable; el bamboleo es nuestro. Pero **el nivel no lo es**: esa
+  fuente sale también con el audio +33 ms detrás de su imagen, así que los absolutos de s128
+  llevaban ese sesgo dentro.
+- **Y de ahí salió la causa del otro frente.** La ventaja del bus, medida por primera vez: nunca
+  positiva, y en dos tomas la rejilla se quedó ~52 ms por detrás del reloj de pared **para el resto
+  de la sesión**. Las sesiones que buffean son esas. La ventaja de un bloque que s128 descartó no
+  habría servido: 21,3 no cubren 100.
+- **Decisión del usuario**: el frente 1 no se persigue por la sincronía —no se ve, y lo dijo
+  mirándolo—, sino porque no se puede afirmar el plazo. Y lo que abre la próxima sesión es **el
+  reloj**.
+- **Contestado de paso, que era lo que al usuario le importaba**: cues enlazadas, 0 muestras y
+  deriva 0 (s128); disparo manual por la cadena de OBS, mediana 33,15 ms con dispersión 18,50 (s113,
+  medido con el arnés del PoC).
+- **Dos errores míos**: edité la expresión regular de la sonda **con una tanda corriendo** y perdí la
+  deuda de seis tomas; y el instrumento `held_last` lo puse a leer donde no vale, al soltar el
+  miembro, o sea con el anillo ya vacío.
+- **Dos defectos del arnés**: la sonda leía el log **antes** de cerrar OBS, y el bus reporta al
+  destruirse; y la regla que descarta tomas por búfer afirma un signo que los datos no sostienen (42
+  ms de búfer dieron −28 y −35; 21 ms dieron +39,6).
+- **Queda en la máquina**: OBS cerrado; dll desplegado a las 17:08 con tres `.bak` al lado
+  (`.2026-08-22-s129{,-b,-c}.bak`); grabaciones nuevas en Videos de las 44 tomas.
+- **Sin hacer, y es lo que abre la próxima sesión**: por qué el bucle del reloj no recupera el tiempo
+  que pierde.
 
 ### 2026-08-22 — Sesión 128: el audio contra la imagen, y una recomendación que se dio la vuelta
 

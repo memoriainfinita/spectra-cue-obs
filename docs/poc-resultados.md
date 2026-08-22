@@ -969,6 +969,84 @@ ataques rampaba desde cero (seno), y un miembro a un quinto de nivel cruzaba el 
 tarde**. O sea que el instrumento sí dependía del nivel, que es justo lo que se afirmaba que no.
 Arreglado en el material —coseno, la ráfaga empieza a plena amplitud— y no en la afirmación.
 
+### Decimocuarta tanda (s129, 2026-08-22, DESKTOP-O01O7CH) — de dónde viene el recorrido
+
+OBS 32.2.2, dll del 2026-08-22 (tres despliegues, el último a las 17:08). 44 tomas de
+`tools/debug/probe_av_sync.py`, que estrena cuatro modos: `--control` (el sonido lo pone una cue de
+audio), `--twice` (dos grabaciones en un arranque), `--twofires` (dos disparos en una grabación) y
+`--reference` (una fuente normal de OBS toca el mismo clip antes que la cue, en la misma grabación).
+Instrumentos nuevos en el producto: la deuda del anillo ajeno y la ventaja del bus.
+
+**El camino ajeno empalma silencio, y el decodificador de OBS no lo dispara.** El drenaje toma
+`min(disponible, un bloque)` y rellena el resto con silencio, así que un periodo que llegó corto mete
+ese silencio DENTRO del flujo y lo de detrás sale más tarde para siempre; el periodo que llega largo
+no lo recupera, porque el drenaje está topado a un bloque. Reproducido offline con 20 entregas de
+media exactamente 1024: **724 muestras en 3 huecos, 15,1 ms**. En el producto, **0 muestras
+empalmadas** en todas las tomas donde se midió. Queda como test invertido (`[!shouldfail]`) en
+`test_audio_clock.cpp`, y con él el otro medio mecanismo, que no deja huella de empalme: un miembro
+que entrega cuatro bloques de golpe se queda **3072 muestras (64 ms) tarde** sin reportar un solo
+hueco. El `held_max` real del `ffmpeg_source` es de 3072-4096 muestras en cada toma.
+
+**Refutada la causa por el camino del audio, con control.** Cambiar quién pone el sonido —miembro que
+libobs decodifica contra voz que lee la app, hermanos en un grupo timeline— deja el recorrido igual:
+**35,7 ms en modo normal y 35,8 en control**, seis tomas cada uno.
+
+**Los diez eventos de una toma se desplazan rígidamente.** Sobre 21 tomas, el desplazamiento por
+evento contra la primera tiene `min == max` dentro de 0,1 ms. Lo que se mueve entre tomas no es la
+rejilla de fotogramas de la imagen —eso saltaría un fotograma entero por evento y deformaría el
+patrón— sino la colocación del audio, de forma continua.
+
+**Descomposición de la varianza** (cinco arranques, dos grabaciones cada uno, dos disparos cada una):
+
+| nivel | variación |
+|---|---|
+| entre disparos de una misma grabación | 14,7 ms, y es artefacto |
+| entre grabaciones de un mismo arranque | 0 · 1,3 · 1,4 · 6,0 ms (25,3 en el arranque que buffeó) |
+| entre arranques | +0,7 a +78,1 ms |
+
+El 14,7 sale **idéntico en 7 de 10 grabaciones**: es la cuantización de partir veinte eventos en dos
+mitades cuyas fases no están repartidas igual, no una deriva. El desfase es, por tanto,
+prácticamente **una constante del arranque**.
+
+**La referencia fuera del camino, que es lo que faltaba.** Con una fuente normal de OBS tocando el
+mismo clip antes que la cue en la misma grabación, se cancela todo lo común —fichero, sesión,
+encoders, arranque de las dos pistas, y hasta el camino de imagen, porque la imagen de una cue de
+vídeo también es un `ffmpeg_source`—. En las tres tomas limpias de seis:
+
+| | referencia de OBS | nuestra cue contra ella |
+|---|---|---|
+| | +35,2 | −22,1 |
+| | +35,5 | +8,9 |
+| | +31,5 | −11,9 |
+| recorrido | **4 ms** | **31 ms** |
+
+**El arnés es estable y el bamboleo es nuestro.** Y el nivel absoluto no lo es: una fuente que no toca
+una línea de este código sale también con el audio **+33 ms detrás de su imagen**, así que los
+números absolutos de la decimotercera tanda llevaban ese sesgo dentro. Contra la referencia, nuestra
+cue va **por delante** de una fuente de OBS unos 10-20 ms.
+
+**La ventaja del bus, medida por primera vez.** Cada bloque, el sello que le ponemos contra
+`os_gettime_ns()` en el momento de entregarlo a libobs:
+
+- **nunca es positiva**: entre −0,3 y −106,7 ms sobre 44 tomas. Sellamos siempre en el pasado;
+- **puede desplomarse y no recuperarse**: dos tomas dieron mínima −103,3 / máxima −51,9 y mínima
+  −75,0 / máxima −50,5. Que el **máximo** sea −52 significa que la rejilla se quedó medio bloque
+  largo por detrás del reloj de pared y ya nunca volvió;
+- **las sesiones que buffean son esas.** Las tres tomas con ventaja peor que −70 buffearon 64, 42 y
+  106 ms. Es la condición de `obs-audio.c:673-675`.
+
+Correlación entre ventaja mínima y desfase sobre 17 tomas limpias: **r = −0,861**, pero **r = −0,31**
+al quitar los tres arranques de ventaja extrema. La relación la sostienen los extremos, no la nube.
+
+**Defectos del arnés encontrados usándolo**: la sonda leía el log **antes** de cerrar OBS, y el bus
+reporta al destruirse, así que la ventaja nunca habría aparecido; y la regla que descarta las tomas
+que buffean afirma un signo que los datos no sostienen —42 ms de búfer dieron −28 y −35, y 21 ms
+dieron +39,6—.
+
+**Un error de método, mío**: edité la expresión regular de la sonda con una tanda corriendo, y las
+tomas 5 a 10 de esa tanda quedaron **sin medir la deuda** por esperar un formato que el dll de
+entonces no emitía.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`
