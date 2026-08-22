@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-22 (sesión 130)
+last_updated: 2026-08-23 (sesión 131)
 ---
 
 # plugin spectra v0 — State
@@ -73,11 +73,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   proyecto, que sigue **sin verificar**. ASIO4ALL ya descartado en s113 (envoltorio de WDM/KS)
 - [ ] Diferidos del editor de audio, grupo C: **(4) thumbnails de vídeo** y **(6) precomputar peaks
   al importar**. Verificado en s100 que ninguno existe. Los otros cinco se cerraron entre s56 y s70
-- [ ] **Colores en hex fijo fuera del sistema de variables** (visto en s81). **Auditado entero en
-  s100**, que es lo que las cuentas parciales de s81 y s82 pedían: `styles.css` son 571 líneas,
-  `:root` define **13 variables**, y fuera de `:root` quedan **80 apariciones de 36 colores
-  distintos repartidas en 53 líneas**. No se miden contra `--panel`/`--row` ni siguen al tema.
-  Cosmético mientras el tema sea único; bloquearía cualquier trabajo de tematización
 - [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario). Hoy
   la decisión 7 del spec deja la sección de tipo **solo con tipos homogéneos**, y el host rechaza un
   `params_patch` sobre tipos heterogéneos. Pero audio y vídeo comparten `volume`, `rate`, `loop`,
@@ -156,6 +151,11 @@ La ventaja de un bloque en el ancla, s130: **descartada por tercera vez y por el
 por lo que cuesta (s128) ni porque no llegue a cubrir una deriva de 100 (s129): esa deriva no existía,
 y en régimen no hay deuda que cubrir.
 
+Los colores fuera del sistema de variables, s131: el recuento del TODO estaba corto y por el sitio
+que no se miraba — 88 valores en el CSS y no 80, más 13 que vivían en JS y que el TODO no cubría. Lo
+que había no eran duplicados sueltos sino escalas que nadie llegó a nombrar. `:root` pasa de 13 a 50
+tokens y no queda un color fuera, salvo dos `color-mix` que se dejan a propósito. Detalle en History.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -167,6 +167,57 @@ y en régimen no hay deuda que cubrir.
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
+
+### 2026-08-23 — Sesión 131: los colores no eran duplicados, eran escalas sin nombrar
+
+Petición: leer state, triar los TODOs aparcados y hacer el de los colores. Tres commits. Suite UI
+290/290, sin cambio de recuento. Las otras cuatro **no se corrieron**: la sesión no toca C++ ni el
+banco. Un arranque de OBS y un despliegue de UI.
+
+- **El recuento del TODO estaba corto, y por el sitio que no se miraba.** Los 80 hex eran ciertos,
+  pero faltaban **8 `rgba()`**, y tres de ellos eran un color que ya existía escrito de otra forma:
+  `rgba(216,165,49,0.12)` es `--accent` al 12%, y los otros dos son el azul y el amarillo que el
+  canvas pinta desde JS. 88 valores en 61 líneas.
+- **Y había 13 más fuera del CSS**, que el alcance del TODO no cubría. El peor, `cue_color.mjs:9`:
+  `ROW_BASE = "#23272f"` con un comentario diciendo que era `--row` copiado del stylesheet. Un cambio
+  en `--row` habría dejado toda fila coloreada mezclando contra una base que ya no existía.
+- **Lo que apareció al medir no eran casi-duplicados sueltos sino escalas que nadie nombró**: tres
+  superficies por encima de `--bg`, tres niveles de borde, cuatro de texto, escritos en momentos
+  distintos. 36 colores donde el sistema real tiene 20. Lo dijo el usuario antes que la medida: el
+  diseño se hizo sobre la marcha, sin reglas.
+- **La verificación fue aritmética, no visual**: resolver las variables en los dos ficheros y comparar
+  484 líneas de código. **26 cambios de valor en 20 líneas**, todos fusiones aprobadas (distancia
+  máxima 26,6 sobre 441), y ninguna línea cambia de estructura.
+- **Dos colores no se fusionaron por medida, no por gusto**: `#aaa` (distancia 45 de `--dim`, y es el
+  que protege la nota de contraste de `.ac-remain`) y `#262626` (sus dos usos son bordes, y `--panel`
+  habría sido un nombre que miente).
+- **Un error mío en un comentario que yo mismo acababa de escribir**: dije que `--dim` estaba bajo el
+  suelo de 4,5:1 y no lo está. El comentario final lleva los cuatro contrastes medidos sobre
+  `--panel`: 9,81 / 6,78 / 4,85 / 3,52.
+- **La fusión de `--cue-fg` en `--on-color` obligó a un arreglo que no se veía**: `--on-color` era
+  `#fff`, y la mezcla de `cue_color.mjs` lee los canales por posición, así que tres dígitos daban
+  `NaN` en el `dim`. Lo cazó la aritmética antes de desplegar, no el ojo.
+- **`theme.mjs` (nuevo, 13 líneas)**: el canvas no acepta `var()`, así que lee los tokens con
+  `getComputedStyle`, una vez por repintado y no por trazo. Los estilos inline construidos en JS usan
+  `var()` directo y no leen nada.
+- **`--wf-marker` y `--wf-fade` derivan con `color-mix`** de `--wave` y `--wf-playhead` en vez de
+  repetir los seis dígitos. Comprobado que resuelven al mismo rgba que tenían.
+- **El test de `cue_color` parsea `:root` de `styles.css`** para los tres tokens que alimenta: no
+  queda copia de esos valores en ningún sitio, y el test es el guardián de que siguen existiendo y
+  siendo hex. **Probado rojo** renombrando `--cue-fg`; restaurado, 6/6.
+- **Verificado en vivo contra el CEF de OBS** (`probe_theme_tokens.py`, nuevo): tras recarga
+  ignorando caché, los 12 tokens que leen los painters resuelven a los dígitos declarados — un token
+  inexistente contesta `""`, que es justo lo que un painter pintaría en silencio —, `theme.mjs`
+  importa desde la raíz servida, y `cue_color.mjs` cae en el mismo `#bdbec1` que fija la suite de
+  Node. Nada lanzó al cargar.
+- **Y a mano, con una cue de audio temporal porque el show abierto estaba vacío**: el canvas del
+  waveform pinta **44.810 píxeles de exactamente 127,176,255** — `--wave` leído por
+  `getComputedStyle` — y la fila coloreada toma el texto claro. Cue borrada después.
+- **Queda en la máquina**: OBS cerrado; UI desplegada con `.bak` de cada archivo pisado
+  (`.2026-08-23-s131.bak`); dll del 22 a las 23:12 **sin tocar**, no hubo C++.
+- **Dejado literal a propósito**: los dos `#ffffff` de los `color-mix` que levantan la fila
+  seleccionada. Ahí el blanco es la **dirección** de la mezcla, no un color del tema; un tema claro
+  tendría que aclarar hacia el otro lado, y eso es cambio de operación, no de valor.
 
 ### 2026-08-22 — Sesión 130: el reloj no perdía tiempo, lo empezaba a deber
 
