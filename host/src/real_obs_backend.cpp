@@ -462,6 +462,13 @@ void RealObsBackend::destroy_bus(SourceHandle h) {
         blog(LOG_INFO, "spectra: bus peak %.4f, %llu sample(s) over full scale",
              static_cast<double>(bus->sink->peak()),
              static_cast<unsigned long long>(bus->sink->clipped()));
+        const ObsSourceSink::Lead l = bus->sink->lead();
+        blog(LOG_INFO,
+             "spectra: bus lead on '%s': %.1f ms at least, %.1f at most, %.1f at the end, "
+             "over %llu block(s)",
+             obs_source_get_name(source) ? obs_source_get_name(source) : "?",
+             l.min_ns / 1e6, l.max_ns / 1e6, l.last_ns / 1e6,
+             static_cast<unsigned long long>(l.blocks));
     }
     signal_handler_t* sh = obs_source_get_signal_handler(source);
     signal_handler_disconnect(sh, "volume", on_bus_volume, bus.get());
@@ -527,7 +534,24 @@ void RealObsBackend::detach_from_bus(SourceHandle bus_h, SourceHandle member_h) 
     if (ctx) obs_source_remove_audio_capture_callback(member, on_member_audio, ctx.get());
     // Only after the callback is gone: the clock must not be handed a member
     // whose next push is already in flight.
-    if (m) clock_.remove_foreign(m.get());
+    if (m) {
+        // Reported at zero too: a line that only appears when there is a debt
+        // cannot tell a member that spliced nothing from a member the reader
+        // never reached.
+        const AudioClock::ForeignDrain d = clock_.foreign_drain(m.get());
+        const double to_ms = mix_rate_ ? 1000.0 / mix_rate_ : 0.0;
+        blog(LOG_INFO,
+             "spectra: foreign drain on '%s': %llu frame(s) spliced in %u gap(s), %.1f ms; "
+             "held %llu frame(s) at most and %llu at the end, %.1f ms and %.1f ms",
+             obs_source_get_name(member) ? obs_source_get_name(member) : "?",
+             static_cast<unsigned long long>(d.frames), d.gaps,
+             to_ms * static_cast<double>(d.frames),
+             static_cast<unsigned long long>(d.held_max),
+             static_cast<unsigned long long>(d.held_last),
+             to_ms * static_cast<double>(d.held_max),
+             to_ms * static_cast<double>(d.held_last));
+        clock_.remove_foreign(m.get());
+    }
     obs_source_remove_active_child(bus_src, member);
 }
 

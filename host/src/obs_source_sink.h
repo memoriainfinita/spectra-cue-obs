@@ -32,6 +32,25 @@ public:
     std::uint64_t clipped() const { return clipped_.load(std::memory_order_relaxed); }
     float peak() const { return peak_.load(std::memory_order_relaxed); }
 
+    // How far ahead of the wall clock each block is stamped, in nanoseconds,
+    // signed: negative means the stamp is already in the past when libobs is
+    // handed the block. The stamps are an anchor plus a block number and never
+    // look at the clock again, so whatever this drifts to is a distance the
+    // audio carries against everything OBS times by the wall clock -- its
+    // picture included. Written on the clock thread, read when the bus goes.
+    struct Lead {
+        std::int64_t min_ns{0};
+        std::int64_t max_ns{0};
+        std::int64_t last_ns{0};
+        std::uint64_t blocks{0};
+    };
+    Lead lead() const {
+        return {lead_min_.load(std::memory_order_relaxed),
+                lead_max_.load(std::memory_order_relaxed),
+                lead_last_.load(std::memory_order_relaxed),
+                lead_blocks_.load(std::memory_order_relaxed)};
+    }
+
 private:
     obs_source_t* bus_{nullptr};
     std::uint32_t rate_{48000};
@@ -45,6 +64,10 @@ private:
     // Written on the clock thread, read on the engine thread when the bus goes.
     std::atomic<std::uint64_t> clipped_{0};
     std::atomic<float> peak_{0.0f};
+    std::atomic<std::int64_t> lead_min_{0};
+    std::atomic<std::int64_t> lead_max_{0};
+    std::atomic<std::int64_t> lead_last_{0};
+    std::atomic<std::uint64_t> lead_blocks_{0};
 };
 
 }   // namespace spectra::host

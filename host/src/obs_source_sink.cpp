@@ -3,6 +3,8 @@
 
 #include <algorithm>
 
+#include <util/platform.h>
+
 #include <spectra_host/audio_clock.h>
 
 namespace spectra::host {
@@ -60,6 +62,22 @@ void ObsSourceSink::emit_block(const float* const* data, std::size_t frames,
     out.timestamp = timestamp_ns;
     // Tapped on the same side of obs_source_output_audio as the bench tap, so
     // the two paths stay comparable sample for sample.
+    // Read here and not in the clock, which has no libobs: this is the same
+    // clock libobs times its own mixing window by, so the two are comparable.
+    const std::int64_t lead = static_cast<std::int64_t>(timestamp_ns) -
+                              static_cast<std::int64_t>(os_gettime_ns());
+    const std::uint64_t seen = lead_blocks_.fetch_add(1, std::memory_order_relaxed);
+    if (seen == 0) {
+        lead_min_.store(lead, std::memory_order_relaxed);
+        lead_max_.store(lead, std::memory_order_relaxed);
+    } else {
+        if (lead < lead_min_.load(std::memory_order_relaxed))
+            lead_min_.store(lead, std::memory_order_relaxed);
+        if (lead > lead_max_.load(std::memory_order_relaxed))
+            lead_max_.store(lead, std::memory_order_relaxed);
+    }
+    lead_last_.store(lead, std::memory_order_relaxed);
+
     if (tap_) tap_->write(scratch_[0].data(), static_cast<std::uint32_t>(frames));
     obs_source_output_audio(bus_, &out);
 }
