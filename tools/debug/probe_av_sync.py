@@ -14,13 +14,25 @@ goes out through an OBS channel and the audio through our bus, our clock and our
 timestamp, and the two meet again in a recording of the program. Whatever
 distance is between them there, the product put it there.
 
-Why it matters. Our buses hand libobs audio with no lead at all: block N is
-stamped for the wall time it is rendered at (audio_clock.cpp:35-38), and libobs
-buffers whenever a source's oldest unconsumed sample is older than the window
-being mixed (obs-audio.c:673-675). Giving the anchor a block of lead would stop
-that, and would move every bus 21,3 ms later against everything OBS shows. This
-probe is what says whether those 21,3 ms cancel an offset that is already there
-or add to one.
+What it was built for, and what it answered. Our buses hand libobs audio with no
+lead at all: block N is stamped for the wall time it is rendered at
+(audio_clock.cpp:35-38), and libobs buffers whenever a source's oldest unconsumed
+sample is older than the window being mixed (obs-audio.c:673-675). Giving the
+anchor a block of lead would stop that, and would move every bus 21,3 ms later
+against everything OBS shows. Whether those 21,3 ms cancelled an offset already
+there or added to one was the open question.
+
+They add. Nine comparable takes in s128 gave a median of +15,0 ms with the audio
+BEHIND the picture, over a range of -8,2 to +55,1. A block of lead would put the
+median at +36 and the tail at +76, outside EBU R37 (+40/-60), to buy one block
+off an event that shows up in about one launch in eight. The lead was discarded
+on those numbers, and re-running this probe is how that decision gets revisited
+-- not by re-deriving it.
+
+What the same takes left open, and it is the more interesting half: the range is
+63 ms wide. The median is comfortable; the fact that nobody can say which of
+those 63 ms this take will get is not. One hypothesis is already dead -- half a
+block of the foreign ring (10,7 ms) would have given a range of 0 to 21,3.
 
 A session that buffered is NOT comparable, and the probe says so rather than
 handing over the number: the global buffer is monotonic and delays the mix

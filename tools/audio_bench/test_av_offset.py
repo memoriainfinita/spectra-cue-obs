@@ -46,9 +46,10 @@ def test_a_take_with_no_offset_reads_zero_twice():
 
 
 def test_a_known_offset_comes_back_exactly():
-    # 1024 samples: one block of the engine, which is the size of the lead the
-    # product is about to gain. If the instrument could not resolve that, it
-    # could not answer the question it exists for.
+    # 1024 samples: one block of the engine. That was the size of a lead the
+    # anchor was going to gain, and s128 discarded it with a number -- but the
+    # resolution is what mattered here, and an instrument that cannot see one
+    # block cannot see the class of defect this scenario is for.
     got = paired_offsets(synth(0, 1024), RATE, AUDIO_MS, VIDEO_MS)
     assert got == [1024, 1024]
 
