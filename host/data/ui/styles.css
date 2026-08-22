@@ -23,11 +23,24 @@
   /* Timeline. */
   --tl-block: #2b6cb0; --tl-block-alt: #24568c; --tl-sel: #90cdf4;
   --tl-playhead: #f56565; --tl-handle: rgba(255,255,255,0.25);
-  /* Waveform: the "on" state of its toggles, its markers, its envelopes. */
+  /* Waveform: the "on" state of its toggles, its markers, its envelopes.
+     --wave is the wave itself inside [in, out]; outside it falls back to
+     --border-strong. --wave-split is the line between channels, and the same
+     colour tracks the warp scrubber. --wave-center is the pan lane's zero.
+     The two markers are the same colours at partial alpha, derived rather than
+     written twice: they used to be a second copy of these six digits. */
   --wf-on-bg: #35507a; --wf-on-border: #4a6ea0; --wf-on-text: #eaf1fb;
-  --wf-marker: rgba(127,176,255,0.5); --wf-fade: rgba(255,212,121,0.6);
+  --wave: #7fb0ff; --wave-split: #2a323e; --wave-center: #4a5361;
+  --wf-playhead: #ffd479;
+  --wf-marker: color-mix(in srgb, var(--wave) 50%, transparent);
+  --wf-fade: color-mix(in srgb, var(--wf-playhead) 60%, transparent);
   --wf-loop-region: rgba(120,220,160,0.12); --wf-loop-handle: rgba(90,225,150,0.95);
-  --env-vol: #7fe0a0; --env-pan: #7fd0e0;
+  /* The three envelopes have to stay apart from each other and from the wave:
+     fade orange, volume green, pan cyan. */
+  --env-fade: #ff9f7f; --env-vol: #7fe0a0; --env-pan: #7fd0e0;
+  /* Text on a cue row tinted with the cue's own colour. --on-accent is the dark
+     half of the same pair; which one wins is a contrast measurement per cue. */
+  --cue-fg: #f0f2f5;
   /* Log and notice. */
   --log-type: #9ab; --log-error: #ff9a9a;
   --error-bg: #4a1f24; --error-border: #b0454f; --error-text: #ffdde0;

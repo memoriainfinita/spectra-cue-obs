@@ -1,7 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PALETTE, hex, rowColors, ROW_BASE } from "./cue_color.mjs";
+import { readFileSync } from "node:fs";
+import { PALETTE, hex, rowColors } from "./cue_color.mjs";
+
+// The palette the panel builds from :root, read here off the stylesheet itself.
+// In the browser rowColors reads the same three tokens through getComputedStyle;
+// there is no second copy of these values anywhere, which is the point. It also
+// makes this the guard that the three tokens still exist and are still hex.
+const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+const root = css.slice(css.indexOf(":root"), css.indexOf("}", css.indexOf(":root")));
+const token = (name) => {
+  const i = root.indexOf(name + ":");
+  assert.ok(i >= 0, name + " is gone from :root");
+  const v = root.slice(i + name.length + 1, root.indexOf(";", i)).trim();
+  assert.ok(v.startsWith("#"), name + " is no longer a plain hex colour: " + v);
+  return v;
+};
+const PAL = { base: token("--row"), fgDark: token("--on-accent"), fgLight: token("--cue-fg") };
 
 test("the palette is the six spec colors, in order", () => {
   assert.deepEqual(PALETTE.map((p) => hex(p.value)),
@@ -21,18 +37,18 @@ test("no color means no custom properties at all", () => {
 
 test("the row background is the cue color mixed into the row base", () => {
   // Pure white at 70% over the #23272f base: 0.7*255 + 0.3*35 = 189 -> bd.
-  assert.equal(rowColors(0xffffff, ROW_BASE).bg, "#bdbec1");
+  assert.equal(rowColors(0xffffff, PAL).bg, "#bdbec1");
 });
 
 test("dark backgrounds get light text, light backgrounds get near-black", () => {
-  assert.equal(rowColors(0xd1495b).fg, "#f0f2f5");   // red mix, luminance ~0.11
-  assert.equal(rowColors(0xd9c04a).fg, "#101010");   // yellow mix, luminance ~0.29
-  assert.equal(rowColors(0xffffff).fg, "#101010");
-  assert.equal(rowColors(0x010101).fg, "#f0f2f5");
+  assert.equal(rowColors(0xd1495b, PAL).fg, "#f0f2f5");   // red mix, luminance ~0.11
+  assert.equal(rowColors(0xd9c04a, PAL).fg, "#101010");   // yellow mix, luminance ~0.29
+  assert.equal(rowColors(0xffffff, PAL).fg, "#101010");
+  assert.equal(rowColors(0x010101, PAL).fg, "#f0f2f5");
 });
 
 test("the dim variant sits between the text and its background", () => {
-  const { bg, fg, dim } = rowColors(0x4a8fd1);
+  const { bg, fg, dim } = rowColors(0x4a8fd1, PAL);
   assert.notEqual(dim, fg);
   assert.notEqual(dim, bg);
   // Halfway-ish: every channel is between the two, inclusive.

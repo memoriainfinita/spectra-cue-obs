@@ -4,6 +4,7 @@ import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
 import { postCmd } from "/api.js";
 import { icon } from "/ui_icons.mjs";
+import { theme } from "/theme.mjs";
 import { identityCorners, isIdentity, dragCorner } from "/corner_pin_editor.mjs";
 
 const html = htm.bind(h);
@@ -30,11 +31,12 @@ function paint(canvas, corners) {
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== hgt) canvas.height = hgt;
   const ctx = canvas.getContext("2d");
+  const T = theme();
   ctx.clearRect(0, 0, w, hgt);
   const X = (nx) => (PAD + nx * (1 - 2 * PAD)) * w;
   const Y = (ny) => (PAD + ny * (1 - 2 * PAD)) * hgt;
   // Reference: the un-warped source frame + diagonals.
-  ctx.strokeStyle = "#3a4353";
+  ctx.strokeStyle = T("--border-strong");
   ctx.setLineDash([4, 4]);
   ctx.strokeRect(X(0), Y(0), X(1) - X(0), Y(1) - Y(0));
   ctx.beginPath();
@@ -43,7 +45,7 @@ function paint(canvas, corners) {
   ctx.stroke();
   ctx.setLineDash([]);
   // The warped quad: tl -> tr -> br -> bl.
-  ctx.strokeStyle = "#7fb0ff";
+  ctx.strokeStyle = T("--wave");
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(X(corners[0][0]), Y(corners[0][1]));
@@ -138,7 +140,7 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
   };
 
   const dot = "position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;" +
-    "border-radius:50%;background:#7fb0ff;border:1px solid #0b0e13;cursor:grab;touch-action:none";
+    "border-radius:50%;background:var(--wave);border:1px solid var(--bg);cursor:grab;touch-action:none";
 
   const showTransport = previewOn && cue.type === "video";
 
@@ -163,11 +165,11 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
         onClick=${onPlayPause}
         dangerouslySetInnerHTML=${{ __html: icon(playing ? "pause" : "play", 12) }}></button>
       <div class="warp-scrub" onPointerDown=${onScrub}
-        style="position:relative;flex:1;height:14px;background:#2a323e;border-radius:3px;cursor:pointer;touch-action:none">
+        style="position:relative;flex:1;height:14px;background:var(--wave-split);border-radius:3px;cursor:pointer;touch-action:none">
         <span class="warp-scrub-fill"
-          style=${`position:absolute;left:0;top:0;bottom:0;width:${scrubPct}%;background:#3a4658;border-radius:3px`}></span>
+          style=${`position:absolute;left:0;top:0;bottom:0;width:${scrubPct}%;background:var(--border-strong);border-radius:3px`}></span>
         <span class="warp-scrub-head"
-          style=${`position:absolute;top:-2px;bottom:-2px;width:2px;background:#ffd479;left:${scrubPct}%`}></span>
+          style=${`position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--wf-playhead);left:${scrubPct}%`}></span>
       </div>
     </div>` : null}
   </div>`;

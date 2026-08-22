@@ -7,11 +7,9 @@ import { requestPeaks, requestWindow } from "/waveform_data.js";
 import { envelopePoints } from "/curves.mjs";
 import { RANGE, parseLane, writeLane, addPoint, movePoint, removePoint, pointIndexNear } from "/automation.mjs";
 import { postCmd } from "/api.js";
+import { theme } from "/theme.mjs";
 
 const html = htm.bind(h);
-const ENV_COLOR = "#ff9f7f";   // fade envelope: distinct from wave blue / playhead yellow
-const ENV_VOL_COLOR = "#7fe0a0";   // volume envelope: green, distinct from fade orange
-const ENV_PAN_COLOR = "#7fd0e0";   // pan envelope: cyan, distinct from volume green
 const MIN_WIN_MS = 10;         // deepest zoom: smallest visible window
 const ZOOM_FACTOR = 1.5;       // per wheel notch / button press
 let S = {};
@@ -55,6 +53,7 @@ function paint(canvas, pk, cueId, target, startMs, endMs, inMs, outMs, playheadM
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== hgt) canvas.height = hgt;
   const ctx = canvas.getContext("2d");
+  const T = theme();
   ctx.clearRect(0, 0, w, hgt);
   const spanMs = endMs - startMs;
   const msToPx = (ms) => ((ms - startMs) / spanMs) * w;
@@ -67,14 +66,14 @@ function paint(canvas, pk, cueId, target, startMs, endMs, inMs, outMs, playheadM
     for (let i = 0; i < n; i++) {
       const x = (i / n) * w;
       const mn = peaks[i * 2], mx = peaks[i * 2 + 1];
-      ctx.strokeStyle = (x >= inPx && x <= outPx) ? "#7fb0ff" : "#3a4353";
+      ctx.strokeStyle = (x >= inPx && x <= outPx) ? T("--wave") : T("--border-strong");
       ctx.beginPath();
       ctx.moveTo(x, mid - mx * half);
       ctx.lineTo(x, mid - mn * half);
       ctx.stroke();
     }
     if (useSplit && li < lanes.length - 1) {   // thin separator between channels
-      ctx.strokeStyle = "#2a323e";
+      ctx.strokeStyle = T("--wave-split");
       ctx.beginPath(); ctx.moveTo(0, mid + half); ctx.lineTo(w, mid + half); ctx.stroke();
     }
   }
@@ -82,7 +81,7 @@ function paint(canvas, pk, cueId, target, startMs, endMs, inMs, outMs, playheadM
                                fileMs: pk.duration, width: w, height: hgt,
                                viewStartMs: startMs, viewSpanMs: spanMs });
   if (env.length > 1 && (fadeInMs > 0 || fadeOutMs > 0)) {
-    ctx.strokeStyle = ENV_COLOR;
+    ctx.strokeStyle = T("--env-fade");
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(env[0][0], env[0][1]);
@@ -97,10 +96,10 @@ function paint(canvas, pk, cueId, target, startMs, endMs, inMs, outMs, playheadM
   // otherwise. Held flat before the first / after the last point.
   const isPan = envLane === "pan";
   const laneLo = isPan ? -1 : 0, laneHi = 1;
-  const laneColor = isPan ? ENV_PAN_COLOR : ENV_VOL_COLOR;
+  const laneColor = isPan ? T("--env-pan") : T("--env-vol");
   const yOfVal = (val) => ((laneHi - val) / (laneHi - laneLo)) * hgt;
   if (isPan && envMode) {   // center (value 0) reference
-    ctx.strokeStyle = "#4a5361"; ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = T("--wave-center"); ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(0, yOfVal(0)); ctx.lineTo(w, yOfVal(0)); ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -127,7 +126,7 @@ function paint(canvas, pk, cueId, target, startMs, endMs, inMs, outMs, playheadM
   }
   if (playheadMs != null) {
     const px = msToPx(playheadMs);
-    ctx.strokeStyle = "#ffd479";
+    ctx.strokeStyle = T("--wf-playhead");
     ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, hgt); ctx.stroke();
   }
   canvas.dataset.view = useSplit ? "split" : "mono";

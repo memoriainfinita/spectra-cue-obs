@@ -5,10 +5,27 @@
 // The row is not tinted with a translucent wash any more: the colour is mixed
 // into the row base at full strength, which is why the text colour has to be
 // computed instead of fixed -- a custom colour can be white.
+//
+// Relative, not the "/theme.mjs" the browser modules use: this file is imported
+// straight off disk by its test, and only a relative specifier resolves both
+// ways. theme.mjs touches no DOM until its function is called, so importing it
+// here costs the test nothing.
+import { theme } from "./theme.mjs";
 
-export const ROW_BASE = "#23272f";   // --row in styles.css
-const FG_LIGHT = "#f0f2f5";
-const FG_DARK = "#101010";
+// The row base and the two text candidates are tokens like every other colour:
+// this file used to carry its own copy of --row, with a comment saying where it
+// had been copied from. Cached because rowColors runs once per visible row and
+// getComputedStyle is a style read; nothing changes these tokens while the panel
+// is up, and anything that did would have to clear this.
+let PALETTE_CACHE = null;
+export function rowPalette() {
+  if (!PALETTE_CACHE) {
+    const T = theme();
+    PALETTE_CACHE = { base: T("--row"), fgDark: T("--on-accent"), fgLight: T("--cue-fg") };
+  }
+  return PALETTE_CACHE;
+}
+
 const MIX = 0.7;    // how much of the cue colour survives over the row base
 const DIM = 0.45;   // how far the dim variant travels from the text to the background
 
@@ -50,9 +67,12 @@ const contrast = (a, b) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 
-export function rowColors(color, base = ROW_BASE) {
+// The palette is resolved after the null check, not in a default argument: a
+// cue with no colour must answer without touching the DOM at all.
+export function rowColors(color, palette) {
   if (!color) return null;
+  const { base, fgDark, fgLight } = palette || rowPalette();
   const bg = mix(hex(color), base, MIX);
-  const fg = contrast(bg, FG_DARK) >= contrast(bg, FG_LIGHT) ? FG_DARK : FG_LIGHT;
+  const fg = contrast(bg, fgDark) >= contrast(bg, fgLight) ? fgDark : fgLight;
   return { bg, fg, dim: mix(bg, fg, DIM) };
 }
