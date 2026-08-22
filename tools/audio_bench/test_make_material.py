@@ -1,4 +1,6 @@
-import wave, os, tempfile, array
+import wave, os, shutil, subprocess, tempfile, array
+
+import pytest
 # Aliased: the module and one of its functions share a name, so a plain
 # "import make_material" after the "from" import would be the function.
 import make_material as mm
@@ -106,3 +108,75 @@ def test_make_member_writes_requested_amplitude_and_length(tmp_path):
     assert len(a) == 96000
     assert max(a) == 5000
     assert a[0] == 0          # starts at a zero crossing
+
+
+def test_attacks_are_silent_everywhere_but_the_bursts(tmp_path):
+    p = str(tmp_path / "a.wav")
+    mm.make_attacks(p, 48000, 400, 20000, [300, 2300], 200, 5000)
+    a = read_samples(p)
+    assert len(a) == 48000 * 5 
+    for start_ms in (300, 2300):
+        s = 48000 * start_ms // 1000
+        assert a[s - 1] == 0                      # true silence right before
+        assert max(a[s:s + 48000 * 200 // 1000]) == 20000
+        e = s + 48000 * 200 // 1000
+        assert set(a[e:e + 4800]) == {0}          # and right after
+
+
+def test_the_two_attack_materials_never_sound_at_the_same_time(tmp_path):
+    # The pairing that reads them is by position, and it only works while each
+    # attack lands on a floor the other member is not sounding over.
+    audio = [(ms, ms + mm.ATTACK_TONE_MS) for ms in mm.AUDIO_ATTACKS_MS]
+    video = [(ms, ms + mm.ATTACK_TONE_MS) for ms in mm.VIDEO_ATTACKS_MS]
+    for a0, a1 in audio:
+        for v0, v1 in video:
+            assert a1 <= v0 or v1 <= a0, f"{a0}-{a1} solapa con {v0}-{v1}"
+
+
+def test_attack_materials_share_one_frequency(tmp_path):
+    # Deliberate: the sub-sample lag between phase 0 and the floor crossing is
+    # then identical on both sides and cancels in the subtraction. Two tones
+    # would leave a bias of about a sample, small but invented.
+    a = str(tmp_path / "a.wav")
+    v = str(tmp_path / "v.wav")
+    mm.make_attacks(a, 48000, mm.ATTACK_HZ, 20000, mm.AUDIO_ATTACKS_MS,
+                    mm.ATTACK_TONE_MS, mm.ATTACK_DURATION_MS)
+    mm.make_attacks(v, 48000, mm.ATTACK_HZ, 20000, mm.VIDEO_ATTACKS_MS,
+                    mm.ATTACK_TONE_MS, mm.ATTACK_DURATION_MS)
+    sa = read_samples(a)[48000 * mm.AUDIO_ATTACKS_MS[0] // 1000:][:480]
+    sv = read_samples(v)[48000 * mm.VIDEO_ATTACKS_MS[0] // 1000:][:480]
+    assert list(sa) == list(sv)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="sin ffmpeg")
+def test_the_clip_carries_the_wav_sample_for_sample(tmp_path):
+    # The premise the whole AV offset rests on: what OBS decodes out of the clip
+    # is the material, not a resampled or recoded cousin of it. Asserted by
+    # decoding it back and comparing values -- "there is an audio track at
+    # 48000" would pass on a file that had been through AAC.
+    src = str(tmp_path / "v.wav")
+    clip = str(tmp_path / "v.mkv")
+    back = str(tmp_path / "back.wav")
+    mm.make_attacks(src, 48000, mm.ATTACK_HZ, 20000, mm.VIDEO_ATTACKS_MS,
+                    mm.ATTACK_TONE_MS, mm.ATTACK_DURATION_MS)
+    mm.make_marked_clip(clip, src)
+    subprocess.run(["ffmpeg", "-y", "-i", clip, "-map", "0:a", "-c:a",
+                    "pcm_s16le", back], check=True, capture_output=True)
+    with wave.open(back) as w:
+        assert w.getframerate() == 48000
+        assert w.getnchannels() == 1
+    assert list(read_samples(back)) == list(read_samples(src))
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="sin ffmpeg")
+def test_the_clip_has_a_video_track(tmp_path):
+    # A video cue with no picture would still play its audio, and the scenario
+    # would measure something true about a case that is not the one asked about.
+    src = str(tmp_path / "v.wav")
+    clip = str(tmp_path / "v.mkv")
+    mm.make_attacks(src, 48000, mm.ATTACK_HZ, 20000, [300], 200, 1000)
+    mm.make_marked_clip(clip, src)
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v",
+                          "-show_entries", "stream=codec_type", "-of", "csv=p=0",
+                          clip], check=True, capture_output=True, text=True)
+    assert "video" in out.stdout

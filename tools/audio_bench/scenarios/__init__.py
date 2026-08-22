@@ -5,6 +5,7 @@ An explicit list, not a scan of the directory: the order matters -- the buffer
 scenario runs first and in its own process -- and an order that depends on how
 the filesystem lists a directory is an order that changes by itself.
 """
+from scenarios.av_sync import AvSyncScenario
 from scenarios.buffer import BufferScenario
 from scenarios.envelopes import EnvelopeScenario
 from scenarios.load import LoadScenario
@@ -15,8 +16,8 @@ from scenarios.streaming import StreamingScenario
 from scenarios.video_sync import VideoSyncScenario
 
 ORDER = [BufferScenario(), LoopScenario(), MixScenario(), EnvelopeScenario(),
-         RoutingScenario(), VideoSyncScenario(), StreamingScenario(),
-         LoadScenario()]
+         RoutingScenario(), VideoSyncScenario(), AvSyncScenario(),
+         StreamingScenario(), LoadScenario()]
 
 
 def select(only):

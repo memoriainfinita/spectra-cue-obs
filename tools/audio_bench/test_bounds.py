@@ -55,3 +55,21 @@ def test_a_direction_nobody_defined_raises_rather_than_guessing():
     # criterion upside down, which passes loudly and wrongly.
     with pytest.raises(ValueError):
         judge(3.0, Bound(limit=10.0, direction="maxx", origin="s120"))
+
+
+def test_within_judges_the_magnitude_and_keeps_the_sign():
+    b = Bound(limit=100, direction="within", origin="test")
+    for measured in (0, 100, -100, 37, -37):
+        r = judge(measured, b)
+        assert r.status == "pass", measured
+        assert r.measured == measured          # the sign survives to the report
+    assert judge(101, b).status == "fail"
+    # The case a "max" bound would pass loudly, and the reason this exists.
+    assert judge(-101, b).status == "fail"
+    assert judge(-500, Bound(limit=100, direction="max", origin="t")).status == "pass"
+
+
+def test_within_reports_the_room_left_on_the_magnitude():
+    b = Bound(limit=100, direction="within", origin="test")
+    assert judge(-60, b).margin == 40
+    assert judge(60, b).margin == 40

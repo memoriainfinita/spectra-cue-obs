@@ -315,8 +315,9 @@ def _all_cues(show):
     return list(walk([c for l in show["lists"] for c in l["cues"]]))
 
 
-def test_the_batch_show_declares_nineteen_cues():
-    assert len(_all_cues(build_show(ORDER))) == 19
+def test_the_batch_show_declares_twenty_two_cues():
+    # 19 until the AV offset scenario, which brings a group and its two children.
+    assert len(_all_cues(build_show(ORDER))) == 22
 
 
 def test_no_two_cues_share_an_id():

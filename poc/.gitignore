@@ -33,5 +33,6 @@ build_x64/
 # Bench output, reproducible from tools/make_material.py — the generator is tracked, not its output
 /tools/*.wav
 /tools/*.mp3
+/tools/*.mkv
 /tools/last_mix_take.txt
 __pycache__/

@@ -89,6 +89,75 @@ def make_burst(path, rate, silence_ms, tone_ms, amplitude):
 MEMBER_TONES = [400, 600, 1000, 1500]
 
 
+ATTACK_HZ = 400          # both materials, on purpose -- see make_attacks
+ATTACK_TONE_MS = 200
+ATTACK_DURATION_MS = 5000
+# Every attack of one material falls in the middle of the other's silence, a
+# second away from its neighbours on either side. The pairing that reads them is
+# by position and it only holds while the offset stays far under that second.
+AUDIO_ATTACKS_MS = [300, 2300]
+VIDEO_ATTACKS_MS = [1300, 3300]
+
+
+def make_attacks(path, rate, hz, amplitude, at_ms, tone_ms, duration_ms):
+    """Silence, with a burst of tone starting at each of `at_ms`.
+
+    The instrument this feeds reads the first sample over a floor, so each burst
+    starts at FULL amplitude -- a cosine, not a sine. That is the difference
+    between an instrument that depends on level and one that does not: a burst
+    that ramps up from zero crosses a fixed floor later the quieter it is, and
+    measured on the first version of this generator, a member at a fifth of its
+    level read 6 samples late. A step crosses any floor under it on its first
+    sample, whatever the level. That matters because one of the two materials
+    makes the trip through libobs' decoder, and the level it comes back at is
+    precisely what this project has never measured.
+
+    The step is a discontinuity, and here that is the point rather than a
+    defect: nothing in this scenario judges the material for seams, and 48000
+    in equals 48000 out with no resampler in between, so it arrives intact.
+
+    The two materials share ONE frequency (ATTACK_HZ), which looks like a lost
+    chance to tell them apart and is not. They are told apart by position: the
+    bursts never overlap. What sharing the tone buys is that the sub-sample lag
+    between phase 0 and the floor crossing is the SAME for both, so it cancels
+    exactly in the subtraction instead of leaving a bias of a sample or so.
+    """
+    period = rate // hz
+    a = array.array("h", [0] * (rate * duration_ms // 1000))
+    for start_ms in at_ms:
+        start = rate * start_ms // 1000
+        for i in range(rate * tone_ms // 1000):
+            if start + i >= len(a):
+                break
+            a[start + i] = int(amplitude * math.cos(2 * math.pi * (i % period) / period))
+    _write_wav(path, a, rate)
+
+
+def make_marked_clip(path, wav_path, size="320x240", fps=30):
+    """A video file whose audio track is `wav_path`, muxed without recoding.
+
+    PCM in Matroska at the wav's own rate. Not AAC and not 44100, which is what
+    the clip the project ships (host/data/video/clip.mp4) carries and the reason
+    it cannot answer this question: OBS resamples 44100 on the way in, and AAC
+    adds an encoder priming delay of one to two thousand samples -- the same
+    order as the offset being measured, and indistinguishable from it. A lossy
+    codec also smears the attack that IS the instrument.
+
+    Matroska rather than MP4 because PCM in MP4 is not a thing every muxer
+    agrees on. Nothing here goes through media_import, so no extension whitelist
+    is involved: the show declares an absolute path.
+    """
+    with wave.open(wav_path) as w:
+        seconds = w.getnframes() / w.getframerate()
+    subprocess.run(
+        ["ffmpeg", "-y",
+         "-f", "lavfi", "-i", f"testsrc=size={size}:rate={fps}:duration={seconds}",
+         "-i", wav_path,
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "15",
+         "-c:a", "pcm_s16le", "-shortest", path],
+        check=True, capture_output=True)
+
+
 def make_member(path, rate, hz, amplitude, duration_ms):
     """Constant tone for one bus member. No marks: every seam position in this
     tanda is known a priori from the configured region, and a mark's frequency
@@ -116,6 +185,14 @@ if __name__ == "__main__":
     # all -- neither a region seam nor a file-end seam.
     for i, hz in enumerate(MEMBER_TONES):
         make_member(f"control-{i}-{hz}hz.wav", 48000, hz, 5000, 90000)
+    # The pair the AV offset is read off: same tone, interleaved attacks, and
+    # the video one muxed into a clip whose audio track is the wav untouched.
+    make_attacks("attacks-audio.wav", 48000, ATTACK_HZ, 20000,
+                 AUDIO_ATTACKS_MS, ATTACK_TONE_MS, ATTACK_DURATION_MS)
+    make_attacks("attacks-video.wav", 48000, ATTACK_HZ, 20000,
+                 VIDEO_ATTACKS_MS, ATTACK_TONE_MS, ATTACK_DURATION_MS)
+    make_marked_clip("attacks-video.mkv", "attacks-video.wav")
+    print("written: attacks-audio.wav attacks-video.wav attacks-video.mkv")
     print("written: member-*.wav control-*.wav")
     print("written: material-44100.wav material-48000.wav material-44100.mp3 "
           "material-48000-plain.wav material-48000-plain-quiet.wav "

@@ -11,7 +11,7 @@ up number that nobody can tell demanding from generous three months later.
 from dataclasses import dataclass
 from typing import Optional
 
-DIRECTIONS = ("max", "min", "exact")
+DIRECTIONS = ("max", "min", "exact", "within")
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,14 @@ def judge(measured, bound):
     if bound.direction == "exact":
         status = "pass" if measured == bound.limit else "fail"
         return Reading(status, measured, bound.limit, None, bound.origin)
-    if bound.direction == "max":
+    if bound.direction == "within":
+        # Judged on the magnitude, reported with its sign. A signed quantity
+        # that has to stay near zero cannot be bounded by "max": a large
+        # negative would pass loudly. And the sign is not noise to be thrown
+        # away before the report -- for the AV offset it is the whole reason
+        # the number is being taken, since it says which side to compensate.
+        margin = bound.limit - abs(measured)
+    elif bound.direction == "max":
         margin = bound.limit - measured
     else:
         margin = measured - bound.limit

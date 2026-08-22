@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0
 """A video cue's audio: that its pan is applied.
 
-Where it lands in TIME is not measured here, and is not guessed either. Placing
-a video cue's audio against an audio cue's needs both members as files the
-analyzer can subtract (derivation_origin.locate_mix), and what this clip carries
-is AAC at 44100 that OBS resamples on its way in. An extraction of our own would
-be a second resampler, and a disagreement between the two would be read as an
-offset the product does not have. What would close it: a clip whose audio track
-is the bench's own marked material, muxed at the mix rate -- then the marks
-place it, the way they place everything else here.
+Where it lands in TIME is measured in scenarios/av_sync.py, which is a scenario
+of its own for two reasons. It needs its own material -- this clip carries AAC
+at 44100 that OBS resamples on the way in, and AAC's priming delay is the size
+of the offset being looked for -- and it needs its own stretch, because it reads
+attacks over silence and the continuous tone this one plays reads as an attack.
+
+The instrument there is not the one this gap was first written against, either:
+derivation_origin.locate_mix places members by subtracting their material, which
+means believing the level a member came back at, and the level a video cue's
+audio comes back at is what nobody here has measured.
 
 This is the scenario that guards the defect the first task of this plan fixed.
 With the new chain a video cue's pan reached nothing at all: the old path read

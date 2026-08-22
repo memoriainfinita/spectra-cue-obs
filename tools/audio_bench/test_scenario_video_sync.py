@@ -79,8 +79,10 @@ def test_the_ratio_the_scenario_expects_matches_the_pan_it_asks_for():
 
 
 def test_it_declares_only_what_it_can_read():
-    # The time offset is a known gap, written down in the module and in state,
-    # not a criterion that reports "not measured" on every batch forever.
+    # Where the audio lands in TIME is not this scenario's question and never
+    # was: it needs its own material, because the shipped clip's audio is a
+    # continuous tone and this one reads passes, not attacks. It lives in
+    # scenarios/av_sync.py.
     assert {c.name for c in VideoSyncScenario().criteria} == {"video pan applied"}
 
 
