@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-22 (sesión 126)
+last_updated: 2026-08-22 (sesión 127)
 ---
 
 # plugin spectra v0 — State
@@ -46,16 +46,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   cue, y ninguno después). Ese búfer es monótono para toda la sesión. La vía sin comprobar es
   adelantar un bloque la marca de tiempo del reloj, y no se toca sin medir antes el sincronismo con
   el vídeo, porque desplaza el audio contra él
-- [ ] **La capacidad `obs` no crea ni destruye fuentes, y se decidió que es un hueco** (pregunta de
-  s104, decidida por el usuario en s125). Hoy expone `enumerate`, `set_scene`, `set_source_visible`,
-  `set_muted`, `set_filter_enabled`, `trigger_transition`, `set_recording` y `set_streaming`
-  (`obs_capability.cpp:44-87`). En s104 hubo que salir por obs-websocket para crear una fuente de
-  medios, que es dependencia externa y estaba sin autenticación. Queda **implementarlo**: es C++ del
-  host más tests, y un smoke en vivo. Comprobado en s125 que hoy nada del producto ni de la suite
-  depende de obs-websocket —`run_suite.py:34-38` lo evita a propósito— y que sólo sobrevive en
-  `tools/debug/obs_audio_loopback.py`, un script de diagnóstico. La otra mitad de la pregunta de
-  s104, si lo escrito basta para no re-derivar el CDP cada sesión, sigue sin contestar
-
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -141,6 +131,10 @@ Lote de TODOs baratos, s125: el arranque tras matar OBS, la escritura serie que 
 la colisión de nombres de bus por mayúsculas, el traslado de `poc/` y E5. Cinco frentes fuera de la
 lista en una sesión, sin ninguno nuevo abierto.
 
+La capacidad `obs` crea y destruye fuentes, s127: siete verbos nuevos y obs-websocket fuera del
+árbol. Detalle en History. Sigue sin contestar la otra mitad de la pregunta de s104: si lo escrito
+basta para no re-derivar el CDP cada sesión.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -152,6 +146,39 @@ lista en una sesión, sin ninguno nuevo abierto.
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
+
+### 2026-08-22 — Sesión 127: la capacidad `obs` crea fuentes, y obs-websocket sale del árbol
+
+Petición: leer state y entrar por el TODO de crear/destruir fuentes. Un frente, dos commits. Suite
+host de 635 a 646 casos; las otras cuatro sin cambio (core 261, UI 290, shot-log 6, banco 245). Un
+arranque de OBS.
+
+- **Siete verbos nuevos**: `create_source`, `remove_source`, `set_source_settings`,
+  `set_source_monitoring`, `restart_media`, `source_kinds` y `last_recording`, más `program_scene`
+  dentro de `enumerate`.
+- **Los dos últimos no estaban en el diseño y aparecieron al preparar el smoke**: los scripts piden
+  la escena de programa y la ruta de la grabación (`GetCurrentProgramScene`, el `outputPath` de
+  `StopRecord`), y sin ellos la dependencia de obs-websocket no muere.
+- **Estos verbos contestan a quien llama en vez de reportar contra una fila**, así que devuelven
+  resultado y no llevan cue id, y corren inline en el hilo del llamante. Los nueve anteriores se
+  encolan a la UI thread porque no tienen nada que contestar.
+- **`settings` cruza el seam como texto JSON**: `obs_backend.h` no incluye nlohmann a propósito y
+  libobs lo toma con `obs_data_create_from_json`. Un objeto que no lo sea se rechaza en vez de
+  serializarse, que habría creado la fuente sin ajustes.
+- **Decisiones del usuario**: el alcance es el que deja al script sin obs-websocket, y lo creado
+  **persiste** en la colección hasta que alguien lo borre — sin registro de propiedad en el host.
+- **state.md decía que obs-websocket sólo sobrevivía en `obs_audio_loopback.py`, y eran dos**:
+  `probe_cue_clicks.py` abría la misma conexión a 4455. Los dos van ahora por el panel;
+  `tools/debug/spectra_bridge.py` reúne la conexión (`Panel`, que estaba en `probe_cue_clicks` y de
+  donde la toma `run_suite`) y el llamador de la capacidad (`ObsCap`).
+- **Verificado en un OBS vivo, no sólo contra el fake**: el rig se monta con dos fuentes en la
+  escena de programa, graba, dispara el tono y el `cleanup` borra exactamente las dos suyas dejando
+  la que ya estaba; `source_kinds` da 26 kinds; y las cuatro negativas contestan por su nombre
+  —`busy` sobre un nombre tomado, `bad_args` con un kind inexistente, `not_found` con escena y con
+  fuente—. La toma de clicks salió en 4 con suelo plano (mediana 13, p95 14), del orden de los 5-9
+  de s104, aunque el smoke no medía eso.
+- **Queda en la máquina**: OBS cerrado; dll desplegado a las 12:07 con un `.bak` al lado
+  (`.2026-08-22-s127.bak`); la grabación del smoke en `Videos/2026-08-22 12-31-49.mp4`.
 
 ### 2026-08-22 — Sesión 126: el lector que se secaba tras un seek, y no era del lector
 
