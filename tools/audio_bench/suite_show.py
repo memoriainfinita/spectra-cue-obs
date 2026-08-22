@@ -65,19 +65,26 @@ def _numbered(cue, number):
     return out
 
 
+def show_from_cues(cues, buses=None, name="Spectra audio suite"):
+    """A show around a list of cues. The batch is one caller; a probe that needs
+    its own rig -- one cue, one bus -- is another, and neither should be writing
+    the shape of a show file out by hand."""
+    return {"format_version": 3,
+            "name": name,
+            "active_list_id": LIST_ID,
+            "active_set_id": "",
+            "button_sets": [],
+            "buses": [dict(b) for b in (BUSES if buses is None else buses)],
+            "lists": [{"id": LIST_ID, "name": "Suite",
+                       "cues": [_numbered(c, str(n + 1))
+                                for n, c in enumerate(cues)]}]}
+
+
 def build_show(scenarios):
     cues = []
     for sc in scenarios:
         cues.extend(sc.cues())
-    return {"format_version": 3,
-            "name": "Spectra audio suite",
-            "active_list_id": LIST_ID,
-            "active_set_id": "",
-            "button_sets": [],
-            "buses": [dict(b) for b in BUSES],
-            "lists": [{"id": LIST_ID, "name": "Suite",
-                       "cues": [_numbered(c, str(n + 1))
-                                for n, c in enumerate(cues)]}]}
+    return show_from_cues(cues)
 
 
 def write_show(scenarios, path):

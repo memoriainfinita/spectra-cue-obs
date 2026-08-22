@@ -382,3 +382,19 @@ def test_every_bus_routing_uses_keys_the_manager_reads():
 def test_a_show_built_for_one_scenario_carries_only_its_cues():
     show = build_show([sc for sc in ORDER if sc.name == "loop"])
     assert [c["id"] for c in _all_cues(show)] == ["suite-loop"]
+
+
+def test_show_from_cues_takes_the_buses_it_is_given():
+    from suite_show import BUSES, show_from_cues
+    one = [dict(BUSES[0])]
+    show = show_from_cues([], buses=one)
+    assert [b["id"] for b in show["buses"]] == ["main"]
+    # And still defaults to the batch's three when nobody says otherwise.
+    assert [b["id"] for b in show_from_cues([])["buses"]] == [b["id"] for b in BUSES]
+
+
+def test_show_from_cues_numbers_the_cues_it_is_given():
+    from suite_show import audio_cue, show_from_cues
+    show = show_from_cues([audio_cue("a", "a", "t.wav", {}),
+                           audio_cue("b", "b", "t.wav", {})])
+    assert [c["number"] for c in show["lists"][0]["cues"]] == ["1", "2"]

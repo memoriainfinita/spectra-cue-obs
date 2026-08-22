@@ -158,6 +158,63 @@ def make_marked_clip(path, wav_path, size="320x240", fps=30):
         check=True, capture_output=True)
 
 
+# The AV-against-picture material. Ten events rather than one, and spaced so
+# their sub-frame phases spread: a flash can only be seen on the frame that
+# carries it, so ONE event is quantised to the recording's frame period (16,7 ms
+# at 60 fps) and cannot resolve the 21,3 ms the anchor lead is worth. Ten phases
+# spread over a frame average that quantisation down to a couple of ms.
+#
+# The spacing walks by 3 ms per event on purpose: a round 950 would put every
+# event on the same phase at any frame rate that divides it, and ten readings of
+# the same phase are one reading taken ten times.
+FLASH_FIRST_MS = 500
+FLASH_SPACING_MS = 950
+FLASH_WALK_MS = 3
+FLASH_COUNT = 10
+FLASH_TONE_MS = 200
+FLASH_FPS = 60
+# Canvas sized: the analyzer reads the MEAN luma of the recorded frame, and a
+# clip covering a tenth of the canvas moves that mean by a tenth of the swing.
+# Full frame keeps the jump unmistakable whatever the geometry does to it.
+FLASH_SIZE = "1920x1080"
+# Room for the last event (9077 ms) and its 200 ms of tone, and no more.
+FLASH_DURATION_MS = 10000
+
+
+def flash_times_ms(count=FLASH_COUNT, first=FLASH_FIRST_MS,
+                   spacing=FLASH_SPACING_MS, walk=FLASH_WALK_MS):
+    return [first + k * spacing + k * walk for k in range(count)]
+
+
+def make_flash_clip(path, wav_path, at_ms, tone_ms=FLASH_TONE_MS,
+                    fps=FLASH_FPS, size=FLASH_SIZE):
+    """A clip that is black but for a full-frame white flash at each of `at_ms`,
+    with `wav_path` as its audio track, muxed without recoding.
+
+    Flash and attack are aligned in the FILE by construction, which is the whole
+    trick: whatever the product then does to the picture and to the audio, any
+    distance between them in a recording of the program was put there by the
+    product. Nothing has to be synchronised at take time, and no clock outside
+    the file is trusted.
+
+    Full frame and not a marker in a corner, because the mean luma of the frame
+    is what the analyzer reads -- one byte per frame out of ffmpeg -- and a
+    small marker on a large canvas would leave the jump inside the noise.
+    """
+    with wave.open(wav_path) as w:
+        seconds = w.getnframes() / w.getframerate()
+    enable = "+".join(f"between(t,{ms / 1000:.6f},{(ms + tone_ms) / 1000:.6f})"
+                      for ms in at_ms)
+    subprocess.run(
+        ["ffmpeg", "-y",
+         "-f", "lavfi", "-i", f"color=c=black:s={size}:r={fps}:d={seconds}",
+         "-i", wav_path,
+         "-vf", f"drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='{enable}'",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "15", "-crf", "18",
+         "-c:a", "pcm_s16le", "-shortest", path],
+        check=True, capture_output=True)
+
+
 def make_member(path, rate, hz, amplitude, duration_ms):
     """Constant tone for one bus member. No marks: every seam position in this
     tanda is known a priori from the configured region, and a mark's frequency
@@ -193,6 +250,12 @@ if __name__ == "__main__":
                  VIDEO_ATTACKS_MS, ATTACK_TONE_MS, ATTACK_DURATION_MS)
     make_marked_clip("attacks-video.mkv", "attacks-video.wav")
     print("written: attacks-audio.wav attacks-video.wav attacks-video.mkv")
+    # Audio against PICTURE: one clip, flash and attack aligned in the file.
+    flashes = flash_times_ms()
+    make_attacks("flash.wav", 48000, ATTACK_HZ, 20000, flashes, FLASH_TONE_MS,
+                 FLASH_DURATION_MS)
+    make_flash_clip("flash.mkv", "flash.wav", flashes)
+    print("written: flash.wav flash.mkv")
     print("written: member-*.wav control-*.wav")
     print("written: material-44100.wav material-48000.wav material-44100.mp3 "
           "material-48000-plain.wav material-48000-plain-quiet.wav "

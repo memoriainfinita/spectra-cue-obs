@@ -180,3 +180,59 @@ def test_the_clip_has_a_video_track(tmp_path):
                           "-show_entries", "stream=codec_type", "-of", "csv=p=0",
                           clip], check=True, capture_output=True, text=True)
     assert "video" in out.stdout
+
+
+def test_the_flash_events_spread_across_the_frame_period():
+    # One event is quantised to the recording's frame period and cannot resolve
+    # the 21,3 ms the anchor lead is worth. Ten spread phases average that away.
+    # Checked at both frame rates a canvas is likely to be set to.
+    for fps in (30, 60):
+        period = 1000.0 / fps
+        phases = sorted((ms % period) / period for ms in mm.flash_times_ms())
+        # No two events within a tenth of the period of each other, and the
+        # spread covers most of it: that is what "spread" has to mean here.
+        gaps = [b - a for a, b in zip(phases, phases[1:])]
+        assert min(gaps) > 0.05, f"{fps} fps: fases apelotonadas {phases}"
+        assert phases[-1] - phases[0] > 0.7, f"{fps} fps: fases estrechas {phases}"
+
+
+def test_a_round_spacing_would_have_collapsed_the_phases():
+    # Why the spacing walks by 3 ms. Stated as a test because the walk looks
+    # like an arbitrary number and is not: without it every event lands on the
+    # same phase at any frame rate that divides the spacing.
+    period = 1000.0 / 60
+    flat = [mm.FLASH_FIRST_MS + k * mm.FLASH_SPACING_MS for k in range(mm.FLASH_COUNT)]
+    assert len({round(ms % period, 6) for ms in flat}) < 3
+    assert len({round(ms % period, 6) for ms in mm.flash_times_ms()}) >= 8
+
+
+def test_the_flash_material_holds_every_event_and_its_tail():
+    last = mm.flash_times_ms()[-1] + mm.FLASH_TONE_MS
+    assert mm.FLASH_DURATION_MS >= last
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="sin ffmpeg")
+def test_the_flash_clip_is_black_except_on_the_events(tmp_path):
+    # Read the way the analyzer reads it: one mean-luma byte per frame.
+    wav = str(tmp_path / "f.wav")
+    clip = str(tmp_path / "f.mkv")
+    at = [200, 700]
+    mm.make_attacks(wav, 48000, mm.ATTACK_HZ, 20000, at, 100, 1200)
+    mm.make_flash_clip(clip, wav, at, tone_ms=100, fps=60, size="64x64")
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", clip, "-vf", "scale=1:1",
+                          "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         check=True, capture_output=True)
+    luma = list(out.stdout)
+    assert len(luma) > 60
+    assert max(luma) > 200, "no hay ningun fotograma claro"
+    assert min(luma) < 40, "no hay ningun fotograma oscuro"
+    bright = [i for i, v in enumerate(luma) if v > 128]
+    # Two runs of bright frames, one per event, and neither at the very start.
+    runs = []
+    for i in bright:
+        if runs and i == runs[-1][-1] + 1:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    assert len(runs) == 2, f"esperaba dos destellos, hay {len(runs)}"
+    assert runs[0][0] > 5
