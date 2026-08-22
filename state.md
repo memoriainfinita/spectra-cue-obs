@@ -177,8 +177,12 @@ arranque de OBS.
   —`busy` sobre un nombre tomado, `bad_args` con un kind inexistente, `not_found` con escena y con
   fuente—. La toma de clicks salió en 4 con suelo plano (mediana 13, p95 14), del orden de los 5-9
   de s104, aunque el smoke no medía eso.
+- **`probe_cue_clicks.py` corrido también**, que es el otro guion reescrito: monta su rig, dispara
+  la cue, resuelve la grabación nueva y deja puesto lo que tocó (cue borrada, routing del bus
+  restaurado, loopback borrado). Toma válida —pico 3677, suelo 13/14— con **0 clicks**.
 - **Queda en la máquina**: OBS cerrado; dll desplegado a las 12:07 con un `.bak` al lado
-  (`.2026-08-22-s127.bak`); la grabación del smoke en `Videos/2026-08-22 12-31-49.mp4`.
+  (`.2026-08-22-s127.bak`); dos grabaciones en Videos, `2026-08-22 12-31-49.mp4` (smoke) y
+  `2026-08-22 12-44-01.mp4` (sonda).
 
 ### 2026-08-22 — Sesión 126: el lector que se secaba tras un seek, y no era del lector
 
