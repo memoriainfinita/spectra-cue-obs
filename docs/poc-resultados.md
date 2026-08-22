@@ -1047,6 +1047,60 @@ dieron +39,6—.
 tomas 5 a 10 de esa tanda quedaron **sin medir la deuda** por esperar un formato que el dll de
 entonces no emitía.
 
+### Decimoquinta tanda (s130, 2026-08-22, DESKTOP-O01O7CH) — el reloj no perdía tiempo, lo empezaba a deber
+
+OBS 32.2.2, dos despliegues del dll (22:51 y 23:12). 20 arranques del escenario `buffer` de la suite,
+más un test nuevo que mide la rejilla del reloj sin OBS (`host/tests/test_audio_clock_grid.cpp`).
+
+**La ventaja no puede derivar: solo puede tener un origen desplazado.** El bucle de `AudioClock::start`
+usa una rejilla absoluta (`next += period`), así que un despertar tarde se paga en la vuelta siguiente.
+Escrito entero: `lead_k = (A − T0) − jitter_k − render_k`, sin ningún término que dependa de `k`.
+`A` es el ancla y `T0` la referencia que toma el hilo. Descartada la otra fuente posible de deriva:
+`os_gettime_ns()` es `QueryPerformanceCounter` (`libobs/util/platform-windows.c:391-396`) y el
+`steady_clock` de MSVC también, así que las dos rejillas no derivan entre sí. Queda el truncamiento
+entero del periodo (21333333 en vez de 21333333,33 ns): **+0,33 ns por bloque, +0,9 ms por hora, y de
+signo positivo**.
+
+**El hueco estaba entre el ancla y el hilo.** `set_anchor(os_gettime_ns())` lo llamaba el motor y
+después venían `prefetch_.start()` y la creación del `std::thread`; `T0` se tomaba al otro lado de
+todo eso. Medido offline con el ancla puesta 50 ms en el pasado: el mejor bloque de la tanda cae
+**−50,40 ms** y la cola de la tanda **−50,51**, o sea íntegro y para siempre. Con el ancla tomada por
+el propio hilo, el mismo caso da **−0,07 ms**.
+
+**Y el hueco era grande e irregular**: crear el hilo costó entre **2 y 66 ms** en esta máquina, lo que
+hizo inservible la primera versión del test (comparaba dos tandas y el ruido del arranque tapaba los
+50 ms inyectados). Es el tamaño exacto del agujero que el producto dejaba abierto, y encaja con los
+máximos de −51,9 y −50,5 de las dos tomas malas de la decimocuarta tanda.
+
+**Diez arranques con el arreglo**, tres buses cada uno: ventaja **máxima entre −0,4 y −0,0 en los 30
+buses**, mínima entre −29,4 y −94,1, y `C5 buffering (buses)` **0 en los diez**. En la decimocuarta
+tanda, dos tomas tenían máxima −51,9 y −50,5.
+
+**Diez arranques más, con el bloque del mínimo anotado.** El instrumento del bus guarda ahora en qué
+bloque cayó la peor lectura:
+
+| dónde cae el peor bloque | arranques | ejemplos |
+|---|---|---|
+| primeros ~25 bloques (el show abriéndose) | 4 | −120,7@23/463 · −34,1@3/450 · −24,8@10/455 · −6,3@13/457 |
+| últimos ~30 bloques (OBS cerrándose) | 6 | −51,2@476/484 · −26,0@455/461 · −9,0@453/459 · −4,6@450/457 |
+| entre el bloque 30 y el 427 (régimen) | **0** | — |
+
+**Con eso, la ventaja de un bloque en el ancla se descarta por tercera vez y por el motivo bueno**: en
+régimen no hay deuda que cubrir, la ventaja ya es ~0. s128 la descartó por coste; s129 porque 21,3 ms
+no cubrían una deriva de 100; esa deriva no existía, y los picos de −120 que sí existen son de la
+apertura y del cierre, donde no está sonando nada, y tampoco los cubriría.
+
+#### Límites de esta tanda
+
+- **Diez arranques no distinguen arreglado de afortunado por recuento.** El defecto salía 2 de 44
+  (≈5%): no verlo en diez tiene un 60% de probabilidad aunque no se hubiera tocado nada. Lo que
+  decide aquí es el mecanismo, medido offline; el recuento solo acompaña.
+- **El peor lead de régimen no tiene número propio**, solo cota: en los 30 buses fue menor que el peor
+  de borde de su arranque. Haría falta un mínimo que ignore los primeros y los últimos bloques.
+- La suite lee el log **antes** de cerrar OBS y el bus reporta al destruirse, así que estas lecturas
+  se sacaron del archivo de log después del cierre, no del informe de la suite. El defecto del arnés
+  que anotó s129 sigue ahí.
+
 ## Mecanismos verificados en código propio
 
 - Dock: `obs_frontend_add_dock_by_id("spectra_poc_dock", ...)` en `obs_module_post_load`

@@ -43,12 +43,19 @@ public:
         std::int64_t max_ns{0};
         std::int64_t last_ns{0};
         std::uint64_t blocks{0};
+        // Which block the worst reading came from, counted on this bus. The
+        // offset is fixed at the start and the same for every block, so what is
+        // left in the minimum is the scheduler; whether that lands while the
+        // show is opening or once it runs is a different problem each way, and
+        // the value alone does not say.
+        std::uint64_t min_block{0};
     };
     Lead lead() const {
         return {lead_min_.load(std::memory_order_relaxed),
                 lead_max_.load(std::memory_order_relaxed),
                 lead_last_.load(std::memory_order_relaxed),
-                lead_blocks_.load(std::memory_order_relaxed)};
+                lead_blocks_.load(std::memory_order_relaxed),
+                lead_min_block_.load(std::memory_order_relaxed)};
     }
 
 private:
@@ -68,6 +75,7 @@ private:
     std::atomic<std::int64_t> lead_max_{0};
     std::atomic<std::int64_t> lead_last_{0};
     std::atomic<std::uint64_t> lead_blocks_{0};
+    std::atomic<std::uint64_t> lead_min_block_{0};
 };
 
 }   // namespace spectra::host

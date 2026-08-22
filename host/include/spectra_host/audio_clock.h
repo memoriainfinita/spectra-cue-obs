@@ -71,7 +71,16 @@ public:
     // Called from whatever thread libobs delivers the foreign audio on.
     void push_foreign(void* key, const float* const* data, std::size_t frames);
 
+    // Where the stamps start counting. Left alone, the clock thread takes it
+    // itself on its first turn; setting it here overrides that, which is what
+    // the tests that measure the grid against a known anchor do.
     void set_anchor(std::uint64_t ns) { anchor_ns_ = ns; }
+    // The clock the anchor is read from, which has to be the one whatever
+    // consumes the stamps times itself by -- os_gettime_ns() for libobs. The
+    // default is the same steady_clock the loop sleeps on, so a clock nobody
+    // configures still anchors itself somewhere consistent.
+    using NowNs = std::function<std::uint64_t()>;
+    void set_time_source(NowNs now) { now_ = std::move(now); }
     std::uint64_t timestamp_for(std::uint64_t block) const;
     void render_block();
 
@@ -155,6 +164,7 @@ private:
 
     std::uint64_t anchor_ns_{0};
     std::uint64_t block_{0};
+    NowNs now_;
 
     std::thread thread_;
     std::atomic<bool> running_{false};

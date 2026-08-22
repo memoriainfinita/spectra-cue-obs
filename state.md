@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-22 (sesión 129)
+last_updated: 2026-08-22 (sesión 130)
 ---
 
 # plugin spectra v0 — State
@@ -36,21 +36,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
-- [ ] **El reloj de audio pierde tiempo contra el reloj del sistema y no lo recupera** (s129, y es
-  lo que abre la próxima sesión). La ventaja con la que entregamos a libobs —el sello del bloque
-  contra `os_gettime_ns()` al entregarlo— **nunca es positiva**: entre −0,3 y −106,7 ms sobre 44
-  tomas. Y en dos de ellas la rejilla se quedó **medio bloque largo por detrás y ya nunca volvió**
-  (mínima −103,3 con máxima −51,9; mínima −75,0 con máxima −50,5). Las sesiones que hacen crecer el
-  búfer global son exactamente esas, que es la condición de `obs-audio.c:673-675`. Instrumento ya
-  puesto (`ObsSourceSink::lead`, volcado al destruir el bus); falta la causa de que el bucle de
-  `AudioClock::start` no recupere, y el arreglo
-- [ ] **El desfase audio/imagen de una cue de vídeo: el bamboleo es nuestro, el nivel no** (s129).
-  Con una fuente normal de OBS tocando el mismo clip en la misma grabación, que cancela fichero,
-  sesión, encoders y camino de imagen: la referencia varía **4 ms** entre tomas limpias y nuestra
-  cue **31**. Nuestra cue va **por delante** de una fuente de OBS unos 10-20 ms. **No es
-  perceptible** —el usuario no lo ve con destello y tono, que es el peor caso— y no se trabaja por
-  la sincronía: el interés es que hoy no se puede *afirmar* cuánto tarda. Probablemente cae solo si
-  cae el frente del reloj; si no, medir de nuevo con la referencia, nunca en absoluto
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -157,6 +142,20 @@ La ventaja de un bloque en el ancla, s129: **sigue descartada, y ahora por otro 
 que costaría —el cálculo de s128 llevaba dentro el sesgo del instrumento— sino porque **no llega**:
 21,3 ms no cubren una deriva de 100.
 
+El reloj de audio, s130: **no perdía tiempo, lo empezaba a deber**. El bucle tiene rejilla absoluta
+y recupera cualquier despertar tarde; lo que no recuperaba era el hueco entre el ancla y el arranque
+del hilo, que se quedaba en cada bloque de la sesión. Arreglado: el hilo se ancla a sí mismo. En
+régimen la ventaja es ~0 y los picos que quedan son de la apertura y del cierre.
+
+El desfase audio/imagen de una cue de vídeo, s130: **cerrado sin trabajo**, por lo que ya midió s129.
+No es perceptible —el usuario lo miró con destello y tono, que es el peor caso—, va 10-20 ms por
+delante de una fuente normal de OBS, y esa fuente sale con su audio +33 ms detrás de su propia imagen,
+o sea que el nivel absoluto era del instrumento. No hay defecto que arreglar.
+
+La ventaja de un bloque en el ancla, s130: **descartada por tercera vez y por el motivo bueno**. No
+por lo que cuesta (s128) ni porque no llegue a cubrir una deriva de 100 (s129): esa deriva no existía,
+y en régimen no hay deuda que cubrir.
+
 ### Regla de esta sección (sesión 100)
 
 - Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya
@@ -168,6 +167,43 @@ que costaría —el cálculo de s128 llevaba dentro el sesgo del instrumento— 
 Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
+
+### 2026-08-22 — Sesión 130: el reloj no perdía tiempo, lo empezaba a deber
+
+Petición: leer state y entrar por el frente del reloj. Un frente, cerrado. Suite host de 648 a 652
+casos; las otras cuatro sin cambio (core 261, UI 290, shot-log 6, banco 303). Dos despliegues del dll
+y 20 arranques de OBS. Números en `docs/poc-resultados.md`, decimoquinta tanda.
+
+- **El enunciado del TODO era falso, y lo dijo la lectura del código antes que ninguna toma.** El
+  bucle de `AudioClock::start` usa rejilla absoluta (`next += period`), así que sí recupera un
+  despertar tarde. Escrito entero, `lead_k = (A − T0) − jitter_k − render_k` no tiene ningún término
+  que dependa de `k`: la ventaja no puede derivar, solo puede tener el origen desplazado.
+- **El origen lo desplazaba el propio arranque.** `set_anchor(os_gettime_ns())` lo llamaba el motor y
+  luego venían `prefetch_.start()` y la creación del hilo, que toma su referencia al otro lado. Ese
+  hueco se quedaba en cada bloque hasta el final de la sesión. Ahora el hilo toma las dos referencias
+  en líneas contiguas, en su propia primera vuelta.
+- **Medido antes de tocar el producto**: 50 ms entre el ancla y el hilo dan −50,40 ms en el mejor
+  bloque y −50,51 en la cola de la tanda. Con el ancla puesta por el hilo, el mismo caso da −0,07.
+- **El hueco era grande e irregular**: crear el hilo costó entre 2 y 66 ms en esta máquina. Encaja con
+  los máximos de −51,9 y −50,5 de las dos tomas malas de s129.
+- **En vivo, diez arranques**: máxima entre −0,4 y −0,0 en los 30 buses, y `C5 buffering (buses)` 0 en
+  los diez. Dicho con su límite: 2 de 44 es un 5%, y no verlo en diez arranques tiene un 60% de
+  probabilidad aunque no se hubiera arreglado nada. Quien decide aquí es el mecanismo.
+- **Diez arranques más con el bloque del mínimo anotado**, que es lo que contesta la pregunta que
+  quedaba: los peores bloques caen en los primeros ~25 (el show abriéndose, 4 arranques) o en los
+  últimos ~30 (OBS cerrándose, 6), y **ninguno entre el bloque 30 y el 427**. En régimen no hay
+  jitter grande.
+- **Arreglado de paso un defecto que nadie había visto**: `reconfigure` dejaba el ancla a 0 y volvía a
+  arrancar sin re-anclar, con lo que un cambio de formato de mezcla con el show corriendo dejaba los
+  sellos horas en el pasado. Con el ancla puesta por el hilo, ese 0 pasa a significar "vuelve a
+  anclar".
+- **Dos versiones del test tiradas antes de que una aguantara.** La primera comparaba dos tandas y el
+  ruido del arranque del hilo (2 a 66 ms) tapaba los 50 inyectados; la segunda usaba medianas, que
+  arrastran el jitter del scheduler. La que se queda afirma la permanencia dentro de una sola tanda y
+  usa una cota unilateral. Ocho pasadas seguidas en verde antes de darla por buena.
+- **Queda en la máquina**: OBS cerrado; dll desplegado a las 23:12 con dos `.bak` al lado
+  (`.2026-08-22-s130{,-b}.bak`); artefactos de las 20 tandas en `%TEMP%udio-suite-*`.
+- **Sin medir, y apuntado como límite**: el peor lead de régimen solo tiene cota, no número propio.
 
 ### 2026-08-22 — Sesión 129: cuatro hipótesis mías, y la que faltaba era una referencia
 

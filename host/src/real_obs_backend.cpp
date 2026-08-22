@@ -407,7 +407,10 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
 void RealObsBackend::start_audio_engine() {
     if (clock_started_) return;
     clock_started_ = true;
-    clock_.set_anchor(os_gettime_ns());
+    // The clock reads its own anchor off this, on its thread, once it is
+    // running: the pool below would otherwise sit between the anchor and the
+    // first block and stay there as a negative lead for the whole session.
+    clock_.set_time_source([] { return os_gettime_ns(); });
     prefetch_.start();
     clock_.start();
 }
@@ -464,10 +467,11 @@ void RealObsBackend::destroy_bus(SourceHandle h) {
              static_cast<unsigned long long>(bus->sink->clipped()));
         const ObsSourceSink::Lead l = bus->sink->lead();
         blog(LOG_INFO,
-             "spectra: bus lead on '%s': %.1f ms at least, %.1f at most, %.1f at the end, "
-             "over %llu block(s)",
+             "spectra: bus lead on '%s': %.1f ms at least (block %llu), %.1f at most, "
+             "%.1f at the end, over %llu block(s)",
              obs_source_get_name(source) ? obs_source_get_name(source) : "?",
-             l.min_ns / 1e6, l.max_ns / 1e6, l.last_ns / 1e6,
+             l.min_ns / 1e6, static_cast<unsigned long long>(l.min_block),
+             l.max_ns / 1e6, l.last_ns / 1e6,
              static_cast<unsigned long long>(l.blocks));
     }
     signal_handler_t* sh = obs_source_get_signal_handler(source);

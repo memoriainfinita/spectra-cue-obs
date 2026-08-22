@@ -96,6 +96,7 @@ add_executable(spectra-host-tests
     tests/test_audio_routing.cpp
     tests/test_audio_clock.cpp
     tests/test_audio_clock_rt.cpp
+    tests/test_audio_clock_grid.cpp
     tests/test_audio_playback.cpp
     tests/test_audio_cue_factory.cpp
     tests/test_member_gain.cpp

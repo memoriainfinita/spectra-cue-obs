@@ -71,8 +71,10 @@ void ObsSourceSink::emit_block(const float* const* data, std::size_t frames,
         lead_min_.store(lead, std::memory_order_relaxed);
         lead_max_.store(lead, std::memory_order_relaxed);
     } else {
-        if (lead < lead_min_.load(std::memory_order_relaxed))
+        if (lead < lead_min_.load(std::memory_order_relaxed)) {
             lead_min_.store(lead, std::memory_order_relaxed);
+            lead_min_block_.store(seen, std::memory_order_relaxed);
+        }
         if (lead > lead_max_.load(std::memory_order_relaxed))
             lead_max_.store(lead, std::memory_order_relaxed);
     }

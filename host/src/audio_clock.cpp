@@ -22,6 +22,12 @@ constexpr std::size_t kForeignBlocks = 8;
 
 AudioClock::AudioClock(std::uint32_t rate, std::size_t channels)
     : rate_(rate), channels_(std::min(channels, kMaxChannels)) {
+    now_ = [] {
+        return static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+    };
     for (std::size_t ch = 0; ch < channels_; ++ch) scratch_[ch].assign(kBlockFrames, 0.0f);
     scratch_planes_.resize(channels_);
     for (std::size_t ch = 0; ch < channels_; ++ch) scratch_planes_[ch] = scratch_[ch].data();
@@ -307,7 +313,16 @@ void AudioClock::start() {
     thread_ = std::thread([this] {
         using clock = std::chrono::steady_clock;
         const auto period = std::chrono::nanoseconds(kBlockFrames * kNsPerSecond / rate_);
+        // Both references are taken here, one line apart, on the thread that
+        // uses them: whatever the caller did to get this far -- opening the
+        // prefetch pool, creating this thread -- is already behind and cannot
+        // reach the stamps. It used to be taken by the caller, and the distance
+        // between the two went into every block for the rest of the session,
+        // never recovered: the loop's grid is absolute, so what it can pay back
+        // is a late wake-up, not its own origin. Measured at -50,4 ms permanent
+        // for 50 ms of caller (s130).
         auto next = clock::now();
+        if (anchor_ns_ == 0) anchor_ns_ = now_();
         while (running_.load()) {
             render_block();
             next += period;
