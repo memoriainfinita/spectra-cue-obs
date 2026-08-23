@@ -1,5 +1,7 @@
 .backups/
-.archive/
+.archive/*
+!.archive/*.md
+!.archive/*.py
 tools/debug/cdp_profile/
 tools/debug/cdp_profile_*/
 __pycache__/

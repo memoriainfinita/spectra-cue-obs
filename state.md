@@ -129,167 +129,46 @@ caché solo de metadatos en la UI. Multi-edit por intersección sube a frente ac
 
 ## History
 
-Sesiones 1-77 (2026-07-01 a 2026-07-31) archivadas en `.archive/state-history-2026-07.md`.
-Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-2026-08.md`.
-Sesiones 108-119 (2026-08-16 a 2026-08-19) archivadas en `.archive/state-history-2026-08b.md`.
-Sesiones 120-128 (2026-08-20 a 2026-08-22) archivadas en `.archive/state-history-2026-08c.md`.
+Solo la sesión en curso. Todo lo anterior, archivado:
+Sesiones 1-77 (2026-07-01 a 2026-07-31) en `.archive/state-history-2026-07.md`.
+Sesiones 78-107 (2026-08-01 a 2026-08-15) en `.archive/state-history-2026-08.md`.
+Sesiones 108-119 (2026-08-16 a 2026-08-19) en `.archive/state-history-2026-08b.md`.
+Sesiones 120-131 (2026-08-20 a 2026-08-23) en `.archive/state-history-2026-08c.md`.
 
-### 2026-08-23 — Sesión 132: mantenimiento de state.md, y por primera vez por debajo de 300
+### 2026-08-23 — Sesión 132: History al archivo, y el archivo a git
 
-Petición: leer state, mantener y dejarlo lo más limpio posible. Sin código, sin tomas y sin suites:
-no se arrancó OBS ni se compiló nada.
+Petición: leer state, mantener y dejarlo lo más limpio posible; luego, sacar History de state.md y
+trackear los archivos. Sin código, sin tomas y sin suites: no se arrancó OBS ni se compiló nada.
 
-- **Una sola regla de corte, aplicada a las dos secciones que crecían**: state.md conserva las tres
-  últimas sesiones (129, 130, 131) y lo anterior va al archivo. Vale igual para History y para
-  TODO > Cerrado.
-- **History de las sesiones 120-128 archivado** en `.archive/state-history-2026-08c.md`: 387 líneas
-  por concatenación, sin reescribir una. Verificado dos veces: el bloque da el mismo md5 en origen y
-  en destino, y `state.md` truncado + el bloque reconstruyen `git show HEAD:state.md` **byte a byte**
-  (`cmp`).
+- **La regla de corte cambió a mitad de sesión, a petición del usuario.** Primero fue "state.md
+  conserva las tres últimas sesiones", aplicada igual a History y a TODO > Cerrado. Después:
+  **History entero fuera**, y en `state.md` queda solo la entrada de la sesión en curso.
+- **History archivado en dos tandas, ambas en `.archive/state-history-2026-08c.md`**: las sesiones
+  120-128 (387 líneas) y luego las 129-131 (134), antepuestas para que el fichero siga descendente
+  131->120. Su cabecera pasa a cubrir 120-131.
+- **Nada reescrito ni resumido, y probado.** Primera tanda: mismo md5 en origen y destino, y
+  `state.md` truncado + el bloque reconstruyen `git show HEAD:state.md` **byte a byte** (`cmp`).
+  Segunda: mismo md5 del bloque movido (`ca542db2`), el bloque de 120-128 intacto tras el prepend
+  (`07715a83`), y las 160 líneas que quedan idénticas a las 160 primeras de HEAD.
 - **TODO > Cerrado hasta s128 archivado** en `.archive/state-todo-archive-2026-08-23-s132.md`: 41
   líneas de prosa sobre cosas ya terminadas, sustituidas por 3 de puntero. Verificado con tres md5:
   el bloque movido, y las 85 líneas de cabeza y las 180 de cola intactas alrededor del puntero.
 - **No había ningún TODO `[x]` que borrar.** El único `[x]` del fichero es la cita dentro de la regla
   de s100 que prohíbe marcarlos, o sea que la regla se venía cumpliendo sola.
-- **695 a 295 líneas**, entrada de esta sesión incluida, y el TODO de 133 a 95. s124 dejó 359 y
+- **Lo que no sale de state.md, y por qué**: la entrada de la sesión en curso. Cada una lleva un
+  "Queda en la máquina" (OBS, fecha del dll, `.bak`, artefactos en `%TEMP%`) y un "Sin hacer / lo que
+  abre la próxima sesión". Eso no está en el TODO ni se deduce del código: es el handoff.
+- **`.archive/` sale del `.gitignore`, pero solo la documentación.** `deploy-backups/` son **43 de los
+  44 MB**, con 10 copias de `spectra-obs.dll` y 527 ficheros de respaldo; eso en git es permanente. El
+  patrón pasa a `.archive/*` con `!.archive/*.md` y `!.archive/*.py`: entran 10 ficheros y ~700 KB, y
+  siguen fuera `deploy-backups/`, `probe-autosaves/`, `autosave-asides/` y el `.autosave` suelto.
+- **695 a 174 líneas**, entrada de esta sesión incluida, y el TODO de 133 a 95. s124 dejó 359 y
   dijo que seguía por encima de ~300 porque el TODO eran 134 de ellas.
 - **Los frentes abiertos no se tocaron**: 2 activos (batida de comentarios, multi-edit por
   intersección) y 3 aparcados.
 - **Copia previa de `state.md`** en `.archive/state-2026-08-23-s132-pre-mantenimiento.md`, antes de
-  truncarlo.
+  truncarlo. Ahora que `.archive/` está en git, esa copia y la de s124 son redundantes con el propio
+  historial; se quedan, pero la próxima ya no hace falta.
+- **Queda en la máquina**: nada nuevo. OBS sin arrancar, dll del 22 a las 23:12 sin tocar, UI como la
+  dejó s131.
 - **Sin hacer, y es lo que abre la próxima sesión**: los dos frentes activos, ninguno tocado hoy.
-
-### 2026-08-23 — Sesión 131: los colores no eran duplicados, eran escalas sin nombrar
-
-Petición: leer state, triar los TODOs aparcados y hacer el de los colores. Seis commits, tres de
-ellos de documentación. Suite UI 290/290, sin cambio de recuento. Las otras cuatro **no se corrieron**: la sesión no toca C++ ni el
-banco. Un arranque de OBS y un despliegue de UI.
-
-- **El recuento del TODO estaba corto, y por el sitio que no se miraba.** Los 80 hex eran ciertos,
-  pero faltaban **8 `rgba()`**, y tres de ellos eran un color que ya existía escrito de otra forma:
-  `rgba(216,165,49,0.12)` es `--accent` al 12%, y los otros dos son el azul y el amarillo que el
-  canvas pinta desde JS. 88 valores en 61 líneas.
-- **Y había 13 más fuera del CSS**, que el alcance del TODO no cubría. El peor, `cue_color.mjs:9`:
-  `ROW_BASE = "#23272f"` con un comentario diciendo que era `--row` copiado del stylesheet. Un cambio
-  en `--row` habría dejado toda fila coloreada mezclando contra una base que ya no existía.
-- **Lo que apareció al medir no eran casi-duplicados sueltos sino escalas que nadie nombró**: tres
-  superficies por encima de `--bg`, tres niveles de borde, cuatro de texto, escritos en momentos
-  distintos. 36 colores donde el sistema real tiene 20. Lo dijo el usuario antes que la medida: el
-  diseño se hizo sobre la marcha, sin reglas.
-- **La verificación fue aritmética, no visual**: resolver las variables en los dos ficheros y comparar
-  484 líneas de código. **26 cambios de valor en 20 líneas**, todos fusiones aprobadas (distancia
-  máxima 26,6 sobre 441), y ninguna línea cambia de estructura.
-- **Dos colores no se fusionaron por medida, no por gusto**: `#aaa` (distancia 45 de `--dim`, y es el
-  que protege la nota de contraste de `.ac-remain`) y `#262626` (sus dos usos son bordes, y `--panel`
-  habría sido un nombre que miente).
-- **Un error mío en un comentario que yo mismo acababa de escribir**: dije que `--dim` estaba bajo el
-  suelo de 4,5:1 y no lo está. El comentario final lleva los cuatro contrastes medidos sobre
-  `--panel`: 9,81 / 6,78 / 4,85 / 3,52.
-- **La fusión de `--cue-fg` en `--on-color` obligó a un arreglo que no se veía**: `--on-color` era
-  `#fff`, y la mezcla de `cue_color.mjs` lee los canales por posición, así que tres dígitos daban
-  `NaN` en el `dim`. Lo cazó la aritmética antes de desplegar, no el ojo.
-- **`theme.mjs` (nuevo, 13 líneas)**: el canvas no acepta `var()`, así que lee los tokens con
-  `getComputedStyle`, una vez por repintado y no por trazo. Los estilos inline construidos en JS usan
-  `var()` directo y no leen nada.
-- **`--wf-marker` y `--wf-fade` derivan con `color-mix`** de `--wave` y `--wf-playhead` en vez de
-  repetir los seis dígitos. Comprobado que resuelven al mismo rgba que tenían.
-- **El test de `cue_color` parsea `:root` de `styles.css`** para los tres tokens que alimenta: no
-  queda copia de esos valores en ningún sitio, y el test es el guardián de que siguen existiendo y
-  siendo hex. **Probado rojo** renombrando `--cue-fg`; restaurado, 6/6.
-- **Verificado en vivo contra el CEF de OBS** (`probe_theme_tokens.py`, nuevo): tras recarga
-  ignorando caché, los 12 tokens que leen los painters resuelven a los dígitos declarados — un token
-  inexistente contesta `""`, que es justo lo que un painter pintaría en silencio —, `theme.mjs`
-  importa desde la raíz servida, y `cue_color.mjs` cae en el mismo `#bdbec1` que fija la suite de
-  Node. Nada lanzó al cargar.
-- **Y a mano, con una cue de audio temporal porque el show abierto estaba vacío**: el canvas del
-  waveform pinta **44.810 píxeles de exactamente 127,176,255** — `--wave` leído por
-  `getComputedStyle` — y la fila coloreada toma el texto claro. Cue borrada después.
-- **Queda en la máquina**: OBS cerrado; UI desplegada con `.bak` de cada archivo pisado
-  (`.2026-08-23-s131.bak`); dll del 22 a las 23:12 **sin tocar**, no hubo C++.
-- **Dejado literal a propósito**: los dos `#ffffff` de los `color-mix` que levantan la fila
-  seleccionada. Ahí el blanco es la **dirección** de la mezcla, no un color del tema; un tema claro
-  tendría que aclarar hacia el otro lado, y eso es cambio de operación, no de valor.
-
-### 2026-08-22 — Sesión 130: el reloj no perdía tiempo, lo empezaba a deber
-
-Petición: leer state y entrar por el frente del reloj. Un frente, cerrado. Suite host de 648 a 652
-casos; las otras cuatro sin cambio (core 261, UI 290, shot-log 6, banco 303). Dos despliegues del dll
-y 20 arranques de OBS. Números en `docs/poc-resultados.md`, decimoquinta tanda.
-
-- **El enunciado del TODO era falso, y lo dijo la lectura del código antes que ninguna toma.** El
-  bucle de `AudioClock::start` usa rejilla absoluta (`next += period`), así que sí recupera un
-  despertar tarde. Escrito entero, `lead_k = (A − T0) − jitter_k − render_k` no tiene ningún término
-  que dependa de `k`: la ventaja no puede derivar, solo puede tener el origen desplazado.
-- **El origen lo desplazaba el propio arranque.** `set_anchor(os_gettime_ns())` lo llamaba el motor y
-  luego venían `prefetch_.start()` y la creación del hilo, que toma su referencia al otro lado. Ese
-  hueco se quedaba en cada bloque hasta el final de la sesión. Ahora el hilo toma las dos referencias
-  en líneas contiguas, en su propia primera vuelta.
-- **Medido antes de tocar el producto**: 50 ms entre el ancla y el hilo dan −50,40 ms en el mejor
-  bloque y −50,51 en la cola de la tanda. Con el ancla puesta por el hilo, el mismo caso da −0,07.
-- **El hueco era grande e irregular**: crear el hilo costó entre 2 y 66 ms en esta máquina. Encaja con
-  los máximos de −51,9 y −50,5 de las dos tomas malas de s129.
-- **En vivo, diez arranques**: máxima entre −0,4 y −0,0 en los 30 buses, y `C5 buffering (buses)` 0 en
-  los diez. Dicho con su límite: 2 de 44 es un 5%, y no verlo en diez arranques tiene un 60% de
-  probabilidad aunque no se hubiera arreglado nada. Quien decide aquí es el mecanismo.
-- **Diez arranques más con el bloque del mínimo anotado**, que es lo que contesta la pregunta que
-  quedaba: los peores bloques caen en los primeros ~25 (el show abriéndose, 4 arranques) o en los
-  últimos ~30 (OBS cerrándose, 6), y **ninguno entre el bloque 30 y el 427**. En régimen no hay
-  jitter grande.
-- **Arreglado de paso un defecto que nadie había visto**: `reconfigure` dejaba el ancla a 0 y volvía a
-  arrancar sin re-anclar, con lo que un cambio de formato de mezcla con el show corriendo dejaba los
-  sellos horas en el pasado. Con el ancla puesta por el hilo, ese 0 pasa a significar "vuelve a
-  anclar".
-- **Dos versiones del test tiradas antes de que una aguantara.** La primera comparaba dos tandas y el
-  ruido del arranque del hilo (2 a 66 ms) tapaba los 50 inyectados; la segunda usaba medianas, que
-  arrastran el jitter del scheduler. La que se queda afirma la permanencia dentro de una sola tanda y
-  usa una cota unilateral. Ocho pasadas seguidas en verde antes de darla por buena.
-- **Queda en la máquina**: OBS cerrado; dll desplegado a las 23:12 con dos `.bak` al lado
-  (`.2026-08-22-s130{,-b}.bak`); artefactos de las 20 tandas en `%TEMP%udio-suite-*`.
-- **Sin medir, y apuntado como límite**: el peor lead de régimen solo tiene cota, no número propio.
-
-### 2026-08-22 — Sesión 129: cuatro hipótesis mías, y la que faltaba era una referencia
-
-Petición: leer state y entrar por los frentes 1 y 2. 44 tomas de la sonda, tres despliegues del dll,
-cinco suites en verde al cerrar (core 261, host 648, UI 290, shot-log 6, banco 303). Números en
-`docs/poc-resultados.md`, decimocuarta tanda.
-
-- **Empecé con una hipótesis buena que resultó no ser la causa.** El drenaje del anillo ajeno empalma
-  silencio dentro del flujo cuando un periodo llega corto, y eso no se recupera nunca. Reproducido
-  offline antes de tocar producto: **724 muestras en 3 huecos** con entregas de media exactamente un
-  bloque. En el producto, **0 en todas las tomas**. El mecanismo existe; el decodificador de OBS no
-  lo dispara.
-- **La segunda hipótesis la mató un control.** Cambiar quién pone el sonido —miembro que libobs
-  decodifica contra voz que lee la app— deja el recorrido idéntico: 35,7 contra 35,8 ms.
-- **La tercera la mató la aritmética de las propias tomas.** Los diez eventos de cada toma se
-  desplazan **rígidamente** (21 tomas con `min == max` dentro de 0,1 ms), así que lo que se mueve no
-  es la rejilla de fotogramas de la imagen.
-- **La cuarta la maté con repeticiones.** Dije que podía ser del muxer porque dos grabaciones de un
-  arranque dieron +2,8 y +18,8. Con cinco arranques × dos grabaciones × dos disparos: entre disparos
-  14,7 ms **y es artefacto** (idéntico en 7 de 10, o sea cuantización), entre grabaciones 0-6 ms,
-  entre arranques **+0,7 a +78,1**. El desfase es una constante del arranque.
-- **Lo que faltaba era una referencia fuera del camino**, y la pidió el usuario preguntando si no
-  sería cómo mido. Una fuente normal de OBS tocando el mismo clip en la misma grabación cancela
-  fichero, sesión, encoders y hasta el camino de imagen. Resultado: la referencia varía **4 ms** y
-  nuestra cue **31**. El arnés está estable; el bamboleo es nuestro. Pero **el nivel no lo es**: esa
-  fuente sale también con el audio +33 ms detrás de su imagen, así que los absolutos de s128
-  llevaban ese sesgo dentro.
-- **Y de ahí salió la causa del otro frente.** La ventaja del bus, medida por primera vez: nunca
-  positiva, y en dos tomas la rejilla se quedó ~52 ms por detrás del reloj de pared **para el resto
-  de la sesión**. Las sesiones que buffean son esas. La ventaja de un bloque que s128 descartó no
-  habría servido: 21,3 no cubren 100.
-- **Decisión del usuario**: el frente 1 no se persigue por la sincronía —no se ve, y lo dijo
-  mirándolo—, sino porque no se puede afirmar el plazo. Y lo que abre la próxima sesión es **el
-  reloj**.
-- **Contestado de paso, que era lo que al usuario le importaba**: cues enlazadas, 0 muestras y
-  deriva 0 (s128); disparo manual por la cadena de OBS, mediana 33,15 ms con dispersión 18,50 (s113,
-  medido con el arnés del PoC).
-- **Dos errores míos**: edité la expresión regular de la sonda **con una tanda corriendo** y perdí la
-  deuda de seis tomas; y el instrumento `held_last` lo puse a leer donde no vale, al soltar el
-  miembro, o sea con el anillo ya vacío.
-- **Dos defectos del arnés**: la sonda leía el log **antes** de cerrar OBS, y el bus reporta al
-  destruirse; y la regla que descarta tomas por búfer afirma un signo que los datos no sostienen (42
-  ms de búfer dieron −28 y −35; 21 ms dieron +39,6).
-- **Queda en la máquina**: OBS cerrado; dll desplegado a las 17:08 con tres `.bak` al lado
-  (`.2026-08-22-s129{,-b,-c}.bak`); grabaciones nuevas en Videos de las 44 tomas.
-- **Sin hacer, y es lo que abre la próxima sesión**: por qué el bucle del reloj no recupera el tiempo
-  que pierde.
