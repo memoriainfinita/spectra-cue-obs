@@ -43,3 +43,18 @@ export function editBody(ids, { patch, unset, paramsPatch, paramsUnset } = {}) {
   if (paramsUnset && paramsUnset.length) body.params_unset = paramsUnset;
   return body;
 }
+
+// The properties a mixed selection may edit: a key counts as shared only when
+// every selected type declares it with the same kind and the same constraints.
+// Equal constraints is what keeps `file` out of an audio+video selection, where
+// the filters differ and one picker would feed both types the same media.
+// A type the snapshot carries no descriptor for (group, an absent plugin) has
+// unknown params, so it shares nothing.
+export function commonProperties(descriptors, types) {
+  if (!types || types.length === 0) return [];
+  const descs = types.map((t) => (descriptors || {})[t]);
+  if (descs.some((d) => !d || !d.properties)) return [];
+  return descs[0].properties.filter((p) => descs.every(
+    (d) => d.properties.some((q) => q.key === p.key && q.kind === p.kind
+                                    && same(q.extra, p.extra))));
+}

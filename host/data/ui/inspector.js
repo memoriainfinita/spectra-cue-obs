@@ -14,7 +14,8 @@ import { parseMessages, addMessage, removeMessage, setField, TYPES as MIDI_TYPES
 import { chokeOptions } from "/choke_groups.mjs";
 import { PALETTE, hex } from "/cue_color.mjs";
 import { icon } from "/ui_icons.mjs";
-import { isMixed, commonOf, commonParam, homogeneousType, editBody } from "/multi_edit.mjs";
+import { isMixed, commonOf, commonParam, homogeneousType, commonProperties,
+         editBody } from "/multi_edit.mjs";
 import { isLocalHost } from "/is_local.mjs";
 
 const html = htm.bind(h);
@@ -613,7 +614,11 @@ export function Inspector({ st, store, abSelected, sections, onToggleSection, se
   const multi = cues.length > 1;
   const commonType = homogeneousType(cues);
   const colorIds = cues.map((c) => c.id);
-  const desc = st.descriptors[cue.type];
+  // A mixed selection edits what its types agree on: the same key with the same
+  // kind and the same constraints in every descriptor. Types that agree on
+  // nothing (and any type with no descriptor) leave the section off the screen.
+  const types = [...new Set(cues.map((c) => c.type))];
+  const props = commonProperties(st.descriptors, types);
   const isGroup = cue.group_mode && cue.group_mode !== "none";
   const abSection = slot ? html`<div class="insp-fields insp-ab">
       <div>${slot.cue_ref ? (S.btn_ref || "Reference") : (S.btn_owned || "Owned")}</div>
@@ -633,16 +638,18 @@ export function Inspector({ st, store, abSelected, sections, onToggleSection, se
     <${Section} id="identity" title=${S.insp_identity}
       open=${open.identity} onToggle=${onToggleSection}>
       <${IdentityFields} cue=${cue} cues=${cues} colorIds=${colorIds} /><//>
-    ${multi && !commonType ? html`<div class="insp-type-mixed">${S.insp_type_mixed}</div>` : null}
-    ${!isGroup && desc && commonType ? html`<${Section} id="type" title=${cue.type}
+    ${multi && !commonType && !props.length
+      ? html`<div class="insp-type-mixed">${S.insp_type_mixed}</div>` : null}
+    ${!isGroup && props.length ? html`<${Section} id="type"
+      title=${commonType || types.join(" + ")}
       open=${open.type} onToggle=${onToggleSection}>
       <div class="insp-fields">
-        ${desc.properties.filter((p) => propVisible(cue, p)).map((p) =>
+        ${props.filter((p) => propVisible(cue, p)).map((p) =>
           html`<${TypeField} cue=${cue} cues=${cues} prop=${p} buses=${st.show.buses || []}
                              st=${st} store=${store} />`)}
-        ${desc.properties.some((p) => p.key === "media_in_ms")
+        ${props.some((p) => p.key === "media_in_ms")
           ? html`<${MediaOutField} cue=${cue} cues=${cues} st=${st} />` : null}
-        ${cue.type === "obs" ? html`<button class="obs-refresh"
+        ${commonType === "obs" ? html`<button class="obs-refresh"
           onClick=${() => store.refreshObsEnv && store.refreshObsEnv()}>${S.obs_refresh || "Refresh OBS"}</button>` : null}
       </div><//>` : null}
     <${Section} id="timing" title=${S.insp_timing}

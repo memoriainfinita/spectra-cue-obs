@@ -34,6 +34,27 @@ private:
     std::string id_;
 };
 
+// A cue-type with a real descriptor, so a mixed selection has something to
+// intersect. Params are named by the descriptor it is built with.
+class DescType : public CueType {
+public:
+    DescType(std::string id, std::vector<PropertySpec> props)
+        : id_(std::move(id)), props_(std::move(props)) {}
+    std::string id() const override { return id_; }
+    PropertyDescriptor descriptor() const override {
+        PropertyDescriptor d;
+        d.properties = props_;
+        return d;
+    }
+    bool validate(const Cue&) const override { return true; }
+    std::unique_ptr<CueInstance> create_instance(const Cue&, CueTypeCallbacks) override {
+        return nullptr;
+    }
+private:
+    std::string id_;
+    std::vector<PropertySpec> props_;
+};
+
 // A cue-type whose instance stays live (indefinite duration, never finishes),
 // so per-cue transport (play/pause/resume/stop) has something to act on.
 class HoldInstance : public CueInstance {
@@ -1096,7 +1117,94 @@ TEST_CASE("edit_cues refuses a params_patch across different cue types") {
                                             {"cue_ids", {"c1", "c2"}},
                                             {"params_patch", {{"volume", 0.1}}}});
     REQUIRE_FALSE(r.ok);
-    REQUIRE(r.error == "params patch across mixed cue types");
+    // group has no descriptor at all: it shares no key with anything.
+    REQUIRE(r.error == "params key not shared by the selected cue types");
+}
+
+TEST_CASE("edit_cues allows a params_patch on a key both cue types declare") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<DescType>("sound", std::vector<PropertySpec>{
+        {"volume", "Volume", "fader", nlohmann::json::object()},
+        {"file", "Audio file", "file", {{"filters", "*.wav"}}}}));
+    f.registry.register_type(std::make_shared<DescType>("clip", std::vector<PropertySpec>{
+        {"volume", "Volume", "fader", nlohmann::json::object()},
+        {"file", "Video file", "file", {{"filters", "*.mp4"}}},
+        {"x", "X (px)", "number", nlohmann::json::object()}}));
+    Show s = two_cue_show();
+    s.lists[0].cues[0].type = "sound";
+    s.lists[0].cues[1].type = "clip";
+    f.engine.load_show(s);
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"params_patch", {{"volume", 0.25}}}});
+    REQUIRE(r.ok);
+    REQUIRE(f.engine.show().find_cue("c1")->params["volume"] == 0.25);
+    REQUIRE(f.engine.show().find_cue("c2")->params["volume"] == 0.25);
+}
+
+TEST_CASE("edit_cues refuses a params key only one of the cue types declares") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<DescType>("sound", std::vector<PropertySpec>{
+        {"volume", "Volume", "fader", nlohmann::json::object()}}));
+    f.registry.register_type(std::make_shared<DescType>("clip", std::vector<PropertySpec>{
+        {"volume", "Volume", "fader", nlohmann::json::object()},
+        {"x", "X (px)", "number", nlohmann::json::object()}}));
+    Show s = two_cue_show();
+    s.lists[0].cues[0].type = "sound";
+    s.lists[0].cues[1].type = "clip";
+    f.engine.load_show(s);
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"params_patch", {{"x", 100}}}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "params key not shared by the selected cue types");
+    REQUIRE_FALSE(f.engine.show().find_cue("c2")->params.contains("x"));
+}
+
+TEST_CASE("edit_cues refuses a shared key whose constraints differ per type") {
+    EngineFixture f;
+    // Same key, same kind, different filters: one picker for both would feed a
+    // sound cue a video file.
+    f.registry.register_type(std::make_shared<DescType>("sound", std::vector<PropertySpec>{
+        {"file", "Audio file", "file", {{"filters", "*.wav"}}}}));
+    f.registry.register_type(std::make_shared<DescType>("clip", std::vector<PropertySpec>{
+        {"file", "Video file", "file", {{"filters", "*.mp4"}}}}));
+    Show s = two_cue_show();
+    s.lists[0].cues[0].type = "sound";
+    s.lists[0].cues[1].type = "clip";
+    f.engine.load_show(s);
+
+    CommandResult r = apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                            {"cue_ids", {"c1", "c2"}},
+                                            {"params_patch", {{"file", "x.mp4"}}}});
+    REQUIRE_FALSE(r.ok);
+    REQUIRE(r.error == "params key not shared by the selected cue types");
+}
+
+TEST_CASE("edit_cues params_unset goes through the same shared-key check") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<DescType>("sound", std::vector<PropertySpec>{
+        {"volume", "Volume", "fader", nlohmann::json::object()}}));
+    f.registry.register_type(std::make_shared<DescType>("clip", std::vector<PropertySpec>{
+        {"volume", "Volume", "fader", nlohmann::json::object()},
+        {"x", "X (px)", "number", nlohmann::json::object()}}));
+    Show s = two_cue_show();
+    s.lists[0].cues[0].type = "sound";
+    s.lists[0].cues[1].type = "clip";
+    f.engine.load_show(s);
+    f.engine.show().find_cue("c1")->params = {{"volume", 0.5}};
+    f.engine.show().find_cue("c2")->params = {{"volume", 0.5}, {"x", 10}};
+
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                        {"cue_ids", {"c1", "c2"}},
+                                        {"params_unset", {"x"}}}).ok);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "edit_cues"},
+                                  {"cue_ids", {"c1", "c2"}},
+                                  {"params_unset", {"volume"}}}).ok);
+    REQUIRE_FALSE(f.engine.show().find_cue("c1")->params.contains("volume"));
+    REQUIRE(f.engine.show().find_cue("c2")->params["x"] == 10);
 }
 
 TEST_CASE("add_cues refuses a number already in the show") {

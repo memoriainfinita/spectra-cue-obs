@@ -6,8 +6,9 @@
 # marker and refuses to commit until it is touched, that one field edit leaves
 # as a single edit_cues carrying every selected id, that a type parameter goes
 # out as params_patch so each cue keeps the params it does not share, that a
-# heterogeneous set has no type section, and that the cue number still edits the
-# anchor alone.
+# set of mixed types offers exactly the keys its types declare the same way,
+# that types agreeing on nothing have no type section at all, and that the cue
+# number still edits the anchor alone.
 #
 # What it does NOT measure:
 #   - Undo grouping. dev_server's undo is canned (it answers a label and leaves
@@ -85,6 +86,12 @@ window.__me = {
     opt.click(); return true; },
   sections: () => [...document.querySelectorAll('.inspector summary')]
       .map(x => (x.textContent || '').trim()),
+  // The fields of one section, by its summary text: what a mixed selection
+  // offers is the whole point, so the check reads the list and not a count.
+  fields: (title) => { const d = [...document.querySelectorAll('.inspector details')]
+      .find(x => ((x.querySelector('summary') || {}).textContent || '').trim() === title);
+    if (!d) return 'no section ' + title;
+    return [...d.querySelectorAll('label')].map(x => (x.childNodes[0] || {}).textContent || ''); },
   typeNotice: () => !!document.querySelector('.insp-type-mixed'),
   // Every POST body this page sends, so a check can count them and read them.
   watch: () => { if (window.__posts) return true;
@@ -295,22 +302,61 @@ def main():
         check("12 while the shared key changed on all of them",
               [cue_of(i)["params"]["rate"] for i in TRIO], [1.5, 1.5, 1.5])
 
-        # 13. Types that disagree have no type section at all, because a
-        # descriptor is per type; the panel says so instead of showing one.
+        # 13. Mixed types offer what their descriptors agree on: same key, same
+        # kind, same constraints. Asserting the exact list of fields, not a
+        # count: the keys that must NOT be there (video's geometry, and a file
+        # picker whose filters differ per type) are the point of the rule.
         ev(ws, "window.__me.click('c1')")
         time.sleep(0.3)
         ev(ws, "window.__me.click('c2', {ctrlKey: true})")   # audio + video
         time.sleep(0.6)
-        # Asserting the whole list of sections, not the absence of one named
-        # "audio": with the previous code the anchor is the video cue, so a
-        # section would be there under another name and "no audio section"
-        # would pass without measuring anything.
-        check("13 a heterogeneous set has no type section",
+        check("13 an audio+video set has a type section named after both",
+              ev(ws, "window.__me.sections()"),
+              ["Identity", "audio + video", "Timing", "Behavior"])
+        ev(ws, "window.__me.open('audio + video')")
+        time.sleep(0.3)
+        # Media out is derived from media_in_ms, so it rides along; play_count
+        # and loop_count are hidden by show_when, which reads the anchor's loop
+        # and matches neither value while the anchor has no loop of its own.
+        check("13 offering only the keys both types declare the same way",
+              ev(ws, "window.__me.fields('audio + video')"),
+              ["Sends", "Volume", "Loop",
+               "Speed (1 = normal; pitch shifts)", "Media in (ms)", "Media out (ms)"])
+        check("13 and no notice, because there is something to edit",
+              ev(ws, "window.__me.typeNotice()"), False)
+
+        # 13b. The same rule over another pair: video and image share geometry
+        # and nothing else. Without it this would read as an audio/video
+        # special case.
+        ev(ws, "window.__me.click('c2')")
+        time.sleep(0.3)
+        ev(ws, "window.__me.click('i1', {ctrlKey: true})")   # video + image
+        time.sleep(0.6)
+        ev(ws, "window.__me.open('video + image')")
+        time.sleep(0.3)
+        check("13b a video+image set offers the geometry they share",
+              ev(ws, "window.__me.fields('video + image')"),
+              ["X (px)", "Y (px)", "Scale (x)", "Rotation (deg)", "Opacity (0-1)",
+               "Anchor", "Fill mode"])
+
+        # 13c. Types that agree on nothing still have no type section, and the
+        # panel says why. Asserting the whole list of sections: with the anchor
+        # being either cue, "no audio section" would pass without measuring.
+        ev(ws, "window.__me.click('c1')")
+        time.sleep(0.3)
+        ev(ws, "window.__me.click('osc1', {ctrlKey: true})")   # audio + osc
+        time.sleep(0.6)
+        check("13c a set with nothing in common has no type section",
               ev(ws, "window.__me.sections()"), ["Identity", "Timing", "Behavior"])
-        check("13 and says why", ev(ws, "window.__me.typeNotice()"), True)
+        check("13c and says why", ev(ws, "window.__me.typeNotice()"), True)
 
         # 14. The cue number stays a one-cue edit even with a set selected:
-        # numbers are unique per show.
+        # numbers are unique per show. Back to c1+c2, whose anchor is c2: the
+        # checks above left another pair selected.
+        ev(ws, "window.__me.click('c1')")
+        time.sleep(0.3)
+        ev(ws, "window.__me.click('c2', {ctrlKey: true})")
+        time.sleep(0.6)
         ev(ws, "window.__me.open('Identity')")
         time.sleep(0.3)
         ev(ws, "window.__me.clear()")

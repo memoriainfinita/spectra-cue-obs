@@ -16,6 +16,36 @@ namespace spectra::host {
 
 namespace {
 
+// The params keys a mixed selection may edit: a key counts as shared only when
+// every selected type declares it with the same kind and the same constraints.
+// Same rule the panel builds its type section with (multi_edit.mjs
+// commonProperties), applied again here because the bridge is public. Equal
+// constraints is what keeps `file` out of an audio+video selection, where the
+// filters differ. A type with no registered cue-type has unknown params and
+// shares nothing.
+std::set<std::string> shared_param_keys(const spectra::CueTypeRegistry& registry,
+                                        const std::vector<std::string>& types) {
+    std::vector<spectra::PropertyDescriptor> ds;
+    for (const auto& t : types) {
+        spectra::CueType* ct = registry.find(t);
+        if (!ct) return {};
+        ds.push_back(ct->descriptor());
+    }
+    if (ds.empty()) return {};
+    std::set<std::string> keys;
+    for (const auto& p : ds.front().properties) {
+        const bool all = std::all_of(ds.begin(), ds.end(),
+            [&](const spectra::PropertyDescriptor& d) {
+                return std::any_of(d.properties.begin(), d.properties.end(),
+                    [&](const spectra::PropertySpec& q) {
+                        return q.key == p.key && q.kind == p.kind && q.extra == p.extra;
+                    });
+            });
+        if (all) keys.insert(p.key);
+    }
+    return keys;
+}
+
 // Reads cue_ids[], fails if any id is unknown, and drops any id that already
 // travels inside another one. Every plural command is all-or-nothing, and a
 // group listed next to one of its own children is an incoherent request the
@@ -372,13 +402,28 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             if (patch.contains("params") && (!params_patch.empty() || has_params_unset))
                 return {false, "params and params_patch are exclusive"};
 
-            // params is an opaque per-type section: one body applied across
-            // mixed types leaves cues no cue-type knows how to read.
+            // params is an opaque per-type section. Across mixed types the only
+            // keys that survive are the ones every selected type declares the
+            // same way; whole-params replaces the section wholesale, so no
+            // per-key rule can make it safe.
             if (patch.contains("params") || !params_patch.empty() || has_params_unset) {
-                const std::string t = engine.show().find_cue((*ids)[0])->type;
-                for (const auto& id : *ids)
-                    if (engine.show().find_cue(id)->type != t)
+                std::vector<std::string> types;
+                for (const auto& id : *ids) {
+                    const std::string& ty = engine.show().find_cue(id)->type;
+                    if (std::find(types.begin(), types.end(), ty) == types.end())
+                        types.push_back(ty);
+                }
+                if (types.size() > 1) {
+                    if (patch.contains("params"))
                         return {false, "params patch across mixed cue types"};
+                    const auto shared = shared_param_keys(engine.registry(), types);
+                    const char* err_key = "params key not shared by the selected cue types";
+                    for (auto it = params_patch.begin(); it != params_patch.end(); ++it)
+                        if (!shared.count(it.key())) return {false, err_key};
+                    if (has_params_unset)
+                        for (const auto& k : body["params_unset"])
+                            if (!shared.count(k.get<std::string>())) return {false, err_key};
+                }
             }
 
             std::vector<std::pair<spectra::Cue, spectra::Cue>> pairs;
