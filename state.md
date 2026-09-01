@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-09-01 (sesión 133)
+last_updated: 2026-09-01 (sesión 134)
 ---
 
 # plugin spectra v0 — State
@@ -46,19 +46,25 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   grep: el slop de este proyecto no deja huella léxica (lección de s97), hay que leer. Riesgo
   conocido: un comentario que explica *por qué* algo es contraintuitivo vale más que el código, y una
   batida con prisa los borra; ante la duda, se queda.
-  **Volumen medido en s99** (aproximación de grep, no recuento de sitios): ~3.550 líneas de
-  comentario en ~360 archivos — `core` 348/23, `host/src`+`host/include` 1.508/129, `host/data/ui`
-  1.041/93, `host/tests` 393/60, `tools/debug` 219/52, `examples` 48/3.
-  **`core` HECHO s99**: 23 archivos leídos, 10 cortes en 4 familias. **La calidad era alta y no hubo
-  relleno que cortar**: lo que apareció fueron referencias que ya no resuelven.
-  **De `host` solo se ha hecho el corte de la familia `spec 3b`/`3c` (14 sitios), NO la lectura
-  archivo por archivo**: los 129 + 93 archivos siguen sin leer y ahí es donde estaría el slop real.
-  Verificado de paso que en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas** (8 fechas
-  distintas) y que "cart" está a cero en todo el árbol. Queda leer `host/src`, `host/include`,
-  `host/data/ui`, `host/tests`, `tools/debug` y `examples`.
-  **El volumen de s99 ya no sirve** (decisión del usuario, s133): desde entonces se ha escrito
-  mucho código, y las cifras de arriba son de hace 34 sesiones. Antes de empezar la batida hay
-  que volver a medir el alcance real — archivos y dónde, no solo un recuento de líneas.
+  **Alcance remedido en s134** (clasificador línea a línea, no grep; no distingue un `//` dentro de
+  una cadena). Por directorio, archivos / líneas de comentario: `core/src` 9/105, `core/include`
+  14/237, `core/tests` 40/156, `host/src` 83/1102, `host/include` 72/985, `host/data/ui` 102/1198,
+  `host/tests` 80/736, `tools/debug` 80/1734, `examples` 3/48.
+  **`tools/debug` son 80 archivos, no 248**: los otros 168 son perfiles de Chrome de las sondas CDP
+  (`cdp_profile*/Default/Extensions/`), código ajeno y ya en `.gitignore`. Fuera de la batida.
+  **`core/src` y `core/include` HECHOS s99**: los "23 archivos" de s99 son exactamente esos dos
+  (9 + 14). **La calidad era alta y no hubo relleno que cortar**: lo que apareció fueron referencias
+  que ya no resuelven. Desde ese corte (`29b74c2`) solo han cambiado `engine_thread.h` y
+  `engine_thread.cpp`; reverificar esos dos, no los 23.
+  **`core/tests` no se leyó nunca** pese a estar en el alcance: 40 archivos / 156 líneas.
+  **`host/include` HECHO s134**: 72 archivos leídos, 12 cortes en 11. **Relleno: cero, otra vez.**
+  Lo que hay es comentario que envejece — 3 afirmaciones falsas verificadas contra el código,
+  2 bloques pegados al símbolo que no describen, 3 referencias que no resuelven, 3 promesas de
+  futuro ya cumplidas o sin origen, 4 de forma. Detalle en History s134.
+  **Queda por leer: 388 archivos / 4.974 líneas** — `host/data/ui` (102), `host/src` (83),
+  `tools/debug` (80) + `examples` (3), `host/tests` (80) + `core/tests` (40). Orden propuesto por
+  densidad, ese mismo. De paso, en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas**
+  (verificado s99) y "cart" está a cero en todo el árbol.
 
 ### Abierto — aparcado
 
@@ -131,41 +137,42 @@ Sesiones 1-77 (2026-07-01 a 2026-07-31) en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) en `.archive/state-history-2026-08b.md`.
 Sesiones 120-132 (2026-08-20 a 2026-08-23) en `.archive/state-history-2026-08c.md`.
+Sesión 133 (2026-09-01) en `.archive/state-history-2026-09.md`.
 
-### 2026-09-01 — Sesión 133: el frente que s132 hizo y no contó
+### 2026-09-01 — Sesión 134: el alcance real de la batida, y `host/include` leído
 
-Petición: leer state; al aparecer código sin commitear que state.md no mencionaba, revisar si la
-sesión anterior se quedó a medias, probarlo y cerrarlo.
+Petición: leer state; medir de nuevo el alcance de la batida de comentarios (el recuento de s99
+estaba caducado) y empezar a leer.
 
-- **s132 siguió trabajando después de su propio cierre y no lo registró.** Su último commit es de
-  las 18:47; los seis archivos modificados son de las 19:22 a las 19:32, y son el frente del
-  multi-edit por intersección **entero**: `commonProperties` (`multi_edit.mjs`), la sección de tipo
-  del inspector, `shared_param_keys` (`bridge_commands.cpp`), tests en los dos lados y la sonda.
-  Los mtimes van test antes que implementación en ambos lados. Se cortó al terminar de editar la
-  sonda, sin correrla y sin desplegar.
-- **Todo lo que dejó escrito estaba bien.** UI 295/295 (`multi_edit` 17/17); host 656 casos y 3257
-  assertions en verde; y la sonda offline `probe_multiedit.py` **PASS 27/27 a la primera**, con sus
-  tres checks nuevos (13, 13b, 13c) acertando las listas exactas de campos que nadie había ejecutado.
-- **Los 17 rojos de la primera pasada del host eran el arnés, no el código**: `ffmpeg_audio_source`
-  (11), `peaks_service` (6) y `audio_clock` (1), todos con `open` devolviendo null porque faltaba el
-  `bin` de obs-deps en el PATH (nota de s119 en `build-notes.md`). Con el PATH puesto, cero.
-- **Smoke en vivo nuevo**, `tools/debug/smoke_multiedit_live.py`: 11 checks dentro de OBS contra el
-  `CueTypeRegistry` real, que es lo que la sonda offline no alcanza (mide los descriptores del
-  dev_server). PASS. Clave compartida aceptada y aplicada a los dos tipos, clave de un solo tipo
-  rechazada sin tocar nada, `params` entero aún rechazado en mezcla, `params_unset` bajo la misma
-  regla, y la selección homogénea intacta.
-- **Las claves compartidas por audio y vídeo son siete, no ocho.** El TODO contaba `file` entre
-  ellas; la regla la deja fuera **a propósito**, porque su `extra` difiere (`*.wav *.mp3 *.flac
-  *.ogg *.m4a` contra `*.mp4 *.mkv *.mov *.webm`) y un solo selector ofrecería vídeo a una cue de
-  audio. Medido sobre `/api/descriptors` en vivo, no leído de los `.cpp`. Vídeo e imagen comparten
-  las siete de geometría (`x`, `y`, `scale`, `rotation`, `opacity`, `anchor`, `fill`).
-- **Desplegado**: dll compilada hoy a las 20:54 y copiada con md5 idéntico, más `inspector.js` y
-  `multi_edit.mjs`. `.bak` de los tres con sufijo `2026-09-01-s133`.
-- **Queda en la máquina**: OBS cerrado, dll del 1-sep 20:54 desplegada. El `.autosave` que el smoke
-  apartó está en `.archive/autosave-asides/`.
-- **Observación, sin tocar**: `bin/64bit/` de la instalación acumula 31 `.bak` de dll y un
-  `.pdb` de 163 MB. La nota de `build-notes.md` dice moverlos a `.archive/deploy-backups/`
-  cuando estorben.
-- **Sin hacer**: la batida de comentarios de `host`, único frente activo que queda. El usuario
-  avisa al cerrar de que su recuento de s99 está caducado y de que la próxima sesión tiene que
-  medir el alcance de nuevo antes de leer nada.
+- **El alcance se midió con un clasificador línea a línea** (bloques `/* */`, `//`, `#`,
+  `<!-- -->`), no con grep. Cifras por directorio en el TODO. Aproximación conocida: no distingue
+  un `//` dentro de una cadena.
+- **`tools/debug` aparentaba 248 archivos y son 80.** Los otros 168 son perfiles de Chrome de las
+  sondas CDP (extensiones de Google bajo `cdp_profile*/Default/`), ya en `.gitignore` y sin trackear.
+  Contarlos habría metido 822 líneas de comentario ajeno en el presupuesto de la batida.
+- **`core/tests` no se leyó nunca**: los "23 archivos" que s99 registró son exactamente `core/src`
+  (9) + `core/include` (14). Quedan sus 40 archivos. De `core/src`+`core/include`, desde el commit
+  del corte de s99 (`29b74c2`) solo han cambiado `engine_thread.h` y `engine_thread.cpp`.
+- **Tanda 1 hecha: `host/include` entero**, 72 archivos y 985 líneas de comentario leídas. 12 cortes
+  en 11 archivos. **Relleno: cero** — igual que en `core`. El daño de este código es otro:
+- **Tres afirmaciones que hoy son falsas, las tres verificadas contra el código**, no supuestas:
+  `audio_routing.h` decía que el mixer toma `bus_mx_` dentro del callback de audio, y
+  `real_obs_backend.cpp:427` dice literalmente que el callback ya no toma el lock;
+  `inbound_message.h` daba `value` como reservado "for future continuous actions" cuando
+  `trigger_dispatch.cpp:55-56` ya lo usa para el flanco de subida del CC; `bridge_commands.h` decía
+  "Guards land in Task 9" con el guard ya puesto en la propia función que encabeza
+  (`bridge_commands.cpp:976`, `unsaved_changes`).
+- **Ninguna de las tres deja huella léxica**: están bien escritas y solo aparecen yendo al sitio que
+  el comentario nombra. Confirma la lección de s97 por otra vía.
+- **`Task N` no es una referencia utilizable**: el número existe en diez planes distintos de
+  `docs/superpowers/plans/`, así que solo no identifica ninguno. Se dejó el hecho y se quitó el
+  número (2 sitios; queda uno igual en `host/tests/test_media_playback.cpp:352`). Lo mismo con
+  `C1` en `cue_voice.h`, sin referente en el árbol.
+- **Dos bloques colgaban del símbolo que no describen**: en `derivation_tap.h` el comentario de la
+  clase estaba fundido con el de los helpers de nombre y todo pegado a la función; en
+  `audio_reader.h`, dos comentarios sobre una sola declaración, cada uno del método equivocado.
+- **Verde**: build de `host` exit 0 sin líneas `: error`, y la suite en **656 casos / 3257
+  assertions**, con el único rojo el test invertido del empalme de silencio de s129. Igual que s133.
+- **Sin hacer**: las tandas 2-5 de la batida (`host/data/ui`, `host/src`, `tools/debug`+`examples`,
+  `host/tests`+`core/tests`). No se tocó el plugin desplegado: los cambios son solo de comentario
+  en cabeceras, no se recompiló la dll ni se desplegó nada.
