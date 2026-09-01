@@ -36,7 +36,7 @@ struct CommandResult {
 };
 
 // Everything a command may reach. `buses`/`session` are null in pure command
-// tests; Task 9's file/bus commands require them.
+// tests; the file and bus commands require them.
 struct BridgeContext {
     spectra::Engine& engine;
     BusManager* buses{nullptr};
@@ -59,7 +59,7 @@ struct BridgeContext {
 CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body);
 
 // Load + Engine::load_show + playhead to the first cue of the active list
-// (user decision). Runs on the engine thread. Guards land in Task 9.
+// (user decision). Runs on the engine thread.
 // Media targets missing on disk come back relinked by filename under the show
 // folder (core load_show); a relinked show opens dirty so saving persists the
 // fix. `relinked` (optional) receives what changed, for logging.

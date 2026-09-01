@@ -80,8 +80,8 @@ private:
     float master_{1.0f};
 
     // The ramp is counted in samples, not in milliseconds: a ramp advanced once
-    // per block cannot move inside the block, which is the defect C1 exists to
-    // remove. FadeRamp advances on engine time and stays where it is used.
+    // per block cannot move inside the block. FadeRamp advances on engine time
+    // and stays where it is used.
     bool fade_active_{false};
     double fade_from_{0.0}, fade_to_{1.0};
     spectra::Curve fade_curve_{};

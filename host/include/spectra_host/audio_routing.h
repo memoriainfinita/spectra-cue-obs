@@ -19,8 +19,7 @@ struct RoutedSend {
 
 // Routing the clock can read while a bus is being born or destroyed. The engine
 // mutates a pending table under a mutex and publishes it by swapping a shared
-// pointer; the clock loads that pointer and never blocks. Today's mixer takes
-// bus_mx_ inside the audio callback, which is what this replaces.
+// pointer; the clock loads that pointer and never blocks.
 class RoutingTable {
 public:
     using Table = std::map<void*, std::vector<RoutedSend>>;

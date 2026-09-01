@@ -9,7 +9,7 @@ namespace spectra::host {
 
 struct HttpRequest {
     std::string method;
-    std::string path;                              // sin query string
+    std::string path;                              // without the query string
     std::map<std::string, std::string> query;      // percent-decoded values
     std::map<std::string, std::string> headers;    // lowercased keys
     std::string body;

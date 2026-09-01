@@ -14,9 +14,8 @@ namespace spectra::host {
 // Outbound TCP for plugins: projectors, media servers and every piece of show
 // gear that speaks a line protocol over a socket. Client only -- listening for
 // inbound connections would put a server on the machine that runs OBS, owned by
-// a panel
-// that can close at any moment, which is not a thing this system should make
-// easy.
+// a panel that can close at any moment, which is not a thing this system should
+// make easy.
 class TcpCapability : public Capability {
 public:
     using EventSink =

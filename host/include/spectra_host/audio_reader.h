@@ -109,11 +109,11 @@ private:
     // streams: a resident reader already holds the head and everything else.
     void load_head(std::size_t chans);
 
-    // Serves absolute source indices out of the ring. Returns frames served,
-    // which is short when the window ends before the request does.
     // How many frames the window still holds from `index` on, zero when it
     // holds none.
     std::size_t ring_read_possible(std::int64_t index) const;
+    // Serves absolute source indices out of the ring. Returns frames served,
+    // which is short when the window ends before the request does.
     std::size_t ring_read(std::int64_t index, std::size_t frames,
                           float* const* out, std::size_t offset, std::size_t chans) const;
     // Appends `frames` from the source at absolute index `at`, splitting the

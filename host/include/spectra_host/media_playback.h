@@ -217,9 +217,9 @@ public:
                     rearm_if_landed();
                 }
             } else if (!vamping_ && out_ && *t >= *out_ && !done_) {
-                // Reached the out-point. Task 1 removed the engine hard-stop that
-                // used to fire here, so this is now the only mechanism that ends
-                // ANY media cue with an out before the file end -- not just the
+                // Reached the out-point. The engine hard-stop that used to fire
+                // here is gone, so this is now the only mechanism that ends ANY
+                // media cue with an out before the file end -- not just the
                 // devamped tail. Guarded by done_ against a later media_ended.
                 dbg("out_point");
                 done_ = true;
@@ -329,8 +329,9 @@ private:
     }
 
     // One line per interesting transition. Polls media_time, which is a getter
-    // on every backend, so the log cannot move the thing it is measuring. extra carries whatever the call site knows
-    // that the members do not (a position read before a seek, a tick count).
+    // on every backend, so the log cannot move the thing it is measuring. extra
+    // carries whatever the call site knows that the members do not (a position
+    // read before a seek, a tick count).
     void dbg(const char* tag, long long extra = -1) {
         std::FILE* f = loop_debug_file();
         if (!f) return;

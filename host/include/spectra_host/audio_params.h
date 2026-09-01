@@ -55,8 +55,7 @@ struct AudioParams {
 AudioParams audio_params_from_cue(const spectra::Cue& cue);
 
 // Registry of automatable targets: {min, max} value range, or nullopt if the
-// target is not known/wired. Future visual targets (opacity, position, scale)
-// join here when implemented.
+// target is not known/wired.
 std::optional<std::pair<double, double>> automation_target_range(const std::string& target);
 
 // Points of the lane with this target, or empty if absent.

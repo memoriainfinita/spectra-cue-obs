@@ -7,18 +7,6 @@
 
 namespace spectra::host {
 
-// What the bus handed over, written before OBS touched it. The mixer, the
-// monitoring, the device and the encoder sit downstream of that point, and none
-// of them resolve a sample; a claim about which part of the file sounded can
-// only be made here.
-//
-// Mono int16 because that is what the bench analyzers read: compare_derived
-// takes a flat array of samples with no de-interleaving.
-//
-// Quantization matches the PoC tap exactly (poc/src/poc_audio_source.cpp), so
-// the two paths can be compared sample for sample: scale by 32768, the divisor
-// the decoder uses, clamp, and truncate. Scaling by 32767 instead moved 98% of
-// samples by one LSB and made an exact loop look inexact (s108).
 // Where a bus's derivation goes, given the base from SPECTRA_DERIVE.
 //
 // The name is sanitized because bus names are not path components: the default
@@ -53,6 +41,18 @@ inline std::string derivation_file_name(const std::string& base,
     return base + "-" + safe + "-" + derivation_name_tag(bus_name) + ".wav";
 }
 
+// What the bus handed over, written before OBS touched it. The mixer, the
+// monitoring, the device and the encoder sit downstream of that point, and none
+// of them resolve a sample; a claim about which part of the file sounded can
+// only be made here.
+//
+// Mono int16 because that is what the bench analyzers read: compare_derived
+// takes a flat array of samples with no de-interleaving.
+//
+// Quantization matches the PoC tap exactly (poc/src/poc_audio_source.cpp), so
+// the two paths can be compared sample for sample: scale by 32768, the divisor
+// the decoder uses, clamp, and truncate. Scaling by 32767 instead moved 98% of
+// samples by one LSB and made an exact loop look inexact (s108).
 class DerivationTap {
 public:
     DerivationTap(const std::string& path, int rate)

@@ -5,7 +5,7 @@
 namespace spectra::host {
 
 // A normalized incoming control message (MIDI or OSC). `value` carries
-// velocity / CC value (0 otherwise) for future continuous actions;
+// velocity / CC value (0 otherwise); the CC rising-edge gate reads it.
 // `from_loopback` gates network-origin command actions (MIDI is always local).
 struct InboundMessage {
     spectra::TriggerSource source;
