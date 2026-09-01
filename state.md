@@ -55,7 +55,10 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   archivo por archivo**: los 129 + 93 archivos siguen sin leer y ahí es donde estaría el slop real.
   Verificado de paso que en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas** (8 fechas
   distintas) y que "cart" está a cero en todo el árbol. Queda leer `host/src`, `host/include`,
-  `host/data/ui`, `host/tests`, `tools/debug` y `examples`
+  `host/data/ui`, `host/tests`, `tools/debug` y `examples`.
+  **El volumen de s99 ya no sirve** (decisión del usuario, s133): desde entonces se ha escrito
+  mucho código, y las cifras de arriba son de hace 34 sesiones. Antes de empezar la batida hay
+  que volver a medir el alcance real — archivos y dónde, no solo un recuento de líneas.
 
 ### Abierto — aparcado
 
@@ -163,4 +166,6 @@ sesión anterior se quedó a medias, probarlo y cerrarlo.
 - **Observación, sin tocar**: `bin/64bit/` de la instalación acumula 31 `.bak` de dll y un
   `.pdb` de 163 MB. La nota de `build-notes.md` dice moverlos a `.archive/deploy-backups/`
   cuando estorben.
-- **Sin hacer**: la batida de comentarios de `host`, único frente activo que queda.
+- **Sin hacer**: la batida de comentarios de `host`, único frente activo que queda. El usuario
+  avisa al cerrar de que su recuento de s99 está caducado y de que la próxima sesión tiene que
+  medir el alcance de nuevo antes de leer nada.
