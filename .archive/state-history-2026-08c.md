@@ -1,14 +1,54 @@
-# plugin spectra v0 — History archivado (sesiones 120-131, 2026-08-20 a 2026-08-23)
+# plugin spectra v0 — History archivado (sesiones 120-132, 2026-08-20 a 2026-08-23)
 
 Movido desde state.md el 2026-08-23 (mantenimiento animus, sesión 132), en dos tandas: primero las
 sesiones 120-128, y después las 129-131 al sacar History entero de state.md. Copiadas tal cual por
 concatenación y verificadas con md5 contra el original antes de retirarlas. En `state.md` queda solo
 la entrada de la sesión en curso.
 
-El orden es descendente (131->120), tal como estaba en state.md. Las sesiones 1-77 están en
+La entrada de la sesión 132 se añadió el 2026-09-01, desde la sesión 133, por el mismo
+procedimiento y verificada igual.
+
+El orden es descendente (132->120), tal como estaba en state.md. Las sesiones 1-77 están en
 `state-history-2026-07.md`, las 78-107 en `state-history-2026-08.md` y las 108-119 en
 `state-history-2026-08b.md`.
 
+### 2026-08-23 — Sesión 132: History al archivo, y el archivo a git
+
+Petición: leer state, mantener y dejarlo lo más limpio posible; luego, sacar History de state.md y
+trackear los archivos. Sin código, sin tomas y sin suites: no se arrancó OBS ni se compiló nada.
+
+- **La regla de corte cambió a mitad de sesión, a petición del usuario.** Primero fue "state.md
+  conserva las tres últimas sesiones", aplicada igual a History y a TODO > Cerrado. Después:
+  **History entero fuera**, y en `state.md` queda solo la entrada de la sesión en curso.
+- **History archivado en dos tandas, ambas en `.archive/state-history-2026-08c.md`**: las sesiones
+  120-128 (387 líneas) y luego las 129-131 (134), antepuestas para que el fichero siga descendente
+  131->120. Su cabecera pasa a cubrir 120-131.
+- **Nada reescrito ni resumido, y probado.** Primera tanda: mismo md5 en origen y destino, y
+  `state.md` truncado + el bloque reconstruyen `git show HEAD:state.md` **byte a byte** (`cmp`).
+  Segunda: mismo md5 del bloque movido (`ca542db2`), el bloque de 120-128 intacto tras el prepend
+  (`07715a83`), y las 160 líneas que quedan idénticas a las 160 primeras de HEAD.
+- **TODO > Cerrado hasta s128 archivado** en `.archive/state-todo-archive-2026-08-23-s132.md`: 41
+  líneas de prosa sobre cosas ya terminadas, sustituidas por 3 de puntero. Verificado con tres md5:
+  el bloque movido, y las 85 líneas de cabeza y las 180 de cola intactas alrededor del puntero.
+- **No había ningún TODO `[x]` que borrar.** El único `[x]` del fichero es la cita dentro de la regla
+  de s100 que prohíbe marcarlos, o sea que la regla se venía cumpliendo sola.
+- **Lo que no sale de state.md, y por qué**: la entrada de la sesión en curso. Cada una lleva un
+  "Queda en la máquina" (OBS, fecha del dll, `.bak`, artefactos en `%TEMP%`) y un "Sin hacer / lo que
+  abre la próxima sesión". Eso no está en el TODO ni se deduce del código: es el handoff.
+- **`.archive/` sale del `.gitignore`, pero solo la documentación.** `deploy-backups/` son **43 de los
+  44 MB**, con 10 copias de `spectra-obs.dll` y 527 ficheros de respaldo; eso en git es permanente. El
+  patrón pasa a `.archive/*` con `!.archive/*.md` y `!.archive/*.py`: entran 10 ficheros y ~700 KB, y
+  siguen fuera `deploy-backups/`, `probe-autosaves/`, `autosave-asides/` y el `.autosave` suelto.
+- **695 a 174 líneas**, entrada de esta sesión incluida, y el TODO de 133 a 95. s124 dejó 359 y
+  dijo que seguía por encima de ~300 porque el TODO eran 134 de ellas.
+- **Los frentes abiertos no se tocaron**: 2 activos (batida de comentarios, multi-edit por
+  intersección) y 3 aparcados.
+- **Copia previa de `state.md`** en `.archive/state-2026-08-23-s132-pre-mantenimiento.md`, antes de
+  truncarlo. Ahora que `.archive/` está en git, esa copia y la de s124 son redundantes con el propio
+  historial; se quedan, pero la próxima ya no hace falta.
+- **Queda en la máquina**: nada nuevo. OBS sin arrancar, dll del 22 a las 23:12 sin tocar, UI como la
+  dejó s131.
+- **Sin hacer, y es lo que abre la próxima sesión**: los dos frentes activos, ninguno tocado hoy.
 ### 2026-08-23 — Sesión 131: los colores no eran duplicados, eran escalas sin nombrar
 
 Petición: leer state, triar los TODOs aparcados y hacer el de los colores. Seis commits, tres de

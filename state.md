@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-08-23 (sesión 132)
+last_updated: 2026-09-01 (sesión 133)
 ---
 
 # plugin spectra v0 — State
@@ -57,19 +57,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   distintas) y que "cart" está a cero en todo el árbol. Queda leer `host/src`, `host/include`,
   `host/data/ui`, `host/tests`, `tools/debug` y `examples`
 
-- [ ] **Multi-edit por intersección en selecciones de tipos mixtos** (s95, petición del usuario;
-  sube a frente activo en s131). Hoy `homogeneousType()` (`host/data/ui/multi_edit.mjs:29`) devuelve
-  `null` en cuanto hay mezcla y la sección de tipo desaparece entera, y el host corta con
-  `"params patch across mixed cue types"` (`host/src/bridge_commands.cpp:379`). La regla es
-  conservadora porque `params` es un bloque opaco por tipo. Pero **audio y vídeo comparten ocho
-  claves** con el mismo widget y las mismas restricciones, contadas en s131 sobre los dos
-  descriptores (`audio_cue.cpp:138`, `video_cue.cpp:175`): `file`, `sends`, `volume`, `loop`,
-  `play_count`, `loop_count`, `rate`, `media_in_ms` — state.md decía cinco. Vídeo añade las ocho de
-  geometría. Con una sola cue de vídeo en la selección desaparece el fader de volumen de todas.
-  Propuesta: intersección de los descriptores de los tipos seleccionados, mostrando solo las claves
-  comunes y con el mismo tipo de campo, y levantar el rechazo del host **solo** para esas claves.
-  Toca C++ y UI
-
 ### Abierto — aparcado
 
 - [ ] Diferido del editor de audio, grupo C: **(4) thumbnails de vídeo**. Verificado en s131 que
@@ -82,6 +69,13 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   real (decisión s62). **Multi-device DESCARTADO** (OBS ya es la capa de salida)
 
 ### Cerrado
+
+El multi-edit por intersección, s133: **cerrado**. Lo implementó s132 después de su propio cierre
+sin registrarlo, y s133 lo probó en las tres capas (módulos, sonda offline, smoke en vivo dentro de
+OBS) y lo desplegó. La intersección va por `key` + `kind` + `extra`, con la misma regla escrita dos
+veces — `commonProperties` en la UI y `shared_param_keys` en el bridge, porque el bridge es público.
+`params` entero sigue rechazado en mezcla: reemplaza la sección y ninguna regla por clave lo hace
+seguro. Detalle en History.
 
 Los cerrados hasta s128 —plan de s62, triaje de s112, tandas del PoC (s113, s114, s117, s123), lote
 de TODOs baratos de s125, el lector que se secaba de s126, la capacidad `obs` de s127 y los dos de
@@ -133,42 +127,40 @@ Solo la sesión en curso. Todo lo anterior, archivado:
 Sesiones 1-77 (2026-07-01 a 2026-07-31) en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) en `.archive/state-history-2026-08b.md`.
-Sesiones 120-131 (2026-08-20 a 2026-08-23) en `.archive/state-history-2026-08c.md`.
+Sesiones 120-132 (2026-08-20 a 2026-08-23) en `.archive/state-history-2026-08c.md`.
 
-### 2026-08-23 — Sesión 132: History al archivo, y el archivo a git
+### 2026-09-01 — Sesión 133: el frente que s132 hizo y no contó
 
-Petición: leer state, mantener y dejarlo lo más limpio posible; luego, sacar History de state.md y
-trackear los archivos. Sin código, sin tomas y sin suites: no se arrancó OBS ni se compiló nada.
+Petición: leer state; al aparecer código sin commitear que state.md no mencionaba, revisar si la
+sesión anterior se quedó a medias, probarlo y cerrarlo.
 
-- **La regla de corte cambió a mitad de sesión, a petición del usuario.** Primero fue "state.md
-  conserva las tres últimas sesiones", aplicada igual a History y a TODO > Cerrado. Después:
-  **History entero fuera**, y en `state.md` queda solo la entrada de la sesión en curso.
-- **History archivado en dos tandas, ambas en `.archive/state-history-2026-08c.md`**: las sesiones
-  120-128 (387 líneas) y luego las 129-131 (134), antepuestas para que el fichero siga descendente
-  131->120. Su cabecera pasa a cubrir 120-131.
-- **Nada reescrito ni resumido, y probado.** Primera tanda: mismo md5 en origen y destino, y
-  `state.md` truncado + el bloque reconstruyen `git show HEAD:state.md` **byte a byte** (`cmp`).
-  Segunda: mismo md5 del bloque movido (`ca542db2`), el bloque de 120-128 intacto tras el prepend
-  (`07715a83`), y las 160 líneas que quedan idénticas a las 160 primeras de HEAD.
-- **TODO > Cerrado hasta s128 archivado** en `.archive/state-todo-archive-2026-08-23-s132.md`: 41
-  líneas de prosa sobre cosas ya terminadas, sustituidas por 3 de puntero. Verificado con tres md5:
-  el bloque movido, y las 85 líneas de cabeza y las 180 de cola intactas alrededor del puntero.
-- **No había ningún TODO `[x]` que borrar.** El único `[x]` del fichero es la cita dentro de la regla
-  de s100 que prohíbe marcarlos, o sea que la regla se venía cumpliendo sola.
-- **Lo que no sale de state.md, y por qué**: la entrada de la sesión en curso. Cada una lleva un
-  "Queda en la máquina" (OBS, fecha del dll, `.bak`, artefactos en `%TEMP%`) y un "Sin hacer / lo que
-  abre la próxima sesión". Eso no está en el TODO ni se deduce del código: es el handoff.
-- **`.archive/` sale del `.gitignore`, pero solo la documentación.** `deploy-backups/` son **43 de los
-  44 MB**, con 10 copias de `spectra-obs.dll` y 527 ficheros de respaldo; eso en git es permanente. El
-  patrón pasa a `.archive/*` con `!.archive/*.md` y `!.archive/*.py`: entran 10 ficheros y ~700 KB, y
-  siguen fuera `deploy-backups/`, `probe-autosaves/`, `autosave-asides/` y el `.autosave` suelto.
-- **695 a 174 líneas**, entrada de esta sesión incluida, y el TODO de 133 a 95. s124 dejó 359 y
-  dijo que seguía por encima de ~300 porque el TODO eran 134 de ellas.
-- **Los frentes abiertos no se tocaron**: 2 activos (batida de comentarios, multi-edit por
-  intersección) y 3 aparcados.
-- **Copia previa de `state.md`** en `.archive/state-2026-08-23-s132-pre-mantenimiento.md`, antes de
-  truncarlo. Ahora que `.archive/` está en git, esa copia y la de s124 son redundantes con el propio
-  historial; se quedan, pero la próxima ya no hace falta.
-- **Queda en la máquina**: nada nuevo. OBS sin arrancar, dll del 22 a las 23:12 sin tocar, UI como la
-  dejó s131.
-- **Sin hacer, y es lo que abre la próxima sesión**: los dos frentes activos, ninguno tocado hoy.
+- **s132 siguió trabajando después de su propio cierre y no lo registró.** Su último commit es de
+  las 18:47; los seis archivos modificados son de las 19:22 a las 19:32, y son el frente del
+  multi-edit por intersección **entero**: `commonProperties` (`multi_edit.mjs`), la sección de tipo
+  del inspector, `shared_param_keys` (`bridge_commands.cpp`), tests en los dos lados y la sonda.
+  Los mtimes van test antes que implementación en ambos lados. Se cortó al terminar de editar la
+  sonda, sin correrla y sin desplegar.
+- **Todo lo que dejó escrito estaba bien.** UI 295/295 (`multi_edit` 17/17); host 656 casos y 3257
+  assertions en verde; y la sonda offline `probe_multiedit.py` **PASS 27/27 a la primera**, con sus
+  tres checks nuevos (13, 13b, 13c) acertando las listas exactas de campos que nadie había ejecutado.
+- **Los 17 rojos de la primera pasada del host eran el arnés, no el código**: `ffmpeg_audio_source`
+  (11), `peaks_service` (6) y `audio_clock` (1), todos con `open` devolviendo null porque faltaba el
+  `bin` de obs-deps en el PATH (nota de s119 en `build-notes.md`). Con el PATH puesto, cero.
+- **Smoke en vivo nuevo**, `tools/debug/smoke_multiedit_live.py`: 11 checks dentro de OBS contra el
+  `CueTypeRegistry` real, que es lo que la sonda offline no alcanza (mide los descriptores del
+  dev_server). PASS. Clave compartida aceptada y aplicada a los dos tipos, clave de un solo tipo
+  rechazada sin tocar nada, `params` entero aún rechazado en mezcla, `params_unset` bajo la misma
+  regla, y la selección homogénea intacta.
+- **Las claves compartidas por audio y vídeo son siete, no ocho.** El TODO contaba `file` entre
+  ellas; la regla la deja fuera **a propósito**, porque su `extra` difiere (`*.wav *.mp3 *.flac
+  *.ogg *.m4a` contra `*.mp4 *.mkv *.mov *.webm`) y un solo selector ofrecería vídeo a una cue de
+  audio. Medido sobre `/api/descriptors` en vivo, no leído de los `.cpp`. Vídeo e imagen comparten
+  las siete de geometría (`x`, `y`, `scale`, `rotation`, `opacity`, `anchor`, `fill`).
+- **Desplegado**: dll compilada hoy a las 20:54 y copiada con md5 idéntico, más `inspector.js` y
+  `multi_edit.mjs`. `.bak` de los tres con sufijo `2026-09-01-s133`.
+- **Queda en la máquina**: OBS cerrado, dll del 1-sep 20:54 desplegada. El `.autosave` que el smoke
+  apartó está en `.archive/autosave-asides/`.
+- **Observación, sin tocar**: `bin/64bit/` de la instalación acumula 31 `.bak` de dll y un
+  `.pdb` de 163 MB. La nota de `build-notes.md` dice moverlos a `.archive/deploy-backups/`
+  cuando estorben.
+- **Sin hacer**: la batida de comentarios de `host`, único frente activo que queda.
