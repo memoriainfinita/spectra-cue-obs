@@ -1,6 +1,8 @@
 # Packages the OBS plugin for installation on another machine.
 #
-# Output: dist\spectra-obs-<date>\, holding the minimal tree the code actually
+# Output: dist\spectra-obs-<date>\ and the same tree zipped beside it. The zip is
+# what travels to another machine; the folder installs from here without
+# unpacking. Both hold the minimal tree the code actually
 # looks for: the dll, data\ui (bridge_server.cpp:366), data\shaders\corner_pin.effect
 # (real_obs_backend.cpp:241) and data\locale (OBS_MODULE_USE_DEFAULT_LOCALE).
 # The audio/, image/ and video/ fixtures under host\data are development material
@@ -20,7 +22,9 @@ if (-not (Test-Path $dll)) {
 $dllTime = (Get-Item $dll).LastWriteTime
 $newestSrc = Get-ChildItem -Path (Join-Path $repo "core"), (Join-Path $repo "host") `
     -Include *.cpp, *.h -Recurse -File |
-    Where-Object { $_.FullName -notmatch '\\build' } |
+    # tests/ never enters the dll (host/CMakeLists.txt:201 lists src/, include/,
+    # third_party/rtmidi and spectra-core), so a test edit is not a stale binary.
+    Where-Object { $_.FullName -notmatch '\\build' -and $_.FullName -notmatch '\\tests\\' } |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 if ($newestSrc -and $newestSrc.LastWriteTime -gt $dllTime) {
@@ -110,7 +114,19 @@ First run:
 '@
 Set-Content -Path (Join-Path $staging "INSTALL.txt") -Value $install -Encoding UTF8
 
+# The zip is what gets sent; the folder stays for installing from here. An
+# earlier zip of the same day is renamed like its folder, never overwritten.
+$zip = "$staging.zip"
+if (Test-Path $zip) {
+    $prevZip = "$staging-prev-" + (Get-Date -Format "HHmmss") + ".zip"
+    Rename-Item $zip (Split-Path -Leaf $prevZip)
+    Write-Host "zip anterior conservado: $prevZip"
+}
+Compress-Archive -Path $staging -DestinationPath $zip
+
 $items = Get-ChildItem -Path $staging -Recurse -File
 $size = [math]::Round(($items | Measure-Object -Property Length -Sum).Sum / 1MB, 2)
+$zipSize = [math]::Round((Get-Item $zip).Length / 1MB, 2)
 Write-Host "$staging"
+Write-Host "$zip ($zipSize MB)"
 Write-Host "$($items.Count) files, $size MB, dll built $($dllTime.ToString('yyyy-MM-dd HH:mm'))"

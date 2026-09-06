@@ -182,4 +182,15 @@ usuario sobre el inventario: el registro interno se queda (`state.md`, `.archive
 - **La suite entera en verde**, que no se corría desde s134: core 969 assertions / 261 casos, host
   3257 con el único rojo del test invertido del empalme de s129, ui 295, shot-log 6, bench 303.
   `tools/run_tests.ps1`, exit 0.
+- **El zip vuelve, y la causa de s135 era ajena al archivo**: el usuario identificó en s136 el
+  error al abrirlo como cosa del Explorador de Windows, no del `.zip`. La hipótesis del marcador
+  de OneDrive queda descartada. El script deja ahora las dos salidas, carpeta y `.zip` al lado, y
+  renombra el zip anterior del mismo día en vez de pisarlo. Verificado sobre el producido: 83
+  entradas, una sola raíz `spectra-obs-<fecha>/` con `INSTALL.txt`, `example-shows/` y
+  `spectra-obs/` dentro, `testzip` limpio, 1,74 MB.
+- **El guardián del dll obsoleto daba falso positivo**: barría `core` y `host` enteros, y `tests/`
+  no entra en el dll (`host/CMakeLists.txt:201` lista `src/`, `include/`, `third_party/rtmidi` y
+  `spectra-core`). Un cambio en un test bloqueaba el empaquetado con el dll al día, y hoy pasó con
+  `test_obs_capability.cpp`. Excluido `	ests\` del cálculo; `third_party` se queda dentro, que
+  `RtMidi.cpp` sí entra.
 - **Sin hacer**: las tandas 2-5 de la batida de comentarios, intactas.
