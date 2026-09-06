@@ -22,13 +22,14 @@ open. The probe opens the tour show itself and restores loop_count on the way
 out.
 """
 import json
+import pathlib
 import time
 import urllib.request
 
 import websocket
 
-SHOW = ("C:/Users/mykl/OneDrive/Scriptorium/DOCS/CODING GIT/plugin spectra v0/"
-        "examples/shows/01-tour.spectra")
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SHOW = str(REPO / "examples" / "shows" / "01-tour.spectra")
 CUE = "tour-audio-loop"
 COUNTS = [1, 2, 3, 4]
 ORIGINAL = 3          # what make_example_shows.cpp writes

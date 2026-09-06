@@ -243,12 +243,12 @@ TEST_CASE("obs enumerate names which scene is on program") {
 
 TEST_CASE("obs hands back the path OBS wrote the last recording to") {
     FakeObsBackend backend;
-    backend.last_recording_path = "C:/Users/mykl/Videos/2026-08-22.mkv";
+    backend.last_recording_path = "C:/recordings/2026-08-22.mkv";
     ObsCapability cap(backend);
 
     CapabilityResult r = cap.call(obs_call("last_recording"));
     REQUIRE(r.ok);
-    REQUIRE(r.result["path"] == "C:/Users/mykl/Videos/2026-08-22.mkv");
+    REQUIRE(r.result["path"] == "C:/recordings/2026-08-22.mkv");
     // Nothing recorded yet is an empty path, not an error: the caller polls it
     // after stopping, and OBS finishes the file after the stop returns.
     backend.last_recording_path.clear();

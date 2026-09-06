@@ -26,6 +26,7 @@ Usage:
 """
 import json
 import os
+import pathlib
 import sys
 import tempfile
 import time
@@ -33,8 +34,8 @@ import time
 import audio_click_meter
 from spectra_bridge import ObsCap, Panel
 
-SHOW = ("C:/Users/mykl/OneDrive/Scriptorium/DOCS/CODING GIT/plugin spectra v0/"
-        "examples/shows/01-tour.spectra")
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SHOW = str(REPO / "examples" / "shows" / "01-tour.spectra")
 LOOP = "spectra-loopback"
 MAIN_BUS = "main"        # kMainBusId
 LEAD_S = 3.0

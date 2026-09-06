@@ -19,17 +19,18 @@ Usage:
 """
 import json
 import os
+import pathlib
 import sys
 import tempfile
 import time
 
-sys.path.insert(0, r"C:\Users\mykl\OneDrive\Scriptorium\DOCS\CODING GIT\plugin spectra v0\tools\debug")
+REPO = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools" / "debug"))
 
 import audio_click_meter
 from probe_cue_clicks import Obs, Panel, aside_autosave, find_bus, wait_for_file
 
-SHOW = ("C:/Users/mykl/OneDrive/Scriptorium/DOCS/CODING GIT/plugin spectra v0/"
-        "examples/shows/01-tour.spectra")
+SHOW = str(REPO / "examples" / "shows" / "01-tour.spectra")
 SCENE = "spectra-endtest"
 STOCK = "spectra-endtest-stock"
 MAIN_BUS = "main"

@@ -1,6 +1,6 @@
 /*
 Spectra PoC
-Copyright (C) 2026 mykl <elmmott@gmail.com>
+Copyright (C) 2026 mykl <2646402+memoriainfinita@users.noreply.github.com>
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -41,6 +41,11 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
+
+/* Absolute path to a local music file, for the two bus experiments below: a
+   long constant layer is unmistakable next to the pulsed tone. Not in the
+   repo -- point it at any file before running those rounds. */
+static const char *kBusMusicFile = "C:\\path\\to\\music.mp3";
 
 /* PoC validation targets:
    1. toolchain builds and plugin loads in OBS 32.x
@@ -218,7 +223,7 @@ static QByteArray poc_busx(void)
 
 		busx_a = busx_make_member(
 			"Spectra PoC BusX A",
-			"C:\\Users\\mykl\\OneDrive\\Scriptorium\\DOCS\\CODING GIT\\LULLABABY_MP3 a 320 kbps de alta calidad.mp3",
+			kBusMusicFile,
 			true);
 		obs_source_add_audio_capture_callback(busx_a, busx_capture_a, nullptr);
 		obs_source_add_active_child(busx_source, busx_a);
@@ -568,7 +573,7 @@ static QByteArray poc_bus(void)
 			obs_data_t *asettings = obs_data_create();
 			obs_data_set_string(
 				asettings, "local_file",
-				"C:\\Users\\mykl\\OneDrive\\Scriptorium\\DOCS\\CODING GIT\\LULLABABY_MP3 a 320 kbps de alta calidad.mp3");
+				kBusMusicFile);
 			obs_data_set_bool(asettings, "looping", true);
 			bus_src_a = obs_source_create("ffmpeg_source", "Spectra PoC Bus A", asettings, nullptr);
 			obs_data_release(asettings);

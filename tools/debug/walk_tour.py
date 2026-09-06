@@ -10,13 +10,14 @@ fades, the pan sweep, the warped geometry, and the difference between the four
 group modes. Those stay in the human walkthrough.
 """
 import json
+import pathlib
 import time
 import urllib.request
 
 import websocket
 
-SHOW = ("C:/Users/mykl/OneDrive/Scriptorium/DOCS/CODING GIT/plugin spectra v0/"
-        "examples/shows/01-tour.spectra")
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SHOW = str(REPO / "examples" / "shows" / "01-tour.spectra")
 
 CMD = """(async (payload) => {
   const r = await fetch('/api/cmd', {method:'POST',

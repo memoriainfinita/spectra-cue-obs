@@ -37,6 +37,7 @@ Usage:
 """
 import json
 import os
+import pathlib
 import sys
 import tempfile
 import time
@@ -44,8 +45,8 @@ import time
 import audio_click_meter
 from probe_cue_clicks import Obs, Panel, aside_autosave, find_bus, wait_for_file
 
-SHOW = ("C:/Users/mykl/OneDrive/Scriptorium/DOCS/CODING GIT/plugin spectra v0/"
-        "examples/shows/01-tour.spectra")
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SHOW = str(REPO / "examples" / "shows" / "01-tour.spectra")
 SCENE = "spectra-endtest"
 STOCK = "spectra-endtest-stock"
 MAIN_BUS = "main"
