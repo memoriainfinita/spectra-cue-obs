@@ -1,6 +1,6 @@
 # Packages the OBS plugin for installation on another machine.
 #
-# Output: dist\spectra-obs-<date>.zip, holding the minimal tree the code actually
+# Output: dist\spectra-obs-<date>\, holding the minimal tree the code actually
 # looks for: the dll, data\ui (bridge_server.cpp:366), data\shaders\corner_pin.effect
 # (real_obs_backend.cpp:241) and data\locale (OBS_MODULE_USE_DEFAULT_LOCALE).
 # The audio/, image/ and video/ fixtures under host\data are development material
@@ -29,8 +29,18 @@ if ($newestSrc -and $newestSrc.LastWriteTime -gt $dllTime) {
 }
 
 $stamp = Get-Date -Format "yyyy-MM-dd"
-$staging = Join-Path $env:TEMP "spectra-pkg-$stamp"
-if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
+$dist = Join-Path $repo "dist"
+New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+# A previous run of the same day is renamed, never overwritten: nothing this
+# script produces is deleted for you.
+$staging = Join-Path $dist "spectra-obs-$stamp"
+if (Test-Path $staging) {
+    $prev = "$staging-prev-" + (Get-Date -Format "HHmmss")
+    Rename-Item $staging (Split-Path -Leaf $prev)
+    Write-Host "carpeta anterior conservada: $prev"
+}
+New-Item -ItemType Directory -Force -Path $staging | Out-Null
 
 $root = Join-Path $staging "spectra-obs"
 New-Item -ItemType Directory -Force -Path (Join-Path $root "bin\64bit") | Out-Null
@@ -64,7 +74,7 @@ older OBS it fails to load with "LoadLibrary failed ... (126)" and no other hint
 
 Install:
   1. Close OBS.
-  2. Copy the spectra-obs folder from this archive into
+  2. Copy the spectra-obs folder from this package into
      C:\ProgramData\obs-studio\plugins\
      so that the dll ends up at
      C:\ProgramData\obs-studio\plugins\spectra-obs\bin\64bit\spectra-obs.dll
@@ -83,7 +93,7 @@ the third-party location OBS scans in all of them.
 Uninstall: delete the spectra-obs folder.
 
 First run:
-  1. Copy the example-shows folder from this archive anywhere you can write to
+  1. Copy the example-shows folder from this package anywhere you can write to
      -- Documents is fine. Not into the plugin folder: shows get edited and
      saved, and that folder is replaced on the next update.
   2. In the panel, press Open and pick example-shows\01-tour.spectra
@@ -100,13 +110,7 @@ First run:
 '@
 Set-Content -Path (Join-Path $staging "INSTALL.txt") -Value $install -Encoding UTF8
 
-$dist = Join-Path $repo "dist"
-New-Item -ItemType Directory -Force -Path $dist | Out-Null
-$zip = Join-Path $dist "spectra-obs-$stamp.zip"
-if (Test-Path $zip) { Remove-Item -Force $zip }
-Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zip
-
-$files = (Get-ChildItem -Path $staging -Recurse -File).Count
-$size = [math]::Round((Get-Item $zip).Length / 1MB, 2)
-Write-Host "$zip"
-Write-Host "$files files, $size MB, dll built $($dllTime.ToString('yyyy-MM-dd HH:mm'))"
+$items = Get-ChildItem -Path $staging -Recurse -File
+$size = [math]::Round(($items | Measure-Object -Property Length -Sum).Sum / 1MB, 2)
+Write-Host "$staging"
+Write-Host "$($items.Count) files, $size MB, dll built $($dllTime.ToString('yyyy-MM-dd HH:mm'))"

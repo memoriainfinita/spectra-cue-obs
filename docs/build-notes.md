@@ -317,10 +317,17 @@ used`. OBS se cuelga. Medido en s135. Al actualizar, la copia vieja sale **fuera
 
 ### Paquete para otras máquinas
 
-`tools\package_plugin.ps1` saca `dist\spectra-obs-<fecha>.zip` (ignorado por git). Monta el
-árbol mínimo —dll, `data\ui` sin los `*.test.mjs`, `shaders\`, `locale\`— más `example-shows\`
-(los dos shows de `examples/shows` con su `media\`) y un `INSTALL.txt`. Aborta si el dll es más
-viejo que el `.cpp`/`.h` más nuevo.
+`tools\package_plugin.ps1` saca `dist\spectra-obs-<fecha>\` (ignorado por git). Monta el árbol
+mínimo —dll, `data\ui` sin los `*.test.mjs`, `shaders\`, `locale\`— más `example-shows\` (los dos
+shows de `examples/shows` con su `media\`) y un `INSTALL.txt`. Aborta si el dll es más viejo que
+el `.cpp`/`.h` más nuevo. Si ya existe la carpeta del día, **renombra la anterior** a
+`-prev-<HHmmss>` en vez de pisarla.
+
+**Carpeta suelta, no zip** (s135): la primera versión sacaba un `.zip` con `Compress-Archive` y
+al usuario le dio error al abrirlo. El archivo no estaba roto —se listó y se extrajo desde
+Python y desde .NET, y de él salió el paquete que se verificó contra OBS vivo—, así que la causa
+quedó sin identificar; `dist\` vive dentro de OneDrive, y un archivo aún sin sincronizar es un
+marcador en la nube y no bytes. Para mandarlo, comprimir la carpeta desde el Explorador.
 
 Los shows viajan **al lado** de la carpeta del plugin, no dentro: se editan y se guardan, y un
 show bajo `data\` se pierde en la siguiente actualización. Son portables porque sus `target` son
