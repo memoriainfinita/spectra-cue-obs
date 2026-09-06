@@ -36,6 +36,13 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
+- [ ] **Housekeeping para publicar el repo en GitHub, privado por ahora** (petición del usuario al
+  cerrar s135). El alcance lo define él en s136: aquí solo consta el objetivo, sin lista inventada.
+  Lo que esta sesión dejó tocado y le concierne: `dist/` añadido a `.gitignore` (el paquete es
+  artefacto, no fuente) y `tools/package_plugin.ps1` versionado. Comprobado al cerrar s135: el
+  repo lleva `LICENSE` (GPL-3.0) y cabeceras `SPDX-License-Identifier: GPL-3.0`; **no hay remote
+  configurado** (`git remote -v` vacío); `gh` 2.95.0 autenticada como `memoriainfinita`.
+
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -188,5 +195,14 @@ material de prueba a los testers. El OBS de este equipo es el de Steam; los de l
   los `.bak` de dll.
 - **Una cifra mía salió falsa y se corrigió**: dije 26 `.bak` de dll leyendo una lista que `head`
   había cortado. Son 31.
+- **El zip se retiró a petición del usuario**: le daba error al abrirlo. El archivo no estaba
+  roto —se listó y se extrajo desde Python y desde .NET, y de él salió el paquete verificado
+  contra OBS vivo—, así que **la causa quedó sin identificar** y así consta en `build-notes.md`,
+  sin diagnóstico inventado. Hipótesis no confirmada: `dist\` vive en OneDrive y un archivo sin
+  sincronizar es un marcador en la nube. El script saca ahora `dist\spectra-obs-<fecha>\` suelta,
+  y al repetir el mismo día **renombra** la anterior en vez de pisarla.
 - **Sin hacer**: las tandas 2-5 de la batida de comentarios, intactas. El dll se recompiló
   (exit 0, sin `: error`) pero **no se corrió la suite** en esta sesión.
+- **Frente nuevo para s136, puesto por el usuario al cerrar**: housekeeping para publicar el repo
+  en GitHub, privado por ahora. Sin alcance definido todavía; está en TODO con lo que se verificó
+  del terreno (licencia, ausencia de remote, `gh`).
