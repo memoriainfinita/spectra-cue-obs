@@ -16,3 +16,7 @@ tools/debug/*.log
 # and every save copies the previous file to .bak (write_atomic, :284-288).
 examples/shows/*.autosave
 examples/shows/*.bak
+
+# Packaged plugin archives (tools/package_plugin.ps1); a build is not reproducible
+# bit for bit, so the zip is an artifact and not source.
+dist/

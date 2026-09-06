@@ -1,0 +1,112 @@
+# Packages the OBS plugin for installation on another machine.
+#
+# Output: dist\spectra-obs-<date>.zip, holding the minimal tree the code actually
+# looks for: the dll, data\ui (bridge_server.cpp:366), data\shaders\corner_pin.effect
+# (real_obs_backend.cpp:241) and data\locale (OBS_MODULE_USE_DEFAULT_LOCALE).
+# The audio/, image/ and video/ fixtures under host\data are development material
+# and stay out.
+
+$ErrorActionPreference = "Stop"
+
+$repo = Split-Path -Parent $PSScriptRoot
+$dll = Join-Path $repo "host\build-plugin\RelWithDebInfo\spectra-obs.dll"
+
+if (-not (Test-Path $dll)) {
+    Write-Error "No dll at $dll. Build it first: cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs"
+}
+
+# A dll older than the sources is a stale binary, and a stale binary lies the same
+# way on another machine as it does here.
+$dllTime = (Get-Item $dll).LastWriteTime
+$newestSrc = Get-ChildItem -Path (Join-Path $repo "core"), (Join-Path $repo "host") `
+    -Include *.cpp, *.h -Recurse -File |
+    Where-Object { $_.FullName -notmatch '\\build' } |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+
+if ($newestSrc -and $newestSrc.LastWriteTime -gt $dllTime) {
+    Write-Error ("dll is older than the sources: {0} vs {1} ({2}). Rebuild before packaging." -f `
+        $dllTime.ToString("yyyy-MM-dd HH:mm"), $newestSrc.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), $newestSrc.Name)
+}
+
+$stamp = Get-Date -Format "yyyy-MM-dd"
+$staging = Join-Path $env:TEMP "spectra-pkg-$stamp"
+if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
+
+$root = Join-Path $staging "spectra-obs"
+New-Item -ItemType Directory -Force -Path (Join-Path $root "bin\64bit") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $root "data\shaders") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $root "data\locale") | Out-Null
+
+Copy-Item $dll (Join-Path $root "bin\64bit")
+Copy-Item (Join-Path $repo "host\data\shaders\corner_pin.effect") (Join-Path $root "data\shaders")
+Copy-Item (Join-Path $repo "host\data\locale\en-US.ini") (Join-Path $root "data\locale")
+
+# The panel, minus the Node suite that never reaches a browser.
+$uiSrc = Join-Path $repo "host\data\ui"
+Copy-Item $uiSrc (Join-Path $root "data\ui") -Recurse
+Get-ChildItem -Path (Join-Path $root "data\ui") -Filter *.test.mjs -Recurse -File | Remove-Item -Force
+
+# The example shows travel beside the plugin folder, not inside it: a show gets
+# edited and saved, and it would not survive the next update under the plugin's
+# own data dir. Their targets are relative (media/...), so the folder works from
+# wherever the tester drops it.
+$showsSrc = Join-Path $repo "examples\shows"
+$showsDst = Join-Path $staging "example-shows"
+Copy-Item $showsSrc $showsDst -Recurse
+Get-ChildItem -Path $showsDst -Include *.bak, *.autosave -Recurse -File | Remove-Item -Force
+
+$install = @'
+Spectra plugin for OBS Studio
+
+Requires OBS Studio 32.1.1 or newer. The plugin links FFmpeg 8 (avformat-62,
+avutil-60, swresample-6, avcodec-62), which OBS ships from that version on. On an
+older OBS it fails to load with "LoadLibrary failed ... (126)" and no other hint.
+
+Install:
+  1. Close OBS.
+  2. Copy the spectra-obs folder from this archive into
+     C:\ProgramData\obs-studio\plugins\
+     so that the dll ends up at
+     C:\ProgramData\obs-studio\plugins\spectra-obs\bin\64bit\spectra-obs.dll
+  3. Start OBS. The panel opens from the Tools menu.
+
+Updating: replace the folder, do not keep the old one renamed beside it. OBS does
+not identify a plugin by folder name -- it walks every subfolder of plugins\ and
+loads any bin\64bit\*.dll it finds, so a renamed copy loads as a second plugin.
+That means two hosts in one process, two bridges (the second one pushed onto an
+ephemeral port) and two docks sharing an id, which hangs OBS. Move the old copy
+out of plugins\ entirely.
+
+Works with any OBS install (installer, portable or Steam): that plugins folder is
+the third-party location OBS scans in all of them.
+
+Uninstall: delete the spectra-obs folder.
+
+First run:
+  1. Copy the example-shows folder from this archive anywhere you can write to
+     -- Documents is fine. Not into the plugin folder: shows get edited and
+     saved, and that folder is replaced on the next update.
+  2. In the panel, press Open and pick example-shows\01-tour.spectra
+  3. Press GO from the top and work down. Every cue is named after what it does
+     and what you should see or hear, and the whole show runs with nothing but
+     OBS installed.
+
+  02-integrations.spectra is separate on purpose: its cues talk to something
+  else (OSC, HTTP, MIDI, an OBS scene) and do nothing visible without it. See
+  example-shows\README.md for what each one needs.
+
+  The media paths inside a show are relative to the show file, so the folder
+  works from wherever you put it, and moving it later is fine.
+'@
+Set-Content -Path (Join-Path $staging "INSTALL.txt") -Value $install -Encoding UTF8
+
+$dist = Join-Path $repo "dist"
+New-Item -ItemType Directory -Force -Path $dist | Out-Null
+$zip = Join-Path $dist "spectra-obs-$stamp.zip"
+if (Test-Path $zip) { Remove-Item -Force $zip }
+Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zip
+
+$files = (Get-ChildItem -Path $staging -Recurse -File).Count
+$size = [math]::Round((Get-Item $zip).Length / 1MB, 2)
+Write-Host "$zip"
+Write-Host "$files files, $size MB, dll built $($dllTime.ToString('yyyy-MM-dd HH:mm'))"

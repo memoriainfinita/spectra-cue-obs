@@ -297,9 +297,51 @@ medía es el escenario `streaming`. Queda archivada en `.archive/take_loop_regio
 
 ### Instalación en OBS
 
-`%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`
-(test-show.spectra, panel.html, audio\beep.wav, locale\en-US.ini). Cerrar OBS antes de
-recopiar (el dll queda bloqueado mientras OBS corre).
+`%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`.
+Cerrar OBS antes de recopiar (el dll queda bloqueado mientras OBS corre).
+
+De `data\` el código busca exactamente tres cosas (verificado s135 leyendo las llamadas):
+`ui\` (`bridge_server.cpp:366`), `shaders\corner_pin.effect` (`real_obs_backend.cpp:241`) y
+`locale\en-US.ini` (`OBS_MODULE_USE_DEFAULT_LOCALE`, `plugin_main.cpp:70`). Lo demás que se ha
+ido acumulando ahí —`audio\`, `image\`, `video\`, los `.spectra` sueltos— es material de
+desarrollo que nada del árbol nombra. La línea anterior de esta nota decía `panel.html`, que
+lleva sin existir desde que la UI se movió a `ui\`.
+
+**OBS no identifica un plugin por el nombre de su carpeta**: recorre todas las subcarpetas de
+`plugins\` y carga cualquier `bin\64bit\*.dll` que encuentre. Dejar la versión anterior
+renombrada al lado (`spectra-obs.local-s133`) la carga como **segundo plugin**: dos hosts en el
+proceso, `obs_register_source: Source 'spectra_bus' already exists`, el segundo bridge
+desplazado a un puerto efímero porque 4470 ya está tomado, y `Dock id 'spectra_dock' already
+used`. OBS se cuelga. Medido en s135. Al actualizar, la copia vieja sale **fuera** de
+`plugins\`.
+
+### Paquete para otras máquinas
+
+`tools\package_plugin.ps1` saca `dist\spectra-obs-<fecha>.zip` (ignorado por git). Monta el
+árbol mínimo —dll, `data\ui` sin los `*.test.mjs`, `shaders\`, `locale\`— más `example-shows\`
+(los dos shows de `examples/shows` con su `media\`) y un `INSTALL.txt`. Aborta si el dll es más
+viejo que el `.cpp`/`.h` más nuevo.
+
+Los shows viajan **al lado** de la carpeta del plugin, no dentro: se editan y se guardan, y un
+show bajo `data\` se pierde en la siguiente actualización. Son portables porque sus `target` son
+relativos y `show_io.cpp` los resuelve contra la carpeta del show (`resolve_media`, :517), con
+`relink_missing_media` (:518) buscando por nombre si aun así falta algo. Verificado en s135
+contra el OBS vivo: extraídos a una raíz ajena al repo, los 20 targets del tour resolvieron bajo
+esa raíz y ninguno bajo el repo.
+
+Requisito en la máquina destino: **OBS 32.1.1 o superior**. El dll enlaza FFmpeg 8
+(`avformat-62`, `avcodec-62`, `avutil-60`, `swresample-6`), que OBS trae desde esa versión; por
+debajo no carga y el único rastro es `LoadLibrary failed ... (126)` en el log de OBS.
+
+### Dónde quedó la instalación anterior
+
+En s135 la instalación local pasó a ser la del paquete. La de antes está entera, movida y no
+borrada, en `C:\ProgramData\obs-studio\plugins-archive\spectra-obs.local-s133`: 277 MB con 31
+`.bak` de dll históricos, 18 de UI, el `.pdb` y el material de desarrollo que el paquete no
+lleva. Nada de lo que
+hay ahí lo nombra el código ni las herramientas, y los cuatro mp3 (`guitar`, `piano`, `violin`,
+`lullaby`) tienen su original con bytes idénticos en `OneDrive\Jamming Sound` y
+`OneDrive\MUSIQUILLA`. Lo único irrecuperable de esa carpeta son los `.bak` de dll.
 
 Los plugins de panel (JS) son otra cosa y viven en otro sitio: se escanean desde
 `obs_module_config_path("plugins")` (`plugin_main.cpp:289`), que resuelve a
