@@ -1,8 +1,8 @@
-# plugin spectra v0 — History archivado (sesiones 133-134, 2026-09-01)
+# plugin spectra v0 — History archivado (sesiones 133-135, 2026-09-01 a 2026-09-05)
 
-Movido desde state.md el 2026-09-01 (mantenimiento animus, sesión 134) y el 2026-09-05 (sesión
-135). Cada entrada copiada tal cual por concatenación y verificada con diff contra el original
-antes de retirarla. En `state.md` queda solo la entrada de la sesión en curso.
+Movido desde state.md el 2026-09-01 (mantenimiento animus, sesión 134), el 2026-09-05 (sesión
+135) y el 2026-09-06 (sesión 136). Cada entrada copiada tal cual por concatenación y verificada
+con diff contra el original antes de retirarla. En `state.md` queda solo la entrada de la sesión en curso.
 
 ### 2026-09-01 — Sesión 133: el frente que s132 hizo y no contó
 
@@ -79,3 +79,64 @@ estaba caducado) y empezar a leer.
 - **Sin hacer**: las tandas 2-5 de la batida (`host/data/ui`, `host/src`, `tools/debug`+`examples`,
   `host/tests`+`core/tests`). No se tocó el plugin desplegado: los cambios son solo de comentario
   en cabeceras, no se recompiló la dll ni se desplegó nada.
+
+### 2026-09-05 — Sesión 135: el paquete para otras máquinas
+
+Petición: probar la app en otras máquinas. Dónde está el dll, cómo se instala, cómo llega el
+material de prueba a los testers. El OBS de este equipo es el de Steam; los de los testers, no.
+
+- **El paquete existe**: `tools/package_plugin.ps1` saca `dist/spectra-obs-<fecha>.zip` (80
+  archivos, 1,74 MB), y aborta si el dll es más viejo que el `.cpp`/`.h` más nuevo. `dist/` a
+  `.gitignore`. Antes no había ni target `install` ni script: el despliegue era copia a mano.
+- **Lo que el código busca en `data\` son tres cosas, no las cuatro que decía la nota**: `ui\`
+  (`bridge_server.cpp:366`), `shaders\corner_pin.effect` (`real_obs_backend.cpp:241`) y
+  `locale\en-US.ini` (`plugin_main.cpp:70`). `panel.html`, que la nota nombraba, no existe desde
+  que la UI se movió a `ui\`. `audio\`, `image\`, `video\` y los `.spectra` sueltos de la
+  instalación eran poso de despliegues viejos: nada del árbol los nombra.
+- **OBS no identifica un plugin por el nombre de su carpeta.** Renombré la instalación a
+  `spectra-obs.local-s133` para probar el zip al lado, y OBS **cargó las dos**: dos hosts,
+  `Source 'spectra_bus' already exists`, el segundo bridge desplazado a puerto efímero porque
+  4470 ya estaba tomado, `Dock id 'spectra_dock' already used`. Se colgó y el usuario tuvo que
+  cerrarlo. La copia vieja sale **fuera** de `plugins\`, no renombrada dentro. Está en el
+  `INSTALL.txt` del paquete y en `build-notes.md`.
+- **El zip verificado contra OBS vivo, no leído**: instalación limpia solo desde el zip, carga
+  única sin `Duplicate library`, bridge en 4470, y el panel **renderizado** dentro del CEF —
+  `#root` con hijos, botón GO con etiqueta `GO`, cuelist pintada, fondo `rgb(22, 24, 29)`, cero
+  errores in-page, y el bridge contestando por el camino del token.
+- **Los shows de prueba viajan en el mismo zip**, en `example-shows\` al lado de la carpeta del
+  plugin y no dentro: un show se edita y se guarda, y bajo `data\` se pierde en la siguiente
+  actualización. `examples/shows` ya tenía la forma portable (targets relativos `media/...` y el
+  material versionado, 780K).
+- **La portabilidad, medida**: extraídos a una raíz ajena al repo y abiertos con `open_show`
+  contra el OBS vivo, los **20 targets del tour resolvieron bajo esa raíz**, ninguno bajo el
+  repo, y los cinco archivos existían. Lo sostienen `resolve_media` (`show_io.cpp:517`) y
+  `relink_missing_media` (:518), que busca por nombre si aun así falta algo.
+- **GO sobre la primera cue: viva y completada.** El primer criterio la dio por muerta a 1,5 s;
+  el fallo era mío — `tour-audio-plain` es `media/beep.wav`, que dura 0,4 s.
+- **No hay generador oficial de instalador.** Leído `Package-Windows.ps1` de
+  `obsproject/obs-plugintemplate` en master: solo `Compress-Archive`, sin `iscc` ni `.iss` en el
+  árbol. Quien lo tiene se lo monta con Inno Setup y un `installer.iss.in` propio (obs-noise,
+  obs-advanced-masks), que detecta OBS por `HKLM\SOFTWARE\OBS Studio` — clave que **existe
+  también con el OBS de Steam**, comprobado aquí. La guía oficial prefiere `ProgramData`, que es
+  donde ya instalábamos. Descartado por ahora: el zip no pide elevación ni firma.
+- **La instalación local pasa a ser la del paquete**, decisión del usuario. La anterior, movida y
+  no borrada, en `C:\ProgramData\obs-studio\plugins-archive\spectra-obs.local-s133`: 277 MB, 31
+  `.bak` de dll, 18 de UI, el `.pdb` y el material de desarrollo. Los cuatro mp3 que solo vivían
+  ahí (`guitar`, `piano`, `violin`, `lullaby`) tienen original con bytes idénticos en
+  `OneDrive\Jamming Sound` y `OneDrive\MUSIQUILLA` — buscados por tamaño exacto. `test.spectra` y
+  `test2.spectra` son borrador del 8 de julio con las cues sin nombre, superado por
+  `examples/shows/01-tour.spectra`. No se rescata nada; lo único irrecuperable de esa carpeta son
+  los `.bak` de dll.
+- **Una cifra mía salió falsa y se corrigió**: dije 26 `.bak` de dll leyendo una lista que `head`
+  había cortado. Son 31.
+- **El zip se retiró a petición del usuario**: le daba error al abrirlo. El archivo no estaba
+  roto —se listó y se extrajo desde Python y desde .NET, y de él salió el paquete verificado
+  contra OBS vivo—, así que **la causa quedó sin identificar** y así consta en `build-notes.md`,
+  sin diagnóstico inventado. Hipótesis no confirmada: `dist\` vive en OneDrive y un archivo sin
+  sincronizar es un marcador en la nube. El script saca ahora `dist\spectra-obs-<fecha>\` suelta,
+  y al repetir el mismo día **renombra** la anterior en vez de pisarla.
+- **Sin hacer**: las tandas 2-5 de la batida de comentarios, intactas. El dll se recompiló
+  (exit 0, sin `: error`) pero **no se corrió la suite** en esta sesión.
+- **Frente nuevo para s136, puesto por el usuario al cerrar**: housekeeping para publicar el repo
+  en GitHub, privado por ahora. Sin alcance definido todavía; está en TODO con lo que se verificó
+  del terreno (licencia, ausencia de remote, `gh`).

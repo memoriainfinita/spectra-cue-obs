@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-09-05 (sesión 135)
+last_updated: 2026-09-06 (sesión 136)
 ---
 
 # plugin spectra v0 — State
@@ -35,13 +35,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 ## TODO
 
 ### Abierto — frentes activos
-
-- [ ] **Housekeeping para publicar el repo en GitHub, privado por ahora** (petición del usuario al
-  cerrar s135). El alcance lo define él en s136: aquí solo consta el objetivo, sin lista inventada.
-  Lo que esta sesión dejó tocado y le concierne: `dist/` añadido a `.gitignore` (el paquete es
-  artefacto, no fuente) y `tools/package_plugin.ps1` versionado. Comprobado al cerrar s135: el
-  repo lleva `LICENSE` (GPL-3.0) y cabeceras `SPDX-License-Identifier: GPL-3.0`; **no hay remote
-  configurado** (`git remote -v` vacío); `gh` 2.95.0 autenticada como `memoriainfinita`.
 
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
@@ -85,6 +78,11 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   real (decisión s62). **Multi-device DESCARTADO** (OBS ya es la capa de salida)
 
 ### Cerrado
+
+El housekeeping para publicar en GitHub, s136: **cerrado**. El repo privado existe y está empujado,
+y de HEAD salieron el email personal, las rutas absolutas de las siete sondas y dos fixtures de
+prueba. Alcance fijado por el usuario: el registro interno y `poc/` se quedan, el historial no se
+reescribe. Detalle en History.
 
 El multi-edit por intersección, s133: **cerrado**. Lo implementó s132 después de su propio cierre
 sin registrarlo, y s133 lo probó en las tres capas (módulos, sonda offline, smoke en vivo dentro de
@@ -144,65 +142,44 @@ Sesiones 1-77 (2026-07-01 a 2026-07-31) en `.archive/state-history-2026-07.md`.
 Sesiones 78-107 (2026-08-01 a 2026-08-15) en `.archive/state-history-2026-08.md`.
 Sesiones 108-119 (2026-08-16 a 2026-08-19) en `.archive/state-history-2026-08b.md`.
 Sesiones 120-132 (2026-08-20 a 2026-08-23) en `.archive/state-history-2026-08c.md`.
-Sesiones 133-134 (2026-09-01) en `.archive/state-history-2026-09.md`.
+Sesiones 133-135 (2026-09-01 a 2026-09-05) en `.archive/state-history-2026-09.md`.
 
-### 2026-09-05 — Sesión 135: el paquete para otras máquinas
+### 2026-09-06 — Sesión 136: el repo sale de esta máquina
 
-Petición: probar la app en otras máquinas. Dónde está el dll, cómo se instala, cómo llega el
-material de prueba a los testers. El OBS de este equipo es el de Steam; los de los testers, no.
+Petición: housekeeping para publicar el repo en GitHub, privado por ahora. El alcance lo fijó el
+usuario sobre el inventario: el registro interno se queda (`state.md`, `.archive/`,
+`docs/superpowers/`, `docs/`), `poc/` se queda, y el historial no se reescribe.
 
-- **El paquete existe**: `tools/package_plugin.ps1` saca `dist/spectra-obs-<fecha>.zip` (80
-  archivos, 1,74 MB), y aborta si el dll es más viejo que el `.cpp`/`.h` más nuevo. `dist/` a
-  `.gitignore`. Antes no había ni target `install` ni script: el despliegue era copia a mano.
-- **Lo que el código busca en `data\` son tres cosas, no las cuatro que decía la nota**: `ui\`
-  (`bridge_server.cpp:366`), `shaders\corner_pin.effect` (`real_obs_backend.cpp:241`) y
-  `locale\en-US.ini` (`plugin_main.cpp:70`). `panel.html`, que la nota nombraba, no existe desde
-  que la UI se movió a `ui\`. `audio\`, `image\`, `video\` y los `.spectra` sueltos de la
-  instalación eran poso de despliegues viejos: nada del árbol los nombra.
-- **OBS no identifica un plugin por el nombre de su carpeta.** Renombré la instalación a
-  `spectra-obs.local-s133` para probar el zip al lado, y OBS **cargó las dos**: dos hosts,
-  `Source 'spectra_bus' already exists`, el segundo bridge desplazado a puerto efímero porque
-  4470 ya estaba tomado, `Dock id 'spectra_dock' already used`. Se colgó y el usuario tuvo que
-  cerrarlo. La copia vieja sale **fuera** de `plugins\`, no renombrada dentro. Está en el
-  `INSTALL.txt` del paquete y en `build-notes.md`.
-- **El zip verificado contra OBS vivo, no leído**: instalación limpia solo desde el zip, carga
-  única sin `Duplicate library`, bridge en 4470, y el panel **renderizado** dentro del CEF —
-  `#root` con hijos, botón GO con etiqueta `GO`, cuelist pintada, fondo `rgb(22, 24, 29)`, cero
-  errores in-page, y el bridge contestando por el camino del token.
-- **Los shows de prueba viajan en el mismo zip**, en `example-shows\` al lado de la carpeta del
-  plugin y no dentro: un show se edita y se guarda, y bajo `data\` se pierde en la siguiente
-  actualización. `examples/shows` ya tenía la forma portable (targets relativos `media/...` y el
-  material versionado, 780K).
-- **La portabilidad, medida**: extraídos a una raíz ajena al repo y abiertos con `open_show`
-  contra el OBS vivo, los **20 targets del tour resolvieron bajo esa raíz**, ninguno bajo el
-  repo, y los cinco archivos existían. Lo sostienen `resolve_media` (`show_io.cpp:517`) y
-  `relink_missing_media` (:518), que busca por nombre si aun así falta algo.
-- **GO sobre la primera cue: viva y completada.** El primer criterio la dio por muerta a 1,5 s;
-  el fallo era mío — `tour-audio-plain` es `media/beep.wav`, que dura 0,4 s.
-- **No hay generador oficial de instalador.** Leído `Package-Windows.ps1` de
-  `obsproject/obs-plugintemplate` en master: solo `Compress-Archive`, sin `iscc` ni `.iss` en el
-  árbol. Quien lo tiene se lo monta con Inno Setup y un `installer.iss.in` propio (obs-noise,
-  obs-advanced-masks), que detecta OBS por `HKLM\SOFTWARE\OBS Studio` — clave que **existe
-  también con el OBS de Steam**, comprobado aquí. La guía oficial prefiere `ProgramData`, que es
-  donde ya instalábamos. Descartado por ahora: el zip no pide elevación ni firma.
-- **La instalación local pasa a ser la del paquete**, decisión del usuario. La anterior, movida y
-  no borrada, en `C:\ProgramData\obs-studio\plugins-archive\spectra-obs.local-s133`: 277 MB, 31
-  `.bak` de dll, 18 de UI, el `.pdb` y el material de desarrollo. Los cuatro mp3 que solo vivían
-  ahí (`guitar`, `piano`, `violin`, `lullaby`) tienen original con bytes idénticos en
-  `OneDrive\Jamming Sound` y `OneDrive\MUSIQUILLA` — buscados por tamaño exacto. `test.spectra` y
-  `test2.spectra` son borrador del 8 de julio con las cues sin nombre, superado por
-  `examples/shows/01-tour.spectra`. No se rescata nada; lo único irrecuperable de esa carpeta son
-  los `.bak` de dll.
-- **Una cifra mía salió falsa y se corrigió**: dije 26 `.bak` de dll leyendo una lista que `head`
-  había cortado. Son 31.
-- **El zip se retiró a petición del usuario**: le daba error al abrirlo. El archivo no estaba
-  roto —se listó y se extrajo desde Python y desde .NET, y de él salió el paquete verificado
-  contra OBS vivo—, así que **la causa quedó sin identificar** y así consta en `build-notes.md`,
-  sin diagnóstico inventado. Hipótesis no confirmada: `dist\` vive en OneDrive y un archivo sin
-  sincronizar es un marcador en la nube. El script saca ahora `dist\spectra-obs-<fecha>\` suelta,
-  y al repetir el mismo día **renombra** la anterior en vez de pisarla.
-- **Sin hacer**: las tandas 2-5 de la batida de comentarios, intactas. El dll se recompiló
-  (exit 0, sin `: error`) pero **no se corrió la suite** en esta sesión.
-- **Frente nuevo para s136, puesto por el usuario al cerrar**: housekeeping para publicar el repo
-  en GitHub, privado por ahora. Sin alcance definido todavía; está en TODO con lo que se verificó
-  del terreno (licencia, ausencia de remote, `gh`).
+- **Publicado**: `https://github.com/memoriainfinita/spectra-obs`, privado, rama por defecto
+  `master`, topics `obs-studio` `obs-plugin` `show-control` `cpp`. `qlab` se dejó fuera a
+  propósito: el README ya dice "in the spirit of QLab", y como etiqueta invita a confusión de
+  marca. 1064 commits empujados, `HEAD` local idéntico a `origin/master` (`3c537ec`).
+- **Las siete sondas no corrían en un clon**: las 5 de `tools/debug` y las 2 de `poc/tools`
+  llevaban escrita a mano la ruta absoluta de este checkout, y las de `poc/tools` además metían
+  `tools/debug` en `sys.path` por ruta absoluta. Derivan la raíz de `__file__` (`parents[2]`, que
+  es la raíz desde las dos ubicaciones); verificado que resuelve al show y a `tools/debug`, y las
+  siete compilan. No era solo privacidad: era un defecto.
+- **Identidad personal fuera de HEAD**: el email en `poc/buildspec.json` y en la cabecera de
+  copyright de `poc/src/plugin-main.cpp` pasa al noreply de GitHub; la ruta absoluta a un mp3
+  personal, escrita dos veces en ese mismo archivo, pasa a la constante `kBusMusicFile` con
+  placeholder; el fixture `C:/Users/mykl/Videos/...` de `host/tests/test_obs_capability.cpp`, en
+  sus dos apariciones, pasa a `C:/recordings/...`. El `website` del buildspec seguía siendo
+  `https://example.com`, de la plantilla.
+- **Se quedan con rutas personales, por decisión**: los cuatro `.md` de registro — tres de
+  `.archive/` y el plan `2026-08-15-own-audio-decoder-poc.md`. Reescribir un registro ya ejecutado
+  lo falsea, y no exponen más que el usuario `mykl`, que está en la autoría de los 1063 commits.
+- **El primer recuento de finales de línea era falso**: los "177 archivos con CRLF" salieron de un
+  `git grep`, que mira el árbol de trabajo y no el índice. Medido con `git ls-files --eol`, el
+  índice es **867 LF, 0 CRLF, 0 mixed**, más 17 binarios y 4 vacíos. Por eso el `.gitattributes`
+  nuevo (`text=auto`; `.ps1/.bat/.cmd` CRLF; `.sh/.zsh` LF; wav/mp4/png binarios) **no renormalizó
+  nada**: `git add --renormalize .` no tocó un solo archivo. Los 3 `mixed` que sí existen
+  (`tools/audio_bench/*.py`) lo son solo en el árbol de trabajo.
+- **`user.email` del repo** al noreply, para que los commits futuros enlacen con el perfil. Los
+  1055 anteriores, como `mykl@scriptorium.local`, se quedan: corregirlos exigía reescribir 1063
+  commits y ni así borraba el email del contenido de `poc/`.
+- **`poc/.github` (34 archivos) no se ejecuta**: Actions solo lee el `.github/` de la raíz, y en la
+  raíz no hay ninguno.
+- **La suite entera en verde**, que no se corría desde s134: core 969 assertions / 261 casos, host
+  3257 con el único rojo del test invertido del empalme de s129, ui 295, shot-log 6, bench 303.
+  `tools/run_tests.ps1`, exit 0.
+- **Sin hacer**: las tandas 2-5 de la batida de comentarios, intactas.
