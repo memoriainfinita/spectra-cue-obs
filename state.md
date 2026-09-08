@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-09-06 (sesión 136)
+last_updated: 2026-09-08 (sesión 136)
 ---
 
 # plugin spectra v0 — State
@@ -36,6 +36,14 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ### Abierto — frentes activos
 
+- [ ] **El paquete, instalado en una máquina ajena** (decidido en s136 como lo siguiente que mueve
+  la app). El zip existe y está verificado aquí: `dist\spectra-obs-2026-09-06.zip`, 1,74 MB, 80
+  archivos, con `INSTALL.txt` y los dos shows dentro. Falta que alguien lo instale siguiendo ese
+  `INSTALL.txt` tal cual, **sin corregirlo sobre la marcha**, en un OBS que no sea el de Steam de
+  este equipo. Lo que falle ahí es la lista de trabajo. Requisito de la máquina destino: OBS
+  32.1.1 o superior (`docs/build-notes.md`); por debajo el dll no carga y el único rastro es
+  `LoadLibrary failed ... (126)` en el log de OBS.
+
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
   ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
@@ -67,6 +75,12 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   (verificado s99) y "cart" está a cero en todo el árbol.
 
 ### Abierto — aparcado
+
+- [ ] **CI en GitHub Actions — aparcado con razón** (s136). Cubriría UI (295 tests) y shot-log (6)
+  sin dependencias, y `core`, que se configura sin prefijo (`tools/run_tests.ps1:50`). `host` y
+  `bench` quedan fuera mientras dependan de `poc/.deps`, 3,7 GB sin versionar; sin ellos las
+  piezas tras `SPECTRA_HAVE_FFMPEG` salen del build **sin avisar** y el verde mentiría. No es lo
+  que más mueve la app: no toca el camino real (OBS vivo, CEF, dock, puerto).
 
 - [ ] Diferido del editor de audio, grupo C: **(4) thumbnails de vídeo**. Verificado en s131 que
   sigue sin existir — los únicos `thumb` del árbol son el pulgar del scroll del waveform. Feature,
