@@ -8,6 +8,26 @@ panel docked inside OBS. Open source (GPL-3.0).
 
 > **Status:** v0, active development. Windows only. Built against the OBS 31.1.1 SDK; loads in OBS 32.x.
 
+## Screenshots
+
+The panel with the example tour (`examples/shows/01-tour.spectra`) loaded.
+
+Cue list, action buttons, lists and sets, and the inspector for the selected cue:
+
+![Cue list and inspector](docs/spectra-obs-main.png)
+
+Waveform clip editor: loop region with the volume and pan automation envelopes:
+
+![Waveform clip editor](docs/spectra-obs-waveform.png)
+
+A cue playing, with its progress in the list and in Active Cues:
+
+![Active cues](docs/spectra-obs-playing.png)
+
+Show settings, audio buses:
+
+![Settings: buses](docs/spectra-obs-settings.png)
+
 ## Features
 
 - **Cue types:** audio, video, image, control (fade / start / stop / pause / resume / devamp another
