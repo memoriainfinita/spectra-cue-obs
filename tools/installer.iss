@@ -1,6 +1,18 @@
 ; Windows installer for the OBS plugin. Built by tools\package_plugin.ps1 from the
 ; same staging folder the zip is made of, so both carry exactly the same tree.
 ; Expects /DStaging, /DOutDir, /DStamp and /DAppVersion on the ISCC command line.
+;
+; Two targets:
+;   installed OBS (installer or Steam): C:\ProgramData\obs-studio\plugins\spectra-obs\
+;     with bin\64bit\ and data\ inside it, and an uninstall entry
+;   portable OBS: <OBS>\obs-plugins\64bit\spectra-obs.dll and
+;     <OBS>\data\obs-plugins\spectra-obs\, and nothing registered in Windows: a
+;     portable OBS moves and disappears without telling anyone, and an entry
+;     would outlive it
+; They coexist without loading twice: a portable OBS never reads ProgramData
+; (frontend/widgets/OBSBasic.cpp in 32.1.1, AddExtraModulePaths returns early in
+; portable mode) and only libobs' own paths under its folder remain
+; (libobs/obs-windows.c).
 
 #ifndef Staging
   #error Staging not defined: run tools\package_plugin.ps1
@@ -14,9 +26,11 @@ AppName=Spectra for OBS
 ; The package date tells two builds of the same version apart.
 AppVersion={#AppVersion} ({#Stamp})
 UninstallDisplayName=Spectra for OBS
-; The third-party location every OBS install scans (installer, portable, Steam).
+Uninstallable=not IsPortable
+; {app} is set by the code once the target is chosen; this is only its start value.
 DefaultDirName={commonappdata}\obs-studio\plugins\spectra-obs
 DisableDirPage=yes
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
@@ -42,7 +56,9 @@ Type: filesandordirs; Name: "{app}\*"
 Type: dirifempty; Name: "{app}"
 
 [Files]
-Source: "{#Staging}\spectra-obs\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "{#Staging}\spectra-obs\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Check: not IsPortable
+Source: "{#Staging}\spectra-obs\bin\64bit\spectra-obs.dll"; DestDir: "{code:PortableDllDir}"; Flags: ignoreversion; Check: IsPortable
+Source: "{#Staging}\spectra-obs\data\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Check: IsPortable
 ; Shows get edited and saved: they live outside the plugin folder, an existing
 ; file is never overwritten, and uninstalling leaves them.
 Source: "{#Staging}\example-shows\*"; DestDir: "{userdocs}\Spectra\example-shows"; Flags: recursesubdirs onlyifdoesntexist uninsneveruninstall
@@ -56,22 +72,56 @@ FinishedLabel=Start OBS. The panel opens from the Tools menu.%n%nExample shows w
 const
   MinMajor = 32; MinMinor = 1; MinPatch = 1;
 
-function ObsVersion(var Ver: String; var TooOld: Boolean): Boolean;
 var
-  Path: String;
+  TargetPage: TInputOptionWizardPage;
+  PortablePage: TInputDirWizardPage;
+  InstalledRoot: String;
+
+function IsPortable: Boolean;
+begin
+  // Uninstallable may be asked for before the wizard exists.
+  Result := (TargetPage <> nil) and (TargetPage.SelectedValueIndex = 1);
+end;
+
+function ObsRoot: String;
+begin
+  if IsPortable then
+    Result := RemoveBackslashUnlessRoot(PortablePage.Values[0])
+  else
+    Result := InstalledRoot;
+end;
+
+function PluginDir: String;
+begin
+  if IsPortable then
+    Result := AddBackslash(ObsRoot) + 'data\obs-plugins\spectra-obs'
+  else
+    Result := ExpandConstant('{commonappdata}\obs-studio\plugins\spectra-obs');
+end;
+
+function PortableDllDir(Param: String): String;
+begin
+  Result := AddBackslash(ObsRoot) + 'obs-plugins\64bit';
+end;
+
+// Returns False when obs64.exe cannot be read; Ver is then empty.
+function ObsVersion(Root: String; var Ver: String; var TooOld: Boolean): Boolean;
+var
   MS, LS: Cardinal;
 begin
   Result := False;
-  if not RegQueryStringValue(HKLM, 'SOFTWARE\OBS Studio', '', Path) then Exit;
-  if not GetVersionNumbers(AddBackslash(Path) + 'bin\64bit\obs64.exe', MS, LS) then Exit;
+  Ver := '';
+  if Root = '' then Exit;
+  if not GetVersionNumbers(AddBackslash(Root) + 'bin\64bit\obs64.exe', MS, LS) then Exit;
   Ver := Format('%d.%d.%d', [MS shr 16, MS and $FFFF, LS shr 16]);
   TooOld := (MS < ((MinMajor shl 16) or MinMinor)) or
             ((MS = ((MinMajor shl 16) or MinMinor)) and ((LS shr 16) < MinPatch));
   Result := True;
 end;
 
-// OBS loads every bin\64bit\*.dll under plugins\, so a renamed copy loads as a
-// second plugin: two docks sharing an id, which hangs OBS.
+// An installed OBS loads every bin\64bit\*.dll under ProgramData's plugins\, and
+// libobs' own obs-plugins\64bit as well, so a copy in either loads as a second
+// plugin: two docks sharing an id, which hangs OBS.
 function OtherCopies: String;
 var
   FR: TFindRec;
@@ -91,34 +141,135 @@ begin
   finally
     FindClose(FR);
   end;
+  if (InstalledRoot <> '') and
+     FileExists(AddBackslash(InstalledRoot) + 'obs-plugins\64bit\spectra-obs.dll') then
+    Result := Result + #13#10 + '  ' + AddBackslash(InstalledRoot) + 'obs-plugins\64bit';
 end;
 
-function InitializeSetup: Boolean;
+// Warnings for the chosen target. False keeps the wizard on the current page.
+function CheckTarget: Boolean;
 var
-  Ver, Copies, Old: String;
+  Ver, Copies, PrevVersion: String;
   TooOld: Boolean;
 begin
   Result := True;
-  if RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#AppGuid}' + '}_is1',
-       'DisplayVersion', Old) then
-    if SuppressibleMsgBox('Spectra for OBS ' + Old + ' is installed and will be replaced by {#AppVersion} ({#Stamp}).',
-         mbInformation, MB_OKCANCEL, IDOK) = IDCANCEL then
+
+  if not ObsVersion(ObsRoot, Ver, TooOld) then
+    SuppressibleMsgBox('The version of this OBS could not be read. The plugin needs OBS 32.1.1 or newer; on an older OBS it fails to load with "LoadLibrary failed ... (126)" in the OBS log.',
+      mbInformation, MB_OK, IDOK)
+  else if TooOld then
+    SuppressibleMsgBox('This OBS is ' + Ver + '. The plugin needs OBS 32.1.1 or newer and will probably not load until OBS is updated.',
+      mbInformation, MB_OK, IDOK);
+
+  if not IsPortable then
+  begin
+    // A stray Enter should cancel here, not install into a setup that hangs OBS.
+    Copies := OtherCopies;
+    if (Copies <> '') and (SuppressibleMsgBox('Another copy of the plugin is installed:' + Copies + #13#10#13#10 +
+         'OBS loads both, and two copies hang OBS. Remove it before starting OBS.' + #13#10#13#10 + 'Continue installing?',
+         mbError, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDNO) then
     begin
       Result := False;
       Exit;
     end;
+    if RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#AppGuid}' + '}_is1',
+         'DisplayVersion', PrevVersion) then
+      Result := SuppressibleMsgBox('Spectra for OBS ' + PrevVersion + ' is installed and will be replaced by {#AppVersion} ({#Stamp}).',
+        mbInformation, MB_OKCANCEL, IDOK) = IDOK;
+  end
+  // A portable copy leaves no record of its version, only its files.
+  else if FileExists(PortableDllDir('') + '\spectra-obs.dll') then
+    Result := SuppressibleMsgBox('This OBS already has Spectra. It will be replaced by {#AppVersion} ({#Stamp}).',
+      mbInformation, MB_OKCANCEL, IDOK) = IDOK;
 
-  if not ObsVersion(Ver, TooOld) then
-    SuppressibleMsgBox('OBS Studio was not found in the registry. The plugin needs OBS 32.1.1 or newer; on an older OBS it fails to load with "LoadLibrary failed ... (126)" in the OBS log.',
-      mbInformation, MB_OK, IDOK)
-  else if TooOld then
-    SuppressibleMsgBox('This computer has OBS ' + Ver + '. The plugin needs OBS 32.1.1 or newer and will probably not load until OBS is updated.',
-      mbInformation, MB_OK, IDOK);
+  if Result then
+    WizardForm.DirEdit.Text := PluginDir;
+end;
 
-  // A stray Enter should cancel here, not install into a setup that hangs OBS.
-  Copies := OtherCopies;
-  if Copies <> '' then
-    Result := SuppressibleMsgBox('Another copy of the plugin is installed:' + Copies + #13#10#13#10 +
-      'OBS loads both, and two copies hang OBS. Remove that folder before starting OBS.' + #13#10#13#10 + 'Continue installing?',
-      mbError, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+procedure InitializeWizard;
+var
+  InstalledLabel: String;
+begin
+  if not RegQueryStringValue(HKLM, 'SOFTWARE\OBS Studio', '', InstalledRoot) then
+    InstalledRoot := '';
+  InstalledRoot := RemoveBackslashUnlessRoot(InstalledRoot);
+
+  if InstalledRoot <> '' then
+    InstalledLabel := 'Installed OBS: ' + InstalledRoot
+  else
+    InstalledLabel := 'Installed OBS (installer or Steam) - not found on this computer';
+
+  TargetPage := CreateInputOptionPage(wpInfoBefore, 'Which OBS?',
+    'Choose the OBS Studio this plugin is for.',
+    'An OBS installed with its installer or from Steam loads plugins from C:\ProgramData\obs-studio\plugins. A portable OBS only loads plugins from its own folder.',
+    True, False);
+  TargetPage.Add(InstalledLabel);
+  TargetPage.Add('Portable OBS - its folder is chosen on the next page');
+  TargetPage.SelectedValueIndex := 0;
+
+  PortablePage := CreateInputDirPage(TargetPage.ID, 'Portable OBS',
+    'Where is the portable OBS?',
+    'Choose the folder that holds bin, data and obs-plugins.', False, '');
+  PortablePage.Add('');
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = PortablePage.ID) and not IsPortable;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Root: String;
+begin
+  Result := True;
+  if (CurPageID = TargetPage.ID) and not IsPortable then
+    Result := CheckTarget
+  else if CurPageID = PortablePage.ID then
+  begin
+    Root := ObsRoot;
+    if not FileExists(AddBackslash(Root) + 'bin\64bit\obs64.exe') then
+    begin
+      MsgBox('No bin\64bit\obs64.exe in' + #13#10 + '  ' + Root + #13#10#13#10 +
+        'Choose the folder that holds bin, data and obs-plugins.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    // The four markers OBS checks next to bin\ (frontend/obs-main.cpp); it can
+    // also be started with --portable, so a missing marker only warns.
+    if not (FileExists(AddBackslash(Root) + 'portable_mode') or
+            FileExists(AddBackslash(Root) + 'obs_portable_mode') or
+            FileExists(AddBackslash(Root) + 'portable_mode.txt') or
+            FileExists(AddBackslash(Root) + 'obs_portable_mode.txt')) then
+      if MsgBox('This OBS has no portable_mode.txt next to bin. Started without --portable it runs as an installed OBS, reads C:\ProgramData\obs-studio\plugins, and this copy is not the one it loads.' + #13#10#13#10 +
+           'Install here anyway?', mbConfirmation, MB_YESNO) = IDNO then
+      begin
+        Result := False;
+        Exit;
+      end;
+    Result := CheckTarget;
+  end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := 'Plugin:' + NewLine;
+  if IsPortable then
+    Result := Result + Space + PortableDllDir('') + '\spectra-obs.dll' + NewLine +
+      Space + PluginDir + NewLine
+  else
+    Result := Result + Space + PluginDir + NewLine;
+  Result := Result + NewLine + 'Example shows:' + NewLine +
+    Space + ExpandConstant('{userdocs}\Spectra\example-shows') + NewLine;
+  if IsPortable then
+    Result := Result + NewLine + 'Nothing is registered in Windows for a portable OBS. To remove the plugin, delete the two plugin paths above.' + NewLine;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and IsPortable then
+    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
+      'To remove the plugin from this portable OBS, delete' + #13#10 +
+      PortableDllDir('') + '\spectra-obs.dll' + #13#10 + 'and the folder' + #13#10 + PluginDir;
 end;

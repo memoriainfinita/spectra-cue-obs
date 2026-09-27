@@ -93,8 +93,13 @@ That means two hosts in one process, two bridges (the second one pushed onto an
 ephemeral port) and two docks sharing an id, which hangs OBS. Move the old copy
 out of plugins\ entirely.
 
-Works with any OBS install (installer, portable or Steam): that plugins folder is
-the third-party location OBS scans in all of them.
+That plugins folder is the third-party location scanned by an OBS installed with
+its installer or from Steam. A portable OBS does not read it.
+
+Portable OBS: it only loads plugins from its own folder. With OBS closed, copy
+  spectra-obs\bin\64bit\spectra-obs.dll  into  <OBS folder>\obs-plugins\64bit\
+  spectra-obs\data                       as    <OBS folder>\data\obs-plugins\spectra-obs
+To update, replace both; to uninstall, delete both.
 
 Uninstall: delete the spectra-obs folder.
 
