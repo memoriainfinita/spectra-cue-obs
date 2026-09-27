@@ -1,8 +1,10 @@
 # Packages the OBS plugin for installation on another machine.
 #
-# Output: dist\spectra-obs-<date>\ and the same tree zipped beside it. The zip is
-# what travels to another machine; the folder installs from here without
-# unpacking. Both hold the minimal tree the code actually
+# Output: dist\spectra-obs-<date>\, the same tree zipped beside it, and
+# spectra-obs-setup-<date>.exe built from it by tools\installer.iss when Inno
+# Setup is installed. The zip and the installer are what travel to another
+# machine; the folder installs from here without unpacking. All hold the
+# minimal tree the code actually
 # looks for: the dll, data\ui (bridge_server.cpp:366), data\shaders\corner_pin.effect
 # (real_obs_backend.cpp:241) and data\locale (OBS_MODULE_USE_DEFAULT_LOCALE).
 # The audio/, image/ and video/ fixtures under host\data are development material
@@ -124,9 +126,37 @@ if (Test-Path $zip) {
 }
 Compress-Archive -Path $staging -DestinationPath $zip
 
+# The installer is optional: without Inno Setup the zip is still the whole package.
+$iscc = @(
+    (Get-Command iscc -ErrorAction SilentlyContinue).Source,
+    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
+$setup = Join-Path $dist "spectra-obs-setup-$stamp.exe"
+if ($iscc) {
+    $cmake = Get-Content (Join-Path $repo "host\CMakeLists.txt") -Raw
+    if ($cmake -notmatch 'project\(spectra-host VERSION (\d+\.\d+\.\d+)') {
+        Write-Error "No project VERSION in host\CMakeLists.txt"
+    }
+    $version = $Matches[1]
+    if (Test-Path $setup) {
+        $prevSetup = "spectra-obs-setup-$stamp-prev-" + (Get-Date -Format "HHmmss") + ".exe"
+        Rename-Item $setup $prevSetup
+        Write-Host "instalador anterior conservado: $prevSetup"
+    }
+    & $iscc /Q "/DStaging=$staging" "/DOutDir=$dist" "/DStamp=$stamp" "/DAppVersion=$version" `
+        (Join-Path $PSScriptRoot "installer.iss")
+    if ($LASTEXITCODE -ne 0) { Write-Error "ISCC failed with exit code $LASTEXITCODE" }
+} else {
+    Write-Host "Inno Setup not found, zip only: winget install JRSoftware.InnoSetup"
+}
+
 $items = Get-ChildItem -Path $staging -Recurse -File
 $size = [math]::Round(($items | Measure-Object -Property Length -Sum).Sum / 1MB, 2)
 $zipSize = [math]::Round((Get-Item $zip).Length / 1MB, 2)
 Write-Host "$staging"
 Write-Host "$zip ($zipSize MB)"
+if (Test-Path $setup) { Write-Host "$setup ($([math]::Round((Get-Item $setup).Length / 1MB, 2)) MB)" }
 Write-Host "$($items.Count) files, $size MB, dll built $($dllTime.ToString('yyyy-MM-dd HH:mm'))"

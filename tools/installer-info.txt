@@ -1,0 +1,23 @@
+This installs Spectra, a cue-based show control plugin for OBS Studio.
+
+What goes where
+
+  The plugin
+    C:\ProgramData\obs-studio\plugins\spectra-obs
+    The folder OBS scans for third-party plugins, whether OBS was installed
+    with its installer, as a portable copy or from Steam. An existing
+    spectra-obs folder is replaced entirely, not merged.
+
+  Two example shows
+    Documents\Spectra\example-shows
+    Shows already in that folder are never overwritten, and uninstalling
+    leaves them where they are.
+
+  An entry in Windows "Apps & features" to uninstall it.
+
+Requirements
+
+  OBS Studio 32.1.1 or newer.
+  Close OBS before continuing.
+
+After installing, start OBS: the panel opens from the Tools menu.
