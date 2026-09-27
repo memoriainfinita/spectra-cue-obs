@@ -40,6 +40,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   (`tools\installer.iss`, ver `docs/build-notes.md`), verificado aquí en instalación limpia,
   actualización y desinstalación. Falta instalarlo en un OBS que no sea el de Steam de este
   equipo; lo que falle ahí es la lista de trabajo. El zip lo prueba el usuario.
+  **Modo portable sin registro, sin probar**: comprobar en el primer uso real que no aparece nada
+  en Aplicaciones de Windows (`Uninstallable=not IsPortable`).
 
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
@@ -72,6 +74,12 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   (verificado s99) y "cart" está a cero en todo el árbol.
 
 ### Abierto — aparcado
+
+- [ ] **Formato bundle de OBS 33**, cuando salga estable (decisión s137: 32 por ahora). En 33 los
+  plugins de Windows van en `plugins\<nombre>\<nombre>.dll` con `data\` al lado; el formato actual
+  sigue cargando pero marcado como Legacy (PR obsproject/obs-studio#13594, presente en
+  33.0.0-beta4). El plugin localiza sus datos con `obs_module_file`, así que el cambio es de
+  empaquetado e instalador, no de código.
 
 - [ ] **CI en GitHub Actions — aparcado con razón** (s136). Cubriría UI (295 tests) y shot-log (6)
   sin dependencias, y `core`, que se configura sin prefijo (`tools/run_tests.ps1:50`). `host` y
@@ -175,3 +183,16 @@ Petición: facilitar la instalación con un instalador, como hacen otros plugins
   esta venía de la instalación manual. Arreglado con `[UninstallDelete] dirifempty`; verificado.
 - **Visto en el log, ajeno al instalador**: `Failed to load 'es-ES' text for module:
   'spectra-obs.dll'` — solo se empaqueta `en-US.ini`, y OBS está en español.
+- **`INSTALL.txt` decía que una OBS portable lee `ProgramData`, y era falso**: en 32.1.1
+  `AddExtraModulePaths` hace `if (portable_mode) return;` antes de añadir esa ruta, y solo quedan
+  las de libobs bajo su carpeta (`obs-plugins\64bit`, `data\obs-plugins\<módulo>`). Corregido ahí
+  y en el instalador. Verificado: OBS 32.2.2 portable (zip oficial, `portable_mode.txt`) carga el
+  plugin en esa estructura — `Portable mode: true`, `spectra host loaded`.
+- **El instalador pregunta en qué OBS** (decisión del usuario: soportar instalado y portable, 33
+  cuando salga). Hubo una variante con dos AppId, una portable a la vez y desinstalación previa,
+  que pasó sus pruebas con log de Inno; **se descartó** porque una portable no debe dejar rastro
+  en Windows. Queda portable sin registro. La primera ejecución de aquella variante dio un
+  resultado sin explicar (instalación en modo instalado y una portable desinstalada), sin log;
+  las repeticiones con log salieron bien.
+- **Verificado con la versión final**: modo instalado con aviso de reemplazo, desinstalador y
+  entrada de registro. El modo portable sin registro no se probó.

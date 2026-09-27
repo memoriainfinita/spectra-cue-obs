@@ -334,14 +334,23 @@ se instala desde aquí sin descomprimir.
 
 **Instalador** (s137): con Inno Setup 6 instalado (`winget install JRSoftware.InnoSetup`), el
 script compila además `dist\spectra-obs-setup-<fecha>.exe` con `tools\installer.iss`, desde la
-misma carpeta que el zip; sin Inno Setup, solo zip. Instala en
-`C:\ProgramData\obs-studio\plugins\spectra-obs` vaciando la carpeta antes, y copia `example-shows`
-a `Documentos\Spectra\` sin pisar archivos existentes ni borrarlos al desinstalar. Avisa, sin
-bloquear, si no encuentra OBS en `HKLM\SOFTWARE\OBS Studio` o si su `obs64.exe` es anterior a
-32.1.1; avisa de una versión ya instalada, mostrada como `<versión de CMake> (<fecha>)`; y pide
-confirmación, con No por defecto, si otra carpeta de `plugins\` tiene `spectra-obs.dll`. Sin
-firmar: SmartScreen avisa de editor desconocido. Texto de la página previa:
-`tools\installer-info.txt`.
+misma carpeta que el zip; sin Inno Setup, solo zip. Pregunta en qué OBS instalar:
+- **Instalado** (instalador o Steam): `C:\ProgramData\obs-studio\plugins\spectra-obs` con
+  `bin\64bit` + `data`, vaciando la carpeta antes, y con entrada en Aplicaciones. Avisa, sin
+  bloquear, si no encuentra OBS en `HKLM\SOFTWARE\OBS Studio` o si su `obs64.exe` es anterior a
+  32.1.1; avisa de una versión ya instalada, mostrada como `<versión de CMake> (<fecha>)`; y pide
+  confirmación, con No por defecto, si otra carpeta de `plugins\` o el `obs-plugins\64bit` de esa
+  OBS tienen `spectra-obs.dll`.
+- **Portable**: `<OBS>\obs-plugins\64bit\spectra-obs.dll` + `<OBS>\data\obs-plugins\spectra-obs\`,
+  **sin registrar nada en Windows** (`Uninstallable=not IsPortable`): una portable se mueve o
+  desaparece sin avisar y una entrada la sobreviviría. Se quita borrando esas dos rutas, y el
+  instalador lo dice. Error si la carpeta no tiene `bin\64bit\obs64.exe`; aviso si falta el
+  marcador `portable_mode*` (OBS también arranca portable con `--portable`) o si ya tiene el dll.
+Una OBS portable no lee `ProgramData` (`frontend/widgets/OBSBasic.cpp` en 32.1.1:
+`AddExtraModulePaths` sale antes en modo portable), así que la copia instalada y las portables
+conviven sin cargarse dos veces. En los dos modos, `example-shows` va a `Documentos\Spectra\` sin
+pisar archivos existentes ni borrarlos al desinstalar. Sin firmar: SmartScreen avisa de editor
+desconocido. Texto de la página previa: `tools\installer-info.txt`.
 
 Los shows viajan **al lado** de la carpeta del plugin, no dentro: se editan y se guardan, y un
 show bajo `data\` se pierde en la siguiente actualización. Son portables porque sus `target` son
