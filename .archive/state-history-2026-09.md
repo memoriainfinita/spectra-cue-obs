@@ -1,7 +1,7 @@
-# plugin spectra v0 — History archivado (sesiones 133-135, 2026-09-01 a 2026-09-05)
+# plugin spectra v0 — History archivado (sesiones 133-136, 2026-09-01 a 2026-09-06)
 
 Movido desde state.md el 2026-09-01 (mantenimiento animus, sesión 134), el 2026-09-05 (sesión
-135) y el 2026-09-06 (sesión 136). Cada entrada copiada tal cual por concatenación y verificada
+135), el 2026-09-06 (sesión 136) y el 2026-09-27 (sesión 137). Cada entrada copiada tal cual por concatenación y verificada
 con diff contra el original antes de retirarla. En `state.md` queda solo la entrada de la sesión en curso.
 
 ### 2026-09-01 — Sesión 133: el frente que s132 hizo y no contó
@@ -140,3 +140,54 @@ material de prueba a los testers. El OBS de este equipo es el de Steam; los de l
 - **Frente nuevo para s136, puesto por el usuario al cerrar**: housekeeping para publicar el repo
   en GitHub, privado por ahora. Sin alcance definido todavía; está en TODO con lo que se verificó
   del terreno (licencia, ausencia de remote, `gh`).
+
+### 2026-09-06 — Sesión 136: el repo sale de esta máquina
+
+Petición: housekeeping para publicar el repo en GitHub, privado por ahora. El alcance lo fijó el
+usuario sobre el inventario: el registro interno se queda (`state.md`, `.archive/`,
+`docs/superpowers/`, `docs/`), `poc/` se queda, y el historial no se reescribe.
+
+- **Publicado**: `https://github.com/memoriainfinita/spectra-obs`, privado, rama por defecto
+  `master`, topics `obs-studio` `obs-plugin` `show-control` `cpp`. `qlab` se dejó fuera a
+  propósito: el README ya dice "in the spirit of QLab", y como etiqueta invita a confusión de
+  marca. 1064 commits empujados, `HEAD` local idéntico a `origin/master` (`3c537ec`).
+- **Las siete sondas no corrían en un clon**: las 5 de `tools/debug` y las 2 de `poc/tools`
+  llevaban escrita a mano la ruta absoluta de este checkout, y las de `poc/tools` además metían
+  `tools/debug` en `sys.path` por ruta absoluta. Derivan la raíz de `__file__` (`parents[2]`, que
+  es la raíz desde las dos ubicaciones); verificado que resuelve al show y a `tools/debug`, y las
+  siete compilan. No era solo privacidad: era un defecto.
+- **Identidad personal fuera de HEAD**: el email en `poc/buildspec.json` y en la cabecera de
+  copyright de `poc/src/plugin-main.cpp` pasa al noreply de GitHub; la ruta absoluta a un mp3
+  personal, escrita dos veces en ese mismo archivo, pasa a la constante `kBusMusicFile` con
+  placeholder; el fixture `C:/Users/mykl/Videos/...` de `host/tests/test_obs_capability.cpp`, en
+  sus dos apariciones, pasa a `C:/recordings/...`. El `website` del buildspec seguía siendo
+  `https://example.com`, de la plantilla.
+- **Se quedan con rutas personales, por decisión**: los cuatro `.md` de registro — tres de
+  `.archive/` y el plan `2026-08-15-own-audio-decoder-poc.md`. Reescribir un registro ya ejecutado
+  lo falsea, y no exponen más que el usuario `mykl`, que está en la autoría de los 1063 commits.
+- **El primer recuento de finales de línea era falso**: los "177 archivos con CRLF" salieron de un
+  `git grep`, que mira el árbol de trabajo y no el índice. Medido con `git ls-files --eol`, el
+  índice es **867 LF, 0 CRLF, 0 mixed**, más 17 binarios y 4 vacíos. Por eso el `.gitattributes`
+  nuevo (`text=auto`; `.ps1/.bat/.cmd` CRLF; `.sh/.zsh` LF; wav/mp4/png binarios) **no renormalizó
+  nada**: `git add --renormalize .` no tocó un solo archivo. Los 3 `mixed` que sí existen
+  (`tools/audio_bench/*.py`) lo son solo en el árbol de trabajo.
+- **`user.email` del repo** al noreply, para que los commits futuros enlacen con el perfil. Los
+  1055 anteriores, como `mykl@scriptorium.local`, se quedan: corregirlos exigía reescribir 1063
+  commits y ni así borraba el email del contenido de `poc/`.
+- **`poc/.github` (34 archivos) no se ejecuta**: Actions solo lee el `.github/` de la raíz, y en la
+  raíz no hay ninguno.
+- **La suite entera en verde**, que no se corría desde s134: core 969 assertions / 261 casos, host
+  3257 con el único rojo del test invertido del empalme de s129, ui 295, shot-log 6, bench 303.
+  `tools/run_tests.ps1`, exit 0.
+- **El zip vuelve, y la causa de s135 era ajena al archivo**: el usuario identificó en s136 el
+  error al abrirlo como cosa del Explorador de Windows, no del `.zip`. La hipótesis del marcador
+  de OneDrive queda descartada. El script deja ahora las dos salidas, carpeta y `.zip` al lado, y
+  renombra el zip anterior del mismo día en vez de pisarlo. Verificado sobre el producido: 83
+  entradas, una sola raíz `spectra-obs-<fecha>/` con `INSTALL.txt`, `example-shows/` y
+  `spectra-obs/` dentro, `testzip` limpio, 1,74 MB.
+- **El guardián del dll obsoleto daba falso positivo**: barría `core` y `host` enteros, y `tests/`
+  no entra en el dll (`host/CMakeLists.txt:201` lista `src/`, `include/`, `third_party/rtmidi` y
+  `spectra-core`). Un cambio en un test bloqueaba el empaquetado con el dll al día, y hoy pasó con
+  `test_obs_capability.cpp`. Excluido `	ests\` del cálculo; `third_party` se queda dentro, que
+  `RtMidi.cpp` sí entra.
+- **Sin hacer**: las tandas 2-5 de la batida de comentarios, intactas.

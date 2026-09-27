@@ -332,6 +332,17 @@ Windows, no del archivo**. La hipótesis de s135 sobre el marcador de OneDrive q
 Desde s136 el script deja las dos salidas: el `.zip` es lo que viaja a otra máquina, la carpeta
 se instala desde aquí sin descomprimir.
 
+**Instalador** (s137): con Inno Setup 6 instalado (`winget install JRSoftware.InnoSetup`), el
+script compila además `dist\spectra-obs-setup-<fecha>.exe` con `tools\installer.iss`, desde la
+misma carpeta que el zip; sin Inno Setup, solo zip. Instala en
+`C:\ProgramData\obs-studio\plugins\spectra-obs` vaciando la carpeta antes, y copia `example-shows`
+a `Documentos\Spectra\` sin pisar archivos existentes ni borrarlos al desinstalar. Avisa, sin
+bloquear, si no encuentra OBS en `HKLM\SOFTWARE\OBS Studio` o si su `obs64.exe` es anterior a
+32.1.1; avisa de una versión ya instalada, mostrada como `<versión de CMake> (<fecha>)`; y pide
+confirmación, con No por defecto, si otra carpeta de `plugins\` tiene `spectra-obs.dll`. Sin
+firmar: SmartScreen avisa de editor desconocido. Texto de la página previa:
+`tools\installer-info.txt`.
+
 Los shows viajan **al lado** de la carpeta del plugin, no dentro: se editan y se guardan, y un
 show bajo `data\` se pierde en la siguiente actualización. Son portables porque sus `target` son
 relativos y `show_io.cpp` los resuelve contra la carpeta del show (`resolve_media`, :517), con
