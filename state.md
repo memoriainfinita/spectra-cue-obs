@@ -3,12 +3,17 @@ created: 2026-07-01
 last_updated: 2026-11-12
 ---
 
-# plugin spectra v0 — State
+# Spectra Cue OBS (spectra-cue-obs) — State
 
 Qué es verdad ahora. Lo que ya pasó vive en `state-history.md`.
 
 ## Project
 
+- **Nombres** (s138): Spectra es la suite; Spectra Cue, la pieza de show control; **Spectra Cue
+  OBS**, esa pieza dentro de OBS, y este proyecto. Nombre técnico `spectra-cue-obs` (repo, dll,
+  target de CMake, carpeta en OBS, capturas); instalador «Spectra Cue for OBS». Las librerías
+  internas `spectra-core` y `spectra-host` conservan el nombre, pendientes de decidir (el
+  ecosistema reserva «Spectra Core» para otra pieza)
 - Clon de QLab para OBS, open source
 - Motor de cues genérico: audio, vídeo, imagen, control
 - Extensible: posibilidad de añadirle plugins que hagan cosas extras
@@ -36,7 +41,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** instalar `dist\spectra-obs-setup-2026-09-27.exe` en un OBS que no sea el de Steam de este equipo; lo que falle ahí es la lista de trabajo (primer frente activo de la sesión 137, en TODO).
+**Retomar por:** instalar `dist\spectra-cue-obs-setup-2026-11-13.exe` en un OBS que no sea el de Steam de este equipo; lo que falle ahí es la lista de trabajo (en TODO). Aquí ya está instalado y probado (s138).
 
 **Fase:** en progreso
 
@@ -47,9 +52,21 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
-- [ ] **El instalador, en una máquina ajena** (s137). `dist\spectra-obs-setup-2026-09-27.exe`
-  (`tools\installer.iss`, ver `docs/build-notes.md`), verificado aquí en instalación limpia,
-  actualización y desinstalación. Falta instalarlo en un OBS que no sea el de Steam de este
+- [ ] **Título del dock y de `index.html` («Spectra»)**: sin decidir si pasa a «Spectra Cue».
+  Cambiarlo toca las sondas CDP, que localizan la pestaña por ese título (`docs/build-notes.md`).
+  Y la carpeta `plugin_config\spectra-obs\` antigua sigue en disco como copia de seguridad: se
+  puede borrar cuando el usuario quiera (s138).
+
+- [ ] **Sondas en vivo con fixtures o esperas que faltan** (s138). `smoke_plugins_phase4.py`
+  necesita un plugin `smoke-plugin` que no está en el repo ni en `plugin_config`: sin él cae casi
+  entera. `smoke_plugins_phase3.py` lee las pestañas del segundo panel nada más cargar y falla
+  siempre en «the second panel sees the plugin too»; con 4 s de espera antes pasa. Además exige
+  que solo estén instalados `bad-view-plugin` y `probe-plugin`, y esos dos viven en
+  `host/tools/fixtures/plugins/`, no en `tools/debug/fixtures/`.
+
+- [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
+  `docs/build-notes.md`; verificado aquí en instalación limpia,
+  actualización y desinstalación (con el nombre anterior, `spectra-obs`). Falta instalarlo en un OBS que no sea el de Steam de este
   equipo; lo que falle ahí es la lista de trabajo. El zip lo prueba el usuario.
   **Modo portable sin registro, sin probar**: comprobar en el primer uso real que no aparece nada
   en Aplicaciones de Windows (`Uninstallable=not IsPortable`).

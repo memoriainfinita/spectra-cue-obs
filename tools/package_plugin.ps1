@@ -1,7 +1,7 @@
 # Packages the OBS plugin for installation on another machine.
 #
-# Output: dist\spectra-obs-<date>\, the same tree zipped beside it, and
-# spectra-obs-setup-<date>.exe built from it by tools\installer.iss when Inno
+# Output: dist\spectra-cue-obs-<date>\, the same tree zipped beside it, and
+# spectra-cue-obs-setup-<date>.exe built from it by tools\installer.iss when Inno
 # Setup is installed. The zip and the installer are what travel to another
 # machine; the folder installs from here without unpacking. All hold the
 # minimal tree the code actually
@@ -13,10 +13,10 @@
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path -Parent $PSScriptRoot
-$dll = Join-Path $repo "host\build-plugin\RelWithDebInfo\spectra-obs.dll"
+$dll = Join-Path $repo "host\build-plugin\RelWithDebInfo\spectra-cue-obs.dll"
 
 if (-not (Test-Path $dll)) {
-    Write-Error "No dll at $dll. Build it first: cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs"
+    Write-Error "No dll at $dll. Build it first: cmake --build host/build-plugin --config RelWithDebInfo --target spectra-cue-obs"
 }
 
 # A dll older than the sources is a stale binary, and a stale binary lies the same
@@ -40,7 +40,7 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
 # A previous run of the same day is renamed, never overwritten: nothing this
 # script produces is deleted for you.
-$staging = Join-Path $dist "spectra-obs-$stamp"
+$staging = Join-Path $dist "spectra-cue-obs-$stamp"
 if (Test-Path $staging) {
     $prev = "$staging-prev-" + (Get-Date -Format "HHmmss")
     Rename-Item $staging (Split-Path -Leaf $prev)
@@ -48,7 +48,7 @@ if (Test-Path $staging) {
 }
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
 
-$root = Join-Path $staging "spectra-obs"
+$root = Join-Path $staging "spectra-cue-obs"
 New-Item -ItemType Directory -Force -Path (Join-Path $root "bin\64bit") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $root "data\shaders") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $root "data\locale") | Out-Null
@@ -72,7 +72,11 @@ Copy-Item $showsSrc $showsDst -Recurse
 Get-ChildItem -Path $showsDst -Include *.bak, *.autosave -Recurse -File | Remove-Item -Force
 
 $install = @'
-Spectra plugin for OBS Studio
+Spectra Cue for OBS Studio (spectra-cue-obs)
+
+If you have the earlier copy installed as spectra-obs, delete that folder (and, in a
+portable OBS, obs-plugins\64bit\spectra-obs.dll and data\obs-plugins\spectra-obs):
+OBS would load it as a second plugin beside this one.
 
 Requires OBS Studio 32.1.1 or newer. The plugin links FFmpeg 8 (avformat-62,
 avutil-60, swresample-6, avcodec-62), which OBS ships from that version on. On an
@@ -80,10 +84,10 @@ older OBS it fails to load with "LoadLibrary failed ... (126)" and no other hint
 
 Install:
   1. Close OBS.
-  2. Copy the spectra-obs folder from this package into
+  2. Copy the spectra-cue-obs folder from this package into
      C:\ProgramData\obs-studio\plugins\
      so that the dll ends up at
-     C:\ProgramData\obs-studio\plugins\spectra-obs\bin\64bit\spectra-obs.dll
+     C:\ProgramData\obs-studio\plugins\spectra-cue-obs\bin\64bit\spectra-cue-obs.dll
   3. Start OBS. The panel opens from the Tools menu.
 
 Updating: replace the folder, do not keep the old one renamed beside it. OBS does
@@ -97,11 +101,11 @@ That plugins folder is the third-party location scanned by an OBS installed with
 its installer or from Steam. A portable OBS does not read it.
 
 Portable OBS: it only loads plugins from its own folder. With OBS closed, copy
-  spectra-obs\bin\64bit\spectra-obs.dll  into  <OBS folder>\obs-plugins\64bit\
-  spectra-obs\data                       as    <OBS folder>\data\obs-plugins\spectra-obs
+  spectra-cue-obs\bin\64bit\spectra-cue-obs.dll  into  <OBS folder>\obs-plugins\64bit\
+  spectra-cue-obs\data                       as    <OBS folder>\data\obs-plugins\spectra-cue-obs
 To update, replace both; to uninstall, delete both.
 
-Uninstall: delete the spectra-obs folder.
+Uninstall: delete the spectra-cue-obs folder.
 
 First run:
   1. Copy the example-shows folder from this package anywhere you can write to
@@ -139,7 +143,7 @@ $iscc = @(
     "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
-$setup = Join-Path $dist "spectra-obs-setup-$stamp.exe"
+$setup = Join-Path $dist "spectra-cue-obs-setup-$stamp.exe"
 if ($iscc) {
     $cmake = Get-Content (Join-Path $repo "host\CMakeLists.txt") -Raw
     if ($cmake -notmatch 'project\(spectra-host VERSION (\d+\.\d+\.\d+)') {
@@ -147,7 +151,7 @@ if ($iscc) {
     }
     $version = $Matches[1]
     if (Test-Path $setup) {
-        $prevSetup = "spectra-obs-setup-$stamp-prev-" + (Get-Date -Format "HHmmss") + ".exe"
+        $prevSetup = "spectra-cue-obs-setup-$stamp-prev-" + (Get-Date -Format "HHmmss") + ".exe"
         Rename-Item $setup $prevSetup
         Write-Host "instalador anterior conservado: $prevSetup"
     }

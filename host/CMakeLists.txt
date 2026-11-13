@@ -198,7 +198,7 @@ if(BUILD_SPECTRA_PLUGIN)
     configure_file(src/plugin-support.c.in
         ${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c @ONLY)
 
-    add_library(spectra-obs MODULE
+    add_library(spectra-cue-obs MODULE
         src/plugin_main.cpp
         src/bridge_server.cpp
         src/bridge_server.h                         # Q_OBJECT: needs AUTOMOC
@@ -282,12 +282,12 @@ if(BUILD_SPECTRA_PLUGIN)
     endif()
 
     # spectra-core comes from the add_subdirectory at the top of this file.
-    target_include_directories(spectra-obs PRIVATE include src ${FFMPEG_INCLUDE_DIR})
-    target_link_libraries(spectra-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${SPECTRA_FFMPEG_LIBS} setupapi)
-    target_include_directories(spectra-obs PRIVATE third_party/rtmidi)
+    target_include_directories(spectra-cue-obs PRIVATE include src ${FFMPEG_INCLUDE_DIR})
+    target_link_libraries(spectra-cue-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${SPECTRA_FFMPEG_LIBS} setupapi)
+    target_include_directories(spectra-cue-obs PRIVATE third_party/rtmidi)
     if(WIN32)
-        target_compile_definitions(spectra-obs PRIVATE __WINDOWS_MM__)
-        target_link_libraries(spectra-obs PRIVATE winmm)
+        target_compile_definitions(spectra-cue-obs PRIVATE __WINDOWS_MM__)
+        target_link_libraries(spectra-cue-obs PRIVATE winmm)
     endif()
-    set_target_properties(spectra-obs PROPERTIES AUTOMOC ON)
+    set_target_properties(spectra-cue-obs PROPERTIES AUTOMOC ON)
 endif()

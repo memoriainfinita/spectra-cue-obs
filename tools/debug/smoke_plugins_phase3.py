@@ -21,7 +21,7 @@ CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 CHROME_PORT = 9334
 PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile_lan")
 INSTALLED = os.path.join(os.environ["APPDATA"], "obs-studio", "plugin_config",
-                         "spectra-obs", "plugins", "probe-plugin", "main.mjs")
+                         "spectra-cue-obs", "plugins", "probe-plugin", "main.mjs")
 
 
 class Page:

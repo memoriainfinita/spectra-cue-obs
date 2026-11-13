@@ -1,4 +1,4 @@
-# plugin spectra v0 — Notas de build
+# Spectra Cue OBS (spectra-cue-obs) — Notas de build
 
 Movido desde `state.md` el 2026-08-14 (sesión 100), tal cual, por rangos de línea: eran 176 de sus
 1066 líneas y no son estado del proyecto sino receta permanente. `state.md` apunta aquí.
@@ -191,7 +191,7 @@ Método del precedente (sesiones 16 y 32), la única vía para bugs específicos
   `IDOK` lo marshalla el gestor de ventanas entre procesos, no necesita foco y no puede escribir en la
   ventana equivocada. Implementado en `smoke_dialog_answers.py`.
 
-### Plugin OBS (spectra-obs.dll)
+### Plugin OBS (spectra-cue-obs.dll)
 
 Reusa los deps ya descargados de la PoC en `poc/.deps/`: obs-studio 31.1.1 + obs-deps
 **2026-07-15** y qt6 prebuilt 2025-07-11; configs de libobs/obs-frontend-api en
@@ -218,10 +218,10 @@ Al cambiar de release de deps hay que invalidar las rutas cacheadas de FFmpeg, o
 reutiliza las viejas: `-U FFMPEG_INCLUDE_DIR -U AVFORMAT_LIBRARY -U AVCODEC_LIBRARY
 -U AVUTIL_LIBRARY -U SWRESAMPLE_LIBRARY`.
 
-Compilar: `cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs`
-Salida: `host/build-plugin/RelWithDebInfo/spectra-obs.dll`
+Compilar: `cmake --build host/build-plugin --config RelWithDebInfo --target spectra-cue-obs`
+Salida: `host/build-plugin/RelWithDebInfo/spectra-cue-obs.dll`
 
-El target `spectra-obs` está gated por `BUILD_SPECTRA_PLUGIN` (OFF por defecto), así el build
+El target `spectra-cue-obs` está gated por `BUILD_SPECTRA_PLUGIN` (OFF por defecto), así el build
 de tests no toca OBS/Qt. `plugin_main.cpp` incluye los headers de core/host ANTES que Qt: la
 macro `emit` de Qt choca con el método privado `Engine::emit`.
 
@@ -297,7 +297,7 @@ medía es el escenario `streaming`. Queda archivada en `.archive/take_loop_regio
 
 ### Instalación en OBS
 
-`%ProgramData%\obs-studio\plugins\spectra-obs\` con `bin\64bit\spectra-obs.dll` + `data\`.
+`%ProgramData%\obs-studio\plugins\spectra-cue-obs\` con `bin\64bit\spectra-cue-obs.dll` + `data\`.
 Cerrar OBS antes de recopiar (el dll queda bloqueado mientras OBS corre).
 
 De `data\` el código busca exactamente tres cosas (verificado s135 leyendo las llamadas):
@@ -317,8 +317,8 @@ used`. OBS se cuelga. Medido en s135. Al actualizar, la copia vieja sale **fuera
 
 ### Paquete para otras máquinas
 
-`tools\package_plugin.ps1` saca `dist\spectra-obs-<fecha>\` y el mismo árbol comprimido al lado,
-`dist\spectra-obs-<fecha>.zip` (`dist\` ignorado por git). Monta el árbol
+`tools\package_plugin.ps1` saca `dist\spectra-cue-obs-<fecha>\` y el mismo árbol comprimido al lado,
+`dist\spectra-cue-obs-<fecha>.zip` (`dist\` ignorado por git). Monta el árbol
 mínimo —dll, `data\ui` sin los `*.test.mjs`, `shaders\`, `locale\`— más `example-shows\` (los dos
 shows de `examples/shows` con su `media\`) y un `INSTALL.txt`. Aborta si el dll es más viejo que
 el `.cpp`/`.h` más nuevo. Si ya existe la carpeta del día, **renombra la anterior** a
@@ -333,15 +333,15 @@ Desde s136 el script deja las dos salidas: el `.zip` es lo que viaja a otra máq
 se instala desde aquí sin descomprimir.
 
 **Instalador** (s137): con Inno Setup 6 instalado (`winget install JRSoftware.InnoSetup`), el
-script compila además `dist\spectra-obs-setup-<fecha>.exe` con `tools\installer.iss`, desde la
+script compila además `dist\spectra-cue-obs-setup-<fecha>.exe` con `tools\installer.iss`, desde la
 misma carpeta que el zip; sin Inno Setup, solo zip. Pregunta en qué OBS instalar:
-- **Instalado** (instalador o Steam): `C:\ProgramData\obs-studio\plugins\spectra-obs` con
+- **Instalado** (instalador o Steam): `C:\ProgramData\obs-studio\plugins\spectra-cue-obs` con
   `bin\64bit` + `data`, vaciando la carpeta antes, y con entrada en Aplicaciones. Avisa, sin
   bloquear, si no encuentra OBS en `HKLM\SOFTWARE\OBS Studio` o si su `obs64.exe` es anterior a
   32.1.1; avisa de una versión ya instalada, mostrada como `<versión de CMake> (<fecha>)`; y pide
   confirmación, con No por defecto, si otra carpeta de `plugins\` o el `obs-plugins\64bit` de esa
-  OBS tienen `spectra-obs.dll`.
-- **Portable**: `<OBS>\obs-plugins\64bit\spectra-obs.dll` + `<OBS>\data\obs-plugins\spectra-obs\`,
+  OBS tienen `spectra-cue-obs.dll`.
+- **Portable**: `<OBS>\obs-plugins\64bit\spectra-cue-obs.dll` + `<OBS>\data\obs-plugins\spectra-cue-obs\`,
   **sin registrar nada en Windows** (`Uninstallable=not IsPortable`): una portable se mueve o
   desaparece sin avisar y una entrada la sobreviviría. Se quita borrando esas dos rutas, y el
   instalador lo dice. Error si la carpeta no tiene `bin\64bit\obs64.exe`; aviso si falta el
@@ -375,9 +375,15 @@ hay ahí lo nombra el código ni las herramientas, y los cuatro mp3 (`guitar`, `
 
 Los plugins de panel (JS) son otra cosa y viven en otro sitio: se escanean desde
 `obs_module_config_path("plugins")` (`plugin_main.cpp:289`), que resuelve a
-`%APPDATA%\obs-studio\plugin_config\spectra-obs\plugins\<id>\` con `manifest.json` +
+`%APPDATA%\obs-studio\plugin_config\spectra-cue-obs\plugins\<id>\` con `manifest.json` +
 entrypoint. Los fixtures de las sondas están en `tools/debug/fixtures/` y se copian ahí para
 correrlas (s102).
+
+**Esa carpeta sale del nombre del dll** (`obs_module_config_path`): al pasar de `spectra-obs` a
+`spectra-cue-obs` (s138) los ajustes, los plugins de panel y los logs de la instalación anterior
+quedan en `plugin_config\spectra-obs\` y el plugin nuevo arranca sin ellos. No hay migración en
+el código: se copian a mano a `plugin_config\spectra-cue-obs\` la primera vez, y el instalador
+no los toca.
 
 Cada deploy deja un `.bak` del dll y de cada archivo UI tocado: se acumulan sin límite (en s77
 eran 70 archivos / 132 MB con un `.pdb` obsoleto de 41 MB). Cuando estorben, **mover a

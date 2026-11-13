@@ -3,10 +3,10 @@
 ; Expects /DStaging, /DOutDir, /DStamp and /DAppVersion on the ISCC command line.
 ;
 ; Two targets:
-;   installed OBS (installer or Steam): C:\ProgramData\obs-studio\plugins\spectra-obs\
+;   installed OBS (installer or Steam): C:\ProgramData\obs-studio\plugins\spectra-cue-obs\
 ;     with bin\64bit\ and data\ inside it, and an uninstall entry
-;   portable OBS: <OBS>\obs-plugins\64bit\spectra-obs.dll and
-;     <OBS>\data\obs-plugins\spectra-obs\, and nothing registered in Windows: a
+;   portable OBS: <OBS>\obs-plugins\64bit\spectra-cue-obs.dll and
+;     <OBS>\data\obs-plugins\spectra-cue-obs\, and nothing registered in Windows: a
 ;     portable OBS moves and disappears without telling anyone, and an entry
 ;     would outlive it
 ; They coexist without loading twice: a portable OBS never reads ProgramData
@@ -22,13 +22,13 @@
 
 [Setup]
 AppId={{{#AppGuid}}
-AppName=Spectra for OBS
+AppName=Spectra Cue for OBS
 ; The package date tells two builds of the same version apart.
 AppVersion={#AppVersion} ({#Stamp})
-UninstallDisplayName=Spectra for OBS
+UninstallDisplayName=Spectra Cue for OBS
 Uninstallable=not IsPortable
 ; {app} is set by the code once the target is chosen; this is only its start value.
-DefaultDirName={commonappdata}\obs-studio\plugins\spectra-obs
+DefaultDirName={commonappdata}\obs-studio\plugins\spectra-cue-obs
 DisableDirPage=yes
 UsePreviousAppDir=no
 DisableProgramGroupPage=yes
@@ -40,7 +40,7 @@ CloseApplications=yes
 RestartApplications=no
 UsedUserAreasWarning=no
 OutputDir={#OutDir}
-OutputBaseFilename=spectra-obs-setup-{#Stamp}
+OutputBaseFilename=spectra-cue-obs-setup-{#Stamp}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -49,6 +49,12 @@ InfoBeforeFile=installer-info.txt
 [InstallDelete]
 ; An update replaces the folder instead of merging into it (see INSTALL.txt).
 Type: filesandordirs; Name: "{app}\*"
+; The plugin was called spectra-obs until the rename to spectra-cue-obs. OBS loads
+; every bin\64bit\*.dll it finds, so the old copy would load as a second plugin
+; beside the new one (see INSTALL.txt); it is removed here, not left to a warning.
+Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\spectra-obs"; Check: not IsPortable
+Type: files; Name: "{code:PortableDllDir}\spectra-obs.dll"; Check: IsPortable
+Type: filesandordirs; Name: "{code:PortableLegacyDataDir}"; Check: IsPortable
 
 [UninstallDelete]
 ; Setup only removes folders it created; an earlier manual install leaves this one
@@ -56,9 +62,9 @@ Type: filesandordirs; Name: "{app}\*"
 Type: dirifempty; Name: "{app}"
 
 [Files]
-Source: "{#Staging}\spectra-obs\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Check: not IsPortable
-Source: "{#Staging}\spectra-obs\bin\64bit\spectra-obs.dll"; DestDir: "{code:PortableDllDir}"; Flags: ignoreversion; Check: IsPortable
-Source: "{#Staging}\spectra-obs\data\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Check: IsPortable
+Source: "{#Staging}\spectra-cue-obs\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Check: not IsPortable
+Source: "{#Staging}\spectra-cue-obs\bin\64bit\spectra-cue-obs.dll"; DestDir: "{code:PortableDllDir}"; Flags: ignoreversion; Check: IsPortable
+Source: "{#Staging}\spectra-cue-obs\data\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Check: IsPortable
 ; Shows get edited and saved: they live outside the plugin folder, an existing
 ; file is never overwritten, and uninstalling leaves them.
 Source: "{#Staging}\example-shows\*"; DestDir: "{userdocs}\Spectra\example-shows"; Flags: recursesubdirs onlyifdoesntexist uninsneveruninstall
@@ -94,14 +100,19 @@ end;
 function PluginDir: String;
 begin
   if IsPortable then
-    Result := AddBackslash(ObsRoot) + 'data\obs-plugins\spectra-obs'
+    Result := AddBackslash(ObsRoot) + 'data\obs-plugins\spectra-cue-obs'
   else
-    Result := ExpandConstant('{commonappdata}\obs-studio\plugins\spectra-obs');
+    Result := ExpandConstant('{commonappdata}\obs-studio\plugins\spectra-cue-obs');
 end;
 
 function PortableDllDir(Param: String): String;
 begin
   Result := AddBackslash(ObsRoot) + 'obs-plugins\64bit';
+end;
+
+function PortableLegacyDataDir(Param: String): String;
+begin
+  Result := AddBackslash(ObsRoot) + 'data\obs-plugins\spectra-obs';
 end;
 
 // Returns False when obs64.exe cannot be read; Ver is then empty.
@@ -134,15 +145,15 @@ begin
     repeat
       if ((FR.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
          (FR.Name <> '.') and (FR.Name <> '..') and
-         (CompareText(FR.Name, 'spectra-obs') <> 0) and
-         FileExists(Base + FR.Name + '\bin\64bit\spectra-obs.dll') then
+         (CompareText(FR.Name, 'spectra-cue-obs') <> 0) and
+         FileExists(Base + FR.Name + '\bin\64bit\spectra-cue-obs.dll') then
         Result := Result + #13#10 + '  ' + Base + FR.Name;
     until not FindNext(FR);
   finally
     FindClose(FR);
   end;
   if (InstalledRoot <> '') and
-     FileExists(AddBackslash(InstalledRoot) + 'obs-plugins\64bit\spectra-obs.dll') then
+     FileExists(AddBackslash(InstalledRoot) + 'obs-plugins\64bit\spectra-cue-obs.dll') then
     Result := Result + #13#10 + '  ' + AddBackslash(InstalledRoot) + 'obs-plugins\64bit';
 end;
 
@@ -174,11 +185,11 @@ begin
     end;
     if RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#AppGuid}' + '}_is1',
          'DisplayVersion', PrevVersion) then
-      Result := SuppressibleMsgBox('Spectra for OBS ' + PrevVersion + ' is installed and will be replaced by {#AppVersion} ({#Stamp}).',
+      Result := SuppressibleMsgBox('Spectra Cue for OBS ' + PrevVersion + ' is installed and will be replaced by {#AppVersion} ({#Stamp}).',
         mbInformation, MB_OKCANCEL, IDOK) = IDOK;
   end
   // A portable copy leaves no record of its version, only its files.
-  else if FileExists(PortableDllDir('') + '\spectra-obs.dll') then
+  else if FileExists(PortableDllDir('') + '\spectra-cue-obs.dll') then
     Result := SuppressibleMsgBox('This OBS already has Spectra. It will be replaced by {#AppVersion} ({#Stamp}).',
       mbInformation, MB_OKCANCEL, IDOK) = IDOK;
 
@@ -256,7 +267,7 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   Result := 'Plugin:' + NewLine;
   if IsPortable then
-    Result := Result + Space + PortableDllDir('') + '\spectra-obs.dll' + NewLine +
+    Result := Result + Space + PortableDllDir('') + '\spectra-cue-obs.dll' + NewLine +
       Space + PluginDir + NewLine
   else
     Result := Result + Space + PluginDir + NewLine;
@@ -271,5 +282,5 @@ begin
   if (CurPageID = wpFinished) and IsPortable then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
       'To remove the plugin from this portable OBS, delete' + #13#10 +
-      PortableDllDir('') + '\spectra-obs.dll' + #13#10 + 'and the folder' + #13#10 + PluginDir;
+      PortableDllDir('') + '\spectra-cue-obs.dll' + #13#10 + 'and the folder' + #13#10 + PluginDir;
 end;

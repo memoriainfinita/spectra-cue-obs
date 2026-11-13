@@ -1,8 +1,31 @@
-# plugin spectra v0 — history
+# Spectra Cue OBS (spectra-cue-obs) — history
 
 Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son como son.
 
 Más reciente arriba.
+
+### 2026-11-13 — Sesión 138: el nombre del proyecto
+
+El proyecto tenía cinco nombres a la vez: carpeta `plugin spectra v0`, repo y dll `spectra-obs`,
+instalador «Spectra for OBS», «Spectra Cue (plugin OBS)» en el plan del ecosistema y «Spectra» en
+el dock. Se fijó la jerarquía: Spectra (suite) > Spectra Cue (la pieza) > Spectra Cue OBS (la
+pieza dentro de OBS), con `spectra-cue-obs` como nombre técnico.
+
+- **El nombre del dll lo decide todo**: OBS carga cada `bin\64bit\*.dll` que encuentra y deriva de
+  él la ruta de datos (`obs_module_config_path`). Cambiarlo deja la copia vieja cargando como
+  segundo plugin (dock duplicado, OBS colgado) y los datos del usuario en la carpeta antigua. Por
+  eso el instalador borra `spectra-obs` en los dos modos y la copia de datos es manual.
+- Sin tocar: el historial narrado, los planes y las notas de smoke, que dicen lo que se llamaba
+  entonces.
+- **Hecho y probado en el OBS de Steam de esta máquina**: target, instalador (con el borrado de
+  `spectra-obs`), scripts, docs, capturas, repo de GitHub y carpeta renombrados. Las carpetas de
+  build guardaban la ruta vieja en la caché de CMake: se movieron a
+  `.archive/builds-pre-rename-2026-11-13/` y se reconfiguraron (core 261 casos, host 656, verdes).
+  Los datos de `plugin_config` se copiaron a mano (376 archivos, bytes idénticos). OBS carga
+  `spectra-cue-obs.dll` una vez, sin segundo plugin; el log y los datos van a
+  `plugin_config\spectra-cue-obs\`, el bridge responde y un GO de audio suena. `smoke_phase5.py`
+  35/35. `smoke_plugins_phase3.py` 13/14: el fallo es una carrera del propio script (con 4 s de
+  espera pasa). `smoke_plugins_phase4.py` no se pudo valorar: falta su fixture `smoke-plugin`.
 
 ### 2026-09-27 — Sesión 137: un instalador para Windows
 

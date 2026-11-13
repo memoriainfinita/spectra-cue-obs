@@ -46,7 +46,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # The DEPLOYED dll, not the build output: OBS loads this one, and a build that
 # was never copied over is exactly the case this check exists to catch.
 DLL = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "obs-studio",
-                   "plugins", "spectra-obs", "bin", "64bit", "spectra-obs.dll")
+                   "plugins", "spectra-cue-obs", "bin", "64bit", "spectra-cue-obs.dll")
 SOURCE_DIRS = [os.path.join(ROOT, "host", "src"),
                os.path.join(ROOT, "host", "include"),
                os.path.join(ROOT, "core", "src"),

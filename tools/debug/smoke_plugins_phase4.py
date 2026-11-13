@@ -25,7 +25,7 @@ CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 CHROME_PORT = 9334
 PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile_lan")
 PLUGIN_DIR = os.path.join(os.environ["APPDATA"], "obs-studio", "plugin_config",
-                          "spectra-obs", "plugins", "smoke-plugin")
+                          "spectra-cue-obs", "plugins", "smoke-plugin")
 DATA_JSON = os.path.join(PLUGIN_DIR, "data.json")
 HTTP_PORT = 8099
 

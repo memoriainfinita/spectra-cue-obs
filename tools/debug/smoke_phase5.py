@@ -24,7 +24,7 @@ CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 CHROME_PORT = 9334
 PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile_lan")
 PLUGIN_ROOT = os.path.join(os.environ["APPDATA"], "obs-studio", "plugin_config",
-                           "spectra-obs", "plugins")
+                           "spectra-cue-obs", "plugins")
 TMP = os.path.join(os.environ["TEMP"], "spectra-smoke5")
 
 UDP_RECV_PORT = 47411     # this script listens, the plugin sends

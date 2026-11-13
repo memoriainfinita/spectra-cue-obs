@@ -1,8 +1,8 @@
-# spectra-obs
+# spectra-cue-obs
 
 **Native OBS plugin for live show control and cue playback (audio, video, image).**
 
-spectra-obs turns OBS Studio into a cue-based show playback system, in the spirit of QLab.
+Spectra Cue for OBS (`spectra-cue-obs`), the Spectra Cue show controller inside OBS Studio, turns it into a cue-based show playback system, in the spirit of QLab.
 Cues are organized into lists and fired in sequence or out of order, driven from a browser
 panel docked inside OBS. Open source (GPL-3.0).
 
@@ -14,19 +14,19 @@ The panel with the example tour (`examples/shows/01-tour.spectra`) loaded.
 
 Cue list, action buttons, lists and sets, and the inspector for the selected cue:
 
-![Cue list and inspector](docs/spectra-obs-main.png)
+![Cue list and inspector](docs/spectra-cue-obs-main.png)
 
 Waveform clip editor: loop region with the volume and pan automation envelopes:
 
-![Waveform clip editor](docs/spectra-obs-waveform.png)
+![Waveform clip editor](docs/spectra-cue-obs-waveform.png)
 
 A cue playing, with its progress in the list and in Active Cues:
 
-![Active cues](docs/spectra-obs-playing.png)
+![Active cues](docs/spectra-cue-obs-playing.png)
 
 Show settings, audio buses:
 
-![Settings: buses](docs/spectra-obs-settings.png)
+![Settings: buses](docs/spectra-cue-obs-settings.png)
 
 ## Features
 
@@ -112,17 +112,17 @@ Place them under `poc/.deps/` (create the folder; it is gitignored) so they matc
 
 ```
 cmake -S host -B host/build-plugin -G "Visual Studio 17 2022" -A "x64,version=10.0.22621" -D BUILD_SPECTRA_PLUGIN=ON -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2025-07-11-x64;<repo>/poc/.deps/obs-deps-qt6-2025-07-11-x64;<repo>/poc/.deps"
-cmake --build host/build-plugin --config RelWithDebInfo --target spectra-obs
+cmake --build host/build-plugin --config RelWithDebInfo --target spectra-cue-obs
 ```
 
-Output: `host/build-plugin/RelWithDebInfo/spectra-obs.dll`
+Output: `host/build-plugin/RelWithDebInfo/spectra-cue-obs.dll`
 
 ## Installing
 
 Close OBS first (the DLL is locked while OBS runs). Copy into
-`%ProgramData%\obs-studio\plugins\spectra-obs\`:
+`%ProgramData%\obs-studio\plugins\spectra-cue-obs\`:
 
-- `bin\64bit\spectra-obs.dll`
+- `bin\64bit\spectra-cue-obs.dll`
 - `data\` (panel HTML, shaders, locale, sample assets)
 
 ## Contributing

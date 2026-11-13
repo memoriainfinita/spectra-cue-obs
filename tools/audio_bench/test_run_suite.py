@@ -9,7 +9,7 @@ def test_a_dll_newer_than_every_source_is_current(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     (src / "a.cpp").write_text("x")
-    dll = tmp_path / "spectra-obs.dll"
+    dll = tmp_path / "spectra-cue-obs.dll"
     dll.write_text("y")
     os.utime(dll, (time.time() + 10, time.time() + 10))
     assert dll_is_current(str(dll), [str(src)])
@@ -20,7 +20,7 @@ def test_a_dll_older_than_a_source_is_not(tmp_path):
     # it cost three rounds of measuring.
     src = tmp_path / "src"
     src.mkdir()
-    dll = tmp_path / "spectra-obs.dll"
+    dll = tmp_path / "spectra-cue-obs.dll"
     dll.write_text("y")
     later = time.time() + 10
     (src / "a.cpp").write_text("x")
@@ -37,7 +37,7 @@ def test_only_source_files_count(tmp_path):
     # everyone to ignore it.
     src = tmp_path / "src"
     src.mkdir()
-    dll = tmp_path / "spectra-obs.dll"
+    dll = tmp_path / "spectra-cue-obs.dll"
     dll.write_text("y")
     later = time.time() + 10
     (src / "notes.md").write_text("x")
