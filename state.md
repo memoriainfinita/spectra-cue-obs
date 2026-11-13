@@ -32,6 +32,7 @@ Qué es verdad ahora. Lo que ya pasó vive en `state-history.md`.
   aquí figuraba 32.2.1 y Steam había vuelto a actualizar sin que el proyecto se enterara. Desde la
   32.1.1 trae FFmpeg 8, y eso obliga a la release de obs-deps con la que se compilan los plugins —
   ver `docs/build-notes.md`)
+- OBS 33.0 salió estable el 2026-10-23; el de esta máquina sigue en 32.2.2 (s138)
 - Windows 10 Pro
 
 ## Build
@@ -41,7 +42,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** instalar `dist\spectra-cue-obs-setup-2026-11-13.exe` en un OBS que no sea el de Steam de este equipo; lo que falle ahí es la lista de trabajo (en TODO). Aquí ya está instalado y probado (s138).
+**Retomar por:** probar el plugin en un OBS 33 portable, en carpeta aparte (primer TODO). Aquí ya está instalado y probado con el OBS 32.2.2 de Steam (s138).
 
 **Fase:** en progreso
 
@@ -52,24 +53,35 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
-- [ ] **Título del dock y de `index.html` («Spectra»)**: sin decidir si pasa a «Spectra Cue».
-  Cambiarlo toca las sondas CDP, que localizan la pestaña por ese título (`docs/build-notes.md`).
-  Y la carpeta `plugin_config\spectra-obs\` antigua sigue en disco como copia de seguridad: se
-  puede borrar cuando el usuario quiera (s138).
+- [ ] **OBS 33** (s138; estaba en Aparcado a la espera de que saliera estable, y salió el
+  2026-10-23). El formato actual `plugins\<nombre>\bin\64bit\` pasa a Legacy: sigue cargando
+  hasta al menos OBS 34, sin fecha conocida. Primero, probar el plugin en un OBS 33 portable en
+  carpeta aparte, sin tocar el de Steam (cubre de paso el modo portable del instalador): carga,
+  Plugin Manager, panel bajo CEF 150, sondas CDP. Después, diseñar el layout nuevo (`<nombre>.dll`
+  en la raíz de la carpeta, `data\` al lado; si OBS 32 lo ignora, se pueden entregar los dos).
+  Lo investigado, en `state-history.md` (s138).
 
-- [ ] **Sondas en vivo con fixtures o esperas que faltan** (s138). `smoke_plugins_phase4.py`
-  necesita un plugin `smoke-plugin` que no está en el repo ni en `plugin_config`: sin él cae casi
-  entera. `smoke_plugins_phase3.py` lee las pestañas del segundo panel nada más cargar y falla
-  siempre en «the second panel sees the plugin too»; con 4 s de espera antes pasa. Además exige
-  que solo estén instalados `bad-view-plugin` y `probe-plugin`, y esos dos viven en
-  `host/tools/fixtures/plugins/`, no en `tools/debug/fixtures/`.
+- [ ] **Sondas en vivo** (s138). `smoke_plugins_phase4.py` necesita un plugin `smoke-plugin` que
+  existió en la máquina del autor y nunca se versionó: reconstruirlo desde lo que el script afirma,
+  o retirar la sonda (es la única que cubre store, obs, MIDI y HTTP reales). `smoke_plugins_phase3.py`
+  lee las pestañas del segundo panel sin esperar y falla siempre en «the second panel sees the
+  plugin too»; con 4 s de espera pasa. Sus fixtures viven en `host/tools/fixtures/plugins/`.
+
+- [ ] **Etiqueta del dock** («Spectra» en `host/src/plugin_main.cpp:506`): decidir si pasa a
+  «Spectra Cue». Es independiente del `<title>` de `host/data/ui/index.html:6`, que es el que
+  localizan las sondas CDP; el id `spectra_dock` no cambia (s138).
 
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
-  `docs/build-notes.md`; verificado aquí en instalación limpia,
-  actualización y desinstalación (con el nombre anterior, `spectra-obs`). Falta instalarlo en un OBS que no sea el de Steam de este
-  equipo; lo que falle ahí es la lista de trabajo. El zip lo prueba el usuario.
-  **Modo portable sin registro, sin probar**: comprobar en el primer uso real que no aparece nada
-  en Aplicaciones de Windows (`Uninstallable=not IsPortable`).
+  `docs/build-notes.md`; verificado aquí en instalación limpia, actualización y desinstalación.
+  Falta un Windows con OBS que no sea el de Steam de este equipo (no consta que lo haya; el OBS 33
+  portable de arriba cubre buena parte). **Modo portable sin registro, sin probar**: comprobar que
+  no aparece nada en Aplicaciones de Windows (`Uninstallable=not IsPortable`).
+
+- [ ] **Limpieza tras el renombrado** (s138). Cuando el usuario quiera: `plugin_config\spectra-obs\`
+  antigua, `dist\spectra-obs-*` y `.archive\builds-pre-rename-2026-11-13\` (unos 726 MB en OneDrive).
+
+
+## Aparcado
 
 - [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
   inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
@@ -100,14 +112,13 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   `tools/debug` (80) + `examples` (3), `host/tests` (80) + `core/tests` (40). Orden propuesto por
   densidad, ese mismo. De paso, en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas**
   (verificado s99) y "cart" está a cero en todo el árbol.
+  **Pasada a Aparcado en s138**: dos tandas completas (s99 y s134) dieron cero relleno y solo
+  referencias envejecidas, y desde entonces el código casi no ha cambiado; sin un riesgo que
+  cubra, no es lo que más vale ahora. Sigue siendo petición del usuario: se retoma cuando quiera.
 
-## Aparcado
-
-- [ ] **Formato bundle de OBS 33**, cuando salga estable (decisión s137: 32 por ahora). En 33 los
-  plugins de Windows van en `plugins\<nombre>\<nombre>.dll` con `data\` al lado; el formato actual
-  sigue cargando pero marcado como Legacy (PR obsproject/obs-studio#13594, presente en
-  33.0.0-beta4). El plugin localiza sus datos con `obs_module_file`, así que el cambio es de
-  empaquetado e instalador, no de código.
+- [ ] **Nombres de `spectra-core` y `spectra-host`** (librerías internas, s138). El plan del
+  ecosistema reserva «Spectra Core» para otra pieza (comunicación y sincronización). Hoy no hay
+  colisión real; decidir al abrir el draft de ese Core.
 
 - [ ] **CI en GitHub Actions — aparcado con razón** (s136). Cubriría UI (295 tests) y shot-log (6)
   sin dependencias, y `core`, que se configura sin prefijo (`tools/run_tests.ps1:50`). `host` y

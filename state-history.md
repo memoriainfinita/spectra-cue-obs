@@ -26,6 +26,24 @@ pieza dentro de OBS), con `spectra-cue-obs` como nombre técnico.
   `plugin_config\spectra-cue-obs\`, el bridge responde y un GO de audio suena. `smoke_phase5.py`
   35/35. `smoke_plugins_phase3.py` 13/14: el fallo es una carrera del propio script (con 4 s de
   espera pasa). `smoke_plugins_phase4.py` no se pudo valorar: falta su fixture `smoke-plugin`.
+- **Revisión de pendientes (misma sesión)**: el «Formato bundle de OBS 33» salió de Aparcado porque
+  su condición («cuando salga estable») se cumplió: OBS 33.0.0 salió el 2026-10-23. Lo investigado:
+  - **FFmpeg no repite lo de la 32.1.1.** OBS 33 retira FFmpeg 6.x y 7.x, y sus deps de 2026-06-25
+    traen FFmpeg 8.1.2. `obs-deps-2026-07-15`, con el que se compila aquí, trae `n8.1.2` con
+    `avformat-62`, `avcodec-62`, `avutil-60` y `swresample-6`, las mismas DLL que el OBS 32.2.2
+    instalado. No se ha confirmado la versión de deps de la 33.0 concreta.
+  - **El panel CEF no cambia de interfaz.** `host/src/browser-panel.hpp` es idéntico, salvo las
+    llaves de los `if`, al de `obs-browser` en `master`; lo que sí cambia es CEF, de 127 a 150.
+  - **APIs que 33 rompe**: `gs_image_file` (libnsgif 1.0.0), que el plugin no usa. La API de
+    `monitoring_type`, que sí se usa, figura como obsoleta pero sigue presente.
+  - **Layout**: `plugins\<nombre>\<nombre>.dll` con `data\` al lado, y OBS lo busca primero y
+    omite la copia legacy si ya cargó. El legacy carga hasta al menos OBS 34. La documentación no
+    dice si OBS 32 lee el layout nuevo: sin comprobar.
+- **Dos pendientes estaban mal planteados**: el título de `index.html` y la etiqueta del dock son
+  cadenas distintas, y las sondas CDP solo dependen de la primera; y la batida de comentarios pasó
+  a Aparcado tras dos tandas completas sin relleno que cortar. «Nombres de `spectra-core` y
+  `spectra-host`» entró en Aparcado, sin colisión real hasta que se abra el draft del Core del
+  ecosistema.
 
 ### 2026-09-27 — Sesión 137: un instalador para Windows
 
