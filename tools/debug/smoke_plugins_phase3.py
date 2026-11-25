@@ -20,8 +20,10 @@ CDP = "http://127.0.0.1:9222/json"
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 CHROME_PORT = 9334
 PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdp_profile_lan")
-INSTALLED = os.path.join(os.environ["APPDATA"], "obs-studio", "plugin_config",
-                         "spectra-cue-obs", "plugins", "probe-plugin", "main.mjs")
+# A portable OBS keeps plugin_config inside its own folder, not under APPDATA.
+CONFIG = os.environ.get("SPECTRA_PLUGIN_CONFIG") or os.path.join(
+    os.environ["APPDATA"], "obs-studio", "plugin_config", "spectra-cue-obs")
+INSTALLED = os.path.join(CONFIG, "plugins", "probe-plugin", "main.mjs")
 
 
 class Page:
