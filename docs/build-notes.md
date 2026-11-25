@@ -334,13 +334,17 @@ used`. OBS se cuelga. Medido en s135. Al actualizar, la copia vieja sale **fuera
 
 ### Paquete para otras máquinas
 
-`tools\package_plugin.ps1` saca `dist\spectra-cue-obs-<fecha>\` y el mismo árbol comprimido al lado,
-`dist\spectra-cue-obs-<fecha>.zip` (`dist\` ignorado por git). Monta el árbol
+`tools\package_plugin.ps1` deja cada build en su carpeta, `dist\<fecha>\` (`dist\` ignorado por
+git), con tres cosas: `spectra-cue-obs-<fecha>\`, el mismo árbol comprimido al lado
+(`spectra-cue-obs-<fecha>.zip`) y el instalador. Monta el árbol
 mínimo —dll en la raíz y en `bin\64bit`, `data\ui` sin los `*.test.mjs`, `shaders\`, `locale\`,
 `manifest.json`— más `example-shows\` (los dos
 shows de `examples/shows` con su `media\`) y un `INSTALL.txt`. Aborta si el dll es más viejo que
-el `.cpp`/`.h` más nuevo. Si ya existe la carpeta del día, **renombra la anterior** a
-`-prev-<HHmmss>` en vez de pisarla.
+el `.cpp`/`.h` más nuevo. Si ya existe la carpeta del día, **la renombra entera** a
+`<fecha>-prev-<HHmmss>` en vez de pisarla. Hasta s139 las tres salidas iban sueltas en `dist\`, cada
+una con su propio `-prev-<HHmmss>` y horas distintas, y no se veía qué iba con qué; los builds de
+septiembre a noviembre se movieron a sus carpetas por fecha sin borrar nada (los de septiembre
+conservan dentro el nombre `spectra-obs`, que es como se entregaron).
 
 **Zip y carpeta, con una nota** (s135, corregida en s136): la primera versión sacaba solo un
 `.zip` y al usuario le dio error al abrirlo, así que s135 pasó a carpeta suelta. El archivo nunca
@@ -351,7 +355,7 @@ Desde s136 el script deja las dos salidas: el `.zip` es lo que viaja a otra máq
 se instala desde aquí sin descomprimir.
 
 **Instalador** (s137): con Inno Setup 6 instalado (`winget install JRSoftware.InnoSetup`), el
-script compila además `dist\spectra-cue-obs-setup-<fecha>.exe` con `tools\installer.iss`, desde la
+script compila además `dist\<fecha>\spectra-cue-obs-setup-<fecha>.exe` con `tools\installer.iss`, desde la
 misma carpeta que el zip; sin Inno Setup, solo zip. Pregunta en qué OBS instalar:
 - **Instalado** (instalador o Steam): `C:\ProgramData\obs-studio\plugins\spectra-cue-obs` con
   el árbol del paquete tal cual (los dos dll + `data`), vaciando la carpeta antes, y con entrada en

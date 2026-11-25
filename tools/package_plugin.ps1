@@ -1,8 +1,8 @@
 # Packages the OBS plugin for installation on another machine.
 #
-# Output: dist\spectra-cue-obs-<date>\, the same tree zipped beside it, and
-# spectra-cue-obs-setup-<date>.exe built from it by tools\installer.iss when Inno
-# Setup is installed. The zip and the installer are what travel to another
+# Output: one folder per build, dist\<date>\, holding spectra-cue-obs-<date>\, the
+# same tree zipped beside it, and spectra-cue-obs-setup-<date>.exe built from it by
+# tools\installer.iss when Inno Setup is installed. The zip and the installer are what travel to another
 # machine; the folder installs from here without unpacking. All hold the
 # minimal tree the code actually
 # looks for: the dll, data\ui (bridge_server.cpp:366), data\shaders\corner_pin.effect
@@ -50,14 +50,17 @@ $stamp = Get-Date -Format "yyyy-MM-dd"
 $dist = Join-Path $repo "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
-# A previous run of the same day is renamed, never overwritten: nothing this
-# script produces is deleted for you.
-$staging = Join-Path $dist "spectra-cue-obs-$stamp"
-if (Test-Path $staging) {
-    $prev = "$staging-prev-" + (Get-Date -Format "HHmmss")
-    Rename-Item $staging (Split-Path -Leaf $prev)
-    Write-Host "carpeta anterior conservada: $prev"
+# Everything one build produces goes in one folder, so a folder, its zip and its
+# installer are never told apart by their timestamps. A previous build of the same
+# day is renamed whole, never overwritten: nothing this script produces is deleted
+# for you.
+$out = Join-Path $dist $stamp
+if (Test-Path $out) {
+    $prev = "$stamp-prev-" + (Get-Date -Format "HHmmss")
+    Rename-Item $out $prev
+    Write-Host "build anterior conservado: $(Join-Path $dist $prev)"
 }
+$staging = Join-Path $out "spectra-cue-obs-$stamp"
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
 
 $root = Join-Path $staging "spectra-cue-obs"
@@ -162,14 +165,8 @@ First run:
 '@
 Set-Content -Path (Join-Path $staging "INSTALL.txt") -Value $install -Encoding UTF8
 
-# The zip is what gets sent; the folder stays for installing from here. An
-# earlier zip of the same day is renamed like its folder, never overwritten.
+# The zip is what gets sent; the folder stays for installing from here.
 $zip = "$staging.zip"
-if (Test-Path $zip) {
-    $prevZip = "$staging-prev-" + (Get-Date -Format "HHmmss") + ".zip"
-    Rename-Item $zip (Split-Path -Leaf $prevZip)
-    Write-Host "zip anterior conservado: $prevZip"
-}
 Compress-Archive -Path $staging -DestinationPath $zip
 
 # The installer is optional: without Inno Setup the zip is still the whole package.
@@ -180,14 +177,9 @@ $iscc = @(
     "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
-$setup = Join-Path $dist "spectra-cue-obs-setup-$stamp.exe"
+$setup = Join-Path $out "spectra-cue-obs-setup-$stamp.exe"
 if ($iscc) {
-    if (Test-Path $setup) {
-        $prevSetup = "spectra-cue-obs-setup-$stamp-prev-" + (Get-Date -Format "HHmmss") + ".exe"
-        Rename-Item $setup $prevSetup
-        Write-Host "instalador anterior conservado: $prevSetup"
-    }
-    & $iscc /Q "/DStaging=$staging" "/DOutDir=$dist" "/DStamp=$stamp" "/DAppVersion=$version" `
+    & $iscc /Q "/DStaging=$staging" "/DOutDir=$out" "/DStamp=$stamp" "/DAppVersion=$version" `
         (Join-Path $PSScriptRoot "installer.iss")
     if ($LASTEXITCODE -ne 0) { Write-Error "ISCC failed with exit code $LASTEXITCODE" }
 } else {
