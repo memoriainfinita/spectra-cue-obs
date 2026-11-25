@@ -503,7 +503,7 @@ void obs_module_post_load(void) {
         QVBoxLayout* layout = new QVBoxLayout(container);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(g_cef->create_widget(container, g_bridge->url().toStdString(), nullptr));
-        obs_frontend_add_dock_by_id("spectra_dock", "Spectra", container);
+        obs_frontend_add_dock_by_id("spectra_dock", "Spectra Cue", container);
     }
 
     // Autosave on the Qt thread; the tick body runs on the engine thread.
