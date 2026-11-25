@@ -1,0 +1,10 @@
+{
+  "id": "smoke-plugin",
+  "name": "Smoke plugin",
+  "version": "1.0.0",
+  "author": "spectra",
+  "description": "Live smoke of the capability round-trip",
+  "entrypoint": "main.mjs",
+  "api": 1,
+  "min_spectra": "0.1.0"
+}

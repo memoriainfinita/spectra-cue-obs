@@ -72,6 +72,16 @@ class Page:
         return self.ev("[...document.querySelectorAll('" + row + " button')]"
                        ".map(b => b.getAttribute('title') || b.textContent.trim())") or []
 
+    def has_tab(self, row, title, want, timeout=6.0):
+        # Polled, not read once: on the LAN panel a single read right after
+        # wait_ready failed every run, and passed with 4 s of wait (s138).
+        deadline = time.monotonic() + timeout
+        while True:
+            got = title in self.tabs(row)
+            if got == want or time.monotonic() >= deadline:
+                return got
+            time.sleep(0.3)
+
     def click_tab(self, row, title):
         return self.ev("(() => { const b = [...document.querySelectorAll('" + row + " button')]"
                        "  .find(x => (x.getAttribute('title') || x.textContent.trim())"
@@ -189,7 +199,7 @@ def main():
         chrome, lan = lan_page(lan_urls[0])
         assert lan.wait_ready(), "the LAN panel never rendered a cue row"
         check("the second panel sees the plugin too",
-              "Monitor" in lan.tabs(".sidebar-tabs"), True)
+              lan.has_tab(".sidebar-tabs", "Monitor", True), True)
 
         # 7. Off loopback the switch is visibly off, not silently 403.
         check("the plugins screen opens on the LAN panel", lan.open_settings("Plugins"), True)
@@ -209,7 +219,7 @@ def main():
         time.sleep(2.0)
         check("the dock dropped it", "Monitor" in dock.tabs(".sidebar-tabs"), False)
         check("and so did the second panel, on its own",
-              "Monitor" in lan.tabs(".sidebar-tabs"), False)
+              lan.has_tab(".sidebar-tabs", "Monitor", False), False)
 
         print("\ndock exceptions:", dock.exceptions, flush=True)
         print("lan exceptions:", lan.exceptions, flush=True)
