@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-11-12
+last_updated: 2026-11-25
 ---
 
 # Spectra Cue OBS (spectra-cue-obs) — State
@@ -42,12 +42,13 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** probar el plugin en un OBS 33 portable, en carpeta aparte (primer TODO). Aquí ya está instalado y probado con el OBS 32.2.2 de Steam (s138).
+**Retomar por:** compilar y desplegar al OBS 32.2.2 de Steam (dock «Spectra Cue») y correr las sondas en vivo (TODO «Sondas en vivo»). Después, probar el plugin en un OBS 33 portable, en carpeta aparte.
 
 **Fase:** en progreso
 
 ## Patterns
 
+- [naming] La jerarquía es Spectra (suite) > Spectra Cue (la pieza) > Spectra Cue OBS (la pieza dentro de OBS), y los textos de este proyecto no mencionan una variante standalone. Confirmed 2026-11.
 - [todo] Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya queda contado en `state-history.md`. Confirmed 2026-08 (sesión 100).
 - [todo] Un TODO abierto es **1-3 líneas y un puntero** al spec, al plan o a la sesión que lo detalla. Confirmed 2026-08 (sesión 100).
 
@@ -61,25 +62,16 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   en la raíz de la carpeta, `data\` al lado; si OBS 32 lo ignora, se pueden entregar los dos).
   Lo investigado, en `state-history.md` (s138).
 
-- [ ] **Sondas en vivo** (s138). `smoke_plugins_phase4.py` necesita un plugin `smoke-plugin` que
-  existió en la máquina del autor y nunca se versionó: reconstruirlo desde lo que el script afirma,
-  o retirar la sonda (es la única que cubre store, obs, MIDI y HTTP reales). `smoke_plugins_phase3.py`
-  lee las pestañas del segundo panel sin esperar y falla siempre en «the second panel sees the
-  plugin too»; con 4 s de espera pasa. Sus fixtures viven en `host/tools/fixtures/plugins/`.
-
-- [ ] **Etiqueta del dock** («Spectra» en `host/src/plugin_main.cpp:506`): decidir si pasa a
-  «Spectra Cue». Es independiente del `<title>` de `host/data/ui/index.html:6`, que es el que
-  localizan las sondas CDP; el id `spectra_dock` no cambia (s138).
+- [ ] **Sondas en vivo: correrlas** (s139). Arreglado sin correr: `smoke-plugin` versionado en
+  `tools/debug/fixtures/smoke-plugin/` (lo usan `smoke_plugins_phase4.py` y
+  `smoke_phase4_regressions.py`), y `smoke_plugins_phase3.py` sondea las pestañas del segundo panel
+  con tope de 6 s. Falta pasarlas contra OBS con el dll nuevo (dock «Spectra Cue») y loopMIDI.
 
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en instalación limpia, actualización y desinstalación.
   Falta un Windows con OBS que no sea el de Steam de este equipo (no consta que lo haya; el OBS 33
   portable de arriba cubre buena parte). **Modo portable sin registro, sin probar**: comprobar que
   no aparece nada en Aplicaciones de Windows (`Uninstallable=not IsPortable`).
-
-- [ ] **Limpieza tras el renombrado** (s138). Cuando el usuario quiera: `plugin_config\spectra-obs\`
-  antigua, `dist\spectra-obs-*` y `.archive\builds-pre-rename-2026-11-13\` (unos 726 MB en OneDrive).
-
 
 ## Aparcado
 

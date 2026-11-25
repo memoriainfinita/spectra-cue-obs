@@ -4,6 +4,22 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
+
+- **El fixture `smoke-plugin` existía**: s86 lo archivó al cerrar la fase 4 en
+  `.archive/deploy-backups/2026-08-05-plugins-phase4/smoke-plugin/`, que `.gitignore` excluye
+  (`.archive/*`). Por eso s138 no lo encontró y lo dio por no versionado. Copiado sin su `data.json`
+  a `tools/debug/fixtures/smoke-plugin/`, junto a `smoke5-plugin` y `serial-live-plugin`. No hubo que
+  reconstruirlo.
+- **Etiqueta del dock**: «Spectra» → «Spectra Cue» (`plugin_main.cpp:506`), por el Pattern de
+  nombres. El id `spectra_dock` y el `<title>` del panel, que es lo que buscan las sondas CDP, no
+  cambian.
+- **Limpieza tras el renombrado**: borrados `.archive/builds-pre-rename-2026-11-13/` (2,26 GB, no
+  los 726 MB que se apuntaron en s138, que eran solo `host-build-plugin`; build regenerable) y
+  `plugin_config\spectra-obs\` (verificado antes por hash: 376 de 377 archivos idénticos en
+  `spectra-cue-obs`; el que faltaba era un log de 0 bytes). **`dist\spectra-obs-*` se conserva**:
+  22 MB, y es lo que se entregó en septiembre, con el instalador del 2026-09-27.
+
 ### 2026-11-13 — Sesión 138: el nombre del proyecto
 
 El proyecto tenía cinco nombres a la vez: carpeta `plugin spectra v0`, repo y dll `spectra-obs`,
