@@ -2,17 +2,20 @@
 ; same staging folder the zip is made of, so both carry exactly the same tree.
 ; Expects /DStaging, /DOutDir, /DStamp and /DAppVersion on the ISCC command line.
 ;
-; Two targets:
+; Two targets, each written in both plugin layouts: OBS 33's (<name>.dll next to
+; data\) and the one OBS 32 reads, which OBS 33 skips once the first has loaded
+; ("Skipping legacy plugin ... already loaded from", measured in s139).
 ;   installed OBS (installer or Steam): C:\ProgramData\obs-studio\plugins\spectra-cue-obs\
-;     with bin\64bit\ and data\ inside it, and an uninstall entry
-;   portable OBS: <OBS>\obs-plugins\64bit\spectra-cue-obs.dll and
-;     <OBS>\data\obs-plugins\spectra-cue-obs\, and nothing registered in Windows: a
-;     portable OBS moves and disappears without telling anyone, and an entry
-;     would outlive it
-; They coexist without loading twice: a portable OBS never reads ProgramData
-; (frontend/widgets/OBSBasic.cpp in 32.1.1, AddExtraModulePaths returns early in
-; portable mode) and only libobs' own paths under its folder remain
-; (libobs/obs-windows.c).
+;     with spectra-cue-obs.dll, bin\64bit\spectra-cue-obs.dll and one data\ shared by
+;     both, and an uninstall entry
+;   portable OBS: <OBS>\plugins\spectra-cue-obs\ with the dll and data\, plus
+;     <OBS>\obs-plugins\64bit\spectra-cue-obs.dll and <OBS>\data\obs-plugins\spectra-cue-obs\,
+;     and nothing registered in Windows: a portable OBS moves and disappears
+;     without telling anyone, and an entry would outlive it. Both layouts are
+;     written whatever its version, so updating that OBS from 32 to 33 keeps working
+; Installed and portable coexist without loading twice: a portable OBS never reads
+; ProgramData (frontend/widgets/OBSBasic.cpp, AddExtraModulePaths returns early in
+; portable mode, 32.1.1 to 32.2.2; the OBS 33 knowledge base says the same).
 
 #ifndef Staging
   #error Staging not defined: run tools\package_plugin.ps1
@@ -55,6 +58,9 @@ Type: filesandordirs; Name: "{app}\*"
 Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\spectra-obs"; Check: not IsPortable
 Type: files; Name: "{code:PortableDllDir}\spectra-obs.dll"; Check: IsPortable
 Type: filesandordirs; Name: "{code:PortableLegacyDataDir}"; Check: IsPortable
+; {app} is the new-layout folder in a portable OBS; the OBS 32 data folder beside
+; it is replaced the same way.
+Type: filesandordirs; Name: "{code:PortableObs32DataDir}\*"; Check: IsPortable
 
 [UninstallDelete]
 ; Setup only removes folders it created; an earlier manual install leaves this one
@@ -63,8 +69,12 @@ Type: dirifempty; Name: "{app}"
 
 [Files]
 Source: "{#Staging}\spectra-cue-obs\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Check: not IsPortable
+; Portable, OBS 33 layout.
+Source: "{#Staging}\spectra-cue-obs\spectra-cue-obs.dll"; DestDir: "{app}"; Flags: ignoreversion; Check: IsPortable
+Source: "{#Staging}\spectra-cue-obs\data\*"; DestDir: "{app}\data"; Flags: recursesubdirs ignoreversion; Check: IsPortable
+; Portable, OBS 32 layout.
 Source: "{#Staging}\spectra-cue-obs\bin\64bit\spectra-cue-obs.dll"; DestDir: "{code:PortableDllDir}"; Flags: ignoreversion; Check: IsPortable
-Source: "{#Staging}\spectra-cue-obs\data\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Check: IsPortable
+Source: "{#Staging}\spectra-cue-obs\data\*"; DestDir: "{code:PortableObs32DataDir}"; Flags: recursesubdirs ignoreversion; Check: IsPortable
 ; Shows get edited and saved: they live outside the plugin folder, an existing
 ; file is never overwritten, and uninstalling leaves them.
 Source: "{#Staging}\example-shows\*"; DestDir: "{userdocs}\Spectra\example-shows"; Flags: recursesubdirs onlyifdoesntexist uninsneveruninstall
@@ -100,14 +110,20 @@ end;
 function PluginDir: String;
 begin
   if IsPortable then
-    Result := AddBackslash(ObsRoot) + 'data\obs-plugins\spectra-cue-obs'
+    Result := AddBackslash(ObsRoot) + 'plugins\spectra-cue-obs'
   else
     Result := ExpandConstant('{commonappdata}\obs-studio\plugins\spectra-cue-obs');
 end;
 
+// The OBS 32 layout of a portable OBS (libobs/obs-windows.c in 32.2.2).
 function PortableDllDir(Param: String): String;
 begin
   Result := AddBackslash(ObsRoot) + 'obs-plugins\64bit';
+end;
+
+function PortableObs32DataDir(Param: String): String;
+begin
+  Result := AddBackslash(ObsRoot) + 'data\obs-plugins\spectra-cue-obs';
 end;
 
 function PortableLegacyDataDir(Param: String): String;
@@ -130,9 +146,10 @@ begin
   Result := True;
 end;
 
-// An installed OBS loads every bin\64bit\*.dll under ProgramData's plugins\, and
-// libobs' own obs-plugins\64bit as well, so a copy in either loads as a second
-// plugin: two docks sharing an id, which hangs OBS.
+// An installed OBS loads the dll of every folder under ProgramData's plugins\ (in
+// bin\64bit, and in OBS 33 also next to data\), and libobs' own obs-plugins\64bit
+// as well, so a copy in any of them loads as a second plugin: two docks sharing
+// an id, which hangs OBS.
 function OtherCopies: String;
 var
   FR: TFindRec;
@@ -146,7 +163,8 @@ begin
       if ((FR.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
          (FR.Name <> '.') and (FR.Name <> '..') and
          (CompareText(FR.Name, 'spectra-cue-obs') <> 0) and
-         FileExists(Base + FR.Name + '\bin\64bit\spectra-cue-obs.dll') then
+         (FileExists(Base + FR.Name + '\bin\64bit\spectra-cue-obs.dll') or
+          FileExists(Base + FR.Name + '\spectra-cue-obs.dll')) then
         Result := Result + #13#10 + '  ' + Base + FR.Name;
     until not FindNext(FR);
   finally
@@ -189,7 +207,8 @@ begin
         mbInformation, MB_OKCANCEL, IDOK) = IDOK;
   end
   // A portable copy leaves no record of its version, only its files.
-  else if FileExists(PortableDllDir('') + '\spectra-cue-obs.dll') then
+  else if FileExists(PortableDllDir('') + '\spectra-cue-obs.dll') or
+          FileExists(PluginDir + '\spectra-cue-obs.dll') then
     Result := SuppressibleMsgBox('This OBS already has Spectra. It will be replaced by {#AppVersion} ({#Stamp}).',
       mbInformation, MB_OKCANCEL, IDOK) = IDOK;
 
@@ -220,7 +239,7 @@ begin
 
   PortablePage := CreateInputDirPage(TargetPage.ID, 'Portable OBS',
     'Where is the portable OBS?',
-    'Choose the folder that holds bin, data and obs-plugins.', False, '');
+    'Choose the folder that holds bin and data.', False, '');
   PortablePage.Add('');
 end;
 
@@ -242,7 +261,7 @@ begin
     if not FileExists(AddBackslash(Root) + 'bin\64bit\obs64.exe') then
     begin
       MsgBox('No bin\64bit\obs64.exe in' + #13#10 + '  ' + Root + #13#10#13#10 +
-        'Choose the folder that holds bin, data and obs-plugins.', mbError, MB_OK);
+        'Choose the folder that holds bin and data.', mbError, MB_OK);
       Result := False;
       Exit;
     end;
@@ -267,20 +286,22 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   Result := 'Plugin:' + NewLine;
   if IsPortable then
-    Result := Result + Space + PortableDllDir('') + '\spectra-cue-obs.dll' + NewLine +
-      Space + PluginDir + NewLine
+    Result := Result + Space + PluginDir + NewLine +
+      Space + PortableDllDir('') + '\spectra-cue-obs.dll' + NewLine +
+      Space + PortableObs32DataDir('') + NewLine
   else
     Result := Result + Space + PluginDir + NewLine;
   Result := Result + NewLine + 'Example shows:' + NewLine +
     Space + ExpandConstant('{userdocs}\Spectra\example-shows') + NewLine;
   if IsPortable then
-    Result := Result + NewLine + 'Nothing is registered in Windows for a portable OBS. To remove the plugin, delete the two plugin paths above.' + NewLine;
+    Result := Result + NewLine + 'Nothing is registered in Windows for a portable OBS. To remove the plugin, delete the three plugin paths above.' + NewLine;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and IsPortable then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
-      'To remove the plugin from this portable OBS, delete' + #13#10 +
-      PortableDllDir('') + '\spectra-cue-obs.dll' + #13#10 + 'and the folder' + #13#10 + PluginDir;
+      'To remove the plugin from this portable OBS, delete the folders' + #13#10 +
+      PluginDir + #13#10 + PortableObs32DataDir('') + #13#10 + 'and the file' + #13#10 +
+      PortableDllDir('') + '\spectra-cue-obs.dll';
 end;

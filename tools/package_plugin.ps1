@@ -9,6 +9,12 @@
 # (real_obs_backend.cpp:241) and data\locale (OBS_MODULE_USE_DEFAULT_LOCALE).
 # The audio/, image/ and video/ fixtures under host\data are development material
 # and stay out.
+#
+# The dll is there twice. spectra-cue-obs\spectra-cue-obs.dll is the layout OBS 33
+# loads; spectra-cue-obs\bin\64bit\ is the only one OBS 32 reads
+# (frontend/widgets/OBSBasic.cpp in 32.2.2), and OBS 33 skips it once the first
+# one has loaded ("Skipping legacy plugin ... already loaded from", measured in
+# s139). Both read the same data\.
 
 $ErrorActionPreference = "Stop"
 
@@ -34,6 +40,12 @@ if ($newestSrc -and $newestSrc.LastWriteTime -gt $dllTime) {
         $dllTime.ToString("yyyy-MM-dd HH:mm"), $newestSrc.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), $newestSrc.Name)
 }
 
+$cmake = Get-Content (Join-Path $repo "host\CMakeLists.txt") -Raw
+if ($cmake -notmatch 'project\(spectra-host VERSION (\d+\.\d+\.\d+)') {
+    Write-Error "No project VERSION in host\CMakeLists.txt"
+}
+$version = $Matches[1]
+
 $stamp = Get-Date -Format "yyyy-MM-dd"
 $dist = Join-Path $repo "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
@@ -53,9 +65,24 @@ New-Item -ItemType Directory -Force -Path (Join-Path $root "bin\64bit") | Out-Nu
 New-Item -ItemType Directory -Force -Path (Join-Path $root "data\shaders") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $root "data\locale") | Out-Null
 
+Copy-Item $dll $root
 Copy-Item $dll (Join-Path $root "bin\64bit")
 Copy-Item (Join-Path $repo "host\data\shaders\corner_pin.effect") (Join-Path $root "data\shaders")
 Copy-Item (Join-Path $repo "host\data\locale\en-US.ini") (Join-Path $root "data\locale")
+
+# What the OBS 33 Plugin Manager shows. It reads <data>\manifest.json
+# (libobs/obs-module.c:101 in 33.0.3), a file no OBS doc or the plugin template
+# describes; without it name and version are blank. display_name is required
+# once the file exists: an empty one wins over obs_module_name (obs-module.c:270).
+# No urls while the repository is private.
+$manifest = [ordered]@{
+    display_name = "Spectra Cue"
+    id           = "spectra-cue-obs"
+    version      = $version
+    description  = "Cue-based show control for OBS Studio: audio, video, image and control cues."
+} | ConvertTo-Json
+# Without a BOM: it is read by OBS's JSON parser, not by PowerShell.
+[IO.File]::WriteAllText((Join-Path $root "data\manifest.json"), $manifest, (New-Object Text.UTF8Encoding($false)))
 
 # The panel, minus the Node suite that never reaches a browser.
 $uiSrc = Join-Path $repo "host\data\ui"
@@ -87,12 +114,17 @@ Install:
   2. Copy the spectra-cue-obs folder from this package into
      C:\ProgramData\obs-studio\plugins\
      so that the dll ends up at
-     C:\ProgramData\obs-studio\plugins\spectra-cue-obs\bin\64bit\spectra-cue-obs.dll
+     C:\ProgramData\obs-studio\plugins\spectra-cue-obs\spectra-cue-obs.dll
   3. Start OBS. The panel opens from the Tools menu.
+
+The folder holds the dll twice on purpose. OBS 33 and newer load
+spectra-cue-obs.dll; OBS 32 only reads bin\64bit\spectra-cue-obs.dll. OBS 33
+skips the second copy once the first has loaded, so the plugin never loads twice
+and the OBS 33 Plugin Manager does not mark it Legacy.
 
 Updating: replace the folder, do not keep the old one renamed beside it. OBS does
 not identify a plugin by folder name -- it walks every subfolder of plugins\ and
-loads any bin\64bit\*.dll it finds, so a renamed copy loads as a second plugin.
+loads the dll it finds in each, so a renamed copy loads as a second plugin.
 That means two hosts in one process, two bridges (the second one pushed onto an
 ephemeral port) and two docks sharing an id, which hangs OBS. Move the old copy
 out of plugins\ entirely.
@@ -101,9 +133,14 @@ That plugins folder is the third-party location scanned by an OBS installed with
 its installer or from Steam. A portable OBS does not read it.
 
 Portable OBS: it only loads plugins from its own folder. With OBS closed, copy
-  spectra-cue-obs\bin\64bit\spectra-cue-obs.dll  into  <OBS folder>\obs-plugins\64bit\
-  spectra-cue-obs\data                       as    <OBS folder>\data\obs-plugins\spectra-cue-obs
-To update, replace both; to uninstall, delete both.
+  for OBS 33 and newer:
+    spectra-cue-obs\spectra-cue-obs.dll  into  <OBS folder>\plugins\spectra-cue-obs\
+    spectra-cue-obs\data                 as    <OBS folder>\plugins\spectra-cue-obs\data
+  for OBS 32 (also harmless on 33, which skips it):
+    spectra-cue-obs\bin\64bit\spectra-cue-obs.dll  into  <OBS folder>\obs-plugins\64bit\
+    spectra-cue-obs\data                       as    <OBS folder>\data\obs-plugins\spectra-cue-obs
+Copying both keeps the plugin working if that OBS is later updated from 32 to 33.
+To update, replace them; to uninstall, delete them.
 
 Uninstall: delete the spectra-cue-obs folder.
 
@@ -145,11 +182,6 @@ $iscc = @(
 
 $setup = Join-Path $dist "spectra-cue-obs-setup-$stamp.exe"
 if ($iscc) {
-    $cmake = Get-Content (Join-Path $repo "host\CMakeLists.txt") -Raw
-    if ($cmake -notmatch 'project\(spectra-host VERSION (\d+\.\d+\.\d+)') {
-        Write-Error "No project VERSION in host\CMakeLists.txt"
-    }
-    $version = $Matches[1]
     if (Test-Path $setup) {
         $prevSetup = "spectra-cue-obs-setup-$stamp-prev-" + (Get-Date -Format "HHmmss") + ".exe"
         Rename-Item $setup $prevSetup
