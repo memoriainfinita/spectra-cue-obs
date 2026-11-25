@@ -26,6 +26,25 @@ Más reciente arriba.
   quitado del show, escena de programa devuelta a la guardada y OBS cerrado limpio (0 leaks).
 - **El despliegue a mano falló por permisos**: desde el instalador, la carpeta de `ProgramData`
   solo admite escritura de administrador. Anotado en `docs/build-notes.md`.
+- **OBS 33.0.3 portable** (zip oficial, SHA-256 de GitHub verificado). Lo que vale para el diseño:
+  - El zip trae `bin`, `core` y `data`, y **ya no trae `obs-plugins`**. Notas de la 33.0: los
+    plugins propios van a `core`. Según la KB `legacy-plugin-locations`: el formato nuevo es
+    `<OBS>\plugins\<p>\<p>.dll` + `data\` en portable, y `ProgramData\obs-studio\plugins\<p>\<p>.dll`
+    + `data\` instalado; se prueba primero el nuevo y, si carga, se omite la copia legacy; la
+    portable no lee `ProgramData`; el formato legacy carga hasta al menos la 34.0, prevista hacia
+    agosto de 2027.
+  - **El setup actual en modo Portable**: escribe `obs-plugins\64bit\` + `data\obs-plugins\`
+    (creando `obs-plugins`), no registra nada en Windows (era lo que faltaba por probar del modo
+    portable) y el plugin carga **marcado Legacy** en el Plugin Manager. Panel bajo CEF
+    150.0.7871.287 sin excepciones; `smoke_plugins_phase3.py` 15/15.
+  - **Formato nuevo, movido a mano**: carga **sin marca Legacy** (visto por el usuario), encuentra
+    `data\ui`, y pasan `smoke_plugins_phase3.py` 15/15, `smoke_plugins_phase4.py` 23/23,
+    `smoke_phase4_regressions.py` 11/11 y `smoke_phase5.py` 34/34 (todas las del script).
+  - `plugin_manager\modules.json` guarda el módulo con `display_name`, `id` y `version` vacíos.
+  - Sin probar: si OBS 32 lee el formato nuevo, y el shader de corner pin en la ruta nueva
+    (ninguna sonda crea una fuente `spectra_cornerpin`).
+  - Las sondas que leen `plugin_config` (phase3, phase4, phase5) toman la ruta de
+    `SPECTRA_PLUGIN_CONFIG`; por defecto, la de `APPDATA`, como antes.
 
 ### 2026-11-13 — Sesión 138: el nombre del proyecto
 

@@ -32,7 +32,10 @@ Qué es verdad ahora. Lo que ya pasó vive en `state-history.md`.
   aquí figuraba 32.2.1 y Steam había vuelto a actualizar sin que el proyecto se enterara. Desde la
   32.1.1 trae FFmpeg 8, y eso obliga a la release de obs-deps con la que se compilan los plugins —
   ver `docs/build-notes.md`)
-- OBS 33.0 salió estable el 2026-10-23; el de esta máquina sigue en 32.2.2 (s138)
+- OBS 33.0 salió estable el 2026-10-23; el de esta máquina sigue en 32.2.2 (s138). Para pruebas,
+  un 33.0.3 portable en `D:\OBS-33-portable\OBS-33.0.3` (zip oficial de GitHub, SHA-256
+  verificado); su `plugin_config` está en `config\obs-studio\plugin_config\spectra-cue-obs\`, y
+  las sondas lo leen de `SPECTRA_PLUGIN_CONFIG` (s139)
 - Windows 10 Pro
 
 ## Build
@@ -42,7 +45,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** probar el plugin en un OBS 33 portable, en carpeta aparte (primer TODO). Aquí está instalado el build del 2026-11-25 (dock «Spectra Cue») en el OBS 32.2.2 de Steam, con las sondas en vivo en verde (s139).
+**Retomar por:** las tres preguntas del TODO «OBS 33» antes de diseñar el cambio del instalador. Aquí está instalado el build del 2026-11-25 (dock «Spectra Cue») en el OBS 32.2.2 de Steam, y en el 33.0.3 portable en formato nuevo, con las sondas en verde en los dos (s139).
 
 **Fase:** en progreso
 
@@ -54,13 +57,12 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
-- [ ] **OBS 33** (s138; estaba en Aparcado a la espera de que saliera estable, y salió el
-  2026-10-23). El formato actual `plugins\<nombre>\bin\64bit\` pasa a Legacy: sigue cargando
-  hasta al menos OBS 34, sin fecha conocida. Primero, probar el plugin en un OBS 33 portable en
-  carpeta aparte, sin tocar el de Steam (cubre de paso el modo portable del instalador): carga,
-  Plugin Manager, panel bajo CEF 150, sondas CDP. Después, diseñar el layout nuevo (`<nombre>.dll`
-  en la raíz de la carpeta, `data\` al lado; si OBS 32 lo ignora, se pueden entregar los dos).
-  Lo investigado, en `state-history.md` (s138).
+- [ ] **OBS 33: el instalador, al formato nuevo** (s139). Probado en un 33.0.3 portable
+  (`D:\OBS-33-portable\OBS-33.0.3`): el formato legacy carga marcado Legacy; el nuevo
+  (`plugins\spectra-cue-obs\spectra-cue-obs.dll` + `data\`) carga sin marca y pasa todas las sondas.
+  Antes de diseñar: (1) si OBS 32 carga el formato nuevo; (2) qué metadatos pide el Plugin
+  Manager, que muestra nombre y versión vacíos; (3) el shader de corner pin en la ruta nueva.
+  Detalle en `state-history.md` (s139).
 
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en instalación limpia, actualización y desinstalación.
