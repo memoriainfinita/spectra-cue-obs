@@ -297,8 +297,19 @@ medía es el escenario `streaming`. Queda archivada en `.archive/take_loop_regio
 
 ### Instalación en OBS
 
-`%ProgramData%\obs-studio\plugins\spectra-cue-obs\` con `bin\64bit\spectra-cue-obs.dll` + `data\`.
+`%ProgramData%\obs-studio\plugins\spectra-cue-obs\` con el dll **dos veces** y un `data\`
+compartido (s139): `spectra-cue-obs.dll` en la raíz es el formato de OBS 33, y
+`bin\64bit\spectra-cue-obs.dll` el único que lee OBS 32 (`frontend/widgets/OBSBasic.cpp:149-180`
+en 32.2.2). OBS 33 salta el segundo si ya cargó el primero (`Skipping legacy plugin ... already
+loaded from`, medido). Medido en s139: OBS 32.2.2 carga el de `bin\64bit` (ruta leída de los
+módulos del proceso) y OBS 33.0.3 el de la raíz, sin marca Legacy en el Plugin Manager. La copia de
+`bin\64bit` deja de servir en OBS 34, que no carga legacy; se retira cuando se deje OBS 32.
 Cerrar OBS antes de recopiar (el dll queda bloqueado mientras OBS corre).
+
+`data\manifest.json` (lo genera el script de paquete) es lo que muestra el Plugin Manager de OBS 33:
+`display_name`, `id`, `version` (la de `host\CMakeLists.txt`) y `description`. Lo lee
+`libobs/obs-module.c:101` en 33.0.3; no está documentado ni en `obs-plugintemplate`. Si el archivo
+existe sin `display_name`, el nombre sale vacío (`obs-module.c:270`).
 
 **Desde que se instala con el instalador, copiar a mano pide administrador** (s139): la carpeta la
 crea el setup elevado y `Usuarios` solo puede leer los archivos que hay dentro, así que un
@@ -314,7 +325,7 @@ desarrollo que nada del árbol nombra. La línea anterior de esta nota decía `p
 lleva sin existir desde que la UI se movió a `ui\`.
 
 **OBS no identifica un plugin por el nombre de su carpeta**: recorre todas las subcarpetas de
-`plugins\` y carga cualquier `bin\64bit\*.dll` que encuentre. Dejar la versión anterior
+`plugins\` y carga el dll que encuentre en cada una. Dejar la versión anterior
 renombrada al lado (`spectra-obs.local-s133`) la carga como **segundo plugin**: dos hosts en el
 proceso, `obs_register_source: Source 'spectra_bus' already exists`, el segundo bridge
 desplazado a un puerto efímero porque 4470 ya está tomado, y `Dock id 'spectra_dock' already
@@ -325,7 +336,8 @@ used`. OBS se cuelga. Medido en s135. Al actualizar, la copia vieja sale **fuera
 
 `tools\package_plugin.ps1` saca `dist\spectra-cue-obs-<fecha>\` y el mismo árbol comprimido al lado,
 `dist\spectra-cue-obs-<fecha>.zip` (`dist\` ignorado por git). Monta el árbol
-mínimo —dll, `data\ui` sin los `*.test.mjs`, `shaders\`, `locale\`— más `example-shows\` (los dos
+mínimo —dll en la raíz y en `bin\64bit`, `data\ui` sin los `*.test.mjs`, `shaders\`, `locale\`,
+`manifest.json`— más `example-shows\` (los dos
 shows de `examples/shows` con su `media\`) y un `INSTALL.txt`. Aborta si el dll es más viejo que
 el `.cpp`/`.h` más nuevo. Si ya existe la carpeta del día, **renombra la anterior** a
 `-prev-<HHmmss>` en vez de pisarla.
@@ -342,18 +354,23 @@ se instala desde aquí sin descomprimir.
 script compila además `dist\spectra-cue-obs-setup-<fecha>.exe` con `tools\installer.iss`, desde la
 misma carpeta que el zip; sin Inno Setup, solo zip. Pregunta en qué OBS instalar:
 - **Instalado** (instalador o Steam): `C:\ProgramData\obs-studio\plugins\spectra-cue-obs` con
-  `bin\64bit` + `data`, vaciando la carpeta antes, y con entrada en Aplicaciones. Avisa, sin
+  el árbol del paquete tal cual (los dos dll + `data`), vaciando la carpeta antes, y con entrada en
+  Aplicaciones. Avisa, sin
   bloquear, si no encuentra OBS en `HKLM\SOFTWARE\OBS Studio` o si su `obs64.exe` es anterior a
   32.1.1; avisa de una versión ya instalada, mostrada como `<versión de CMake> (<fecha>)`; y pide
-  confirmación, con No por defecto, si otra carpeta de `plugins\` o el `obs-plugins\64bit` de esa
-  OBS tienen `spectra-cue-obs.dll`.
-- **Portable**: `<OBS>\obs-plugins\64bit\spectra-cue-obs.dll` + `<OBS>\data\obs-plugins\spectra-cue-obs\`,
-  **sin registrar nada en Windows** (`Uninstallable=not IsPortable`): una portable se mueve o
-  desaparece sin avisar y una entrada la sobreviviría. Se quita borrando esas dos rutas, y el
-  instalador lo dice. Error si la carpeta no tiene `bin\64bit\obs64.exe`; aviso si falta el
-  marcador `portable_mode*` (OBS también arranca portable con `--portable`) o si ya tiene el dll.
-Una OBS portable no lee `ProgramData` (`frontend/widgets/OBSBasic.cpp` en 32.1.1:
-`AddExtraModulePaths` sale antes en modo portable), así que la copia instalada y las portables
+  confirmación, con No por defecto, si otra carpeta de `plugins\` (en `bin\64bit` o en su raíz) o
+  el `obs-plugins\64bit` de esa OBS tienen `spectra-cue-obs.dll`.
+- **Portable**: los dos formatos, sea cual sea la versión de esa OBS, para que actualizarla de 32 a
+  33 no rompa nada: `<OBS>\plugins\spectra-cue-obs\` con el dll y `data\` (OBS 33), y
+  `<OBS>\obs-plugins\64bit\spectra-cue-obs.dll` + `<OBS>\data\obs-plugins\spectra-cue-obs\` (OBS 32,
+  `libobs/obs-windows.c:37-39`). El zip de OBS 33 ya no trae `obs-plugins`: el setup la crea.
+  **Sin registrar nada en Windows** (`Uninstallable=not IsPortable`, comprobado en s139): una
+  portable se mueve o desaparece sin avisar y una entrada la sobreviviría. Se quita borrando esas
+  tres rutas, y el instalador lo dice. Error si la carpeta no tiene `bin\64bit\obs64.exe`; aviso si
+  falta el marcador `portable_mode*` (OBS también arranca portable con `--portable`) o si ya tiene
+  el dll en cualquiera de los dos formatos.
+Una OBS portable no lee `ProgramData` (`frontend/widgets/OBSBasic.cpp` de 32.1.1 a 32.2.2:
+`AddExtraModulePaths` sale antes en modo portable; la KB de OBS 33 dice lo mismo), así que la copia instalada y las portables
 conviven sin cargarse dos veces. En los dos modos, `example-shows` va a `Documentos\Spectra\` sin
 pisar archivos existentes ni borrarlos al desinstalar. Sin firmar: SmartScreen avisa de editor
 desconocido. Texto de la página previa: `tools\installer-info.txt`.

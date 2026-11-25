@@ -45,7 +45,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** las tres preguntas del TODO «OBS 33» antes de diseñar el cambio del instalador. Aquí está instalado el build del 2026-11-25 (dock «Spectra Cue») en el OBS 32.2.2 de Steam, y en el 33.0.3 portable en formato nuevo, con las sondas en verde en los dos (s139).
+**Retomar por:** sin siguiente paso decidido; lo abierto está en TODO. Instalado con el setup del 2026-11-25 (los dos formatos, dock «Spectra Cue») en el OBS 32.2.2 de Steam y en el 33.0.3 portable, con las sondas en verde en los dos (s139).
 
 **Fase:** en progreso
 
@@ -57,18 +57,10 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
-- [ ] **OBS 33: el instalador, al formato nuevo** (s139). Probado en un 33.0.3 portable
-  (`D:\OBS-33-portable\OBS-33.0.3`): el formato legacy carga marcado Legacy; el nuevo
-  (`plugins\spectra-cue-obs\spectra-cue-obs.dll` + `data\`) carga sin marca y pasa todas las sondas.
-  Antes de diseñar: (1) si OBS 32 carga el formato nuevo; (2) qué metadatos pide el Plugin
-  Manager, que muestra nombre y versión vacíos; (3) el shader de corner pin en la ruta nueva.
-  Detalle en `state-history.md` (s139).
-
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
-  `docs/build-notes.md`; verificado aquí en instalación limpia, actualización y desinstalación.
-  Falta un Windows con OBS que no sea el de Steam de este equipo (no consta que lo haya; el OBS 33
-  portable de arriba cubre buena parte). **Modo portable sin registro, sin probar**: comprobar que
-  no aparece nada en Aplicaciones de Windows (`Uninstallable=not IsPortable`).
+  `docs/build-notes.md`; verificado aquí en el OBS 32.2.2 de Steam (instalado) y en el 33.0.3
+  portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta
+  que lo haya). La desinstalación con los dos formatos no se ha vuelto a probar desde s137.
 
 ## Aparcado
 

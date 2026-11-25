@@ -21,7 +21,8 @@ Más reciente arriba.
   22 MB, y es lo que se entregó en septiembre, con el instalador del 2026-09-27.
 - **Sondas en vivo, en verde** contra el OBS 32.2.2 de Steam con el build del 2026-11-25, instalado
   con su setup: `smoke_plugins_phase3.py` 15/15 (en s138 fallaba siempre en «the second panel
-  sees the plugin too»), `smoke_plugins_phase4.py` 23/23, `smoke_phase4_regressions.py` 11/11.
+  sees the plugin too»), `smoke_plugins_phase4.py` 21/21 (aquí ponía 23/23: mal contado, el script
+  tiene 21 comprobaciones), `smoke_phase4_regressions.py` 11/11.
   Al acabar: carpeta de plugins y `settings.json` del usuario restaurados, destino de prueba
   quitado del show, escena de programa devuelta a la guardada y OBS cerrado limpio (0 leaks).
 - **El despliegue a mano falló por permisos**: desde el instalador, la carpeta de `ProgramData`
@@ -38,13 +39,38 @@ Más reciente arriba.
     portable) y el plugin carga **marcado Legacy** en el Plugin Manager. Panel bajo CEF
     150.0.7871.287 sin excepciones; `smoke_plugins_phase3.py` 15/15.
   - **Formato nuevo, movido a mano**: carga **sin marca Legacy** (visto por el usuario), encuentra
-    `data\ui`, y pasan `smoke_plugins_phase3.py` 15/15, `smoke_plugins_phase4.py` 23/23,
+    `data\ui`, y pasan `smoke_plugins_phase3.py` 15/15, `smoke_plugins_phase4.py` 21/21 (corregido),
     `smoke_phase4_regressions.py` 11/11 y `smoke_phase5.py` 34/34 (todas las del script).
   - `plugin_manager\modules.json` guarda el módulo con `display_name`, `id` y `version` vacíos.
   - Sin probar: si OBS 32 lee el formato nuevo, y el shader de corner pin en la ruta nueva
     (ninguna sonda crea una fuente `spectra_cornerpin`).
   - Las sondas que leen `plugin_config` (phase3, phase4, phase5) toman la ruta de
     `SPECTRA_PLUGIN_CONFIG`; por defecto, la de `APPDATA`, como antes.
+  - **OBS 32 no lee el formato nuevo**, según su código (32.2.2): instalado busca solo
+    `ProgramData\obs-studio\plugins\%module%\bin\64bit` con `data` al lado
+    (`frontend/widgets/OBSBasic.cpp:149-180`), y en portable solo `<OBS>\obs-plugins\64bit` +
+    `data\obs-plugins\%module%` (`libobs/obs-windows.c:37-39`), porque `AddExtraModulePaths` sale
+    antes en modo portable.
+  - **OBS 33 con las dos copias carga una sola**, medido: `Skipping legacy plugin 'spectra-cue-obs'
+    at '../../obs-plugins/64bit/spectra-cue-obs.dll', already loaded from
+    '../../plugins/spectra-cue-obs/spectra-cue-obs.dll'`.
+  - **Metadatos del Plugin Manager**: OBS 33 los lee de `<data>\manifest.json`
+    (`libobs/obs-module.c:101`, 33.0.3): `display_name`, `id`, `version`, `os_arch`, `name`,
+    `description`, `long_description`, `urls.{repository,website,support}`, `has_banner`,
+    `has_icon`. No está en la documentación ni en `obs-plugintemplate`. Si el archivo existe sin
+    `display_name`, el nombre sale vacío en vez del de `obs_module_name` (`obs-module.c:270`).
+  - **Corner pin en el formato nuevo**: el filtro se añade sin error en el log y el `.effect` está en
+    `data\shaders\`. No es prueba total: sin archivo, `cp_render` deja pasar la imagen sin avisar
+    (`real_obs_backend.cpp:276`); `ui\` y el shader se resuelven con el mismo `obs_module_file`.
+- **Instalador para OBS 33, diseño aprobado por el usuario e implementado**: el paquete lleva el dll
+  en la raíz y en `bin\64bit` con un `data\` compartido y un `data\manifest.json` generado
+  (`display_name` «Spectra Cue», elegido por el usuario; sin `urls` mientras el repo sea privado).
+  En portable se escriben siempre los dos formatos (decisión del usuario: actualizar esa OBS de 32 a
+  33 no rompe nada). Verificado: en el 33.0.3 portable, instalación limpia con el setup, carga el
+  formato nuevo, salta el legacy, el Plugin Manager recibe «Spectra Cue» 0.1.0, y pasan phase3
+  15/15, phase4 21/21, regresiones 11/11 y phase5 34/34. En el OBS 32.2.2 de Steam, modo instalado:
+  carga una vez, desde `bin\64bit` (ruta leída de los módulos del proceso), y el panel pinta sin
+  excepciones. Cierra el TODO «OBS 33».
 
 ### 2026-11-13 — Sesión 138: el nombre del proyecto
 
