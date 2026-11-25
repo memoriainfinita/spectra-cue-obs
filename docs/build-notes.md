@@ -300,6 +300,12 @@ medía es el escenario `streaming`. Queda archivada en `.archive/take_loop_regio
 `%ProgramData%\obs-studio\plugins\spectra-cue-obs\` con `bin\64bit\spectra-cue-obs.dll` + `data\`.
 Cerrar OBS antes de recopiar (el dll queda bloqueado mientras OBS corre).
 
+**Desde que se instala con el instalador, copiar a mano pide administrador** (s139): la carpeta la
+crea el setup elevado y `Usuarios` solo puede leer los archivos que hay dentro, así que un
+`Copy-Item` normal da `Access denied`, también fuera del sandbox. Para desplegar un build, o se
+regenera el setup (`tools\package_plugin.ps1`) y se instala, o se copia desde una PowerShell de
+administrador.
+
 De `data\` el código busca exactamente tres cosas (verificado s135 leyendo las llamadas):
 `ui\` (`bridge_server.cpp:366`), `shaders\corner_pin.effect` (`real_obs_backend.cpp:241`) y
 `locale\en-US.ini` (`OBS_MODULE_USE_DEFAULT_LOCALE`, `plugin_main.cpp:70`). Lo demás que se ha
@@ -376,8 +382,13 @@ hay ahí lo nombra el código ni las herramientas, y los cuatro mp3 (`guitar`, `
 Los plugins de panel (JS) son otra cosa y viven en otro sitio: se escanean desde
 `obs_module_config_path("plugins")` (`plugin_main.cpp:289`), que resuelve a
 `%APPDATA%\obs-studio\plugin_config\spectra-cue-obs\plugins\<id>\` con `manifest.json` +
-entrypoint. Los fixtures de las sondas están en `tools/debug/fixtures/` y se copian ahí para
-correrlas (s102).
+entrypoint. Los fixtures de las sondas están en `tools/debug/fixtures/` y en
+`host/tools/fixtures/plugins/`, y se copian ahí para correrlas (s102). La carpeta se vuelve a
+escanear en cada `GET /api/plugins`, así que se pueden cambiar sin reiniciar OBS (s139):
+`smoke_plugins_phase3.py` exige que estén **exactamente** `probe-plugin` y `bad-view-plugin`;
+`smoke_plugins_phase4.py` y `smoke_phase4_regressions.py` necesitan `smoke-plugin`. Apartar antes
+la carpeta del usuario y guardar `settings.json`; phase4 cambia además la escena de programa y las
+regresiones dejan en el show un destino HTTP «Regression check» (`remove_http_destination`).
 
 **Esa carpeta sale del nombre del dll** (`obs_module_config_path`): al pasar de `spectra-obs` a
 `spectra-cue-obs` (s138) los ajustes, los plugins de panel y los logs de la instalación anterior

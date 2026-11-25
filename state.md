@@ -42,7 +42,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** compilar y desplegar al OBS 32.2.2 de Steam (dock «Spectra Cue») y correr las sondas en vivo (TODO «Sondas en vivo»). Después, probar el plugin en un OBS 33 portable, en carpeta aparte.
+**Retomar por:** probar el plugin en un OBS 33 portable, en carpeta aparte (primer TODO). Aquí está instalado el build del 2026-11-25 (dock «Spectra Cue») en el OBS 32.2.2 de Steam, con las sondas en vivo en verde (s139).
 
 **Fase:** en progreso
 
@@ -61,11 +61,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   Plugin Manager, panel bajo CEF 150, sondas CDP. Después, diseñar el layout nuevo (`<nombre>.dll`
   en la raíz de la carpeta, `data\` al lado; si OBS 32 lo ignora, se pueden entregar los dos).
   Lo investigado, en `state-history.md` (s138).
-
-- [ ] **Sondas en vivo: correrlas** (s139). Arreglado sin correr: `smoke-plugin` versionado en
-  `tools/debug/fixtures/smoke-plugin/` (lo usan `smoke_plugins_phase4.py` y
-  `smoke_phase4_regressions.py`), y `smoke_plugins_phase3.py` sondea las pestañas del segundo panel
-  con tope de 6 s. Falta pasarlas contra OBS con el dll nuevo (dock «Spectra Cue») y loopMIDI.
 
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en instalación limpia, actualización y desinstalación.

@@ -19,6 +19,13 @@ Más reciente arriba.
   `plugin_config\spectra-obs\` (verificado antes por hash: 376 de 377 archivos idénticos en
   `spectra-cue-obs`; el que faltaba era un log de 0 bytes). **`dist\spectra-obs-*` se conserva**:
   22 MB, y es lo que se entregó en septiembre, con el instalador del 2026-09-27.
+- **Sondas en vivo, en verde** contra el OBS 32.2.2 de Steam con el build del 2026-11-25, instalado
+  con su setup: `smoke_plugins_phase3.py` 15/15 (en s138 fallaba siempre en «the second panel
+  sees the plugin too»), `smoke_plugins_phase4.py` 23/23, `smoke_phase4_regressions.py` 11/11.
+  Al acabar: carpeta de plugins y `settings.json` del usuario restaurados, destino de prueba
+  quitado del show, escena de programa devuelta a la guardada y OBS cerrado limpio (0 leaks).
+- **El despliegue a mano falló por permisos**: desde el instalador, la carpeta de `ProgramData`
+  solo admite escritura de administrador. Anotado en `docs/build-notes.md`.
 
 ### 2026-11-13 — Sesión 138: el nombre del proyecto
 
