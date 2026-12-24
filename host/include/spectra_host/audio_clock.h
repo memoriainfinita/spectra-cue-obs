@@ -22,7 +22,9 @@ namespace spectra::host {
 // consume the samples the other needed.
 //
 // Registration publishes a new snapshot rather than taking a lock, so the render
-// never waits on a bus being created or destroyed.
+// never waits on a bus being created or destroyed. The wait is on the other side:
+// every remove_* returns only once no block can still be using what it removed,
+// because the caller frees it next.
 class AudioClock {
 public:
     static constexpr std::size_t kBlockFrames = 1024;   // AUDIO_OUTPUT_FRAMES
@@ -136,11 +138,19 @@ private:
 
     using BusList = std::vector<BusState*>;
     using VoiceList = std::vector<VoiceState>;
-    using ForeignList = std::vector<ForeignState*>;
+    // The key travels beside the pointer: push_foreign looks for its own member
+    // from a libobs thread, which no removal waits for, so it must not read
+    // another member's state to find it.
+    struct ForeignRef {
+        void* key{nullptr};
+        ForeignState* st{nullptr};
+    };
+    using ForeignList = std::vector<ForeignRef>;
 
     void publish_buses();
     void publish_voices();
     void publish_foreigns();
+    void wait_out_block() const;
     void mix_into(const RoutingTable::Table* routes, const BusList& buses, void* source);
 
     std::uint32_t rate_{48000};
@@ -151,6 +161,9 @@ private:
     std::map<void*, VoiceState> voices_;
     std::map<void*, VoiceState> pending_;
     std::map<void*, std::unique_ptr<ForeignState>> foreigns_;
+
+    // Odd while a block is being rendered.
+    std::atomic<std::uint64_t> render_seq_{0};
 
     std::shared_ptr<const BusList> live_buses_;
     std::shared_ptr<const VoiceList> live_voices_;

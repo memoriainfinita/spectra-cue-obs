@@ -57,6 +57,7 @@
 
 #include <QRunnable>
 #include <QThreadPool>
+#include <QPointer>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -86,6 +87,7 @@ std::filesystem::path g_settings_path;
 SessionState g_session;
 QTimer* g_autosave_timer = nullptr;
 QCef* g_cef = nullptr;
+QPointer<QCefWidget> g_panel;   // owned by the dock, which OBS destroys
 spectra::host::BridgeServer* g_bridge = nullptr;
 // Owned by the bridge's capability registry; kept here because the MIDI input
 // tap has to reach it and the registry hands out no lookups.
@@ -155,6 +157,17 @@ static void on_next_hotkey(void*, obs_hotkey_id, obs_hotkey_t*, bool pressed) {
     if (pressed && g_engine) g_engine->post([](Engine& e) { e.select_next(); });
 }
 
+static void shut_down();
+
+// obs_shutdown() stops libobs' audio before it unloads the modules, so by the
+// time obs_module_unload runs, a block handed over crashes inside libobs. The
+// clock hands them over, and so does the media source behind every live video
+// cue, so everything goes here: the last call that comes while audio is up, and
+// one after which OBS no longer turns back.
+static void on_frontend_event(enum obs_frontend_event event, void*) {
+    if (event == OBS_FRONTEND_EVENT_EXIT) shut_down();
+}
+
 bool obs_module_load(void) {
     register_bus_source();        // before any bus source can be created
     register_cornerpin_filter();  // corner-pin warp filter for visual cues
@@ -163,6 +176,8 @@ bool obs_module_load(void) {
 }
 
 void obs_module_post_load(void) {
+    // Never removed: OBS drops every callback itself before the modules unload.
+    obs_frontend_add_event_callback(on_frontend_event, nullptr);
     // Settings from the config dir (absent -> write defaults, self-documenting).
     char* cfg = obs_module_config_path("settings.json");
     std::filesystem::path cfg_path = cfg ? cfg : "";
@@ -519,7 +534,8 @@ void obs_module_post_load(void) {
         QWidget* container = new QWidget();
         QVBoxLayout* layout = new QVBoxLayout(container);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->addWidget(g_cef->create_widget(container, g_bridge->url().toStdString(), nullptr));
+        g_panel = g_cef->create_widget(container, g_bridge->url().toStdString(), nullptr);
+        layout->addWidget(g_panel);
         obs_frontend_add_dock_by_id("spectra_dock", obs_module_text("Dock.Title"), container);
     }
 
@@ -536,7 +552,14 @@ void obs_module_post_load(void) {
     g_autosave_timer->start();
 }
 
-void obs_module_unload(void) {
+static void shut_down() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    // First, while the server the page talks to is still up. The dock would only
+    // close it with the main window, just before obs-browser shuts CEF down.
+    if (g_panel) g_panel->closeBrowser();
+    g_backend.close_audio_engine();
     if (g_autosave_timer) { g_autosave_timer->stop(); delete g_autosave_timer; g_autosave_timer = nullptr; }
     if (g_midi_rescan) { g_midi_rescan->stop(); delete g_midi_rescan; g_midi_rescan = nullptr; }
     if (g_go_hotkey != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(g_go_hotkey);
@@ -570,5 +593,9 @@ void obs_module_unload(void) {
     g_midi.reset();                              // after the engine join (in-flight sends done)
     g_http.reset();                              // after the engine join; deletes QNAM (cancels replies)
     g_pool.reset();
+}
+
+void obs_module_unload(void) {
+    shut_down();                                 // already done if OBS exited normally
     obs_log(LOG_INFO, "spectra host unloaded");
 }

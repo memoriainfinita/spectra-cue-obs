@@ -62,7 +62,7 @@ import re  # noqa: E402
 
 import make_material as mm  # noqa: E402
 from av_picture import flash_frames, frame_luma, picture_offset  # noqa: E402
-from obs_session import close, launch  # noqa: E402
+from obs_session import close, launch, unclean_exits  # noqa: E402
 from scenarios.buffer import buffering_ms, our_buffering_ms  # noqa: E402
 from spectra_bridge import ObsCap, Panel  # noqa: E402
 from suite_show import (BUSES, audio_cue, group_cue, show_from_cues,  # noqa: E402
@@ -355,7 +355,8 @@ def main():
     paths, log_text = take(show, recordings=recordings, fires=fires,
                            reference=reference)
     codes = [report(p, log_text, fires=fires, reference=reference) for p in paths]
-    return max(codes) if codes else 2
+    code = max(codes) if codes else 2
+    return code or (1 if unclean_exits else 0)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ from spectra_bridge import Panel  # noqa: E402
 from bounds import judge  # noqa: E402
 from derivation_slice import derivation_path, frames_now, slice_from  # noqa: E402
 from log_window import slice_log  # noqa: E402
-from obs_session import close, launch  # noqa: E402
+from obs_session import close, launch, unclean_exits  # noqa: E402
 from report import compare, exit_code, render_text, to_json  # noqa: E402
 from scenarios import select  # noqa: E402
 from suite_show import verify_show, write_show  # noqa: E402
@@ -311,7 +311,8 @@ def main():
         json.dump(to_json(header, rows), f, indent=2)
     print(f"informe: {out_json}")
 
-    code = exit_code(rows)
+    # The takes can all pass and OBS still crash while closing.
+    code = exit_code(rows) or (1 if unclean_exits else 0)
     if code == 0:
         # Green: the wavs have nothing left to say. The report stays.
         for f in os.listdir(artifacts):

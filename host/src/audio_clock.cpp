@@ -63,9 +63,21 @@ void AudioClock::publish_voices() {
 void AudioClock::publish_foreigns() {
     auto list = std::make_shared<ForeignList>();
     list->reserve(foreigns_.size());
-    for (auto& e : foreigns_) list->push_back(e.second.get());
+    for (auto& e : foreigns_) list->push_back(ForeignRef{e.first, e.second.get()});
     std::atomic_store_explicit(&live_foreigns_, std::shared_ptr<const ForeignList>(list),
                                std::memory_order_release);
+}
+
+// Called after publishing a list without the retired entry, and outside mx_. A
+// block already under way may have read the previous list; one that starts from
+// here on cannot. Bounded by that one block.
+void AudioClock::wait_out_block() const {
+    // Pairs with the fence in render_block: either the render sees the new list,
+    // or this sees the block that took the old one.
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    const std::uint64_t seq = render_seq_.load(std::memory_order_acquire);
+    if ((seq & 1) == 0) return;
+    while (render_seq_.load(std::memory_order_acquire) == seq) std::this_thread::yield();
 }
 
 void AudioClock::add_bus(void* key, BusSink* sink) {
@@ -83,11 +95,15 @@ void AudioClock::add_bus(void* key, BusSink* sink) {
 }
 
 void AudioClock::remove_bus(void* key) {
-    std::lock_guard<std::mutex> lock(mx_);
-    buses_.erase(key);
-    publish_buses();
-    routing_.remove_bus(key);
-    routing_.publish();
+    decltype(buses_)::node_type retired;   // freed on the way out, after the wait
+    {
+        std::lock_guard<std::mutex> lock(mx_);
+        retired = buses_.extract(key);
+        publish_buses();
+        routing_.remove_bus(key);
+        routing_.publish();
+    }
+    wait_out_block();
 }
 
 void AudioClock::add_voice(void* key, CueVoice* voice) {
@@ -107,14 +123,17 @@ void AudioClock::release_pending() {
 }
 
 void AudioClock::remove_voice(void* key) {
-    std::lock_guard<std::mutex> lock(mx_);
-    // A cue can be stopped before it was ever released, so both sides are
-    // cleared.
-    pending_.erase(key);
-    voices_.erase(key);
-    publish_voices();
-    routing_.remove_voice(key);
-    routing_.publish();
+    {
+        std::lock_guard<std::mutex> lock(mx_);
+        // A cue can be stopped before it was ever released, so both sides are
+        // cleared.
+        pending_.erase(key);
+        voices_.erase(key);
+        publish_voices();
+        routing_.remove_voice(key);
+        routing_.publish();
+    }
+    wait_out_block();
 }
 
 void AudioClock::add_foreign(void* key) {
@@ -128,11 +147,15 @@ void AudioClock::add_foreign(void* key) {
 }
 
 void AudioClock::remove_foreign(void* key) {
-    std::lock_guard<std::mutex> lock(mx_);
-    foreigns_.erase(key);
-    publish_foreigns();
-    routing_.remove_voice(key);
-    routing_.publish();
+    decltype(foreigns_)::node_type retired;   // freed on the way out, after the wait
+    {
+        std::lock_guard<std::mutex> lock(mx_);
+        retired = foreigns_.extract(key);
+        publish_foreigns();
+        routing_.remove_voice(key);
+        routing_.publish();
+    }
+    wait_out_block();
 }
 
 AudioClock::ForeignDrain AudioClock::foreign_drain(void* key) const {
@@ -154,8 +177,8 @@ void AudioClock::push_foreign(void* key, const float* const* data, std::size_t f
     auto list = std::atomic_load_explicit(&live_foreigns_, std::memory_order_acquire);
     if (!list) return;
     ForeignState* st = nullptr;
-    for (ForeignState* f : *list)
-        if (f->key == key) { st = f; break; }
+    for (const ForeignRef& f : *list)
+        if (f.key == key) { st = f.st; break; }
     if (!st || st->cap == 0) return;
 
     const std::size_t w = st->w.load(std::memory_order_relaxed);
@@ -190,6 +213,15 @@ void AudioClock::mix_into(const RoutingTable::Table* routes, const BusList& buse
 }
 
 void AudioClock::render_block() {
+    struct InBlock {
+        std::atomic<std::uint64_t>& seq;
+        explicit InBlock(std::atomic<std::uint64_t>& s) : seq(s) {
+            seq.fetch_add(1, std::memory_order_relaxed);
+            std::atomic_thread_fence(std::memory_order_seq_cst);
+        }
+        ~InBlock() { seq.fetch_add(1, std::memory_order_release); }
+    } in_block{render_seq_};
+
     auto buses = std::atomic_load_explicit(&live_buses_, std::memory_order_acquire);
     auto voices = std::atomic_load_explicit(&live_voices_, std::memory_order_acquire);
     auto foreigns = std::atomic_load_explicit(&live_foreigns_, std::memory_order_acquire);
@@ -211,7 +243,8 @@ void AudioClock::render_block() {
     faults_.close_open_runs(block_);
 
     if (foreigns) {
-        for (ForeignState* f : *foreigns) {
+        for (const ForeignRef& ref : *foreigns) {
+            ForeignState* f = ref.st;
             const std::size_t w = f->w.load(std::memory_order_acquire);
             const std::size_t r = f->r.load(std::memory_order_relaxed);
             const std::size_t avail = w - r;

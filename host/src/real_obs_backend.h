@@ -151,7 +151,11 @@ private:
     // The clock lives with the buses it feeds, and starts with the first one.
     AudioClock clock_{48000, 2};
     PrefetchPool prefetch_;
+    // The engine thread starts it with the first bus and the Qt thread stops it
+    // when OBS exits, so both states live under a lock.
+    std::mutex audio_engine_mx_;
     bool clock_started_{false};
+    bool audio_closed_{false};
 
 public:
     // What a cue needs to build an AudioPlayback. Handed out rather than owned
@@ -159,7 +163,9 @@ public:
     AudioClock& audio_clock() { return clock_; }
     PrefetchPool& prefetch_pool() { return prefetch_; }
     void start_audio_engine();
-    void stop_audio_engine();
+    // For good: a bus created afterwards does not start it again. After it, no
+    // block reaches libobs.
+    void close_audio_engine();
 };
 
 }  // namespace spectra::host

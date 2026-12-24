@@ -30,6 +30,21 @@ Más reciente arriba.
   español, panel en inglés al cambiar OBS; fundido de PANIC a 0,5 / 3 / 0 s sin reiniciar, autoguardado
   a los 5 s, los ajustes sobreviven al reinicio; Learn por OSC desde el panel, y los disparadores
   vuelven tras 5 s sin sondeo. `walk_tour` 6/6 y `smoke_dialog_answers` en verde.
+- **OBS se caía al cerrarse con un show abierto** (`0xC0000005` en `obs.dll`, `copy_audio_data`), también
+  con el build del 2026-11-25. Aquí se había anotado un cierre limpio sin mirar el código de salida.
+  `obs_shutdown()` retira el audio antes de descargar los módulos, y todo se soltaba en
+  `obs_module_unload`: el reloj seguía entregando bloques, y también el media source de cada cue de
+  vídeo viva. Ahora se suelta todo en `OBS_FRONTEND_EVENT_EXIT`. Parar solo el reloj no bastaba.
+- **Quitar un bus, una voz o un miembro liberaba memoria que el bloque en curso podía estar leyendo.**
+  `remove_*` espera ahora a que ese bloque acabe; el render sigue sin esperar a nadie.
+  `test_audio_clock_retire.cpp` falla con el código anterior.
+- **`obs_session.close()` anota el código de salida**, y las herramientas que abren OBS fallan si no es 0.
+- **Cierres de hasta 86 s**, en racha: el hilo principal esperaba en el `obs_module_unload` de obs-browser
+  con un renderer de CEF vivo. Cerrar antes el navegador del panel no los quitó (6 de 24 lentos) y se
+  queda porque es el orden correcto. Después, 40 de 40 rápidos con ese build, y 25 de 25 en un control
+  sin Spectra. Una vez, antes de ese cambio, OBS salió con `0xffff7003`. Sin explicar ninguna de las dos.
+- **Instalado en el OBS 33.0.1 de Steam** con su setup: tres sesiones, `walk_tour` 6/6 y cierre a 0 con
+  tres cues vivas en cada una.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 

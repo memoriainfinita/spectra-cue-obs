@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0
+import obs_session
 from obs_session import bridge_ready, clear_stale_sentinels
 
 
@@ -32,3 +33,11 @@ def test_only_run_files_are_touched(tmp_path):
 
 def test_no_sentinel_directory_is_not_an_error(tmp_path):
     assert clear_stale_sentinels(str(tmp_path / "absent")) == []
+
+
+def test_a_crash_on_the_way_out_is_recorded(monkeypatch):
+    monkeypatch.setattr(obs_session, "unclean_exits", [])
+    obs_session.note_exit(0)
+    assert obs_session.unclean_exits == []
+    obs_session.note_exit(0xC0000005)
+    assert obs_session.unclean_exits == [0xC0000005]

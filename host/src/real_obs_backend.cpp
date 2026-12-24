@@ -373,6 +373,7 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
         const bool changed = rate != mix_rate_ || chans != mix_channels_;
         mix_rate_ = rate;
         mix_channels_ = chans;
+        std::lock_guard<std::mutex> lk(audio_engine_mx_);
         if (changed && clock_started_) clock_.reconfigure(rate, chans);
     }
     obs_source_t* source = obs_source_create("spectra_bus", name.c_str(), nullptr, nullptr);
@@ -405,7 +406,8 @@ SourceHandle RealObsBackend::create_bus(const std::string& name,
 }
 
 void RealObsBackend::start_audio_engine() {
-    if (clock_started_) return;
+    std::lock_guard<std::mutex> lk(audio_engine_mx_);
+    if (clock_started_ || audio_closed_) return;
     clock_started_ = true;
     // The clock reads its own anchor off this, on its thread, once it is
     // running: the pool below would otherwise sit between the anchor and the
@@ -415,7 +417,9 @@ void RealObsBackend::start_audio_engine() {
     clock_.start();
 }
 
-void RealObsBackend::stop_audio_engine() {
+void RealObsBackend::close_audio_engine() {
+    std::lock_guard<std::mutex> lk(audio_engine_mx_);
+    audio_closed_ = true;
     if (!clock_started_) return;
     clock_started_ = false;
     clock_.stop();

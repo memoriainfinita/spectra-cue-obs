@@ -28,12 +28,10 @@ Qué es verdad ahora. Lo que ya pasó vive en `state-history.md`.
 
 ## System
 
-- OBS Studio 32.2.2 (leído del log del 2026-08-20 07:00:24, línea `OBS 32.2.2 (64-bit, windows)`;
-  aquí figuraba 32.2.1 y Steam había vuelto a actualizar sin que el proyecto se enterara. Desde la
-  32.1.1 trae FFmpeg 8, y eso obliga a la release de obs-deps con la que se compilan los plugins —
-  ver `docs/build-notes.md`)
-- OBS 33.0 salió estable el 2026-10-23; el de esta máquina sigue en 32.2.2 (s138). Para pruebas,
-  un 33.0.3 portable en `D:\OBS-33-portable\OBS-33.0.3`, rehecho en s140 (zip oficial de GitHub,
+- OBS Studio 33.0.1 de Steam (leído del log del 2026-12-24). Steam lo actualiza sin que el proyecto
+  se entere: leer la versión del log antes de afirmarla. Desde la 32.1.1 trae FFmpeg 8, y eso obliga
+  a la release de obs-deps con la que se compilan los plugins — ver `docs/build-notes.md`
+- Para pruebas, un 33.0.3 portable en `D:\OBS-33-portable\OBS-33.0.3`, rehecho en s140 (zip oficial de GitHub,
   SHA-256 verificado) y **mudo a propósito**: su `MonitoringDeviceId` apunta a un dispositivo que no
   existe. Su `plugin_config` está en `config\obs-studio\plugin_config\spectra-cue-obs\`, y
   las sondas lo leen de `SPECTRA_PLUGIN_CONFIG` (s139)
@@ -46,7 +44,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** sin siguiente paso decidido; lo abierto está en TODO. El build del 2026-12-24 (`dist\2026-12-24\`) está probado en el 33.0.3 portable (s140) y sin instalar en el de Steam. Instalado con el setup del 2026-11-25 (los dos formatos, dock «Spectra Cue») en el OBS 32.2.2 de Steam; también se probó en un 33.0.3 portable anterior, con las sondas en verde en los dos (s139).
+**Retomar por:** sin siguiente paso decidido; lo abierto está en TODO. El build del 2026-12-24 (`dist\2026-12-24\`) está instalado con su setup en el OBS 33.0.1 de Steam y probado ahí y en el 33.0.3 portable (s140). En la 32.2.2 no se ha probado.
 
 **Fase:** en progreso
 
@@ -60,8 +58,12 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 - [ ] **Learn con un controlador MIDI físico** (s140): en OBS real solo se ha probado con OSC.
 
-- [ ] **Ejecutar el instalador del 2026-12-24** (s140): en el portable los archivos se copiaron a mano
-  en las rutas que escribe el setup.
+- [ ] **OBS tardó a veces hasta 86 s en cerrarse** (s140): racha de media hora en el portable,
+  esperando a obs-browser, y luego 40 cierres seguidos en 2-5 s con el mismo build. Causa sin
+  encontrar; ver `state-history.md`.
+
+- [ ] **`CueVoice::suspend()` deja un hueco** (s140, leído, no visto fallar): `render()` mira
+  `suspended_` antes de marcar `rendering_`, así que un seek puede coincidir con el bloque en curso.
 
 - [ ] **16 sondas offline desfasadas** (s140): fallan igual con el código anterior, porque buscan una
   interfaz que ya cambió (pestañas que pasaron a Ajustes, `edit_cue` por `edit_cues`, colores).
@@ -70,7 +72,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   `trigger`, `volume_envelope`. Ponerlas al día o retirarlas.
 
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
-  `docs/build-notes.md`; verificado aquí en el OBS 32.2.2 de Steam (instalado) y en el 33.0.3
+  `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta
   que lo haya). La desinstalación con los dos formatos no se ha vuelto a probar desde s137.
 

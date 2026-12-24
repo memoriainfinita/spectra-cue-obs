@@ -150,6 +150,8 @@ def main():
             print(f"cleanup skipped: {e}", file=sys.stderr)
         gone = obs_session.close(proc)
         print(f"OBS closed: {gone}")
+        if not gone or obs_session.unclean_exits:
+            fails.append("OBS closes cleanly")
 
     print("\n" + ("FAIL: " + ", ".join(fails) if fails else "PASS"))
     return 1 if fails else 0

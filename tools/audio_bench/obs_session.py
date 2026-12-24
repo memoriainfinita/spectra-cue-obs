@@ -99,12 +99,25 @@ def launch(derive_base, env_extra=None):
     raise SystemExit("the bridge came up but the panel never did")
 
 
+# Exit codes of the OBS processes that went, but crashing on the way out. For
+# whole sessions the panel answered, the takes passed and OBS died while closing,
+# and nothing said so because nobody read the code.
+unclean_exits = []
+
+
+def note_exit(returncode):
+    if returncode != 0:
+        unclean_exits.append(returncode)
+        print(f"OBS crashed while closing: exit code {returncode & 0xffffffff:#x}",
+              file=sys.stderr)
+
+
 def close(proc):
     """WM_CLOSE, never a kill: a killed OBS leaves the unclean-shutdown dialog in
     the way of the next take, and the tap's header is patched on the way out.
 
-    Returns whether it went. It went unreported once, in s120: three attempts
-    ran out, the take said WARNING on stderr and exited 0, and what failed was
+    Returns whether it went; whether it went cleanly is in unclean_exits. It
+    went unreported once, in s120: three attempts ran out, the take said WARNING on stderr and exited 0, and what failed was
     the NEXT take, which refuses to start with OBS already up. The take that
     left it up is the one that has to say so.
     """
@@ -114,6 +127,7 @@ def close(proc):
                        capture_output=True)
         try:
             proc.wait(timeout=wait)
+            note_exit(proc.returncode)
             return True
         except subprocess.TimeoutExpired:
             print(f"OBS still up {wait} s after a close request", file=sys.stderr)
