@@ -78,7 +78,12 @@ def main():
               good == 200 and dead == 403, f"good={good} dead={dead}")
 
         # 1. Good token: connected, no warning.
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(1.5)
         assert wait_for(ws, "!!document.querySelector('.transport .go')"), \
             "panel never rendered the transport"
@@ -97,7 +102,12 @@ def main():
                        {"source": 'Object.defineProperty(window, "SPECTRA_TOKEN", '
                                   '{ value: "token-from-a-dead-session", writable: false });'}
                        ).get("result", {}).get("identifier")
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(1.5)
         assert wait_for(ws, "!!document.querySelector('.transport .go')"), \
             "panel never rendered the transport with the dead token"
@@ -121,7 +131,12 @@ def main():
         # reload from.
         assert planted, "no identifier for the planted script"
         send(ws, "Page.removeScriptToEvaluateOnNewDocument", {"identifier": planted})
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(1.5)
         assert wait_for(ws, "!!document.querySelector('.transport .go')"), \
             "panel never came back with the live token"

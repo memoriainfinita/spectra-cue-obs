@@ -89,7 +89,12 @@ def nav_fresh(ws, cue_id, reset=False):
     post({"cmd": "select", "cue_id": cue_id})
     # Fresh page load: re-fetches the snapshot (with the new selection) AND resets
     # the headless pointerup queue (session-28 trap) so each drag delivers its up.
+    ev(ws, "window.__stale = true")
     send(ws, "Page.reload", {"ignoreCache": True})
+    for _ in range(100):   # the old document still has rows: wait for the new one
+        if ev(ws, "window.__stale !== true") is True:
+            break
+        time.sleep(0.05)
     for _ in range(80):
         if ev(ws, "!!document.querySelector('.cuelist tbody tr')"):
             break

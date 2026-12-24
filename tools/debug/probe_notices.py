@@ -165,7 +165,12 @@ def phase_local(ws):
     check("2c the rejected command really did nothing", after == before,
           f"before={before} after={after}")
     # Undo the sabotage: the dock inherits whatever the probe leaves behind.
+    ev(ws, "window.__stale = true")
     send(ws, "Page.reload", {"ignoreCache": True})
+    for _ in range(100):   # the old document still has rows: wait for the new one
+        if ev(ws, "window.__stale !== true") is True:
+            break
+        time.sleep(0.05)
     time.sleep(1.5)
     assert wait_ready(ws), "panel never came back after the reload"
     check("2d the probe left fetch native again",
@@ -213,7 +218,12 @@ def main():
         send(ws, "Network.enable")
         send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
         send(ws, "Page.enable")
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(1.5)
         assert wait_ready(ws), "panel never rendered the transport"
 
@@ -260,7 +270,12 @@ def main():
         send(ws, "Page.enable")
         send(ws, "Network.enable")
         send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(1.5)
         assert wait_ready(ws), "panel never rendered the transport (second run)"
 

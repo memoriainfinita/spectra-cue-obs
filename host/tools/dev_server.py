@@ -28,6 +28,25 @@ def _fixture_wav(ms=500, hz=8000, freq=220):
 
 FIXTURE_WAV = _fixture_wav()
 
+
+def _peaks(query):
+    """The /api/peaks answer over the fixture, in the shape plugin_main.cpp gives."""
+    q = {k: int(v[0]) for k, v in urllib.parse.parse_qs(query).items() if k != "cue"}
+    with wave.open(io.BytesIO(FIXTURE_WAV)) as w:
+        rate, chans, length = w.getframerate(), w.getnchannels(), w.getnframes()
+        samples = struct.unpack("<%dh" % (length * chans), w.readframes(length))
+    start, end, bins, ch = q.get("from", 0), q.get("to", -1), q.get("bins", 800), q.get("ch", -1)
+    if end < 0:
+        end = length
+    lanes = range(chans) if ch < 0 else [ch]
+    out = []
+    for i in range(bins):
+        a = start + (end - start) * i // bins
+        b = max(a + 1, start + (end - start) * (i + 1) // bins)
+        span = [samples[f * chans + c] / 32768 for f in range(a, min(b, length)) for c in lanes]
+        out.append([min(span), max(span)] if span else [0, 0])
+    return {"rate": rate, "length": length, "channels": chans, "bins": out}
+
 UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
 PLUGINS_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "plugins")
 # Mirrors what the bridge's plugins_json emits. `enabled` is mutated by the
@@ -507,11 +526,11 @@ DESCRIPTORS = {
     "control": {"schema_version": 1, "default_fade_param": None, "properties": [
         {"key": "target_cue", "label": "Target cue", "kind": "cue", "extra": {}},
         {"key": "action", "label": "Action", "kind": "enum",
-         "extra": {"values": ["fade", "start", "stop", "pause", "resume"]}},
+         "extra": {"values": ["fade", "start", "stop", "pause", "resume", "devamp"]}},
         {"key": "fade_time", "label": "Fade time", "kind": "duration",
          "extra": {"show_when": {"action": ["fade", "start"]}}},
-        {"key": "param", "label": "Param to fade (volume/opacity; blank = auto)", "kind": "string",
-         "extra": {"show_when": {"action": "fade"}}},
+        {"key": "param", "label": "Param to fade", "kind": "enum",
+         "extra": {"values": ["", "volume", "opacity"], "show_when": {"action": "fade"}}},
         {"key": "to", "label": "Fade to", "kind": "fader",
          "extra": {"show_when": {"action": "fade"}}},
         {"key": "curve", "label": "Curve", "kind": "enum",
@@ -721,6 +740,11 @@ def apply_set_button_grid(cmd):
         target["pages"] = cmd["pages"]
 
 
+# What /api/host_status reports under "settings" and the host keeps on disk.
+APP_SETTINGS = {"panic_fade_ms": 500, "autosave_interval_ms": 60000,
+                "default_monitoring": "none", "network_port": 4470,
+                "osc_input_port": 9000}
+
 class H(http.server.SimpleHTTPRequestHandler):
     # On Windows, mimetypes may map .js to text/plain via the registry, which
     # blocks ES modules. Pin the ones the UI needs.
@@ -777,13 +801,19 @@ class H(http.server.SimpleHTTPRequestHandler):
             self._json(DESCRIPTORS)
         elif self.path.startswith("/api/obs_environment"):
             self._json(OBS_ENV)
+        elif self.path.startswith("/api/peaks"):
+            self._json(_peaks(urllib.parse.urlsplit(self.path).query))
+        elif self.path.startswith("/api/midi_ports"):
+            self._json({"ports": []})   # no MIDI hardware behind the mock
         elif self.path.startswith("/api/host_status"):
             # What the host could not do at startup. SPECTRA_DEV_OSC_DOWN=<port>
             # plays the case a probe cannot otherwise reach: the real failure
             # needs another program already holding the OSC port.
             down = os.environ.get("SPECTRA_DEV_OSC_DOWN", "")
-            self._json({"osc_input": {"active": not down,
-                                      "port": int(down) if down else 9000}})
+            with LOCK:
+                self._json({"osc_input": {"active": not down,
+                                          "port": int(down) if down else 9000},
+                            "settings": dict(APP_SETTINGS)})
         elif self.path.startswith("/api/plugins"):
             with LOCK:
                 self._json(copy.deepcopy(PLUGINS))
@@ -863,6 +893,9 @@ class H(http.server.SimpleHTTPRequestHandler):
                 # renders empty -- a probe would read that as a product bug.
                 body = (f.read()
                         .replace("__SPECTRA_TOKEN__", TOKEN)
+                        # SPECTRA_DEV_LOCALE=es-ES plays an OBS in Spanish.
+                        .replace("__SPECTRA_LOCALE__",
+                                 os.environ.get("SPECTRA_DEV_LOCALE", "en-US"))
                         # Several, like the real machine (LAN, VPN, VM, WSL),
                         # with the routable one first as the bridge orders them.
                         .replace("__SPECTRA_LAN_URLS__",
@@ -1178,6 +1211,13 @@ class H(http.server.SimpleHTTPRequestHandler):
                     LEARN["captured"] = None
                 else:
                     resp["data"] = {"captured": False}
+                resp["data"]["learning"] = LEARN["armed"]
+            elif cmd.get("cmd") == "set_app_settings":
+                APP_SETTINGS.update({k: v for k, v in cmd.items() if k in APP_SETTINGS})
+            elif cmd.get("cmd") == "set_network_port":
+                APP_SETTINGS["network_port"] = cmd.get("port")
+            elif cmd.get("cmd") == "set_osc_input_port":
+                APP_SETTINGS["osc_input_port"] = cmd.get("port")
             elif cmd.get("cmd") == "__inject_capture":   # probe-only test hook
                 LEARN["captured"] = cmd.get("source", {})
             elif cmd.get("cmd") == "seek_cue":

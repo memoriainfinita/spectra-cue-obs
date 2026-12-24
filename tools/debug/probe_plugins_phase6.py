@@ -71,7 +71,12 @@ def main():
         send(ws, "Network.enable")
         send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
         send(ws, "Page.enable")
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(1.5)
         ready = False
         for _ in range(50):
@@ -158,7 +163,12 @@ def main():
         # probe. A trigger that died when the dock was closed would be
         # useless for its only job.
         before = len(declared(ws))
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(2.0)
         for _ in range(50):
             if ev(ws, "!!document.querySelector('.transport .go')"):

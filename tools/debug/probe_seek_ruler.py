@@ -74,7 +74,12 @@ def main():
         send(ws, "Network.enable")
         send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
         send(ws, "Page.enable")
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(0.8)
         for _ in range(50):
             if ev(ws, "!!document.querySelector('tr.cue')"):

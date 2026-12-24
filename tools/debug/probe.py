@@ -166,7 +166,7 @@ def main():
           const pick = cell && cell.querySelector('.ab-typepick');
           if (!pick) return 'no-typepick';
           const b = [...pick.querySelectorAll('button.ab-type')]
-            .find(x => x.textContent.trim() === 'image');
+            .find(x => x.dataset.type === 'image');
           if (!b) return 'no-image-btn';
           b.click(); return 'ok';
         })()""")

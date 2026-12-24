@@ -29,7 +29,12 @@ def main():
         send(ws, "Network.enable")
         send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
         send(ws, "Page.enable")
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(1.5)
         ready = False
         for _ in range(50):
@@ -41,7 +46,12 @@ def main():
 
         # A fresh profile may carry a persisted layout from an earlier run.
         ev(ws, "localStorage.removeItem('spectra.layout'); true")
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(2.0)
 
         # Select the first cue so the inspector has something to show.

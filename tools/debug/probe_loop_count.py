@@ -71,7 +71,12 @@ def lastpost():
 def nav_fresh(ws, cue):
     post({"cmd": "edit_cue", "cue": json.loads(json.dumps(cue))})
     post({"cmd": "select", "cue_id": cue["id"]})
+    ev(ws, "window.__stale = true")
     send(ws, "Page.reload", {"ignoreCache": True})
+    for _ in range(100):   # the old document still has rows: wait for the new one
+        if ev(ws, "window.__stale !== true") is True:
+            break
+        time.sleep(0.05)
     for _ in range(80):
         if ev(ws, "!!document.querySelector('.cuelist tbody tr')"):
             break

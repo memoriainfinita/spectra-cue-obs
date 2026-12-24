@@ -189,7 +189,12 @@ def main():
         send(ws, "Page.enable")
         # Chrome is launched with the URL, so the first load beats
         # setCacheDisabled and stale files fail in confusing ways.
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         time.sleep(1.5)
         ready = False
         for _ in range(50):
@@ -308,18 +313,18 @@ def main():
         # picker whose filters differ per type) are the point of the rule.
         ev(ws, "window.__me.click('c1')")
         time.sleep(0.3)
-        ev(ws, "window.__me.click('c2', {ctrlKey: true})")   # audio + video
+        ev(ws, "window.__me.click('c2', {ctrlKey: true})")   # Audio + Video
         time.sleep(0.6)
         check("13 an audio+video set has a type section named after both",
               ev(ws, "window.__me.sections()"),
-              ["Identity", "audio + video", "Timing", "Behavior"])
-        ev(ws, "window.__me.open('audio + video')")
+              ["Identity", "Audio + Video", "Timing", "Behavior"])
+        ev(ws, "window.__me.open('Audio + Video')")
         time.sleep(0.3)
         # Media out is derived from media_in_ms, so it rides along; play_count
         # and loop_count are hidden by show_when, which reads the anchor's loop
         # and matches neither value while the anchor has no loop of its own.
         check("13 offering only the keys both types declare the same way",
-              ev(ws, "window.__me.fields('audio + video')"),
+              ev(ws, "window.__me.fields('Audio + Video')"),
               ["Sends", "Volume", "Loop",
                "Speed (1 = normal; pitch shifts)", "Media in (ms)", "Media out (ms)"])
         check("13 and no notice, because there is something to edit",
@@ -330,12 +335,12 @@ def main():
         # special case.
         ev(ws, "window.__me.click('c2')")
         time.sleep(0.3)
-        ev(ws, "window.__me.click('i1', {ctrlKey: true})")   # video + image
+        ev(ws, "window.__me.click('i1', {ctrlKey: true})")   # Video + Image
         time.sleep(0.6)
-        ev(ws, "window.__me.open('video + image')")
+        ev(ws, "window.__me.open('Video + Image')")
         time.sleep(0.3)
         check("13b a video+image set offers the geometry they share",
-              ev(ws, "window.__me.fields('video + image')"),
+              ev(ws, "window.__me.fields('Video + Image')"),
               ["X (px)", "Y (px)", "Scale (x)", "Rotation (deg)", "Opacity (0-1)",
                "Anchor", "Fill mode"])
 

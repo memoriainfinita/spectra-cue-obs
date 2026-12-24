@@ -101,7 +101,12 @@ def main():
         send(ws, "Network.enable")
         send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
         # recargar sin caché (el cdp_profile puede servir JS viejo)
+        ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
+        for _ in range(100):   # the old document still has rows: wait for the new one
+            if ev(ws, "window.__stale !== true") is True:
+                break
+            time.sleep(0.05)
         for _ in range(60):
             if ev(ws, "!!document.querySelector('.bottom-tabs')"):
                 break
