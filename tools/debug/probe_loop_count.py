@@ -126,11 +126,11 @@ def main():
         time.sleep(0.3)
         lp = lastpost()
         out["commit_cmd"] = lp.get("cmd")
-        out["commit_val"] = (lp.get("cue") or {}).get("params", {}).get("loop_count")
+        out["commit_val"] = (lp.get("params_patch") or {}).get("loop_count")
         out["errors"] = ev(ws, "window.__errs") or []
         out["PASS"] = (
             out["hidden_when_loop_off"] and out["shown_when_loop_on"]
-            and out["commit_cmd"] == "edit_cue" and out["commit_val"] == 3
+            and out["commit_cmd"] == "edit_cues" and out["commit_val"] == 3
             and not out["errors"]
         )
         print(json.dumps(out, indent=2))

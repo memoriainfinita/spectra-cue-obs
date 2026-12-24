@@ -85,7 +85,8 @@ def main():
         time.sleep(0.3)
 
         out = {}
-        out["header_has_icon_col"] = ev(ws, "document.querySelectorAll('.cuelist thead th').length === 9")
+        out["header_has_icon_col"] = ev(ws, "document.querySelectorAll('.cuelist thead th').length === 10 && "
+            "document.querySelector('.cuelist tbody tr.cue').cells.length === 10")
         out["every_row_has_svg"] = ev(ws,
             "[...document.querySelectorAll('.cuelist tbody tr.cue')].every(r => !!r.querySelector('td.cue-icon svg'))")
         out["icons"] = ev(ws, """(() => {

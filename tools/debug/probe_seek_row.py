@@ -2,10 +2,11 @@
 # CDP probe: drag a live cue's row progress bar to scrub. Verifies the panel
 # emits exactly one seek_cue on pointerup (not during pointermove) with the
 # position derived from the drop x over the track, offset by the cue duration.
-# Reuses probe.py's headless Chrome + CDP scaffold. Assumes dev_server on :8765.
-import json, subprocess, time, urllib.request, socket, os
+# Reuses probe.py's headless Chrome + CDP scaffold. Starts its own dev_server.
+import json, subprocess, sys, time, urllib.request, socket, os
 import websocket
 
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 URL = "http://127.0.0.1:8765/"
 PORT = 9334
@@ -54,6 +55,9 @@ def lastpost():
 
 
 def main():
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "host", "tools", "dev_server.py")],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    assert wait_port("127.0.0.1", 8765), "dev_server did not start"
     chrome = subprocess.Popen([
         CHROME, "--headless=new", f"--remote-debugging-port={PORT}",
         "--remote-allow-origins=*", "--user-data-dir=" + PROFILE,
@@ -88,7 +92,7 @@ def main():
 
         # Seed a known lastpost so we can detect any seek emitted mid-drag.
         urllib.request.urlopen(urllib.request.Request(
-            "http://127.0.0.1:8765/cmd",
+            "http://127.0.0.1:8765/api/cmd",
             data=json.dumps({"cmd": "noop_marker"}).encode()))
 
         # Synthesize the drag with real PointerEvents (headless honors synthetic
@@ -130,10 +134,12 @@ def main():
                        and out["lastpost_during_drag"] == "noop_marker"
                        and commit_ok)
         print(json.dumps(out, indent=2))
+        return 0 if out["PASS"] else 1
     finally:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(chrome.pid)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server.terminate()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

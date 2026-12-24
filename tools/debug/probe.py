@@ -60,6 +60,30 @@ def ev(ws, expr):
     return res.get("result", {}).get("value")
 
 
+def open_settings(ws, section):
+    """Open the settings dialog and pick a section by its navigation label."""
+    return ev(ws, """(async () => {
+      const by = (sel, t) => [...document.querySelectorAll(sel)]
+        .find(b => b.textContent.trim() === t);
+      if (!document.querySelector('.set-nav')) by('.transport button', 'Settings').click();
+      for (let i = 0; i < 40 && !document.querySelector('.set-nav'); i++)
+        await new Promise(r => setTimeout(r, 50));
+      const item = by('.set-nav-item', %s);
+      if (!item) return false;
+      item.click();
+      return true;
+    })()""" % json.dumps(section))
+
+
+def close_settings(ws):
+    ev(ws, """(() => {
+      const b = [...document.querySelectorAll('.modal-buttons button')]
+        .find(x => x.textContent.trim() === 'Close');
+      if (b) b.click();
+      return true;
+    })()""")
+
+
 def main():
     chrome = subprocess.Popen([
         CHROME, "--headless=new", f"--remote-debugging-port={PORT}",

@@ -14,6 +14,9 @@
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from probe import open_settings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -124,21 +127,18 @@ def main():
             ws, "[...document.querySelectorAll('.insp-body label, label')]"
                 ".some(l => l.textContent.includes('Method'))")
 
-        # 2: "+ header" commits edit_cue with a one-entry headers array; a row appears.
+        # 2: "+ header" commits edit_cues with a one-entry headers array; a row appears.
         ev(ws, "document.querySelector('.http-header-add').click()")
         time.sleep(0.3)
         lp = lastpost()
-        headers = (((lp.get("cue") or {}).get("params")) or {}).get("headers")
+        headers = (lp.get("params_patch") or {}).get("headers")
         out["add_header_cmd"] = lp.get("cmd")
         out["add_header_len"] = len(headers) if isinstance(headers, list) else None
         out["header_rows_after"] = ev(ws, "document.querySelectorAll('.http-header-row').length")
 
-        # 3: HTTP tab exists; "Add destination" posts add_http_destination and a row
+        # 3: Settings has the HTTP section; "Add destination" posts add_http_destination and a row
         #    appears after the snapshot refetch.
-        out["http_tab_present"] = ev(
-            ws, "[...document.querySelectorAll('.bottom-tabs button')]"
-                ".some(b => b.textContent.trim() === 'HTTP')")
-        click_text(ws, ".bottom-tabs button", "HTTP")
+        out["http_section_present"] = open_settings(ws, "HTTP")
         time.sleep(0.2)
         click_text(ws, ".http-dests button", "Add destination")
         time.sleep(0.4)
@@ -176,10 +176,10 @@ def main():
             and out["has_body_textarea"] is True
             and out["dest_field_present"] is True
             and out["method_field_present"] is True
-            and out["add_header_cmd"] == "edit_cue"
+            and out["add_header_cmd"] == "edit_cues"
             and out["add_header_len"] == 1
             and out["header_rows_after"] == 1
-            and out["http_tab_present"] is True
+            and out["http_section_present"] is True
             and out["add_dest_cmd"] == "add_http_destination"
             and out["dest_rows_after"] >= 1
             and out["roundtrip_method"] == "POST"

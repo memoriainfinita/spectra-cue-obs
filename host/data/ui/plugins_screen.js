@@ -21,6 +21,10 @@ function PluginRow({ entry, active, isLocal, onToggle, onReload }) {
   // three commands off loopback and a switch that answers 403 in silence is
   // worse than one that is visibly off.
   const canToggle = isLocal && entry.loadable;
+  // The switch follows what is enabled, not what is running. The two differ
+  // exactly when it matters: in safe mode, and for a plugin that threw in
+  // activate, nothing runs and the switch has to be able to turn it off.
+  const on = !!entry.enabled;
   const canReload = isLocal && active;
   return html`<div class=${"plug-row" + (entry.loadable ? "" : " broken")}>
     <div class="plug-head">
@@ -33,8 +37,8 @@ function PluginRow({ entry, active, isLocal, onToggle, onReload }) {
       ? null
       : html`<div class="plug-error">${S.plugins_not_loadable}: ${entry.error}</div>`}
     <div class="plug-actions">
-      <button disabled=${!canToggle} onClick=${() => onToggle(entry.id, !active)}>
-        ${active ? S.plugins_disable : S.plugins_enable}</button>
+      <button disabled=${!canToggle} onClick=${() => onToggle(entry.id, !on)}>
+        ${on ? S.plugins_disable : S.plugins_enable}</button>
       <button disabled=${!canReload} onClick=${() => onReload(entry.id)}>
         ${S.plugins_reload}</button>
     </div>

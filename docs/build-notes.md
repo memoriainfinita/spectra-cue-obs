@@ -148,6 +148,11 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
 - **Para simular una pestaña con token caducado, plantar `SPECTRA_TOKEN` como no escribible** con
   `Page.addScriptToEvaluateOnNewDocument` (s96): el `<script>` de `index.html` corre después y una
   asignación normal lo pisaría; siendo no escribible, esa asignación es un no-op silencioso.
+- **No correr las sondas mientras se compila** (s140): con la máquina cargada el panel no llega a
+  pintarse a tiempo y cuatro dieron rojo; solas, en verde 3 de 3.
+- **Pulsar y soltar en el mismo instante cambia el orden de los envíos** (s140): el arrastre del waveform
+  manda un `select` al pulsar y la edición al soltar, y `/api/lastpost` puede quedarse con el `select`.
+  Dejar un hueco antes del `pointerup`.
 - **`SPECTRA_DEV_LOCALE=es-ES`** hace que `dev_server` sirva el panel como un OBS en español. Las sondas
   buscan controles por su texto en inglés, el valor por defecto.
 - **`dev_server` acepta `SPECTRA_DEV_BIND`** (s96) para escuchar en otra dirección de 127/8 y poder

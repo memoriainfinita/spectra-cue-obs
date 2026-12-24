@@ -3,7 +3,9 @@
 #include <fake_audio_source.h>
 #include <spectra_host/cue_voice.h>
 
+#include <atomic>
 #include <memory>
+#include <thread>
 #include <vector>
 
 using namespace spectra;
@@ -109,4 +111,35 @@ TEST_CASE("an auto fade out reaches zero at its anchor") {
     REQUIRE(b.l[10] / 10.0 == Catch::Approx(0.9).margin(0.01));
     REQUIRE(b.l[240] / 240.0 == Catch::Approx(0.5).margin(0.01));
     REQUIRE(b.l[479] / 479.0 == Catch::Approx(0.0).margin(0.01));
+}
+
+TEST_CASE("a suspended voice does not move its reader") {
+    // The engine repositions the reader as soon as suspend() returns. A block
+    // that had looked at the flag just before it was raised and not yet said it
+    // was rendering would go on to read the reader underneath the seek.
+    ReaderRegion rg;
+    rg.play_count = 0;
+    auto rd = std::make_unique<AudioReader>(
+        std::make_unique<FakeAudioSource>(4096, 48000, 2), rg);
+    rd->set_ring_capacity(8192);
+    rd->prime();
+    CueVoice v(std::move(rd), 48000);
+
+    std::atomic<bool> stop{false};
+    std::thread clock([&] {
+        std::vector<float> l(64), r(64);
+        float* out[2] = {l.data(), r.data()};
+        while (!stop) v.render(64, out);
+    });
+    int moved = 0;
+    for (int i = 0; i < 200000; ++i) {
+        v.suspend();
+        const std::int64_t before = v.reader().position();
+        for (volatile int spin = 0; spin < 200; ++spin) {}
+        if (v.reader().position() != before) ++moved;
+        v.unsuspend();
+    }
+    stop = true;
+    clock.join();
+    REQUIRE(moved == 0);
 }

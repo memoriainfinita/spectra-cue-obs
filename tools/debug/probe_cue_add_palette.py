@@ -126,10 +126,10 @@ def main():
         out["icon_count"] = ev(ws, "document.querySelectorAll('.cue-palette .pal-icon').length")
         out["icon_types"] = ev(ws, "[...document.querySelectorAll('.cue-palette .pal-icon')].map(b=>b.getAttribute('data-type'))")
 
-        # select c1 so a click adds after it (top level, index 1). Wait for the
-        # SSE resync to move the playhead in the UI before clicking (a fixed sleep
-        # is flaky — the click's location depends on the reflected playhead).
-        post({"cmd": "select", "cue_id": "c1"})
+        # Click c1's row so a palette click adds after it (top level, index 1).
+        # The row and not a posted select: a select from another client moves the
+        # playhead and leaves this panel's selection alone, on purpose.
+        ev(ws, "document.querySelector('tr.cue[data-cue-id=\"c1\"]').click()")
         ph = None
         for _ in range(40):
             ph = ev(ws, "(() => { const r = document.querySelector('tr.cue.playhead'); return r ? r.getAttribute('data-cue-id') : null; })()")
@@ -176,8 +176,9 @@ def main():
                     and (lp.get("location") or {}).get("index") == index)
 
         out["PASS"] = (
-            out["icon_count"] == 6
-            and out["icon_types"] == ["audio", "video", "image", "control", "obs", "group"]
+            out["icon_count"] == 9
+            and out["icon_types"] == ["audio", "video", "image", "control", "obs",
+                                      "osc", "http", "midi", "group"]
             and out["selected_playhead"] == "c1"
             and is_add(out["click"], "audio", "", 1)
             and is_add(out["drag_before"], "video", "", 0)

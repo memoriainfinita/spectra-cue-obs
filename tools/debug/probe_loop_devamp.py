@@ -115,7 +115,9 @@ def open_wf(ws, want_loop):
 # Synthetic drag: pointerdown on the handle, pointermove+up on document (session
 # 55: the handler listens on document, not window).
 def drag(ws, selector, dx):
-    return ev(ws, f"""(() => {{
+    # The gap before the release is a hand's: the press posts a select of its own,
+    # and with none the two requests can arrive in either order.
+    return ev(ws, f"""(async () => {{
       const el = document.querySelector({json.dumps(selector)});
       if (!el) return {{err: 'no-el'}};
       const r = el.getBoundingClientRect();
@@ -125,6 +127,7 @@ def drag(ws, selector, dx):
         bubbles: true, cancelable: true, clientX: x, clientY: y }}));
       pd('pointerdown', x0, el);
       pd('pointermove', x0 + {dx}, document);
+      await new Promise(r => setTimeout(r, 150));
       pd('pointerup', x0 + {dx}, document);
       return {{ x0 }};
     }})()""")

@@ -39,12 +39,26 @@ Más reciente arriba.
   `remove_*` espera ahora a que ese bloque acabe; el render sigue sin esperar a nadie.
   `test_audio_clock_retire.cpp` falla con el código anterior.
 - **`obs_session.close()` anota el código de salida**, y las herramientas que abren OBS fallan si no es 0.
-- **Cierres de hasta 86 s**, en racha: el hilo principal esperaba en el `obs_module_unload` de obs-browser
-  con un renderer de CEF vivo. Cerrar antes el navegador del panel no los quitó (6 de 24 lentos) y se
-  queda porque es el orden correcto. Después, 40 de 40 rápidos con ese build, y 25 de 25 en un control
-  sin Spectra. Una vez, antes de ese cambio, OBS salió con `0xffff7003`. Sin explicar ninguna de las dos.
+- **Cierres de hasta 86 s: es OBS con la máquina cargada, no Spectra.** El hilo principal espera en el
+  `obs_module_unload` de obs-browser a que terminen los procesos de CEF. Medido en el portable: libre, 8 de 8 en
+  unos 2 s; procesador saturado, 10 de 10 entre 26 y 105 s; disco saturado, 8 de 8 entre 21 y 35 s. **Sin Spectra**, con un
+  dock de navegador vacío: libre, 4 de 4 en 2 s; saturado, 7 de 7 entre 34 y 57 s. No eran descargas de
+  Chromium (dos horas antes de la racha). Cerrar antes el navegador del panel no lo cambia y se queda
+  porque es el orden correcto. Una vez OBS salió con `0xffff7003`; eso sigue sin explicar.
 - **Instalado en el OBS 33.0.1 de Steam** con su setup: tres sesiones, `walk_tour` 6/6 y cierre a 0 con
-  tres cues vivas en cada una.
+  tres cues vivas en cada una. El build final, con 300 saltos seguidos sobre una cue de audio
+  viva por sesión, igual.
+- **El salto de posición podía leer el audio a la vez que el reloj**: `CueVoice::render()` miraba la
+  suspensión antes de anunciar que estaba leyendo. Reproducido con un test (entre 181 y 452 veces de cada 200.000);
+  ahora cada lado anuncia lo suyo antes de mirar lo del otro, en orden total (`seq_cst`).
+- **En modo seguro (`/?safe=1`) no se podía apagar un plugin**: el interruptor seguía a lo que corre, y ahí
+  no corre nada, así que solo ofrecía activar. Igual con un plugin que falla al arrancar. Ahora sigue a
+  lo activado. Lo tapaba una sonda desfasada.
+- **Las barras de desplazamiento salían blancas** en todo el panel: faltaba `color-scheme: dark`.
+- **16 sondas offline puestas al día**; ninguna sobraba. Lo que habían dejado de encontrar: destinos, feedback y
+  disparadores viven en Ajustes, el inspector envía `edit_cues`, el volumen va en `automation`, y un
+  `select` de otro cliente no cambia la selección del panel. Cinco sondas de arrastre soltaban en el
+  mismo instante de pulsar, y el `select` y la edición podían llegar cambiados de orden.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 

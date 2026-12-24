@@ -106,7 +106,9 @@ def open_wf(ws):
 def drag(ws, selector, dx):
     # Synthetic drag: pointerdown on the handle, pointermove + pointerup on window
     # at start+dx. First drag gesture per page delivers its pointerup (session-28).
-    return ev(ws, f"""(() => {{
+    # The gap before the release is a hand's: the press posts a select of its own,
+    # and with none the two requests can arrive in either order.
+    return ev(ws, f"""(async () => {{
       const el = document.querySelector({json.dumps(selector)});
       if (!el) return {{err: 'no-el'}};
       const r = el.getBoundingClientRect();
@@ -115,6 +117,7 @@ def drag(ws, selector, dx):
         bubbles: true, cancelable: true, clientX: x, clientY: y }}));
       pd('pointerdown', x0, el);
       pd('pointermove', x0 + {dx}, window);
+      await new Promise(r => setTimeout(r, 150));
       pd('pointerup', x0 + {dx}, window);
       return {{ x0 }};
     }})()""")
@@ -155,7 +158,7 @@ def main():
                 ".find(x => x.textContent.includes('Fade in curve'));"
                 " return l ? l.querySelector('.dd-label').textContent.trim() : null; })()")
 
-        # 2 (Inspector): choosing "Ease out" commits edit_cue with fade_in.curve.
+        # 2 (Inspector): choosing "Ease out" commits edit_cues with fade_in.curve.
         ev(ws, "(() => { const l = [...document.querySelectorAll('label')]"
                ".find(x => x.textContent.includes('Fade in curve'));"
                " l.querySelector('.dd-btn').click(); })()")
@@ -165,7 +168,7 @@ def main():
         time.sleep(0.2)
         lp = lastpost()
         out["curve_lastpost"] = lp.get("cmd")
-        out["curve_value"] = (lp.get("cue") or {}).get("fade_in", {}).get("curve")
+        out["curve_value"] = (lp.get("patch") or {}).get("fade_in", {}).get("curve")
 
         # 3 (Waveform): open the tab; the canvas draws the fade envelope.
         open_wf(ws)
@@ -184,7 +187,7 @@ def main():
         out["PASS"] = (
             out["has_envelope"] == "1"
             and out["fincurve_label"] == "Linear"
-            and out["curve_lastpost"] == "edit_cue"
+            and out["curve_lastpost"] == "edit_cues"
             and out["curve_value"] == "ease_out"
             and out["drag_lastpost"] == "edit_cue"
             and out["drag_curve"] == "ease_out"

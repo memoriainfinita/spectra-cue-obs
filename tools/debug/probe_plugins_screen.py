@@ -114,14 +114,15 @@ def main():
         # 1. The screen exists and lists what is installed.
         check("the plugins section is in the dialog", open_settings(ws, "Plugins"), True)
         check("every installed plugin is listed",
-              ev(ws, "document.querySelectorAll('.plug-row').length"), 4)
+              ev(ws, "document.querySelectorAll('.plug-row').length"), 5)
 
-        # 2. The one that does not load is listed WITH the reason.
-        check("the broken one says why",
+        # 2. The ones that do not load are listed WITH the reason.
+        check("the broken ones say why",
               ev(ws, "(() => { const r = [...document.querySelectorAll('.plug-row.broken')]"
                      "  .map(x => (x.querySelector('.plug-error')||{}).textContent || '');"
                      "  return r.join('|'); })()"),
-              "Does not load: manifest.json is not valid JSON")
+              "Does not load: needs a capability this build does not have: laser"
+              "|Does not load: manifest.json is not valid JSON")
 
         # 3. The switch activates.
         ev(ws, "(() => { const r = [...document.querySelectorAll('.plug-row')]"
@@ -210,10 +211,21 @@ def main():
         check("safe mode started nothing", ev(ws, "window.__probeActivations || 0"), 0)
         open_settings(ws, "Plugins")
         check("and says so", text_of(ws, ".plugins-safe").startswith("Safe mode:"), True)
-        check("the switch is still usable, which is the point",
-              ev(ws, "(() => { const r = [...document.querySelectorAll('.plug-row')]"
-                     "  .find(x => x.textContent.includes('Probe plugin'));"
-                     "  return r.querySelector('.plug-actions button').disabled; })()"), False)
+        # Turning the offender OFF is what safe mode is for, so the switch has to
+        # follow what is enabled: nothing is running here to follow.
+        switch = ("[...document.querySelectorAll('.plug-row')]"
+                  ".find(x => x.textContent.includes('Probe plugin'))"
+                  ".querySelector('.plug-actions button')")
+        check("the switch offers to turn it off", ev(ws, switch + ".textContent.trim()"), "Disable")
+        check("and is usable, which is the point", ev(ws, switch + ".disabled"), False)
+        ev(ws, switch + ".click()")
+        time.sleep(0.5)
+        check("clicking it disabled the plugin",
+              [p["enabled"] for p in json.loads(urllib.request.urlopen(
+                  SERVER + "/api/plugins", timeout=5).read().decode())
+               if p["id"] == "probe-plugin"], [False])
+        check("and the switch now offers to turn it on",
+              ev(ws, switch + ".textContent.trim()"), "Enable")
 
         print("PROBE OK" if not fails else "PROBE FAILED: " + ", ".join(fails))
     finally:

@@ -13,6 +13,9 @@
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from probe import open_settings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -119,21 +122,18 @@ def main():
             ws, "[...document.querySelectorAll('.insp-body label, label')]"
                 ".some(l => l.textContent.includes('Destination'))")
 
-        # 2: "+ arg" commits edit_cue with a one-entry args array; a row appears.
+        # 2: "+ arg" commits edit_cues with a one-entry args array; a row appears.
         ev(ws, "document.querySelector('.osc-arg-add').click()")
         time.sleep(0.3)
         lp = lastpost()
-        args = (((lp.get("cue") or {}).get("params")) or {}).get("args")
+        args = (lp.get("params_patch") or {}).get("args")
         out["add_arg_cmd"] = lp.get("cmd")
         out["add_arg_len"] = len(args) if isinstance(args, list) else None
         out["arg_rows_after"] = ev(ws, "document.querySelectorAll('.osc-arg-row').length")
 
-        # 3: OSC tab exists; "Add destination" posts add_osc_destination and a row
+        # 3: Settings has the OSC section; "Add destination" posts add_osc_destination and a row
         #    appears after the snapshot refetch.
-        out["osc_tab_present"] = ev(
-            ws, "[...document.querySelectorAll('.bottom-tabs button')]"
-                ".some(b => b.textContent.trim() === 'OSC')")
-        click_text(ws, ".bottom-tabs button", "OSC")
+        out["osc_section_present"] = open_settings(ws, "OSC")
         time.sleep(0.2)
         click_text(ws, ".osc-dests button", "Add destination")
         time.sleep(0.4)
@@ -167,10 +167,10 @@ def main():
             out["has_args_editor"] is True
             and out["has_add_arg_btn"] is True
             and out["dest_field_present"] is True
-            and out["add_arg_cmd"] == "edit_cue"
+            and out["add_arg_cmd"] == "edit_cues"
             and out["add_arg_len"] == 1
             and out["arg_rows_after"] == 1
-            and out["osc_tab_present"] is True
+            and out["osc_section_present"] is True
             and out["add_dest_cmd"] == "add_osc_destination"
             and out["dest_rows_after"] >= 1
             and out["roundtrip_address"] == "/scene/3/go"

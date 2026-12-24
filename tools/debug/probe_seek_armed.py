@@ -2,10 +2,11 @@
 # CDP probe: Load-to-Time feedback. A stopped timeline group shows no playhead;
 # after seek_cue arms it, the red playhead line appears at the armed position so
 # the user sees where GO will start. Reuses probe.py's headless Chrome + CDP.
-# Assumes dev_server on :8765 (fixture: g1b playhead -> ancestor group g1, stopped).
-import json, subprocess, time, urllib.request, socket, os
+# Starts its own dev_server (fixture: g1b playhead -> ancestor group g1, stopped).
+import json, subprocess, sys, time, urllib.request, socket, os
 import websocket
 
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 URL = "http://127.0.0.1:8765/"
 PORT = 9336
@@ -52,6 +53,9 @@ def ev(ws, expr):
 
 
 def main():
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "host", "tools", "dev_server.py")],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    assert wait_port("127.0.0.1", 8765), "dev_server did not start"
     chrome = subprocess.Popen([
         CHROME, "--headless=new", f"--remote-debugging-port={PORT}",
         "--remote-allow-origins=*", "--user-data-dir=" + PROFILE,
@@ -91,7 +95,7 @@ def main():
 
         # arm via seek_cue on the stopped group
         urllib.request.urlopen(urllib.request.Request(
-            "http://127.0.0.1:8765/cmd",
+            "http://127.0.0.1:8765/api/cmd",
             data=json.dumps({"cmd": "seek_cue", "cue_id": GROUP,
                              "position_ms": ARM_MS}).encode()))
         # wait for the SSE show_edited -> resync -> render
@@ -111,10 +115,12 @@ def main():
         out["PASS"] = (out["playhead_before"] is False
                        and left is not None and abs(left - expected) <= 3)
         print(json.dumps(out, indent=2))
+        return 0 if out["PASS"] else 1
     finally:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(chrome.pid)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server.terminate()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

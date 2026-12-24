@@ -10,6 +10,9 @@
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from probe import open_settings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -114,11 +117,8 @@ def main():
         out = {}
         nav(ws)
 
-        # 1: Control tab exists, lists 0 bindings.
-        out["control_tab_present"] = ev(
-            ws, "[...document.querySelectorAll('.bottom-tabs button')]"
-                ".some(b => b.textContent.trim() === 'Control')")
-        click_text(ws, ".bottom-tabs button", "Control")
+        # 1: Settings has the Control section, lists 0 bindings.
+        out["control_section_present"] = open_settings(ws, "Control")
         time.sleep(0.2)
         out["triggers_panel"] = ev(ws, "!!document.querySelector('.triggers')")
         out["rows_initial"] = ev(ws, "document.querySelectorAll('.trigger-row').length")
@@ -159,7 +159,7 @@ def main():
 
         out["errors"] = ev(ws, "window.__errs") or []
         out["PASS"] = (
-            out["control_tab_present"] is True
+            out["control_section_present"] is True
             and out["triggers_panel"] is True
             and out["rows_initial"] == 0
             and out["rows_after_add"] == 1

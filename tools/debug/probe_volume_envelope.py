@@ -66,6 +66,11 @@ def lastpost():
     return json.load(urllib.request.urlopen("http://127.0.0.1:8765/api/lastpost"))
 
 
+def volume_points(lp):
+    lanes = ((lp.get("cue") or {}).get("params") or {}).get("automation") or []
+    return next((l.get("points") for l in lanes if l.get("target") == "volume"), None)
+
+
 def nav_fresh(ws, cue_id):
     post({"cmd": "select", "cue_id": cue_id})
     ev(ws, "window.__stale = true")
@@ -107,7 +112,9 @@ def dblclick(ws, selector, fx, fy):
 def drag_point(ws, idx, fx, fy):
     # Drag point `idx` to fractional (fx,fy) of the lane. pointerdown on the span,
     # pointermove + pointerup on window (first drag per page delivers pointerup).
-    return ev(ws, f"""(() => {{
+    # The gap before the release is a hand's: the press posts a select of its own,
+    # and with none the two requests can arrive in either order.
+    return ev(ws, f"""(async () => {{
       const pt = document.querySelector('.wf-env-pt[data-i="{idx}"]');
       const lane = document.querySelector('.wf-lane');
       if (!pt || !lane) return {{err: 'no-el'}};
@@ -117,6 +124,7 @@ def drag_point(ws, idx, fx, fy):
         bubbles: true, cancelable: true, clientX: x, clientY: y }}));
       pe('pointerdown', pr.left + pr.width/2, pr.top + pr.height/2, pt);
       pe('pointermove', tx, ty, window);
+      await new Promise(r => setTimeout(r, 150));
       pe('pointerup', tx, ty, window);
       return true;
     }})()""")
@@ -158,7 +166,7 @@ def main():
         dblclick(ws, ".wf-lane", 0.30, 0.40)
         time.sleep(0.3)
         lp = lastpost()
-        env1 = ((lp.get("cue") or {}).get("params") or {}).get("volume_envelope")
+        env1 = volume_points(lp)
         out["add1_cmd"] = lp.get("cmd")
         out["add1_len"] = len(env1) if isinstance(env1, list) else None
         out["spans_after_add1"] = ev(ws, "document.querySelectorAll('.wf-env-pt').length")
@@ -167,7 +175,7 @@ def main():
         dblclick(ws, ".wf-lane", 0.70, 0.60)
         time.sleep(0.3)
         lp = lastpost()
-        env2 = ((lp.get("cue") or {}).get("params") or {}).get("volume_envelope")
+        env2 = volume_points(lp)
         out["add2_len"] = len(env2) if isinstance(env2, list) else None
         out["spans_after_add2"] = ev(ws, "document.querySelectorAll('.wf-env-pt').length")
         before0 = env2[0] if isinstance(env2, list) and env2 else None
@@ -176,7 +184,7 @@ def main():
         drag_point(ws, 0, 0.50, 0.20)
         time.sleep(0.3)
         lp = lastpost()
-        env3 = ((lp.get("cue") or {}).get("params") or {}).get("volume_envelope")
+        env3 = volume_points(lp)
         out["drag_cmd"] = lp.get("cmd")
         after0 = env3[0] if isinstance(env3, list) and env3 else None
         out["drag_moved"] = bool(before0 and after0 and (before0[0] != after0[0] or before0[1] != after0[1]))
@@ -186,7 +194,7 @@ def main():
         dblclick(ws, ".wf-env-pt[data-i=\"1\"]", 0.5, 0.5)
         time.sleep(0.3)
         lp = lastpost()
-        env4 = ((lp.get("cue") or {}).get("params") or {}).get("volume_envelope")
+        env4 = volume_points(lp)
         out["del_cmd"] = lp.get("cmd")
         out["del_len"] = len(env4) if isinstance(env4, list) else None
 

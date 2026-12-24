@@ -113,7 +113,9 @@ def dblclick(ws, selector, fx, fy):
 
 
 def drag_point(ws, idx, fx, fy):
-    return ev(ws, f"""(() => {{
+    # The gap before the release is a hand's: the press posts a select of its own,
+    # and with none the two requests can arrive in either order.
+    return ev(ws, f"""(async () => {{
       const pt = document.querySelector('.wf-env-pt[data-i="{idx}"]');
       const lane = document.querySelector('.wf-lane');
       if (!pt || !lane) return {{err: 'no-el'}};
@@ -123,6 +125,7 @@ def drag_point(ws, idx, fx, fy):
         bubbles: true, cancelable: true, clientX: x, clientY: y }}));
       pe('pointerdown', pr.left + pr.width/2, pr.top + pr.height/2, pt);
       pe('pointermove', tx, ty, window);
+      await new Promise(r => setTimeout(r, 150));
       pe('pointerup', tx, ty, window);
       return true;
     }})()""")

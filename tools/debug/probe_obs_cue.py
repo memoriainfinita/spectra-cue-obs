@@ -81,6 +81,14 @@ POST = ("(async (cmd) => { const r = await fetch('/api/cmd', {method:'POST', "
 SEC = "document.querySelector('.inspector .obs-refresh').closest('details')"
 
 
+# The action is the section's first dropdown: open it and take an option by label.
+def pick_action(ws, label):
+    ev(ws, f"{SEC}.querySelector('.dd-btn').click()")
+    poll(ws, f"{SEC}.querySelectorAll('.dd-item').length > 0", True)
+    ev(ws, f"[...{SEC}.querySelectorAll('.dd-item')]"
+           f".find(b => b.textContent.trim() === {json.dumps(label)}).click()")
+
+
 def main():
     server = subprocess.Popen([sys.executable, os.path.join(REPO, "host", "tools", "dev_server.py")],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -126,31 +134,23 @@ def main():
         out["target_label"] = ev(ws,
             "document.querySelector('tr.cue[data-cue-id=\"o1\"] td.target').textContent.trim()")
 
-        # 4. default set_scene: 1 custom dropdown (scene), obs targets are .dd not
-        #    native select (the section's only native select is the action enum).
+        # 4. default set_scene: two custom dropdowns, action and scene. No native
+        #    select anywhere: interacting with one inside OBS's CEF corrupts the DOM.
         out["default_dd_count"] = ev(ws, f"{SEC}.querySelectorAll('.dd').length")
         out["section_native_selects"] = ev(ws, f"{SEC}.querySelectorAll('select').length")
 
-        # 5. drive the action <select> -> show_source: UI posts edit_cue and the
-        #    section shows 2 dropdowns (scene + source appear).
-        ev(ws, f"""(() => {{
-          const s = {SEC}.querySelector('select');
-          s.value = 'show_source';
-          s.dispatchEvent(new Event('change', {{ bubbles: true }}));
-        }})()""")
-        out["posted_edit_cue"] = poll(ws,
-            "(async () => (await (await fetch('/api/lastpost')).json()).cmd)()", "edit_cue")
+        # 5. pick show_source: the panel posts edit_cues and the section shows
+        #    three dropdowns (action, scene, source).
+        pick_action(ws, "Show source")
+        out["posted_edit_cues"] = poll(ws,
+            "(async () => (await (await fetch('/api/lastpost')).json()).cmd)()", "edit_cues")
         out["posted_action"] = ev(ws,
-            "(async () => (await (await fetch('/api/lastpost')).json()).cue.params.action)()")
-        out["show_source_dd_count"] = poll(ws, f"{SEC}.querySelectorAll('.dd').length", 2)
+            "(async () => (await (await fetch('/api/lastpost')).json()).params_patch.action)()")
+        out["show_source_dd_count"] = poll(ws, f"{SEC}.querySelectorAll('.dd').length", 3)
 
         # 6. rec_start hides every obs target field.
-        ev(ws, f"""(() => {{
-          const s = {SEC}.querySelector('select');
-          s.value = 'rec_start';
-          s.dispatchEvent(new Event('change', {{ bubbles: true }}));
-        }})()""")
-        out["rec_start_dd_count"] = poll(ws, f"{SEC}.querySelectorAll('.dd').length", 0)
+        pick_action(ws, "Start recording")
+        out["rec_start_dd_count"] = poll(ws, f"{SEC}.querySelectorAll('.dd').length", 1)
 
         out["errors"] = ev(ws, "window.__errs")
 
@@ -158,9 +158,9 @@ def main():
             out["palette_obs_icon"]
             and out["obs_section_shown"]
             and out["target_label"] == "Main"
-            and out["default_dd_count"] == 1
-            and out["section_native_selects"] == 1
-            and out["posted_edit_cue"]
+            and out["default_dd_count"] == 2
+            and out["section_native_selects"] == 0
+            and out["posted_edit_cues"]
             and out["posted_action"] == "show_source"
             and out["show_source_dd_count"]
             and out["rec_start_dd_count"]

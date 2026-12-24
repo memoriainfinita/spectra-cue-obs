@@ -11,6 +11,9 @@
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from probe import close_settings, open_settings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -103,11 +106,8 @@ def main():
         out = {}
         nav(ws)
 
-        # 1: MIDI tab exists, lists 0 destinations, Add creates one.
-        out["midi_tab_present"] = ev(
-            ws, "[...document.querySelectorAll('.bottom-tabs button')]"
-                ".some(b => b.textContent.trim() === 'MIDI')")
-        click_text(ws, ".bottom-tabs button", "MIDI")
+        # 1: Settings has the MIDI section, lists 0 destinations, Add creates one.
+        out["midi_section_present"] = open_settings(ws, "MIDI")
         time.sleep(0.2)
         out["midi_panel"] = ev(ws, "!!document.querySelector('.midi-dests')")
         out["mdests_initial"] = ev(ws, "document.querySelectorAll('.midi-dest-row').length")
@@ -118,6 +118,8 @@ def main():
             time.sleep(0.1)
         out["mdests_after_add"] = ev(ws, "document.querySelectorAll('.midi-dest-row').length")
         out["mdest_in_snapshot"] = len(snapshot()["show"].get("midi_destinations", [])) == 1
+
+        close_settings(ws)
 
         # 2: select the midi cue -> inspector shows destination dropdown + messages.
         # dev_server reflects select via the playhead, so the inspector shows midi1.
@@ -141,8 +143,8 @@ def main():
             time.sleep(0.1)
         out["msg_rows_after_add"] = ev(ws, "document.querySelectorAll('.midi-msg-row').length")
 
-        # 3: Feedback tab exists; Add creates a row; Remove clears it.
-        click_text(ws, ".bottom-tabs button", "Feedback")
+        # 3: Settings has the Feedback section; Add creates a row; Remove clears it.
+        open_settings(ws, "Feedback")
         time.sleep(0.2)
         out["feedback_panel"] = ev(ws, "!!document.querySelector('.feedback-panel')")
         out["fb_initial"] = ev(ws, "document.querySelectorAll('.feedback-row').length")
@@ -153,7 +155,7 @@ def main():
             time.sleep(0.1)
         out["fb_after_add"] = ev(ws, "document.querySelectorAll('.feedback-row').length")
         out["fb_in_snapshot"] = len(snapshot()["show"].get("feedback", [])) == 1
-        ev(ws, "document.querySelector('.feedback-row button:last-child').click()")
+        ev(ws, "document.querySelector('.feedback-row .bind-rm').click()")
         for _ in range(40):
             if ev(ws, "document.querySelectorAll('.feedback-row').length") == 0:
                 break
@@ -162,7 +164,7 @@ def main():
 
         out["errors"] = ev(ws, "window.__errs") or []
         out["PASS"] = (
-            out["midi_tab_present"] is True
+            out["midi_section_present"] is True
             and out["midi_panel"] is True
             and out["mdests_initial"] == 0
             and out["mdests_after_add"] == 1

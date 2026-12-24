@@ -58,19 +58,6 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 - [ ] **Learn con un controlador MIDI físico** (s140): en OBS real solo se ha probado con OSC.
 
-- [ ] **OBS tardó a veces hasta 86 s en cerrarse** (s140): racha de media hora en el portable,
-  esperando a obs-browser, y luego 40 cierres seguidos en 2-5 s con el mismo build. Causa sin
-  encontrar; ver `state-history.md`.
-
-- [ ] **`CueVoice::suspend()` deja un hueco** (s140, leído, no visto fallar): `render()` mira
-  `suspended_` antes de marcar `rendering_`, así que un seek puede coincidir con el bloque en curso.
-
-- [ ] **16 sondas offline desfasadas** (s140): fallan igual con el código anterior, porque buscan una
-  interfaz que ya cambió (pestañas que pasaron a Ajustes, `edit_cue` por `edit_cues`, colores).
-  `choke_group`, `cue_add_palette`, `cue_color`, `cue_icons`, `fade_curve`, `http_cue`, `loop_count`,
-  `midi_feedback`, `obs_cue`, `osc_cue`, `plugins_screen`, `seek_armed`, `seek_row`, `seek_ruler`,
-  `trigger`, `volume_envelope`. Ponerlas al día o retirarlas.
-
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

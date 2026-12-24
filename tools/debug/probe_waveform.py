@@ -116,7 +116,9 @@ def open_wf(ws):
 # pointerup at (start + dx) on window. Mirrors the seek-row probe. Returns the
 # start x so callers can debug.
 def drag(ws, selector, dx):
-    return ev(ws, f"""(() => {{
+    # The gap before the release is a hand's: the press posts a select of its own,
+    # and with none the two requests can arrive in either order.
+    return ev(ws, f"""(async () => {{
       const el = document.querySelector({json.dumps(selector)});
       if (!el) return {{err: 'no-el'}};
       const r = el.getBoundingClientRect();
@@ -126,6 +128,7 @@ def drag(ws, selector, dx):
         bubbles: true, cancelable: true, clientX: x, clientY: y }}));
       pd('pointerdown', x0, el);
       pd('pointermove', x0 + {dx}, window);
+      await new Promise(r => setTimeout(r, 150));
       pd('pointerup', x0 + {dx}, window);
       return {{ x0 }};
     }})()""")

@@ -77,7 +77,7 @@ def main():
         time.sleep(0.8)
         style = ev(ws, "document.querySelector('tr.cue').getAttribute('style') || ''")
         assert "--cue-bg: #9d3f4e" in style, f"red swatch did not land: {style}"
-        assert "--cue-fg: #f0f2f5" in style, f"wrong foreground on red: {style}"
+        assert "--cue-fg: #ffffff" in style, f"wrong foreground on red: {style}"
         assert "background:" not in style, f"row still painted inline: {style}"
 
         # 4. The playhead row keeps its colour (the old code dropped it).

@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0 */
 :root {
+  /* What the browser draws itself, scrollbars above all: without this they come
+     out white over the dark panel. */
+  color-scheme: dark;
   --bg: #16181d; --panel: #1f232b; --row: #23272f; --row-alt: #202430;
   --text: #d7dae0; --dim: #8a8f99; --accent: #d8a531; --running: #3fa650;
   --broken: #c04040; --playhead: #2c4a7c; --border: #30343d;

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0
 # CDP probe (offline, dev_server) of the inspector "Choke group" field:
-#   - selecting a leaf cue (c1) shows a "Choke group" label + number input
+#   - selecting a leaf cue (c1) shows a "Choke group" label + dropdown
 #   - selecting a group (g1) shows it too (field is not gated by type)
-#   - typing 2 into c1's field posts edit_cue with cue.choke_group == 2
-# The dev_server's edit_cue is canned, so we assert /api/lastpost, not the snapshot.
+#   - taking "New group" on c1 posts edit_cues with patch.choke_group == 1
+# We assert /api/lastpost, not the snapshot.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
@@ -73,13 +73,13 @@ def select_and_wait(ws, cue_id):
 
 
 # Field renders `id` as Preact's key, not an HTML id attribute, so the input is
-# found via its label text. Returns true if a "Choke group" label wraps a number
-# input in the currently shown inspector.
+# found via its label text. Returns true if a "Choke group" label wraps a dropdown
+# in the currently shown inspector.
 def choke_field_present(ws):
     return ev(ws, """(() => {
       const lab = [...document.querySelectorAll('.inspector label')]
         .find(l => l.textContent.includes('Choke group'));
-      return !!(lab && lab.querySelector('input[type="number"]'));
+      return !!(lab && lab.querySelector('.dd-btn'));
     })()""")
 
 
@@ -115,22 +115,30 @@ def main():
 
         out = {}
 
-        # 1. leaf cue c1: field present
+        # 1. leaf cue c1: field present, once Behavior (collapsed by default) is open
         out["leaf_selected"] = select_and_wait(ws, "c1")
+        ev(ws, """(() => {
+          const d = [...document.querySelectorAll('.inspector details')]
+            .find(d => d.querySelector('summary').textContent.trim() === 'Behavior');
+          if (!d.open) d.querySelector('summary').click();
+          return true;
+        })()""")
+        time.sleep(0.2)
         out["leaf_field"] = choke_field_present(ws)
 
         # 2. group g1: field present too (not gated by type)
         out["group_selected"] = select_and_wait(ws, "g1")
         out["group_field"] = choke_field_present(ws)
 
-        # 3. type 2 into c1's field -> edit_cue with choke_group == 2
+        # 3. take "New group" on c1 -> edit_cues with choke_group == 1
         assert select_and_wait(ws, "c1"), "c1 did not become the playhead for the commit step"
-        ev(ws, """(() => {
+        ev(ws, """(async () => {
           const lab = [...document.querySelectorAll('.inspector label')]
             .find(l => l.textContent.includes('Choke group'));
-          const inp = lab.querySelector('input[type="number"]');
-          inp.value = "2";
-          inp.dispatchEvent(new Event("blur"));
+          lab.querySelector('.dd-btn').click();
+          await new Promise(r => setTimeout(r, 100));
+          [...lab.querySelectorAll('.dd-item')]
+            .find(b => b.textContent.trim() === 'New group (1)').click();
           return true;
         })()""")
         time.sleep(0.3)
@@ -143,8 +151,9 @@ def main():
             and out["leaf_field"] is True
             and out["group_selected"] is True
             and out["group_field"] is True
-            and lp.get("cmd") == "edit_cue"
-            and (lp.get("cue") or {}).get("choke_group") == 2
+            and lp.get("cmd") == "edit_cues"
+            and lp.get("cue_ids") == ["c1"]
+            and (lp.get("patch") or {}).get("choke_group") == 1
             and not out["errors"]
         )
         print(json.dumps(out, indent=2))

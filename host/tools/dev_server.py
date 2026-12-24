@@ -886,7 +886,7 @@ class H(http.server.SimpleHTTPRequestHandler):
                     tick += 1; time.sleep(0.1)
             except (BrokenPipeError, ConnectionAbortedError):
                 pass
-        elif self.path == "/":
+        elif self.path.split("?")[0] == "/":   # "/?safe=1" is the same page
             with open(os.path.join(UI, "index.html"), encoding="utf-8") as f:
                 # Both placeholders, like the bridge does. Left alone, the LAN
                 # one leaves a syntax error in the page and Settings -> Network

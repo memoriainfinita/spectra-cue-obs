@@ -2,12 +2,13 @@
 # CDP probe: click the timeline ruler to seek the focused group. Opens the
 # Timeline tab, clicks the canvas at a known x, and asserts the panel emits
 # seek_cue on the group with position_ms = pxToMs(x). Reuses probe.py's scaffold.
-# Assumes dev_server on :8765 (fixture: g1b playhead -> ancestor group g1, whose
+# Starts its own dev_server (fixture: g1b playhead -> ancestor group g1, whose
 # total is indefinite -- no durations entry -- so this also proves an indefinite
 # group, as if a child were broken, stays ruler-scrubbable via the contentMs clamp).
-import json, subprocess, time, urllib.request, socket, os
+import json, subprocess, sys, time, urllib.request, socket, os
 import websocket
 
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 URL = "http://127.0.0.1:8765/"
 PORT = 9335
@@ -58,6 +59,9 @@ def lastpost():
 
 
 def main():
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "host", "tools", "dev_server.py")],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    assert wait_port("127.0.0.1", 8765), "dev_server did not start"
     chrome = subprocess.Popen([
         CHROME, "--headless=new", f"--remote-debugging-port={PORT}",
         "--remote-allow-origins=*", "--user-data-dir=" + PROFILE,
@@ -99,7 +103,7 @@ def main():
         out["canvas_present"] = ev(ws, "!!document.querySelector('.tl-canvas')")
 
         urllib.request.urlopen(urllib.request.Request(
-            "http://127.0.0.1:8765/cmd",
+            "http://127.0.0.1:8765/api/cmd",
             data=json.dumps({"cmd": "noop_marker"}).encode()))
 
         # click the ruler strip (top of the canvas, clear of any block) at CLICK_X
@@ -125,10 +129,12 @@ def main():
         out["expected_ms"] = expected
         out["PASS"] = bool(out["canvas_present"]) and ok
         print(json.dumps(out, indent=2))
+        return 0 if out["PASS"] else 1
     finally:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(chrome.pid)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server.terminate()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

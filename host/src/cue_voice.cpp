@@ -43,11 +43,14 @@ bool CueVoice::post(const VoiceCommand& cmd) {
 }
 
 void CueVoice::suspend() {
-    suspended_.store(true, std::memory_order_release);
+    // Each side raises its own flag and then looks at the other's, all four in
+    // one total order: either render() sees the suspension or this sees the
+    // block. Release and acquire alone would let both miss.
+    suspended_.store(true, std::memory_order_seq_cst);
     // A block already in flight still holds the reader. Waiting for it is
     // bounded by one block, and it is what keeps the engine's seek off a reader
     // the clock is reading.
-    while (rendering_.load(std::memory_order_acquire)) std::this_thread::yield();
+    while (rendering_.load(std::memory_order_seq_cst)) std::this_thread::yield();
 }
 
 void CueVoice::drain() {
@@ -75,17 +78,18 @@ void CueVoice::drain() {
 }
 
 AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
-    // Silence while the engine is repositioning: the reader is not ours to read.
-    if (suspended_.load(std::memory_order_acquire)) {
-        for (std::size_t ch = 0; ch < 2; ++ch)
-            if (out[ch]) std::fill(out[ch], out[ch] + frames, 0.0f);
-        return AudioReader::ReadState::ok;
-    }
-    rendering_.store(true, std::memory_order_release);
+    // Announced before looking at the suspension, never after: see suspend().
+    rendering_.store(true, std::memory_order_seq_cst);
     struct Guard {
         std::atomic<bool>& f;
         ~Guard() { f.store(false, std::memory_order_release); }
     } guard{rendering_};
+    // Silence while the engine is repositioning: the reader is not ours to read.
+    if (suspended_.load(std::memory_order_seq_cst)) {
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            if (out[ch]) std::fill(out[ch], out[ch] + frames, 0.0f);
+        return AudioReader::ReadState::ok;
+    }
 
     drain();
     if (paused_.load(std::memory_order_acquire)) {
