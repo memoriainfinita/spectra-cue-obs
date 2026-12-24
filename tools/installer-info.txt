@@ -15,10 +15,11 @@ What goes where
     spectra-cue-obs folder is replaced entirely, not merged.
 
   The plugin, for a portable OBS
-    <OBS folder>\obs-plugins\64bit\spectra-cue-obs.dll
-    <OBS folder>\data\obs-plugins\spectra-cue-obs
+    <OBS folder>\plugins\spectra-cue-obs                    (OBS 33 and newer)
+    <OBS folder>\obs-plugins\64bit\spectra-cue-obs.dll    (OBS 32)
+    <OBS folder>\data\obs-plugins\spectra-cue-obs         (OBS 32)
     A portable OBS does not read C:\ProgramData, only its own folder.
-    Nothing is registered in Windows: to remove it, delete those two.
+    Nothing is registered in Windows: to remove it, delete those three.
 
   Two example shows
     Documents\Spectra\example-shows
@@ -33,4 +34,5 @@ Requirements
   OBS Studio 32.1.1 or newer.
   Close OBS before continuing.
 
-After installing, start OBS: the panel opens from the Tools menu.
+After installing, start OBS. If the panel is not on screen, open it from the
+Docks menu: Docks > Spectra Cue.

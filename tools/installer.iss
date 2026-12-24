@@ -4,7 +4,7 @@
 ;
 ; Two targets, each written in both plugin layouts: OBS 33's (<name>.dll next to
 ; data\) and the one OBS 32 reads, which OBS 33 skips once the first has loaded
-; ("Skipping legacy plugin ... already loaded from", measured in s139).
+; ("Skipping legacy plugin ... already loaded from").
 ;   installed OBS (installer or Steam): C:\ProgramData\obs-studio\plugins\spectra-cue-obs\
 ;     with spectra-cue-obs.dll, bin\64bit\spectra-cue-obs.dll and one data\ shared by
 ;     both, and an uninstall entry
@@ -80,7 +80,7 @@ Source: "{#Staging}\spectra-cue-obs\data\*"; DestDir: "{code:PortableObs32DataDi
 Source: "{#Staging}\example-shows\*"; DestDir: "{userdocs}\Spectra\example-shows"; Flags: recursesubdirs onlyifdoesntexist uninsneveruninstall
 
 [Messages]
-FinishedLabel=Start OBS. The panel opens from the Tools menu.%n%nExample shows were copied to Documents\Spectra\example-shows. Open 01-tour.spectra from the panel and press GO from the top.
+FinishedLabel=Start OBS. If the panel is not on screen, open it from the Docks menu: Docks > Spectra Cue.%n%nExample shows were copied to Documents\Spectra\example-shows. Open 01-tour.spectra from the panel and press GO from the top.
 
 [Code]
 // The plugin links FFmpeg 8, which OBS ships from 32.1.1 on. OBS updates often

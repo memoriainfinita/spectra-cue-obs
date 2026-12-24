@@ -6,15 +6,16 @@
 # machine; the folder installs from here without unpacking. All hold the
 # minimal tree the code actually
 # looks for: the dll, data\ui (bridge_server.cpp:366), data\shaders\corner_pin.effect
-# (real_obs_backend.cpp:241) and data\locale (OBS_MODULE_USE_DEFAULT_LOCALE).
+# (real_obs_backend.cpp:241), data\locale (OBS_MODULE_USE_DEFAULT_LOCALE) and the
+# licenses, inside data\ because it is the one folder every kind of install gets.
 # The audio/, image/ and video/ fixtures under host\data are development material
 # and stay out.
 #
 # The dll is there twice. spectra-cue-obs\spectra-cue-obs.dll is the layout OBS 33
 # loads; spectra-cue-obs\bin\64bit\ is the only one OBS 32 reads
 # (frontend/widgets/OBSBasic.cpp in 32.2.2), and OBS 33 skips it once the first
-# one has loaded ("Skipping legacy plugin ... already loaded from", measured in
-# s139). Both read the same data\.
+# one has loaded ("Skipping legacy plugin ... already loaded from"). Both read the
+# same data\.
 
 $ErrorActionPreference = "Stop"
 
@@ -58,7 +59,7 @@ $out = Join-Path $dist $stamp
 if (Test-Path $out) {
     $prev = "$stamp-prev-" + (Get-Date -Format "HHmmss")
     Rename-Item $out $prev
-    Write-Host "build anterior conservado: $(Join-Path $dist $prev)"
+    Write-Host "previous build kept: $(Join-Path $dist $prev)"
 }
 $staging = Join-Path $out "spectra-cue-obs-$stamp"
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
@@ -71,7 +72,9 @@ New-Item -ItemType Directory -Force -Path (Join-Path $root "data\locale") | Out-
 Copy-Item $dll $root
 Copy-Item $dll (Join-Path $root "bin\64bit")
 Copy-Item (Join-Path $repo "host\data\shaders\corner_pin.effect") (Join-Path $root "data\shaders")
-Copy-Item (Join-Path $repo "host\data\locale\en-US.ini") (Join-Path $root "data\locale")
+Copy-Item (Join-Path $repo "host\data\locale\*.ini") (Join-Path $root "data\locale")
+Copy-Item (Join-Path $repo "LICENSE") (Join-Path $root "data\LICENSE.txt")
+Copy-Item (Join-Path $repo "THIRD_PARTY_NOTICES.md") (Join-Path $root "data")
 
 # What the OBS 33 Plugin Manager shows. It reads <data>\manifest.json
 # (libobs/obs-module.c:101 in 33.0.3), a file no OBS doc or the plugin template
@@ -118,7 +121,8 @@ Install:
      C:\ProgramData\obs-studio\plugins\
      so that the dll ends up at
      C:\ProgramData\obs-studio\plugins\spectra-cue-obs\spectra-cue-obs.dll
-  3. Start OBS. The panel opens from the Tools menu.
+  3. Start OBS. If the panel is not on screen, open it from the Docks menu:
+     Docks > Spectra Cue.
 
 The folder holds the dll twice on purpose. OBS 33 and newer load
 spectra-cue-obs.dll; OBS 32 only reads bin\64bit\spectra-cue-obs.dll. OBS 33
@@ -146,6 +150,9 @@ Copying both keeps the plugin working if that OBS is later updated from 32 to 33
 To update, replace them; to uninstall, delete them.
 
 Uninstall: delete the spectra-cue-obs folder.
+
+License: GPL-3.0, in spectra-cue-obs\data\LICENSE.txt. The third-party work it
+includes is listed in spectra-cue-obs\data\THIRD_PARTY_NOTICES.md.
 
 First run:
   1. Copy the example-shows folder from this package anywhere you can write to

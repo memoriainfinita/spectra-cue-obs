@@ -1,16 +1,13 @@
-# Todas las suites de la app, en un comando.
+# Every suite of the app, in one command.
 #
-# Son cinco, en tres lenguajes y con dos sistemas de build, y cada una pide su
-# invocacion: los tests del host no arrancan sin las DLL de obs-deps en el PATH,
-# los de UI fallan si se les pasa el directorio en vez del glob, y el banco de
-# Python corre desde su propia carpeta. Correrlas a mano es olvidarse de una y
-# llamar verde a lo que solo esta a medias.
+# There are five, in three languages and with two build systems, and each needs its
+# own invocation: the host tests do not start without the obs-deps DLLs on the PATH,
+# the UI ones fail when given the directory instead of the glob, and the Python
+# bench runs from its own folder. Running them by hand means forgetting one and
+# calling green what is only half done.
 #
-# El PoC tiene el suyo (poc/tools/run_tests.ps1) y mide otra cosa: su aparato
-# esta aparcado con el propio PoC.
-#
-#   .\run_tests.ps1            corre todo
-#   .\run_tests.ps1 -NoBuild   corre lo que ya este construido
+#   .\run_tests.ps1            builds and runs everything
+#   .\run_tests.ps1 -NoBuild   runs what is already built
 [CmdletBinding()]
 param(
     [switch]$NoBuild
@@ -20,8 +17,8 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $deps = Join-Path $repo "poc\.deps\obs-deps-2026-07-15-x64"
 
-# Sin esto el exe de tests del host sale con codigo 53 y sin imprimir nada, que
-# no se distingue de un fallo del arnes (s119).
+# Without this the host test exe exits with code 53 and prints nothing, which looks
+# just like a harness failure.
 $env:PATH = "$deps\bin;$env:PATH"
 
 $failed = @()
@@ -29,8 +26,8 @@ $failed = @()
 function Invoke-Suite($name, $block) {
     Write-Host "== $name" -ForegroundColor Cyan
     $out = & $block 2>&1
-    # El recuento y no la ultima linea: Catch2 termina con una linea en blanco y
-    # node con una duracion, asi que "lo ultimo que dijo" no dice cuanto corrio.
+    # The count and not the last line: Catch2 ends with a blank line and node with a
+    # duration, so the last thing they said does not tell how much ran.
     $sum = ($out | Select-String "All tests passed|^assertions:|passed in| (pass|fail) [0-9]+" |
             ForEach-Object { $_.ToString().Trim() }) -join "  "
     if (-not $sum) { $sum = ($out | Where-Object { $_ -match "[^ ]" } | Select-Object -Last 1) }
@@ -44,8 +41,8 @@ function Invoke-Suite($name, $block) {
 }
 
 if (-not $NoBuild) {
-    # El prefijo entra en la configuracion: sin el, las piezas sobre FFmpeg
-    # quedan fuera del target de tests y la suite pasa sin haberlas mirado.
+    # The prefix is part of the configuration: without it the FFmpeg pieces are left
+    # out of the test target and the suite passes without having looked at them.
     if (-not (Test-Path (Join-Path $repo "core\build"))) {
         cmake -S (Join-Path $repo "core") -B (Join-Path $repo "core\build") | Out-Null
     }
@@ -56,9 +53,8 @@ if (-not $NoBuild) {
     foreach ($b in @("core\build", "host\build")) {
         Write-Host "== build $b" -ForegroundColor Cyan
         $out = cmake --build (Join-Path $repo $b) --config Debug 2>&1
-        # Por ": error" y nunca por la ultima linea: un build que fallo en medio
-        # la termina igual de contento, y lo que se mide despues es el binario
-        # viejo (s121).
+        # By ": error" and never by the last line: a build that failed halfway ends
+        # just as happily, and what gets measured afterwards is the old binary.
         if ($LASTEXITCODE -ne 0 -or ($out | Select-String ": error")) {
             Write-Host "BUILD FAILED: $b" -ForegroundColor Red
             $out | Select-String ": error" | ForEach-Object { Write-Host "      $_" }
@@ -72,7 +68,7 @@ Invoke-Suite "host" { & (Join-Path $repo "host\build\Debug\spectra-host-tests.ex
 
 Invoke-Suite "ui" {
     Push-Location (Join-Path $repo "host\data\ui")
-    # El glob y no el directorio: pasarle el directorio falla (s77).
+    # The glob and not the directory: node --test fails on the directory.
     node --test *.test.mjs
     Pop-Location
 }
@@ -90,8 +86,8 @@ Invoke-Suite "bench" {
 }
 
 if ($failed.Count -gt 0) {
-    Write-Host ("`n{0} suite(s) en rojo: {1}" -f $failed.Count, ($failed -join ", ")) -ForegroundColor Red
+    Write-Host ("`n{0} suite(s) failed: {1}" -f $failed.Count, ($failed -join ", ")) -ForegroundColor Red
     exit 1
 }
-Write-Host "`ntodas las suites en verde" -ForegroundColor Green
+Write-Host "`nall suites passed" -ForegroundColor Green
 exit 0
