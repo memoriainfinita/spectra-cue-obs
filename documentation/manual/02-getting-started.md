@@ -1,10 +1,19 @@
 # Getting started
 
+## Installing
+
+Spectra needs Windows and OBS Studio 32.1.1 or newer. Close OBS, run the
+installer and choose which OBS it is for: the installed one or a portable copy.
+The zip holds the same files with an `INSTALL.txt` for copying them by hand.
+
 ## Opening the panel
 
-Spectra installs as an OBS dock titled **Spectra**. Toggle it from OBS's Docks
+Spectra installs as an OBS dock titled **Spectra Cue**. Toggle it from OBS's Docks
 menu and place it wherever you like in the OBS window. The dock holds the whole
 Spectra interface.
+
+The panel is in English and Spanish, and follows the language OBS is set to.
+Error messages that come from the engine, and what plugins write, stay in English.
 
 ## Starting or opening a show
 
@@ -27,7 +36,8 @@ The transport controls:
 
 - **GO** — fire the standby cue (the playhead) and advance the playhead to the
   next cue.
-- **PANIC** — stop everything immediately.
+- **PANIC** — fade everything out and stop it. Half a second by default, set in
+  **Settings → General**. A second PANIC during the fade cuts at once.
 - **Pause** / **Resume** — pause and resume the whole transport.
 
 You can also fire cues out of sequence (per-cue Play), from Action Buttons, or
@@ -43,9 +53,13 @@ While the Spectra panel has focus:
 | Key | Does |
 |-----|------|
 | **Space** | GO — fire the standby cue. |
-| **Escape** | PANIC — stop everything. |
+| **Escape** | PANIC — fade everything out; again to cut at once. |
 | **↑** / **↓** | Move the playhead up and down the list without firing. |
-| **Delete** | Delete the selected cue (Spectra asks first if it is playing). |
+| **Shift+↑** / **Shift+↓** | Extend the selection. |
+| **Ctrl+A** | Select every cue in the list. |
+| **Ctrl+C** / **Ctrl+X** / **Ctrl+V** | Copy, cut and paste the selected cues. |
+| **Ctrl+D** | Duplicate the selected cues. |
+| **Delete** | Delete the selected cues (Spectra asks first if one is playing). |
 | **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / Redo. |
 | Any single character | Fires the Action Button bound to that key on the active page — see [Action Buttons](08-action-buttons.md). |
 
@@ -59,6 +73,23 @@ These are deliberately inhibited where they would do harm:
   chooses, and Escape closes it without choosing.
 
 Holding a key down does not repeat the action.
+
+### Without a mouse
+
+**Tab** reaches every control, and **Enter** or **Space** presses it. Besides:
+
+| On | Keys |
+|----|------|
+| A cue type in the palette | **Enter** adds a cue of that type. |
+| A list or button set | **Enter** makes it active, **F2** renames it. |
+| A panel border | The arrow keys resize it. |
+| A progress bar in Active Cues, or the Warp one | **←** / **→** seek, **Home** goes to the start. |
+| A Warp corner | The arrow keys move it by 1 %, with **Shift** by 10 %. |
+
+The standby cue is announced to screen readers as it changes. Two things still
+need a mouse: drawing in the waveform editor (trim, loop region and automation
+points) and moving blocks on the timeline. Trims, fades and pre-waits can be typed
+in the inspector instead; automation points and the loop region cannot.
 
 ### OBS hotkeys
 
@@ -91,6 +122,7 @@ same network, in a browser — any device with one. There is no native app. Open
   select the address and copy it by hand.
 - **Port** sets the network port. After changing it, **restart OBS to apply**
   (the panel shows "Saved. Restart OBS to apply.").
+- **OSC input port** sets where incoming OSC is received, also after a restart.
 
 A panel left open in another browser across an **OBS restart** stops working: its
 session ended with the previous run of OBS. The transport bar says *"This tab is

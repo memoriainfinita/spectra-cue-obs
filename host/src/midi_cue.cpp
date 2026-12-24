@@ -29,7 +29,7 @@ public:
             if (bytes.empty()) continue;
             if (!sender_.send(dest, bytes)) ok = false;
         }
-        if (!ok && cb_.on_error) cb_.on_error("midi: unknown destination '" + dest + "'");
+        if (!ok && cb_.on_error) cb_.on_error("midi: destination '" + dest + "' is missing or its port is not connected");
         if (cb_.on_finished) cb_.on_finished();
         return true;
     }

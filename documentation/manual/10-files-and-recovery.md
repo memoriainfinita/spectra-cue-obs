@@ -22,11 +22,12 @@ found are shown **broken** until you point them at the file again (re-Browse).
 
 ## Autosave and recovery
 
-Spectra autosaves a saved show periodically in the background. When you **Open** a
+Spectra autosaves a saved show in the background, every minute by default; the
+interval is in **Settings → General**. When you **Open** a
 show and a **newer autosave** exists, Spectra offers to restore it:
 
-- **Yes** loads the autosave (the recovered, more recent state).
-- **No** loads the saved file as-is.
+- **Restore autosave** loads the autosave (the recovered, more recent state).
+- **Open the saved show** loads the saved file as-is.
 - **Cancel** aborts the open.
 
 A restored autosave is marked as changed, so you can review it and save over the

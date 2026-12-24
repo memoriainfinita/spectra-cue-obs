@@ -42,9 +42,9 @@ const scrollActive = (el) => { if (el) el.scrollIntoView({ block: "nearest" }); 
 
 // Props: id (stable per call site), value, options [{value,label}], onChange,
 // className, placeholder (label when no option matches), buttonLabel (overrides
-// the button text), openOn: "click" (default) | "dblclick".
+// the button text), ariaLabel (names it where no <label> wraps it), openOn: "click" (default) | "dblclick".
 export function Dropdown({ id, value, options, onChange, className,
-                           buttonLabel, placeholder, openOn }) {
+                           buttonLabel, placeholder, openOn, ariaLabel, disabled }) {
   const open = openId === id;
   const currentIdx = options.findIndex((o) => o.value === value);
   const current = currentIdx >= 0 ? options[currentIdx] : null;
@@ -79,8 +79,11 @@ export function Dropdown({ id, value, options, onChange, className,
     }
   };
   return html`<span class=${"dd" + (className ? " " + className : "")}>
-    <button type="button" class="dd-btn"
+    <button type="button" class="dd-btn" disabled=${!!disabled}
       aria-haspopup="listbox" aria-expanded=${open ? "true" : "false"}
+      aria-controls=${open ? "ddl-" + id : null}
+      aria-label=${ariaLabel ? [ariaLabel, label || (current && current.label)].filter(Boolean).join(": ") : null}
+      title=${ariaLabel || null}
       aria-activedescendant=${open && activeIdx >= 0 ? optId(activeIdx) : null}
       onKeyDown=${onKeyDown}
       onClick=${openOn === "dblclick" ? null : toggle}
@@ -88,7 +91,8 @@ export function Dropdown({ id, value, options, onChange, className,
       <span class="dd-label">${label}</span><span class="dd-caret"
         dangerouslySetInnerHTML=${{ __html: icon("caret", 12) }}></span>
     </button>
-    ${open ? html`<div class="dd-list" role="listbox">
+    ${open ? html`<div class="dd-list" role="listbox" id=${"ddl-" + id}
+      aria-label=${ariaLabel || null}>
       ${options.map((o, i) => html`<button type="button" key=${o.value}
         id=${optId(i)} role="option" tabIndex="-1"
         aria-selected=${o.value === value ? "true" : "false"}

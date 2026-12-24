@@ -27,6 +27,14 @@ struct AppSettings {
 AppSettings app_settings_from_json(const nlohmann::json&);
 nlohmann::json app_settings_to_json(const AppSettings&);
 
+// The settings the panel edits, merged from `patch` (settings.json keys):
+// panic_fade_ms, autosave_interval_ms, default_monitoring. The ports have their
+// own commands because they only take effect at the next start. All or nothing: returns an empty string when applied, else the reason, and leaves
+// `s` untouched. A patch naming none of them is refused too.
+std::string apply_settings_patch(AppSettings& s, const nlohmann::json& patch);
+// Those three plus the configured ports, as the panel reads them back.
+nlohmann::json editable_settings_json(const AppSettings&);
+
 // Serialize settings to `path` (pretty JSON). Returns false if the file cannot
 // be opened for writing.
 bool write_app_settings(const std::filesystem::path& path, const AppSettings&);

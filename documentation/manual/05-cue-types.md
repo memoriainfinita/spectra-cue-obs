@@ -54,7 +54,7 @@ Acts on another cue instead of playing media of its own.
 | **Target cue** | always | The cue to act on. |
 | **Action** | always | `fade`, `start`, `stop`, `pause`, `resume`, or `devamp`. |
 | **Fade time** | action = fade or start | The fade/ramp time (this is the cue's Duration, surfaced here). |
-| **Param to fade** | action = fade | `volume` / `opacity`; blank = auto. |
+| **Param to fade** | action = fade | Automatic, Volume or Opacity. |
 | **Fade to** | action = fade | Target level (dB fader). |
 | **Curve** | action = fade or start | `linear`, `ease_in`, `ease_out`, `s_curve`. |
 | **Stop target at end** | action = fade | Stop the target when the fade completes. |

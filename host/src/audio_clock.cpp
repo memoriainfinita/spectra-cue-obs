@@ -319,8 +319,8 @@ void AudioClock::start() {
         // reach the stamps. It used to be taken by the caller, and the distance
         // between the two went into every block for the rest of the session,
         // never recovered: the loop's grid is absolute, so what it can pay back
-        // is a late wake-up, not its own origin. Measured at -50,4 ms permanent
-        // for 50 ms of caller (s130).
+        // is a late wake-up, not its own origin. Measured at -50.4 ms permanent
+        // for 50 ms of caller.
         auto next = clock::now();
         if (anchor_ns_ == 0) anchor_ns_ = now_();
         while (running_.load()) {

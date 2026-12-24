@@ -41,8 +41,8 @@ std::string random_token() {
 }
 
 // One host dialog at a time. Qt spins a nested event loop inside a modal, so the
-// bridge goes on serving while one is up (measured in s95: the rest of the
-// bridge kept answering for the 36,9 s a message box was on screen). Without
+// bridge goes on serving while one is up (measured: it kept
+// answering for the 36.9 s a message box was on screen). Without
 // this, a second dialog command stacks a second modal on the first and the
 // dismissal order is whatever the person happens to click. Scope-bound, so an
 // early return -- cancelled, unsaved, copy_failed -- cannot leave it set.
@@ -346,6 +346,11 @@ void BridgeServer::handle(QTcpSocket* sock, const HttpRequest& req) {
             respond(QPointer<QTcpSocket>(sock), {ok, ok ? std::string() : "invalid_port"});
             return;
         }
+        if (cmd == "set_app_settings") {
+            const std::string why = settings_writer_ ? settings_writer_(body) : "unavailable";
+            respond(QPointer<QTcpSocket>(sock), {why.empty(), why});
+            return;
+        }
         if (cmd == "open_show") { begin_open_show(QPointer<QTcpSocket>(sock), body); return; }
         if (cmd == "save_show") { begin_save_show(QPointer<QTcpSocket>(sock), body); return; }
         if (cmd == "pick_file") { begin_pick_file(QPointer<QTcpSocket>(sock), body); return; }
@@ -383,6 +388,7 @@ void BridgeServer::serve_static(QTcpSocket* sock, const HttpRequest& req) {
     if (file->filename() == "index.html") {
         body = inject_token(std::move(body), token_);
         body = inject_lan_urls(std::move(body), lan_urls_);
+        body = inject_locale(std::move(body), obs_get_locale());
         // The token is minted per bridge, i.e. per OBS start, and lives inside
         // this file. Served from cache after a restart, the reload that is meant
         // to recover the tab hands back the same dead token.
@@ -517,7 +523,7 @@ void BridgeServer::begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::js
         path = sel.toStdString();
     }
     if (open_show_needs_autosave_answer(body, spectra::has_newer_autosave(path))) {
-        // Recovery (design §3), asked of whoever sent the command and not of
+        // Recovery, asked of whoever sent the command and not of
         // whoever happens to be at the machine: the caller re-sends with
         // from_autosave. The resolved path travels back so that answer needs no
         // second file dialog -- the one above, if it ran, already picked it.

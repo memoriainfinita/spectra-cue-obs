@@ -47,6 +47,32 @@ TEST_CASE("a malformed enabled_plugins value degrades to empty, not a throw") {
     REQUIRE(r.enabled_plugins.empty());
 }
 
+TEST_CASE("a settings patch changes only the keys it names") {
+    AppSettings s;
+    s.network_port = 4501;
+    REQUIRE(apply_settings_patch(s, {{"cmd", "set_app_settings"}, {"panic_fade_ms", 0},
+                                     {"default_monitoring", "monitor_only"}}) == "");
+    REQUIRE(s.panic_fade == std::chrono::milliseconds{0});
+    REQUIRE(s.default_monitoring == MonitoringType::monitor_only);
+    REQUIRE(s.autosave_interval == std::chrono::milliseconds{60000});
+    REQUIRE(s.network_port == 4501);
+    REQUIRE(editable_settings_json(s) == nlohmann::json{
+        {"panic_fade_ms", 0}, {"autosave_interval_ms", 60000},
+        {"default_monitoring", "monitor_only"}, {"network_port", 4501},
+        {"osc_input_port", 9000}});
+}
+
+TEST_CASE("a bad settings patch is refused whole") {
+    AppSettings s;
+    REQUIRE(apply_settings_patch(s, {{"panic_fade_ms", 100}, {"autosave_interval_ms", 3600001}})
+            == "invalid autosave_interval_ms");
+    REQUIRE(s.panic_fade == std::chrono::milliseconds{500});
+    REQUIRE(apply_settings_patch(s, {{"autosave_interval_ms", 4999}}) == "invalid autosave_interval_ms");
+    REQUIRE(apply_settings_patch(s, {{"panic_fade_ms", 1.5}}) == "invalid panic_fade_ms");
+    REQUIRE(apply_settings_patch(s, {{"default_monitoring", "loud"}}) == "invalid default_monitoring");
+    REQUIRE(apply_settings_patch(s, {{"cmd", "set_app_settings"}}) == "nothing to change");
+}
+
 TEST_CASE("write_app_settings persists a readable settings file") {
     auto path = std::filesystem::temp_directory_path() / "spectra_settings_test.json";
     std::filesystem::remove(path);

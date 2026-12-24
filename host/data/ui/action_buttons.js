@@ -3,7 +3,9 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
 import { icon } from "/ui_icons.mjs";
-import { slotAt, buttonsOnPage, resolveButtonCue, activeSet } from "/action_buttons.mjs";
+import { slotAt, resolveButtonCue, activeSet } from "/action_buttons.mjs";
+import { pressable } from "/a11y.mjs";
+import { typeLabel, fill } from "/i18n.mjs";
 import { rowColors } from "/cue_color.mjs";
 
 const html = htm.bind(h);
@@ -79,12 +81,16 @@ export function ActionButtonsPanel({ st, ui, setUi }) {
   return html`<div class=${"ab-panel" + (editing ? " editing" : "")}>
     <div key="ab-header" class="ab-header">
       <span class="ab-title">${S.panel_buttons}</span>
-      <button class=${editing ? "" : "active"} onClick=${() => setUi({ abEdit: false, abCreating: null, abSelected: null })}>${S.btn_play}</button>
-      <button class=${editing ? "active" : ""} onClick=${() => setUi({ abEdit: true, bottomTab: "inspector" })}>${S.btn_edit}</button>
+      <button class=${editing ? "" : "active"} aria-pressed=${String(!editing)}
+        onClick=${() => setUi({ abEdit: false, abCreating: null, abSelected: null })}>${S.btn_play}</button>
+      <button class=${editing ? "active" : ""} aria-pressed=${String(editing)}
+        onClick=${() => setUi({ abEdit: true, bottomTab: "inspector" })}>${S.btn_edit}</button>
       <span class="ab-pages">
         ${Array.from({ length: pages }, (_, i) => html`
-          <button key=${"pg-" + i} class=${i === page ? "active" : ""} onClick=${() => setUi({ abPage: i, abCreating: null, abSelected: null })}>${i + 1}</button>`)}
-        ${editing ? html`<button key="ab-addpage" class="ab-addpage" title=${S.btn_add_page}
+          <button key=${"pg-" + i} class=${i === page ? "active" : ""}
+            aria-label=${fill(S.page_n, { n: i + 1 })} aria-pressed=${String(i === page)}
+            onClick=${() => setUi({ abPage: i, abCreating: null, abSelected: null })}>${i + 1}</button>`)}
+        ${editing ? html`<button key="ab-addpage" class="ab-addpage" title=${S.btn_add_page_title}
           onClick=${() => postGrid({ pages: pages + 1 })}>${S.btn_add_page}</button>` : null}
       </span>
     </div>
@@ -125,10 +131,10 @@ function cell(st, ui, setUi, setId, page, r, c, slot, cue, editing, types) {
     return html`<div key=${cellKey} class=${cls} data-r=${r} data-c=${c}>
       ${creating
         ? html`<div class="ab-typepick">
-            ${types.map((t) => html`<button key=${"tp-" + t} class="ab-type"
+            ${types.map((t) => html`<button key=${"tp-" + t} class="ab-type" data-type=${t}
               onClick=${(e) => { e.stopPropagation();
                 postCmd("set_button", { action: "create", set_id: setId, page, row: r, col: c, type: t });
-                setUi({ abCreating: null }); }}>${t}</button>`)}
+                setUi({ abCreating: null }); }}>${typeLabel(S, t)}</button>`)}
             <button key="tp-cancel" class="ab-type ab-type-cancel"
               onClick=${(e) => { e.stopPropagation(); setUi({ abCreating: null }); }} title=${S.cancel}
               dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
@@ -144,16 +150,21 @@ function cell(st, ui, setUi, setId, page, r, c, slot, cue, editing, types) {
   const onClick = editing
     ? (slot ? () => setUi({ abSelected: { page, row: r, col: c } }) : null)
     : (cue ? () => postCmd("play_cue", { cue_id: cue.id }) : null);
+  // The cell itself in Play mode; in Edit mode it holds a remove button, so the
+  // name inside it takes the role instead of nesting one control in another.
+  const press = onClick ? pressable(onClick) : {};
+  const label = cue ? [cue.number, cue.name || typeLabel(S, cue.type)].filter(Boolean).join(" ") : null;
   const onContextMenu = !editing && slot
     ? (e) => { e.preventDefault(); if (cue) postCmd("stop_cue", { cue_id: cue.id }); } : null;
   return html`<div key=${cellKey} class=${cls} data-r=${r} data-c=${c}
       style=${paint ? `--ab-tint:${paint.bg};--ab-fg:${paint.fg};--ab-fg-dim:${paint.dim}` : ""} onPointerDown=${onDown}
+      ...${editing ? {} : press} aria-label=${editing ? null : label}
       onClick=${onClick} onContextMenu=${onContextMenu}>
     ${editing && slot ? html`<button class="ab-remove" title=${S.btn_remove}
         onClick=${(e) => { e.stopPropagation(); postCmd("set_button", { action: "remove", set_id: setId, page, row: r, col: c }); }}
         dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>` : null}
     ${cue ? html`<span class="ab-num">${cue.number || ""}</span>
-                 <span class="ab-name">${cue.name || cue.type}</span>` : null}
+                 <span class="ab-name" ...${editing ? press : {}}>${cue.name || typeLabel(S, cue.type)}</span>` : null}
     ${slot && slot.cue_ref ? html`<span class="ab-ref" title=${S.btn_ref}>⛓</span>` : null}
     ${slot && slot.key ? html`<span class="ab-key">${slot.key}</span>` : null}
     ${live && live.progress > 0 ? html`<div class="ab-prog" style=${`width:${(live.progress*100).toFixed(1)}%`}></div>` : null}

@@ -33,10 +33,10 @@ This reference is verified against the source, not against design docs. Anchors:
 - **Host allowlist**: the `Host` request header must be `127.0.0.1`, `localhost`,
   or one of the machine's own enumerated IPv4 addresses (anti DNS-rebinding).
   A bad host → `403 forbidden`.
-- **Loopback gating**: nine commands are refused (`403 local only`) from
+- **Loopback gating**: ten commands are refused (`403 local only`) from
   non-loopback peers — `open_show`, `save_show`, `pick_file`, `import_media`
   (file dialogs / client-given filesystem paths), `set_network_port`,
-  `set_osc_input_port` (loopback-only host config) and `enable_plugin`,
+  `set_osc_input_port`, `set_app_settings` (loopback-only host config) and `enable_plugin`,
   `disable_plugin`, `reload_plugin` (what software runs on this machine). See
   `command_needs_loopback` (`bridge_routes.cpp`).
 - `plugin_call` is gated by the capability it names rather than by the command
@@ -70,8 +70,9 @@ handed — is `plugin-api.md`.
 | `/api/descriptors` | GET | `X-Spectra-Token` header | Inspector descriptors for every registered cue-type. |
 | `/api/obs_environment` | GET | `X-Spectra-Token` header | OBS environment: `{scenes, scene_sources, audio_sources, source_filters, hotkeys:[{name,description}]}`. |
 | `/api/midi_ports` | GET | `X-Spectra-Token` header | Output MIDI ports: `{ports:[name,…]}`. |
-| `/api/host_status` | GET | `X-Spectra-Token` header | What the host could not do at startup: `{osc_input:{active,port}}`. `active:false` means the OSC port was already taken, so every OSC trigger is dead until it is freed and OBS restarts. Ask on connect: a startup failure has no panel to notify. |
+| `/api/host_status` | GET | `X-Spectra-Token` header | What the host could not do at startup, and this installation's settings: `{osc_input:{active,port}, settings:{panic_fade_ms, autosave_interval_ms, default_monitoring, network_port, osc_input_port}}`. `active:false` means the OSC port was already taken, so every OSC trigger is dead until it is freed and OBS restarts. Ask on connect: a startup failure has no panel to notify. The two ports under `settings` are the configured ones, in use from the next start; `osc_input.port` is the one in use now. |
 | `/api/media?cue=<id>` | GET | `X-Spectra-Token` header | Raw bytes of the media file the given cue targets. |
+| `/api/peaks?cue=<id>` | GET | `X-Spectra-Token` header | Waveform of the media the given cue targets: `{rate, length, channels, bins:[[min,max],…]}`, `length` in frames. Optional `bins` (1..20000, default 800), `from` / `to` (frames; default the whole file) and `ch` (one channel; default all of them mixed). `{error}` when the file cannot be decoded. |
 | `/api/plugins` | GET | `X-Spectra-Token` header | Installed plugins: `[{id,name,version,author,description,entrypoint,loadable,error,enabled},…]`, sorted by id. A plugin that cannot load is listed too, with `loadable:false` and the reason in `error`. |
 | `/plugins/<id>/<file>` | GET | none | A file from that plugin's folder, path-confined to it like the static UI files. |
 
@@ -226,8 +227,8 @@ Output defaults: `type="note_on"`, `channel=1`, `number=0`, `on_value=127`,
 | `add_trigger` | `source` `{kind, channel?, number?, address?}`, `action` `{kind, params?}`, `enabled?` | `{trigger_id}` |
 | `edit_trigger` | `trigger` `{id, source, action, enabled?}` | |
 | `remove_trigger` | `trigger_id` | |
-| `learn_start` / `learn_stop` | — | Arm / disarm capture of the next inbound message. |
-| `learn_poll` | — | `{captured, source?{kind,channel,number,address}}` |
+| `learn_start` / `learn_stop` | — | Arm / disarm capture of the next inbound message. While armed, inbound messages fire no trigger. |
+| `learn_poll` | — | `{captured, learning, source?{kind,channel,number,address}}`. Each poll keeps the capture armed; without one for 5 s it disarms by itself. `learning` is false once it is disarmed. |
 
 ### Cue lists
 
@@ -273,6 +274,7 @@ Handled directly in the transport layer, not on the engine thread:
 |-----|------|-------|
 | `set_network_port` | `port` (1..65535) | Persists the bridge port for next run. |
 | `set_osc_input_port` | `port` (1..65535) | Persists the OSC input listener port. |
+| `set_app_settings` | any of `panic_fade_ms` (0..60000), `autosave_interval_ms` (5000..3600000), `default_monitoring` (`none` \| `monitor_only` \| `monitor_and_output`) | Persists and applies at once. All or nothing: `invalid <key>` changes none of them. |
 
 ### Plugins
 
@@ -349,6 +351,7 @@ re-fetching `/api/snapshot`; `cue_progress` is throttled.
 | `show_loaded` | — |
 | `show_modified_changed` | `modified` |
 | `bus_level` | `bus_id`, `volume`, `mute` |
+| `plugins_changed` | — (what is installed or enabled changed: re-fetch `/api/plugins`) |
 
 ## Examples
 

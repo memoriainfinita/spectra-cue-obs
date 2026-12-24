@@ -145,7 +145,7 @@ public:
     // in flight the backend still reports the pre-jump position, but the pass
     // it closed is already in region_consumed_: adding the two counts the
     // region twice, which is a ~20 point spike on the bar for as long as the
-    // seek takes to land (s105). Report where the jump is headed, which is what
+    // seek takes to land. Report where the jump is headed, which is what
     // loops_done already says in that same window. The loop and out-point logic
     // in update() reads the backend directly and is unaffected.
     std::optional<spectra::Ms> media_time() const override {

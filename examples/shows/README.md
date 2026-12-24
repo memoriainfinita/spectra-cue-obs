@@ -32,7 +32,7 @@ The input trigger and the feedback binding in that show also expect
 - **Opening a show leaves files next to it.** An autosave, and a `.bak` of the
   previous contents on every save. Both are gitignored. You may be asked "A
   newer autosave of this show exists. Restore it?" the next time you open one;
-  answering **No** keeps the file as it is in git, and saving removes the
+  answering **Open the saved show** keeps the file as it is in git, and saving removes the
   autosave.
 - **Saving rewrites the file that is committed**, and media paths are rewritten
   relative to this folder on the way out. If you were only exploring, do not

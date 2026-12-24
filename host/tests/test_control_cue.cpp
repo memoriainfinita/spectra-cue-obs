@@ -23,6 +23,8 @@ TEST_CASE("control cue type exposes metadata for the UI") {
     // for start (they shape the forced fade-in)
     REQUIRE(d.properties[2].extra["show_when"]["action"]
             == nlohmann::json({"fade", "start"}));
+    REQUIRE(d.properties[3].kind == "enum");
+    REQUIRE(d.properties[3].extra["values"] == nlohmann::json({"", "volume", "opacity"}));
     REQUIRE(d.properties[3].extra["show_when"]["action"] == "fade");
     REQUIRE(d.properties[4].extra["show_when"]["action"] == "fade");
     REQUIRE(d.properties[5].extra["show_when"]["action"]

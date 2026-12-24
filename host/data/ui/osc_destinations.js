@@ -24,17 +24,17 @@ export function OscDestinationsPanel({ st }) {
   return html`<div class="osc-dests">
     ${dests.map((d) => html`
       <div class="osc-dest-row">
-        <input type="text" value=${d.name} placeholder=${S.osc_name || "Name"}
+        <input type="text" value=${d.name} placeholder=${S.osc_name} title=${S.osc_name}
           onChange=${(e) => edit(d, { name: e.target.value })} />
-        <input type="text" value=${d.host} placeholder=${S.osc_host || "Host (IP)"}
+        <input type="text" value=${d.host} placeholder=${S.osc_host} title=${S.osc_host}
           onChange=${(e) => edit(d, { host: e.target.value })} />
-        <input type="number" min="1" max="65535" value=${d.port} placeholder=${S.osc_port || "Port"}
+        <input type="number" min="1" max="65535" value=${d.port} placeholder=${S.osc_port} title=${S.osc_port}
           onChange=${(e) => edit(d, { port: parseInt(e.target.value, 10) })} />
         <button title=${S.remove || "Remove"}
           onClick=${() => post("remove_osc_destination", { destination_id: d.id }, S.act_remove_destination)}
           dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
       </div>`)}
-    <button onClick=${() => post("add_osc_destination", { name: "Destination", host: "127.0.0.1", port: 8000 }, S.act_add_destination)}>
+    <button onClick=${() => post("add_osc_destination", { name: S.default_destination, host: "127.0.0.1", port: 8000 }, S.act_add_destination)}>
       ${S.osc_add_dest || "Add destination"}</button>
   </div>`;
 }

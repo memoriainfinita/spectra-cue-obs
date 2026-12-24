@@ -305,7 +305,7 @@ AudioReader::ReadState AudioReader::read(std::size_t frames, float* const* out) 
                 // A streaming one holds a window ahead of where the playhead
                 // just jumped back from, and refilling only ever moves forward:
                 // without dropping it here the reader is silent from the first
-                // wrap on, which is what the smoke in s119 heard.
+                // wrap on.
                 if (!resident_ && ring_read_possible(pos_) == 0) {
                     ring_len_ = 0;
                     primed_ = false;

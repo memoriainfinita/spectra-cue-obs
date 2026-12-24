@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
+import { pickLanguage, mergeStrings } from "/i18n.mjs";
+
 const TOKEN = window.SPECTRA_TOKEN;
 
 // One id per open panel, minted here and never persisted: two tabs are two
@@ -73,7 +75,7 @@ export async function getMidiPorts() {
 export async function getHostStatus() {
   const res = await fetch("/api/host_status", { headers: { "X-Spectra-Token": TOKEN } });
   if (!res.ok) throw new Error("host_status " + res.status);
-  return res.json();   // { osc_input: { active, port } }
+  return res.json();   // { osc_input: { active, port }, settings: {…} }
 }
 
 export async function getPlugins() {
@@ -83,6 +85,19 @@ export async function getPlugins() {
 }
 
 export async function loadStrings() {
-  const res = await fetch("/strings.json");
-  return res.json();
+  const base = await (await fetch("/strings.json")).json();
+  // The panel speaks the language OBS runs in, which the bridge writes into the
+  // page. English is both the fallback and the base of every translation.
+  const lang = pickLanguage(window.SPECTRA_LOCALE);
+  if (lang === "en") return base;
+  try {
+    const res = await fetch(`/strings.${lang}.json`);
+    if (!res.ok) throw new Error("strings " + res.status);
+    const merged = mergeStrings(base, await res.json());
+    document.documentElement.lang = lang;
+    return merged;
+  } catch (e) {
+    console.error("translation not loaded", e);
+    return base;
+  }
 }

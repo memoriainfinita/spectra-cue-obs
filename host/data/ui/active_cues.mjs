@@ -26,17 +26,3 @@ export function flattenActive(show, live) {
   }
   return rows;
 }
-
-export function listOfCue(show, id) {
-  for (const l of (show.lists || [])) {
-    const walk = (cues) => {
-      for (const c of cues) {
-        if (c.id === id) return true;
-        if (walk(c.children || [])) return true;
-      }
-      return false;
-    };
-    if (walk(l.cues || [])) return l.id;
-  }
-  return null;
-}

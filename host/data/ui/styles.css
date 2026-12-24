@@ -142,7 +142,7 @@ td.cue-status .st svg { display: block; }
 .st-paused { color: var(--accent); }
 .st-broken { color: var(--broken); }
 .st-disarmed { color: var(--cue-fg-dim, var(--dim)); }
-.group-toggle { cursor: pointer; margin-right: 4px; color: var(--cue-fg-dim, var(--dim)); }
+.group-toggle { display: inline-block; vertical-align: middle; cursor: pointer; margin-right: 4px; color: var(--cue-fg-dim, var(--dim)); }
 .cell-edit { width: 100%; box-sizing: border-box; background: var(--row);
   color: var(--text); border: 1px solid var(--accent); border-radius: 3px;
   padding: 1px 4px; margin: -2px 0; font: inherit; }
@@ -192,6 +192,33 @@ td.cue-icon svg { display: block; }
   border: 1px solid var(--border); border-radius: 4px; padding: 6px 14px;
   cursor: pointer; }
 .modal-buttons button:hover { border-color: var(--accent); }
+
+/* Read by assistive technology, not painted. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; }
+
+/* Trigger and feedback bindings: one binding per row, source on the left of the
+   arrow and what it does on the right. */
+.bind-panel, .midi-dests { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.bind-row, .midi-dest-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bind-row { padding-bottom: 6px; border-bottom: 1px solid var(--border-soft); }
+.bind-row input:not([type="checkbox"]), .midi-dest-row input, .set-general input {
+  background: var(--row); color: var(--text); border: 1px solid var(--border);
+  border-radius: 3px; padding: 3px 6px; }
+.bind-num { width: 58px; }
+.bind-text { flex: 1 1 110px; min-width: 0; }
+.bind-row input[aria-invalid="true"] { border-color: var(--broken); }
+.midi-dest-row input { flex: 1; min-width: 0; }
+.bind-arrow { color: var(--dim); }
+.bind-panel button:not(.dd-btn):not(.dd-item), .midi-dests button { background: var(--row);
+  color: var(--text); border: 1px solid var(--border); border-radius: 3px;
+  padding: 3px 8px; cursor: pointer; }
+.bind-row .tg-learn { min-width: 118px; text-align: left; }
+.bind-row .tg-learn.learning { border-color: var(--accent); color: var(--accent); }
+.bind-row .bind-rm { margin-left: auto; }
+.bind-add, .midi-dests > button { align-self: flex-start; }
+.set-general label { display: grid; grid-template-columns: 220px 160px; align-items: center;
+  gap: 8px; }
 
 .net-hint { color: var(--dim); font-size: 12px; margin-bottom: 10px; }
 /* Something the host could not do at startup. --broken is the palette's "this

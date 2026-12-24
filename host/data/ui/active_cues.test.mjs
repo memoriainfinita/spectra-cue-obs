@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flattenActive, listOfCue } from "./active_cues.mjs";
+import { flattenActive } from "./active_cues.mjs";
 
 const show = {
   lists: [{
@@ -47,10 +47,4 @@ test("flattenActive: carries the vamping flag from the live entry", () => {
   const rows = flattenActive(show, { c1: { vamping: true }, g1b: {} });
   assert.equal(rows[0].vamping, true);
   assert.equal(rows[1].vamping, false);
-});
-
-test("listOfCue: list cue -> list id; button-set cue -> null", () => {
-  assert.equal(listOfCue(show, "g1b"), "L");
-  assert.equal(listOfCue(show, "own1"), null);
-  assert.equal(listOfCue(show, "nope"), null);
 });

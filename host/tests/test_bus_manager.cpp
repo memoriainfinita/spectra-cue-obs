@@ -68,6 +68,15 @@ TEST_CASE("show_loaded creates one source-bus per show bus with persisted state"
     REQUIRE(fx_rec->monitoring == MonitoringType::monitor_only);
 }
 
+TEST_CASE("a new default monitoring reaches live buses that name none") {
+    Fixture f;
+    f.engine.load_show(show_with_fx_bus());
+    f.buses.set_default_monitoring(MonitoringType::none);
+    REQUIRE(f.bus_rec("main")->monitoring == MonitoringType::none);
+    REQUIRE(f.bus_rec("bus-fx")->monitoring == MonitoringType::monitor_only);
+    REQUIRE_FALSE(f.engine.show_modified());
+}
+
 TEST_CASE("applying persisted state at load does not dirty the show") {
     Fixture f;
     f.engine.load_show(show_with_fx_bus());

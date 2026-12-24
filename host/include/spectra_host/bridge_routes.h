@@ -60,6 +60,7 @@ bool plugin_capability_needs_loopback(const std::string& capability);
 bool client_id_valid(const std::string& id);
 
 std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls);  // __SPECTRA_LAN_URLS__
+std::string inject_locale(std::string html, const std::string& locale);  // __SPECTRA_LOCALE__
 // `extra_headers`, when given, is inserted verbatim and must already end in
 // CRLF. Used for the one file that must never be cached: index.html carries the
 // session token inside it, and a cached copy is a tab that can never recover.

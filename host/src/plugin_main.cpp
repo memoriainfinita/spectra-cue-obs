@@ -120,7 +120,7 @@ obs_hotkey_id g_pause_hotkey = OBS_INVALID_HOTKEY_ID;
 obs_hotkey_id g_prev_hotkey = OBS_INVALID_HOTKEY_ID;
 obs_hotkey_id g_next_hotkey = OBS_INVALID_HOTKEY_ID;
 
-// Frontend hotkeys (design §7). Pure engine commands; pause state is read on
+// Frontend hotkeys. Pure engine commands; pause state is read on
 // the engine thread (no plugin-side bool to desync from the UI's commands).
 void hotkey_go() {
     if (g_engine) g_engine->post([](Engine& e) { e.go(); });
@@ -439,14 +439,14 @@ void obs_module_post_load(void) {
     else
         obs_log(LOG_ERROR, "spectra: bridge failed to start");
 
-    g_go_hotkey = obs_hotkey_register_frontend("spectra_go", "Spectra: GO", on_go_hotkey, nullptr);
+    g_go_hotkey = obs_hotkey_register_frontend("spectra_go", obs_module_text("Hotkey.Go"), on_go_hotkey, nullptr);
     g_panic_hotkey =
-        obs_hotkey_register_frontend("spectra_panic", "Spectra: PANIC", on_panic_hotkey, nullptr);
+        obs_hotkey_register_frontend("spectra_panic", obs_module_text("Hotkey.Panic"), on_panic_hotkey, nullptr);
     g_pause_hotkey =
-        obs_hotkey_register_frontend("spectra_pause", "Spectra: PAUSE toggle", on_pause_hotkey, nullptr);
-    g_prev_hotkey = obs_hotkey_register_frontend("spectra_select_prev", "Spectra: Select previous cue",
+        obs_hotkey_register_frontend("spectra_pause", obs_module_text("Hotkey.Pause"), on_pause_hotkey, nullptr);
+    g_prev_hotkey = obs_hotkey_register_frontend("spectra_select_prev", obs_module_text("Hotkey.Prev"),
                                                  on_prev_hotkey, nullptr);
-    g_next_hotkey = obs_hotkey_register_frontend("spectra_select_next", "Spectra: Select next cue",
+    g_next_hotkey = obs_hotkey_register_frontend("spectra_select_next", obs_module_text("Hotkey.Next"),
                                                  on_next_hotkey, nullptr);
 
     // Control input: MIDI/OSC listener. Messages post to the engine, where they
@@ -477,7 +477,24 @@ void obs_module_post_load(void) {
             osc["active"] = g_triggers->osc_active();
             osc["port"] = g_triggers->osc_port();
         }
-        return {{"osc_input", osc}};
+        return {{"osc_input", osc}, {"settings", editable_settings_json(g_settings)}};
+    });
+    // Applied at once, unlike the two ports, which are bound at startup.
+    g_bridge->set_settings_writer([](const nlohmann::json& patch) -> std::string {
+        if (g_settings_path.empty()) return "no settings file";
+        AppSettings next = g_settings;
+        if (std::string why = apply_settings_patch(next, patch); !why.empty()) return why;
+        if (!write_app_settings(g_settings_path, next)) return "could not write settings.json";
+        g_settings = next;
+        if (g_autosave_timer)
+            g_autosave_timer->setInterval(static_cast<int>(g_settings.autosave_interval.count()));
+        if (g_engine)
+            g_engine->post([fade = g_settings.panic_fade,
+                            mon = g_settings.default_monitoring](Engine& e) {
+                e.set_panic_fade(fade);
+                if (g_buses) g_buses->set_default_monitoring(mon);
+            });
+        return {};
     });
     g_bridge->set_osc_port_writer([](int port) -> bool {
         if (port < 1 || port > 65535 || g_settings_path.empty()) return false;
@@ -494,7 +511,7 @@ void obs_module_post_load(void) {
     });
     g_midi_rescan->start();
 
-    // CEF dock, per PoC (docs/poc-resultados.md), pointed at the bridge URL.
+    // CEF dock, pointed at the bridge URL.
     g_cef = obs_browser_init_panel();
     if (g_cef && g_bridge && g_bridge->port() != 0) {
         g_cef->init_browser();
@@ -503,7 +520,7 @@ void obs_module_post_load(void) {
         QVBoxLayout* layout = new QVBoxLayout(container);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(g_cef->create_widget(container, g_bridge->url().toStdString(), nullptr));
-        obs_frontend_add_dock_by_id("spectra_dock", "Spectra Cue", container);
+        obs_frontend_add_dock_by_id("spectra_dock", obs_module_text("Dock.Title"), container);
     }
 
     // Autosave on the Qt thread; the tick body runs on the engine thread.

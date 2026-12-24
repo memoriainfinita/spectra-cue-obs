@@ -27,9 +27,9 @@ export function HttpDestinationsPanel({ st }) {
       const headers = parseHeaders(d.headers);
       return html`
       <div class="http-dest-row">
-        <input type="text" value=${d.name} placeholder=${S.http_name || "Name"}
+        <input type="text" value=${d.name} placeholder=${S.http_name} title=${S.http_name}
           onChange=${(e) => edit(d, { name: e.target.value })} />
-        <input type="text" value=${d.base_url} placeholder=${S.http_base_url || "Base URL"}
+        <input type="text" value=${d.base_url} placeholder=${S.http_base_url} title=${S.http_base_url}
           onChange=${(e) => edit(d, { base_url: e.target.value })} />
         <button title=${S.remove || "Remove"}
           onClick=${() => post("remove_http_destination", { destination_id: d.id }, S.act_remove_destination)}
@@ -37,9 +37,9 @@ export function HttpDestinationsPanel({ st }) {
         <div class="http-dest-headers">
           ${headers.map((hd, i) => html`
             <div class="http-header-row">
-              <input type="text" value=${hd.name} placeholder=${S.http_header_name || "Name"}
+              <input type="text" value=${hd.name} placeholder=${S.http_header_name} title=${S.http_header_name}
                 onChange=${(e) => edit(d, { headers: setName(headers, i, e.target.value) })} />
-              <input type="text" value=${hd.value} placeholder=${S.http_header_value || "Value"}
+              <input type="text" value=${hd.value} placeholder=${S.http_header_value} title=${S.http_header_value}
                 onChange=${(e) => edit(d, { headers: setValue(headers, i, e.target.value) })} />
               <button onClick=${() => edit(d, { headers: removeHeader(headers, i) })}
                 title=${S.remove} dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
@@ -48,7 +48,7 @@ export function HttpDestinationsPanel({ st }) {
         </div>
       </div>`;
     })}
-    <button onClick=${() => post("add_http_destination", { name: "Destination", base_url: "https://" }, S.act_add_destination)}>
+    <button onClick=${() => post("add_http_destination", { name: S.default_destination, base_url: "https://" }, S.act_add_destination)}>
       ${S.http_add_dest || "Add destination"}</button>
   </div>`;
 }

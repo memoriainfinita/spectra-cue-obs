@@ -838,9 +838,11 @@ TEST_CASE("learn start/poll/stop cycle", "[bridge][trigger]") {
     f.session.last_captured = InboundMessage{spectra::TriggerSource{"midi_note",1,64,""}, 90, true};
     CommandResult got = apply_command(f.ctx, {{"cmd","learn_poll"}});
     REQUIRE(got.data["captured"] == true);
+    REQUIRE(got.data["learning"] == true);
     REQUIRE(got.data["source"]["number"] == 64);
     REQUIRE(apply_command(f.ctx, {{"cmd","learn_stop"}}).ok);
     REQUIRE_FALSE(f.session.learning);
+    REQUIRE(apply_command(f.ctx, {{"cmd","learn_poll"}}).data["learning"] == false);
 }
 
 TEST_CASE("add/edit/remove_midi_destination mutate the show and sync the sender", "[cmd][midi]") {

@@ -16,9 +16,9 @@ test("the six show sections are the ones leaving the bottom panel", () => {
   assert.deepEqual(show, ["buses", "osc", "http", "midi", "feedback", "control"]);
 });
 
-test("the plugins screen is an application section, after network", () => {
+test("general, network and plugins belong to the installation, in that order", () => {
   const app = SETTINGS_SECTIONS.filter((s) => s.block === "application").map((s) => s.id);
-  assert.deepEqual(app, ["network", "plugins"]);
+  assert.deepEqual(app, ["general", "network", "plugins"]);
 });
 
 test("plugin sections get a block of their own, last", () => {

@@ -49,10 +49,8 @@ saliendo con 1.
   $env:PATH = "<repo>\poc\.deps\obs-deps-2026-07-15-x64\bin;$env:PATH"
   ```
 - UI (módulos puros, Node sin deps): `cd host/data/ui` + `node --test *.test.mjs`. Pasarle el
-  directorio en vez del glob falla (verificado s77). Suite completa: **220 tests en 29 archivos**
-  (s86; era 211/28 en s85, 201/27 en s84 y 179/25 en s81).
-- Baselines s98: host **2507 assertions en 518 test cases**; core **962 en 259**; UI **295 tests en
-  36 archivos** (`plugin_api.js` sigue sin ser importable en Node, ver abajo).
+  directorio en vez del glob falla (verificado s77).
+- Los recuentos no se apuntan aquí, que envejecen: los imprime `tools/run_tests.ps1`.
 - **Plugin de referencia (s90)**: `cd examples/shot-log` + `node --test *.test.mjs`, **6 tests en 1
   archivo**. Suite propia, fuera de `host/data/ui`: `main.mjs` recibe `ctx` e importa por URL absoluta,
   así que la lógica testeable vive en un `.mjs` hermano sin imports.
@@ -150,6 +148,8 @@ Dos trampas del headless verificadas en sesión 28, aplicar en futuras sondas:
 - **Para simular una pestaña con token caducado, plantar `SPECTRA_TOKEN` como no escribible** con
   `Page.addScriptToEvaluateOnNewDocument` (s96): el `<script>` de `index.html` corre después y una
   asignación normal lo pisaría; siendo no escribible, esa asignación es un no-op silencioso.
+- **`SPECTRA_DEV_LOCALE=es-ES`** hace que `dev_server` sirva el panel como un OBS en español. Las sondas
+  buscan controles por su texto en inglés, el valor por defecto.
 - **`dev_server` acepta `SPECTRA_DEV_BIND`** (s96) para escuchar en otra dirección de 127/8 y poder
   medir la rama "no local" del panel (`IS_LOCAL` mira `location.hostname`) sin exponer el fixture a la
   red. Rechaza además un token presente y **distinto**; sin token sigue pasando, para no romper las

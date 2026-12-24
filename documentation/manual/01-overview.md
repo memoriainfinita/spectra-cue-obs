@@ -27,7 +27,7 @@ application, no external websocket bridge.
 | **Audio** | Play a sound file into a bus, with fades, looping, and volume/pan automation. |
 | **Video** | Play video to the program output, with geometry and corner-pin warp. |
 | **Image** | Show a still image over the program. |
-| **Control** | Act on another cue — fade, start, stop, pause, or resume it. Carries no media of its own. |
+| **Control** | Act on another cue — fade, start, stop, pause, resume it, or let it out of its loop. Carries no media of its own. |
 | **Group** | Hold child cues and fire them together, as a timeline, or as a playlist. |
 | **OBS** | Drive OBS itself — scene, source visibility, mute, filter, transition, recording/streaming, hotkey. |
 | **OSC** | Send an OSC message to a named destination. |
@@ -39,8 +39,8 @@ application, no external websocket bridge.
 1. Open or start a show.
 2. Add cues, set their targets and timing in the inspector, and arrange them in
    lists (and, optionally, on button grids).
-3. Run the show live: **GO** fires the standby cue and advances; **PANIC** stops
-   everything. You can also fire any cue directly, or from an Action Button or a
+3. Run the show live: **GO** fires the standby cue and advances; **PANIC** fades
+   everything out. You can also fire any cue directly, or from an Action Button or a
    bound MIDI/OSC control.
 
 The next pages walk through the interface and each of these steps.

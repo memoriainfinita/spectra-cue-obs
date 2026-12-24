@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
+#include <chrono>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -26,6 +27,19 @@ struct SessionState {
     // Input-trigger runtime state (engine-thread-owned, never persisted):
     bool learning{false};                          // Learn mode armed
     std::optional<InboundMessage> last_captured;   // last message while learning
+    // While Learn is armed no trigger fires, so it must not outlive the panel
+    // that armed it: a reload or a crash never sends learn_stop. learn_start and
+    // every learn_poll renew the lease; unset means armed without one.
+    static constexpr std::chrono::seconds kLearnLease{5};
+    std::optional<std::chrono::steady_clock::time_point> learn_seen;
+    // Disarms Learn if its lease ran out. Returns whether it is still armed.
+    bool learn_active(std::chrono::steady_clock::time_point now) {
+        if (learning && learn_seen && now - *learn_seen > kLearnLease) {
+            learning = false;
+            last_captured.reset();
+        }
+        return learning;
+    }
     std::map<std::string, int> cc_last;            // CC rising-edge state, key "ch:number"
 };
 

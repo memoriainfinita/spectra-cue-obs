@@ -38,8 +38,8 @@ that one cue, without moving the playhead or firing anything else. They are
 always visible, drawn muted, and brighten when you point at them or reach them
 with the keyboard. Stop is greyed out while the cue is not playing.
 
-The cue-list toolbar: **Add…** (pick a type from the palette), **Delete**,
-**Renumber**, **Undo**, **Redo**, and **Into group** / **Out of group** for
+The cue-list toolbar: the **palette** (click a type to add a cue, or drag it to
+where it goes), **Delete**, **Move up** / **Move down**, **Renumber**, **Undo**, **Redo**, and **Into group** / **Out of group** for
 nesting cues inside a group.
 
 ### Row colour and the status column
@@ -105,12 +105,16 @@ different places:
 | Block | Sections | Saved in |
 |-------|----------|----------|
 | **Show** | **Buses**, **OSC**, **HTTP**, **MIDI**, **Feedback**, **Control** | The `.spectra` show file. |
-| **Application** | **Network**, **Plugins** | This OBS installation, not the show. |
+| **Application** | **General**, **Network**, **Plugins** | This OBS installation, not the show. |
 
 The dividing line is **scope, not topic**: the dialog is where you *define* a
 global object (a bus, a named OSC/MIDI/HTTP destination, a trigger, a feedback
 binding), while the inspector is where a cue *uses* one (which buses it sends to,
 which destination it targets).
+
+**General** holds the length of the PANIC fade, how often the show is autosaved,
+and the monitoring used by buses that do not set their own. All three apply at
+once, and can only be changed from the panel inside OBS.
 
 **Plugins** lists what is installed with a switch for each; see
 [Plugins](11-plugins.md). Like Network, it belongs to the machine, so from a

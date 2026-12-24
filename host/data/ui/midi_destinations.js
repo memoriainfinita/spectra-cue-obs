@@ -25,10 +25,10 @@ export function MidiDestinationsPanel({ st, ports = [] }) {
   return html`<div class="midi-dests">
     ${dests.map((d) => html`
       <div class="midi-dest-row">
-        <input type="text" value=${d.name} placeholder=${S.midi_name || "Name"}
+        <input type="text" value=${d.name} placeholder=${S.midi_name} title=${S.midi_name}
           onChange=${(e) => edit(d, { name: e.target.value })} />
         <input type="text" list="midi-port-list" value=${d.port_name}
-          placeholder=${S.midi_port || "Output port"}
+          placeholder=${S.midi_port} title=${S.midi_port}
           onChange=${(e) => edit(d, { port_name: e.target.value })} />
         <button title=${S.remove || "Remove"}
           onClick=${() => post("remove_midi_destination", { destination_id: d.id }, S.act_remove_destination)}
@@ -37,7 +37,7 @@ export function MidiDestinationsPanel({ st, ports = [] }) {
     <datalist id="midi-port-list">
       ${ports.map((p) => html`<option value=${p}></option>`)}
     </datalist>
-    <button onClick=${() => post("add_midi_destination", { name: "Destination", port_name: ports[0] || "" }, S.act_add_destination)}>
+    <button onClick=${() => post("add_midi_destination", { name: S.default_destination, port_name: ports[0] || "" }, S.act_add_destination)}>
       ${S.midi_add_dest || "Add destination"}</button>
   </div>`;
 }

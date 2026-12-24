@@ -14,6 +14,7 @@ export const SETTINGS_SECTIONS = [
   { id: "midi", block: "show", stringKey: "tab_midi" },
   { id: "feedback", block: "show", stringKey: "tab_feedback" },
   { id: "control", block: "show", stringKey: "tab_control" },
+  { id: "general", block: "application", stringKey: "settings_general" },
   { id: "network", block: "application", stringKey: "network" },
   { id: "plugins", block: "application", stringKey: "tab_plugins" },
 ];

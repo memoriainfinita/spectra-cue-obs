@@ -36,7 +36,7 @@ struct SerialPortInfo {
 // write_async() returns immediately too, and for the same reason: the write is
 // bounded but the bound is 2000 ms plus a millisecond a byte, which is over a
 // minute at the 64 KB ceiling. Waiting for that on the caller's thread is what
-// froze the bridge (s102, remeasured s103: a request issued inside a 2011 ms
+// froze the bridge (measured: a request issued inside a 2011 ms
 // write took 1810 ms).
 //
 // done reports what reached the wire: "timeout" means the bound expired and part

@@ -59,6 +59,28 @@ TEST_CASE("dispatch runs matching enabled bindings, skips disabled", "[trigger]"
     REQUIRE(f.engine.snapshot().transport_paused);   // pause ran; disabled resume did not
 }
 
+TEST_CASE("an abandoned Learn stops swallowing triggers", "[trigger]") {
+    TrigFixture f;
+    f.engine.show().triggers.push_back(note_action(60, TriggerAction{"transport",{{"op","pause"}}}));
+    InboundMessage m; m.source = TriggerSource{"midi_note",1,60,""}; m.value = 100;
+
+    // The panel is polling: the message is captured, not run.
+    f.session.learning = true;
+    f.session.learn_seen = std::chrono::steady_clock::now();
+    dispatch_trigger(f.ctx, m);
+    REQUIRE(f.session.last_captured.has_value());
+    REQUIRE_FALSE(f.engine.snapshot().transport_paused);
+
+    // The panel went away without a learn_stop: the lease ran out.
+    f.session.last_captured.reset();
+    f.session.learn_seen = std::chrono::steady_clock::now() - SessionState::kLearnLease
+                           - std::chrono::seconds{1};
+    dispatch_trigger(f.ctx, m);
+    REQUIRE_FALSE(f.session.learning);
+    REQUIRE_FALSE(f.session.last_captured.has_value());
+    REQUIRE(f.engine.snapshot().transport_paused);
+}
+
 TEST_CASE("cc dispatches only on rising cross of 64", "[trigger]") {
     TrigFixture f;
     TriggerBinding b;

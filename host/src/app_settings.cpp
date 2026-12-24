@@ -48,6 +48,45 @@ nlohmann::json app_settings_to_json(const AppSettings& s) {
     };
 }
 
+std::string apply_settings_patch(AppSettings& s, const nlohmann::json& patch) {
+    AppSettings next = s;
+    bool any = false;
+    std::string bad;
+    auto integer = [&](const char* key, long long lo, long long hi, auto&& set) {
+        auto it = patch.find(key);
+        if (it == patch.end()) return;
+        any = true;
+        if (!it->is_number_integer() || it->get<long long>() < lo || it->get<long long>() > hi) {
+            if (bad.empty()) bad = std::string("invalid ") + key;
+            return;
+        }
+        set(it->get<long long>());
+    };
+    if (!patch.is_object()) return "nothing to change";
+    integer("panic_fade_ms", 0, 60000, [&](long long v) { next.panic_fade = Ms{v}; });
+    integer("autosave_interval_ms", 5000, 3600000,
+            [&](long long v) { next.autosave_interval = Ms{v}; });
+    if (auto it = patch.find("default_monitoring"); it != patch.end()) {
+        any = true;
+        const std::string v = it->is_string() ? it->get<std::string>() : std::string();
+        next.default_monitoring = mon_parse(v);
+        if (v != mon_name(next.default_monitoring) && bad.empty())
+            bad = "invalid default_monitoring";
+    }
+    if (!bad.empty()) return bad;
+    if (!any) return "nothing to change";
+    s = std::move(next);
+    return {};
+}
+
+nlohmann::json editable_settings_json(const AppSettings& s) {
+    return {{"panic_fade_ms", static_cast<long long>(s.panic_fade.count())},
+            {"autosave_interval_ms", static_cast<long long>(s.autosave_interval.count())},
+            {"default_monitoring", mon_name(s.default_monitoring)},
+            {"network_port", s.network_port},
+            {"osc_input_port", s.osc_input_port}};
+}
+
 bool write_app_settings(const std::filesystem::path& path, const AppSettings& s) {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);

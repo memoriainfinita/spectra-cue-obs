@@ -34,6 +34,8 @@ public:
     void set_poster(Poster p) { poster_ = std::move(p); }
     void set_warn(std::function<void(const std::string&)> w) { warn_ = std::move(w); }
 
+    // Re-applies routing to the live buses whose show routing names no monitoring.
+    void set_default_monitoring(MonitoringType m);
     void reconcile(const spectra::Show& show);
     // Bus handle for a cue about to start. Unknown id falls back to the main
     // bus with a warning; never breaks a cue by itself (spec §5).
@@ -61,7 +63,7 @@ private:
     ObsBackend& obs_;
     ChannelPool& pool_;
     spectra::EventBus& bus_;
-    MonitoringType default_monitoring_;
+    MonitoringType default_monitoring_;   // for buses whose routing names none
     Poster poster_;
     std::function<void(const std::string&)> warn_ = [](const std::string&) {};
     std::map<std::string, LiveBus> live_;

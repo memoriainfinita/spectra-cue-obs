@@ -26,7 +26,7 @@ Each bus row has:
 | **Mute** (**M**) | Mute/unmute the bus. |
 | **Balance** | L/R balance; double-click to re-centre. |
 | **Tracks 1–6** | Which of OBS's six audio tracks the bus routes to. |
-| **Monitoring** | `none`, `monitor only`, or `monitor and output`. |
+| **Monitoring** | No monitoring, Monitor only, or Monitor and output. A bus that has never set it uses the default in **Settings → General**. |
 | **✕** | Remove the bus (not shown for main). |
 
 Bus faders, mute, and balance take effect live; the show learns their values when

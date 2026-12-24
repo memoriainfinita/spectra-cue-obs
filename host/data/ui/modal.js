@@ -6,7 +6,7 @@
 // is where the registration and the previous focus are undone.
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
-import { pushModal, popModal } from "/modal_stack.mjs";
+import { pushModal, popModal, topModal } from "/modal_stack.mjs";
 
 const html = htm.bind(h);
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -49,7 +49,28 @@ function refFor(id) {
   return refs.get(id);
 }
 
-export function Modal({ id, onClose, closeOnBackdrop, className, children }) {
+const closers = new Map();
+
+// A control that disappears while it has the focus (a picked dropdown option, a
+// removed row) drops it on the body, outside the dialog: Escape would do
+// nothing and Tab would walk the panel behind. On the body and not on the
+// document, so that this runs before the global shortcuts: once the dialog is
+// closed they are live again, and their Escape is PANIC.
+document.body.addEventListener("keydown", (e) => {
+  const id = topModal();
+  if (!id || e.target !== document.body || (e.key !== "Escape" && e.key !== "Tab")) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === "Escape") { closers.get(id)(); return; }
+  const all = document.querySelectorAll(".modal");
+  const el = all[all.length - 1];
+  const items = focusables(el);
+  (items[e.shiftKey ? items.length - 1 : 0] || el).focus();
+});
+
+// label names the dialog for assistive technology.
+export function Modal({ id, label, onClose, closeOnBackdrop, className, children }) {
+  closers.set(id, onClose);
   const onKeyDown = (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -70,7 +91,7 @@ export function Modal({ id, onClose, closeOnBackdrop, className, children }) {
   return html`<div class="modal-backdrop"
       onClick=${closeOnBackdrop ? (e) => { if (e.target === e.currentTarget) onClose(); } : null}>
     <div class=${"modal" + (className ? " " + className : "")}
-      role="dialog" aria-modal="true" tabIndex="-1"
+      role="dialog" aria-modal="true" aria-label=${label} tabIndex="-1"
       onKeyDown=${onKeyDown} ref=${refFor(id)}>${children}</div>
   </div>`;
 }

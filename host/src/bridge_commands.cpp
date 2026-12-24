@@ -769,7 +769,11 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             return {true, {}};
         }
         if (cmd == "learn_start") {
-            if (ctx.session) { ctx.session->learning = true; ctx.session->last_captured.reset(); }
+            if (ctx.session) {
+                ctx.session->learning = true;
+                ctx.session->learn_seen = std::chrono::steady_clock::now();
+                ctx.session->last_captured.reset();
+            }
             return {true, {}};
         }
         if (cmd == "learn_stop") {
@@ -778,6 +782,9 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
         }
         if (cmd == "learn_poll") {
             CommandResult r{true, {}};
+            const auto now = std::chrono::steady_clock::now();
+            const bool learning = ctx.session && ctx.session->learn_active(now);
+            if (learning) ctx.session->learn_seen = now;
             if (ctx.session && ctx.session->last_captured) {
                 const auto& s = ctx.session->last_captured->source;
                 r.data = {{"captured", true},
@@ -786,6 +793,7 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             } else {
                 r.data = {{"captured", false}};
             }
+            r.data["learning"] = learning;
             return r;
         }
         if (cmd == "add_list") {

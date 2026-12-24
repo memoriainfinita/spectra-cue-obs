@@ -4,6 +4,8 @@ import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
 import { postCmd } from "/api.js";
 import { icon } from "/ui_icons.mjs";
+import { arrowStep, seekSlider } from "/a11y.mjs";
+import { formatMs } from "/timefmt.mjs";
 import { theme } from "/theme.mjs";
 import { identityCorners, isIdentity, dragCorner } from "/corner_pin_editor.mjs";
 
@@ -101,6 +103,16 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
     window.addEventListener("pointerup", up);
   };
 
+  // The same move from the keyboard: 1% of the frame per press, 10% with Shift.
+  const onCornerKey = (idx) => (e) => {
+    const dx = arrowStep(e.key, "x"), dy = arrowStep(e.key, "y");
+    if (dx === null && dy === null) return;
+    e.preventDefault(); e.stopPropagation();
+    const by = e.shiftKey ? 0.1 : 0.01;
+    commitCorners(dragCorner(corners, idx, corners[idx][0] + (dx || 0) * by,
+                             corners[idx][1] + (dy || 0) * by));
+  };
+
   const onReset = () => commitCorners(identityCorners());
 
   const onPreview = () => {
@@ -148,15 +160,17 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
     <div class="warp-head">
       <span class="warp-title">${cue.number}${cue.name ? " " + cue.name : ""}</span>
       <span class="warp-actions">
-        <button class="warp-reset" onClick=${onReset} disabled=${isIdentity(corners)}>Reset</button>
-        <button class=${"warp-preview " + (previewOn ? "on" : "off")}
-          onClick=${onPreview}>${previewOn ? "Preview: on" : "Preview on output"}</button>
+        <button class="warp-reset" onClick=${onReset} disabled=${isIdentity(corners)}>${S.warp_reset}</button>
+        <button class=${"warp-preview " + (previewOn ? "on" : "off")} aria-pressed=${String(previewOn)}
+          onClick=${onPreview}>${S.warp_preview}</button>
       </span>
     </div>
     <div class="warp-stage">
       <div class="warp-lane">
         <canvas class="warp-canvas" ref=${onCanvas}></canvas>
         ${corners.map((_, i) => html`<span class="warp-handle" data-corner=${i}
+          role="button" tabIndex="0" onKeyDown=${onCornerKey(i)}
+          aria-label=${S["corner_" + i] + " " + corners[i].map((v) => Math.round(v * 100) + "%").join(", ")}
           style=${dot + ";" + handleStyle(i)} onPointerDown=${onCorner(i)}></span>`)}
       </div>
     </div>
@@ -164,7 +178,10 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
       <button class="warp-playpause" title=${playing ? S.pause : S.play}
         onClick=${onPlayPause}
         dangerouslySetInnerHTML=${{ __html: icon(playing ? "pause" : "play", 12) }}></button>
-      <div class="warp-scrub" onPointerDown=${onScrub}
+      <div class="warp-scrub" ...${seekSlider({
+          label: S.seek_position, value: posMs, max: durMs, step: 1000, text: formatMs(posMs),
+          onSeek: (ms) => postCmd("preview_seek", { position_ms: ms }) })}
+        onPointerDown=${onScrub}
         style="position:relative;flex:1;height:14px;background:var(--wave-split);border-radius:3px;cursor:pointer;touch-action:none">
         <span class="warp-scrub-fill"
           style=${`position:absolute;left:0;top:0;bottom:0;width:${scrubPct}%;background:var(--border-strong);border-radius:3px`}></span>

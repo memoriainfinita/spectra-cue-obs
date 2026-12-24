@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra_host/trigger_dispatch.h>
 
+#include <chrono>
 #include <string>
 
 #include <spectra/engine.h>
@@ -42,7 +43,7 @@ static std::string cc_key(const spectra::TriggerSource& s) {
 
 void dispatch_trigger(BridgeContext& ctx, const InboundMessage& msg) {
     // Learn: capture, do not dispatch.
-    if (ctx.session && ctx.session->learning) {
+    if (ctx.session && ctx.session->learn_active(std::chrono::steady_clock::now())) {
         ctx.session->last_captured = msg;
         return;
     }

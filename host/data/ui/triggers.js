@@ -7,7 +7,10 @@ import { postCmd } from "/api.js";
 import { postNoticed } from "/cmd_notice.mjs";
 import { icon } from "/ui_icons.mjs";
 import { Dropdown } from "/dropdown.js";
-import { formatSource, emptySource } from "/trigger_source.mjs";
+import { formatSource, emptySource, SOURCE_KINDS } from "/trigger_source.mjs";
+import { cueOptionsWith } from "/cue_options.mjs";
+import { intIn } from "/a11y.mjs";
+import { fill } from "/i18n.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -16,8 +19,6 @@ export function setStrings(s) { S = s; }
 // Every command in this panel speaks up when the host rejects it.
 const post = (cmd, args, action) => postNoticed(postCmd, cmd, args, action, S);
 
-
-const SOURCE_KINDS = ["midi_note", "midi_cc", "midi_pc", "osc"];
 const ACTION_KINDS = ["transport", "cue", "action_button", "command"];
 const TRANSPORT_OPS = ["go", "panic", "pause", "resume", "next", "prev"];
 
@@ -29,32 +30,9 @@ function actionDefault(kind) {
   return {};
 }
 
-function flattenCues(show) {
-  const out = [];
-  const walk = (cues) => {
-    for (const c of cues || []) {
-      out.push({ value: c.id, label: `${c.number || ""} ${c.name || ""}`.trim() || c.id });
-      walk(c.children);
-    }
-  };
-  for (const l of show.lists || []) walk(l.cues);
-  return out;
-}
-
-function summarizeAction(a) {
-  if (!a || !a.kind) return "—";
-  const p = a.params || {};
-  if (a.kind === "transport") return p.op || "go";
-  if (a.kind === "cue") return `cue ${p.cue_id || "?"} (${p.mode || "go"})`;
-  if (a.kind === "action_button") return `button ${p.page},${p.row},${p.col}`;
-  if (a.kind === "command") return p.command || "command";
-  return a.kind;
-}
-
 export function TriggersPanel({ st, learningId, onLearn }) {
   if (!st.show) return null;
   const triggers = st.show.triggers || [];
-  const cueOptions = flattenCues(st.show);
 
   const editTrigger = (t, patch) =>
     post("edit_trigger", { trigger: { ...t, ...patch } }, S.act_edit_trigger);
@@ -66,44 +44,51 @@ export function TriggersPanel({ st, learningId, onLearn }) {
   const sourceEditor = (t) => {
     const s = t.source || {};
     if (s.kind === "osc")
-      return html`<input type="text" class="tg-addr" value=${s.address || ""}
-        placeholder=${S.osc_address || "/address"}
+      return html`<input type="text" class="bind-text" value=${s.address || ""}
+        placeholder=${S.osc_address} title=${S.trigger_address}
         onChange=${(e) => editSource(t, { address: e.target.value })} />`;
     return html`
-      <input type="number" min="1" max="16" class="tg-num" value=${s.channel || 0}
-        title=${S.trigger_channel || "Channel"}
-        onChange=${(e) => editSource(t, { channel: parseInt(e.target.value, 10) || 0 })} />
-      <input type="number" min="0" max="127" class="tg-num" value=${s.number || 0}
-        title=${S.trigger_number || "Note / CC #"}
-        onChange=${(e) => editSource(t, { number: parseInt(e.target.value, 10) || 0 })} />`;
+      <input type="number" min="1" max="16" class="bind-num" value=${s.channel || 1}
+        title=${S.trigger_channel}
+        onChange=${(e) => editSource(t, { channel: intIn(e.target.value, 1, 16) })} />
+      <input type="number" min="0" max="127" class="bind-num" value=${s.number || 0}
+        title=${S["number_" + s.kind] || S.trigger_number}
+        onChange=${(e) => editSource(t, { number: intIn(e.target.value, 0, 127) })} />`;
   };
 
   const actionEditor = (t) => {
     const a = t.action || {};
     const p = a.params || {};
     if (a.kind === "transport")
-      return html`<${Dropdown} id=${t.id + "-op"} value=${p.op || "go"}
-        options=${TRANSPORT_OPS.map((o) => ({ value: o, label: o }))}
+      return html`<${Dropdown} id=${t.id + "-op"} value=${p.op || "go"} ariaLabel=${S.action_transport}
+        options=${TRANSPORT_OPS.map((o) => ({ value: o, label: S["op_" + o] || o }))}
         onChange=${(v) => setParam(t, { op: v })} />`;
     if (a.kind === "cue")
       return html`
-        <${Dropdown} id=${t.id + "-cue"} value=${p.cue_id || ""} placeholder=${S.trigger_pick_cue || "Cue"}
-          options=${cueOptions} onChange=${(v) => setParam(t, { cue_id: v })} />
-        <${Dropdown} id=${t.id + "-mode"} value=${p.mode || "go"}
-          options=${[{ value: "go", label: S.trigger_go || "Go" }, { value: "select", label: S.trigger_select || "Standby" }]}
+        <${Dropdown} id=${t.id + "-cue"} value=${p.cue_id || ""} placeholder=${S.trigger_pick_cue}
+          ariaLabel=${S.action_cue} options=${cueOptionsWith(st.show, p.cue_id, S.obs_missing)}
+          onChange=${(v) => setParam(t, { cue_id: v })} />
+        <${Dropdown} id=${t.id + "-mode"} value=${p.mode || "go"} ariaLabel=${S.trigger_mode}
+          options=${[{ value: "go", label: S.trigger_go }, { value: "select", label: S.trigger_select }]}
           onChange=${(v) => setParam(t, { mode: v })} />`;
     if (a.kind === "action_button")
       return html`
-        ${["page", "row", "col"].map((k) => html`<input type="number" min="0" class="tg-num"
-          value=${p[k] || 0} title=${k}
-          onChange=${(e) => setParam(t, { [k]: parseInt(e.target.value, 10) || 0 })} />`)}`;
+        ${["page", "row", "col"].map((k) => html`<input type="number" min="0" class="bind-num"
+          value=${p[k] || 0} title=${S["cell_" + k]}
+          onChange=${(e) => setParam(t, { [k]: intIn(e.target.value, 0, 999) })} />`)}`;
     if (a.kind === "command")
       return html`
-        <input type="text" class="tg-cmd" value=${p.command || ""} placeholder=${S.trigger_command || "command"}
+        <input type="text" class="bind-text" value=${p.command || ""} placeholder=${S.trigger_command}
+          title=${S.action_command}
           onChange=${(e) => setParam(t, { command: e.target.value })} />
-        <input type="text" class="tg-args" value=${JSON.stringify(p.args || {})} placeholder="{}"
-          onChange=${(e) => { try { setParam(t, { args: JSON.parse(e.target.value || "{}") }); e.target.classList.remove("bad"); }
-                              catch { e.target.classList.add("bad"); } }} />`;
+        <input type="text" class="bind-text" value=${JSON.stringify(p.args || {})} placeholder="{}"
+          title=${S.trigger_args}
+          onChange=${(e) => {
+            let args = null;
+            try { args = JSON.parse(e.target.value || "{}"); } catch { /* marked below */ }
+            e.target.setAttribute("aria-invalid", String(args === null));
+            if (args !== null) setParam(t, { args });
+          }} />`;
     return null;
   };
 
@@ -113,31 +98,35 @@ export function TriggersPanel({ st, learningId, onLearn }) {
   const osc = (st.hostStatus || {}).osc_input;
   const oscDown = osc && osc.active === false;
 
-  return html`<div class="triggers">
-    ${oscDown ? html`<div class="tg-warning">
-      ${(S.trigger_osc_down || "OSC input is off: port {port} is in use by another program.")
-        .replace("{port}", String(osc.port))}</div>` : null}
+  return html`<div class="bind-panel triggers">
+    ${oscDown ? html`<div class="tg-warning" role="alert">
+      ${fill(S.trigger_osc_down, { port: osc.port })}</div>` : null}
     ${triggers.map((t) => html`
-      <div class="trigger-row" key=${t.id}>
+      <div class="bind-row trigger-row" key=${t.id}>
         <input type="checkbox" checked=${t.enabled !== false}
-          title=${S.trigger_enabled || "On"}
+          title=${S.trigger_enabled}
           onChange=${(e) => editTrigger(t, { enabled: e.target.checked })} />
         <button class=${"tg-learn" + (learningId === t.id ? " learning" : "")}
+          title=${S.trigger_learn} aria-pressed=${learningId === t.id ? "true" : "false"}
           onClick=${() => onLearn(t)}>
-          ${learningId === t.id ? (S.trigger_learning || "Listening…") : formatSource(t.source)}</button>
+          ${learningId === t.id ? S.trigger_learning : formatSource(t.source, S)}</button>
+        <${Dropdown} id=${t.id + "-skind"} value=${(t.source || {}).kind} ariaLabel=${S.trigger_source}
+          options=${SOURCE_KINDS.map((k) => ({ value: k, label: S["source_" + k] || k }))}
+          onChange=${(v) => editTrigger(t, { source: emptySource(v) })} />
         ${sourceEditor(t)}
+        <span class="bind-arrow" aria-hidden="true">→</span>
         <${Dropdown} id=${t.id + "-akind"} value=${(t.action || {}).kind || "transport"}
+          ariaLabel=${S.trigger_action}
           options=${ACTION_KINDS.map((k) => ({ value: k, label: S["action_" + k] || k }))}
           onChange=${(v) => setActionKind(t, v)} />
         ${actionEditor(t)}
-        <span class="tg-summary">${summarizeAction(t.action)}</span>
-        <button title=${S.remove || "Remove"}
+        <button class="bind-rm" title=${S.remove}
           onClick=${() => post("remove_trigger", { trigger_id: t.id }, S.act_remove_trigger)}
           dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
       </div>`)}
-    <button onClick=${() => post("add_trigger", {
+    <button class="bind-add" onClick=${() => post("add_trigger", {
       source: emptySource("midi_note"),
       action: { kind: "transport", params: { op: "go" } },
-    }, S.act_add_trigger)}>${S.add_trigger || "Add binding"}</button>
+    }, S.act_add_trigger)}>${S.add_trigger}</button>
   </div>`;
 }

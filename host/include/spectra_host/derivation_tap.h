@@ -17,7 +17,7 @@ namespace spectra::host {
 // Sanitising alone is not enough to tell two buses apart. Windows compares file
 // names without case, so "FX" and "fx" are one file: both taps open it with
 // "wb" and write at their own offsets, and what is left belongs to neither
-// (measured s123 -- a bus with no cues wrote silence over the one that sounded
+// (measured: a bus with no cues wrote silence over the one that sounded
 // and the criterion read a peak of zero). The exact name is therefore folded
 // into a short tag that case cannot collapse. A tag and not the whole name: the
 // readable part stays, because these files get read out of a temp directory by
@@ -52,7 +52,7 @@ inline std::string derivation_file_name(const std::string& base,
 // Quantization matches the PoC tap exactly (poc/src/poc_audio_source.cpp), so
 // the two paths can be compared sample for sample: scale by 32768, the divisor
 // the decoder uses, clamp, and truncate. Scaling by 32767 instead moved 98% of
-// samples by one LSB and made an exact loop look inexact (s108).
+// samples by one LSB and made an exact loop look inexact.
 class DerivationTap {
 public:
     DerivationTap(const std::string& path, int rate)

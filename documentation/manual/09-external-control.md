@@ -12,20 +12,23 @@ see [`../control-api.md`](../control-api.md).
 **Settings → Control** holds **trigger bindings** — each maps an incoming message
 (the **source**) to an **action**.
 
-**Source** — pick a kind and either **Learn** it or type it:
+**Source** — pick a kind and type it, or let **Learn** fill it in:
 
 - Kinds: MIDI note, MIDI CC, MIDI program change, or OSC.
-- **Learn** listens for the next incoming message ("Listening…") and captures it.
-- Or enter it by hand: **Channel** (1–16) and **Note / CC #** (0–127) for MIDI, or
+- **Learn** is the button that names the source. Press it and it listens for the
+  next incoming message ("Listening…") and captures it; press it again to cancel.
+  While it listens, incoming messages fire nothing. It also stops when you leave
+  the section, and by itself within seconds if the panel is closed.
+- By hand: **Channel** (1–16) and **Note / CC #** (0–127) for MIDI, or
   an **/address** for OSC.
 
 **Action** — what the source does:
 
 | Action | Options |
 |--------|---------|
-| **Transport** | `go`, `panic`, `pause`, `resume`, `next`, `prev`. |
-| **Cue** | A target cue + mode: **Go** (fire) or **Standby** (select). |
-| **Action Button** | A button cell (page, row, col). |
+| **Transport** | GO, PANIC, Pause, Resume, Next, Previous. |
+| **Cue** | The cue, chosen from the list + mode: **Go** (fire) or **Standby** (select). |
+| **Action Button** | A button cell: page, row and column, counted from 0. |
 | **Command** | A raw control command name + JSON args (advanced; see the control API). |
 
 Each binding has an **On** toggle; several bindings can share one source.
@@ -54,9 +57,9 @@ The cue then picks a destination and fills in the message — see
 **Settings → Feedback** maps show **state** to a MIDI **output**, so a controller's
 LEDs track what Spectra is doing.
 
-- **State**: a **cue** (by id), an **Action Button** (page/row/col), or the
+- **State**: a **cue**, an **Action Button** (page, row and column, counted from 0), or the
   **transport** (paused / running).
-- **Output**: a MIDI **destination**, message **type** (`note_on` or `cc`),
+- **Output**: a MIDI **destination**, message **type** (note on or CC),
   **channel** (1–16), **number** (0–127), and the **on** / **off** values sent
   when the state is active or not (0–127).
 
@@ -70,7 +73,5 @@ if it disappears again, that is reported again.
 
 - The panel's **network port** (for the UI and the HTTP control surface) is set in
   **Settings → Network**, under the **Application** block; restart OBS to apply.
-- Incoming OSC is received on a configurable OSC input port. There is no field
-  for it in the panel: it is set with the `set_osc_input_port` control command
-  (see [`../control-api.md`](../control-api.md)), from the machine that runs OBS,
-  and applies on the next start.
+- The **OSC input port**, where incoming OSC is received, is set in the same place,
+  from the panel inside OBS; restart OBS to apply.

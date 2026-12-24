@@ -51,5 +51,5 @@ TEST_CASE("MidiCueType reports an error for an unknown destination", "[midi_cue]
     auto inst = t.create_instance(midi_cue({{"destination","zz"},
         {"messages", {{{"type","note_on"},{"channel",1},{"number",1},{"value",1}}}}}), cb);
     inst->start();
-    REQUIRE(err.find("zz") != std::string::npos);
+    REQUIRE(err == "midi: destination 'zz' is missing or its port is not connected");
 }

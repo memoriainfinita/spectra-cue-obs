@@ -15,8 +15,9 @@ spectra::PropertyDescriptor ControlCueType::descriptor() const {
         // time); it is the same value as Duration in Basics, surfaced here.
         {"fade_time", "Fade time", "duration",
          {{"show_when", {{"action", {"fade", "start"}}}}}},
-        {"param", "Param to fade (volume/opacity; blank = auto)", "string",
-         {{"show_when", {{"action", "fade"}}}}},
+        // Blank lets the target's type pick (volume for audio, opacity for visuals).
+        {"param", "Param to fade", "enum",
+         {{"values", {"", "volume", "opacity"}}, {"show_when", {{"action", "fade"}}}}},
         {"to", "Fade to", "fader", {{"show_when", {{"action", "fade"}}}}},
         // Curve also shapes the fade-in that a start with a duration forces.
         {"curve", "Curve", "enum",

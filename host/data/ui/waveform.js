@@ -348,14 +348,16 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
     <div class="wf-head">
       <span class="wf-title">${cue.number}${cue.name ? " " + cue.name : ""}</span>
       <span class="wf-zoom">
-        <button class="wf-zoom-out" disabled=${atFull} onClick=${() => zoomBy(1 / ZOOM_FACTOR, (v.startMs + v.endMs) / 2)}>${S.wf_zoom_out}</button>
-        <button class="wf-zoom-in" disabled=${atMin} onClick=${() => zoomBy(ZOOM_FACTOR, (v.startMs + v.endMs) / 2)}>${S.wf_zoom_in}</button>
+        <button class="wf-zoom-out" title=${S.tl_zoom_out} aria-label=${S.tl_zoom_out} disabled=${atFull} onClick=${() => zoomBy(1 / ZOOM_FACTOR, (v.startMs + v.endMs) / 2)}>${S.wf_zoom_out}</button>
+        <button class="wf-zoom-in" title=${S.tl_zoom_in} aria-label=${S.tl_zoom_in} disabled=${atMin} onClick=${() => zoomBy(ZOOM_FACTOR, (v.startMs + v.endMs) / 2)}>${S.wf_zoom_in}</button>
         <button class=${"wf-toggle " + (stereo ? "on" : "off")}
           disabled=${pk.channels < 2}
           onClick=${onToggleStereo}>${stereo ? S.wf_channels : S.wf_mono}</button>
         <button class=${"wf-toggle " + (envMode && envLane === "volume" ? "on" : "off")}
+          aria-pressed=${String(!!envMode && envLane === "volume")}
           onClick=${() => setEnvLane("volume")}>${S.wf_vol}</button>
         <button class=${"wf-toggle " + (envMode && envLane === "pan" ? "on" : "off")}
+          aria-pressed=${String(!!envMode && envLane === "pan")}
           onClick=${() => setEnvLane("pan")}>${S.wf_pan}</button>
       </span>
     </div>

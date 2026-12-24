@@ -124,6 +124,7 @@ bool command_needs_loopback(const std::string& cmd) {
     return cmd == "open_show" || cmd == "save_show" ||
            cmd == "pick_file" || cmd == "import_media" ||
            cmd == "set_network_port" || cmd == "set_osc_input_port" ||  // host config
+           cmd == "set_app_settings" ||
            cmd == "enable_plugin" || cmd == "disable_plugin" ||
            cmd == "reload_plugin";   // what runs on this machine
 }
@@ -148,6 +149,17 @@ bool client_id_valid(const std::string& id) {
         if (!ok) return false;
     }
     return true;
+}
+
+std::string inject_locale(std::string html, const std::string& locale) {
+    // It lands inside a script string, so only the alphabet of a language tag.
+    std::string safe;
+    for (char c : locale)
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')
+            safe += c;
+    const std::string ph = "__SPECTRA_LOCALE__";
+    if (auto pos = html.find(ph); pos != std::string::npos) html.replace(pos, ph.size(), safe);
+    return html;
 }
 
 std::string inject_lan_urls(std::string html, const std::vector<std::string>& urls) {

@@ -58,6 +58,16 @@ void BusManager::apply_routing(SourceHandle h, const nlohmann::json& routing) {
     obs_.set_monitoring(h, mon);
 }
 
+void BusManager::set_default_monitoring(MonitoringType m) {
+    default_monitoring_ = m;
+    for (auto& [id, lb] : live_) {
+        if (!lb.handle) continue;
+        applying_ = true;
+        apply_routing(lb.handle, lb.applied_routing);
+        applying_ = false;
+    }
+}
+
 void BusManager::reconcile(const spectra::Show& show) {
     // Destroy source-buses whose bus left the show (remove_bus, undo of add).
     for (auto it = live_.begin(); it != live_.end();) {

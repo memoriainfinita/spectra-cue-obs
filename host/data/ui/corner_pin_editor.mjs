@@ -16,17 +16,6 @@ export function isIdentity(c) {
   return cornersEqual(c, identityCorners());
 }
 
-// Nearest corner within `radius` (normalized units); -1 if none.
-export function hitTest(corners, px, py, radius) {
-  let best = -1, bestD = radius * radius;
-  for (let i = 0; i < 4; i++) {
-    const dx = corners[i][0] - px, dy = corners[i][1] - py;
-    const d = dx * dx + dy * dy;
-    if (d <= bestD) { bestD = d; best = i; }
-  }
-  return best;
-}
-
 // Return a new corners array with corner `index` moved to (nx,ny), clamped.
 export function dragCorner(corners, index, nx, ny) {
   return corners.map((p, i) => (i === index ? [clamp01(nx), clamp01(ny)] : [p[0], p[1]]));

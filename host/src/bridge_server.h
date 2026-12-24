@@ -54,6 +54,11 @@ public:
     // Set by the plugin; the bridge itself owns no settings. Returns false if
     // unset or the write failed.
     void set_port_writer(std::function<bool(int)> w) { port_writer_ = std::move(w); }
+    // Merges a set_app_settings body, applies it live where it can and persists
+    // it. Returns an empty string or the reason it was refused.
+    void set_settings_writer(std::function<std::string(const nlohmann::json&)> w) {
+        settings_writer_ = std::move(w);
+    }
     void set_osc_port_writer(std::function<bool(int)> w) { osc_port_writer_ = std::move(w); }
     void set_midi_ports_provider(std::function<std::vector<std::string>()> p) { midi_ports_ = std::move(p); }
     // What the host could not do, for a panel that connects afterwards. A
@@ -129,6 +134,7 @@ private:
     std::vector<std::string> lan_urls_;
     std::function<bool(int)> port_writer_;
     std::function<bool(int)> osc_port_writer_;
+    std::function<std::string(const nlohmann::json&)> settings_writer_;
     std::map<QTcpSocket*, HttpRequestBuffer> buffers_;
     // The panel's id travels with its stream socket: it is what tags every
     // native resource that panel opens, and the socket dying is the signal that

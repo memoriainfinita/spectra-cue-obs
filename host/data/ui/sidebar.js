@@ -8,13 +8,28 @@ import { clockLabel } from "/log_buffer.mjs";
 import { findCue } from "/dnd_drop.mjs";
 import { icon } from "/ui_icons.mjs";
 import { sidebarTabIds, resolveSidebarTab } from "/panel_tabs.mjs";
+import { pressable, seekSlider } from "/a11y.mjs";
+import { typeLabel } from "/i18n.mjs";
 import { PluginView } from "/plugin_view.js";
 
 const html = htm.bind(h);
 let S = {};
 export function setStrings(s) { S = s; }
 
-function listName(l) { return l.name && l.name.length ? l.name : "Cue List"; }
+function listName(l) { return l.name && l.name.length ? l.name : S.default_list; }
+
+// The name is the row's keyboard handle: Enter activates, F2 renames.
+function RowName({ text, active, onPress, onRename }) {
+  const p = pressable(onPress);
+  return html`<span class="list-name" ...${p} title=${S.rename_hint}
+    aria-label=${text} aria-current=${active ? "true" : null}
+    onKeyDown=${(e) => {
+      if (e.key !== "F2") { p.onKeyDown(e); return; }
+      e.preventDefault();
+      e.stopPropagation();
+      onRename();
+    }}>${text}</span>`;
+}
 
 function ListRow({ l, active, editing, setEditingListId }) {
   const activate = () => { if (!editing) postCmd("set_active_list", { list_id: l.id }); };
@@ -45,7 +60,8 @@ function ListRow({ l, active, editing, setEditingListId }) {
             if (e.key === "Enter") commit(e.target, false);
             else if (e.key === "Escape") { e.target.dataset.cancel = "1"; commit(e.target, true); }
           }} />`
-      : html`<span class="list-name">${listName(l)}</span>`}
+      : html`<${RowName} text=${listName(l)} active=${active}
+          onPress=${activate} onRename=${() => setEditingListId(l.id)} />`}
     <button class="list-del" title=${S.remove_list} disabled=${!l.removable}
       onClick=${(e) => { e.stopPropagation();
         if (l.removable) postCmd("remove_list", { list_id: l.id }); }}
@@ -53,7 +69,7 @@ function ListRow({ l, active, editing, setEditingListId }) {
   </div>`;
 }
 
-function setName(s) { return s.name && s.name.length ? s.name : "Set"; }
+function setName(s) { return s.name && s.name.length ? s.name : S.default_set; }
 
 function SetRow({ s, active, editing, setEditingSetId }) {
   const activate = () => { if (!editing) postCmd("set_active_set", { set_id: s.id }); };
@@ -84,7 +100,8 @@ function SetRow({ s, active, editing, setEditingSetId }) {
             if (e.key === "Enter") commit(e.target, false);
             else if (e.key === "Escape") { e.target.dataset.cancel = "1"; commit(e.target, true); }
           }} />`
-      : html`<span class="list-name">${setName(s)}</span>`}
+      : html`<${RowName} text=${setName(s)} active=${active}
+          onPress=${activate} onRename=${() => setEditingSetId(s.id)} />`}
     <button class="list-del" title=${S.remove_set} disabled=${!s.removable}
       onClick=${(e) => { e.stopPropagation();
         if (s.removable) postCmd("remove_set", { set_id: s.id }); }}
@@ -159,7 +176,7 @@ function ActiveCueRow({ row, st }) {
       <span class="ac-indent" style=${`width:${depth * 14}px`}></span>
       <span class=${"ac-state" + (paused ? " paused" : " running")}></span>
       <span class="ac-num">${cue.number}</span>
-      <span class="ac-name">${cue.name}</span>
+      <span class="ac-name" ...${pressable(selectRow)}>${cue.name || typeLabel(S, cue.type)}</span>
       <span class="ac-loops">${loopsLabel(live)}</span>
       <span class="ac-remain">${remainingLabel(cue, live, st.durations)}</span>
       <button class="ac-btn" title=${paused ? S.resume : S.pause}
@@ -174,6 +191,11 @@ function ActiveCueRow({ row, st }) {
         dangerouslySetInnerHTML=${{ __html: icon("stop") }}></button>
     </div>
     <div class=${"ac-track" + (seekable ? "" : " loop")}
+      ...${seekable ? seekSlider({
+        label: S.seek_position, value: (live.progress || 0) * st.durations[cue.id],
+        max: st.durations[cue.id], step: 5000,
+        text: formatMs((live.progress || 0) * st.durations[cue.id]),
+        onSeek: (ms) => postCmd("seek_cue", { cue_id: cue.id, position_ms: ms }) }) : {}}
       onPointerDown=${seekable ? onActiveSeekDown(cue, st.durations) : null}>
       <div class="progress" style=${`width:${acPct(live)}%`}></div>
     </div>
@@ -243,14 +265,18 @@ export function Sidebar({ st, tab, setTab, editingListId, setEditingListId,
   const cur = resolveSidebarTab(tab, sidebarTabIds(views.map((c) => c.key)));
   const pv = views.find((c) => c.key === cur);
   return html`<div class="sidebar">
-    <div class="sidebar-tabs">
-      <button class=${cur === "lists" ? "active" : ""}
+    <div class="sidebar-tabs" role="tablist" aria-label=${S.toggle_sidebar}>
+      <button role="tab" aria-selected=${String(cur === "lists")}
+        class=${cur === "lists" ? "active" : ""}
         onClick=${() => setTab("lists")}>${S.tab_lists}</button>
-      <button class=${cur === "active" ? "active" : ""}
+      <button role="tab" aria-selected=${String(cur === "active")}
+        class=${cur === "active" ? "active" : ""}
         onClick=${() => setTab("active")}>${S.tab_active}</button>
-      <button class=${cur === "log" ? "active" : ""}
+      <button role="tab" aria-selected=${String(cur === "log")}
+        class=${cur === "log" ? "active" : ""}
         onClick=${() => setTab("log")}>${S.tab_log}</button>
       ${views.map((c) => html`<button key=${c.key}
+        role="tab" aria-selected=${String(cur === c.key)}
         class=${cur === c.key ? "active" : ""} title=${c.value.label || c.localId}
         onClick=${() => setTab(c.key)}>${c.value.label || c.localId}</button>`)}
     </div>

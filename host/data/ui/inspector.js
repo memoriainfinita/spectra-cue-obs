@@ -13,6 +13,8 @@ import { parseHeaders, addHeader, removeHeader,
 import { parseMessages, addMessage, removeMessage, setField, TYPES as MIDI_TYPES } from "/midi_messages.mjs";
 import { chokeOptions } from "/choke_groups.mjs";
 import { PALETTE, hex } from "/cue_color.mjs";
+import { propLabel, enumLabel, typeLabel } from "/i18n.mjs";
+import { intIn } from "/a11y.mjs";
 import { icon } from "/ui_icons.mjs";
 import { isMixed, commonOf, commonParam, homogeneousType, commonProperties,
          editBody } from "/multi_edit.mjs";
@@ -140,10 +142,12 @@ function ColorField({ cue, colorIds }) {
   const set = (color) => postCmd("color_cue", { cue_ids: colorIds, color });
   return html`<div class="color-field">
     <button type="button" class=${"color-swatch none" + (cue.color ? "" : " on")}
-      title=${S.f_color_none} onClick=${() => set(0)}></button>
+      title=${S.f_color_none} aria-pressed=${String(!cue.color)}
+      onClick=${() => set(0)}></button>
     ${PALETTE.map((p) => html`<button type="button" key=${p.name}
       class=${"color-swatch" + (cue.color === p.value ? " on" : "")}
-      style=${`background:${hex(p.value)}`} title=${p.name}
+      style=${`background:${hex(p.value)}`} title=${S["color_" + p.name]}
+      aria-pressed=${String(cue.color === p.value)}
       onClick=${() => set(p.value)}></button>`)}
     <input type="color" class="color-custom" title=${S.f_color_custom}
       key=${cue.id + ":color:" + cue.color} value=${hex(cue.color)}
@@ -281,7 +285,7 @@ function cueOptions(show, selfId) {
   const out = [];
   const walk = (cues) => cues.forEach((c) => {
     if ((!c.group_mode || c.group_mode === "none") && c.id !== selfId)
-      out.push({ value: c.id, label: c.number + " · " + (c.name || c.type) });
+      out.push({ value: c.id, label: c.number + " · " + (c.name || typeLabel(S, c.type)) });
     if (c.children) walk(c.children);
   });
   (show.lists || []).forEach((l) => walk(l.cues));
@@ -302,6 +306,7 @@ function propVisible(cue, prop) {
 
 function TypeField({ cue, cues, prop, buses, st, store }) {
   // Conventions: kind "file" on key "file" and kind "cue" both edit cue.target.
+  const label = propLabel(S, cue.type, prop);
   const isTarget = prop.key === "file" || prop.kind === "cue";
   const common = isTarget ? commonOf(cues, (c) => c.target) : commonParam(cues, prop.key);
   const mixed = isMixed(common);
@@ -317,10 +322,10 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
         return n;
       };
       if (prop.key.endsWith("_ms"))   // millisecond params get time entry (timefmt)
-        return html`<label>${prop.label}<${TimeField} id=${cue.id + ":" + prop.key}
+        return html`<label>${label}<${TimeField} id=${cue.id + ":" + prop.key}
           valueMs=${mixed ? null : value} mixed=${mixed}
           onCommit=${(ms) => set(clamp(ms == null ? 0 : ms))} /></label>`;
-      return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key} type="number"
+      return html`<label>${label}<${Field} id=${cue.id + ":" + prop.key} type="number"
         value=${mixed ? null : value} mixed=${mixed} extra=${prop.extra}
         onCommit=${(v) => set(clamp(num(v, mixed ? 0 : value)))} /></label>`;
     }
@@ -332,7 +337,7 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
       // and says mixed in the dB readout. Moving it commits to every cue.
       const anchorV = (cue.params || {})[prop.key];
       const v = mixed ? (anchorV == null ? 1 : anchorV) : (value == null ? 1 : value);
-      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
+      return html`<label>${label}<${MixedTag} on=${mixed} />
         <span class="fader-field">
           <input type="range" min="0" max="1" step="0.005" value=${volToPos(v)}
             onInput=${(e) => { const s = e.target.nextElementSibling;
@@ -342,25 +347,25 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
         </span></label>`;
     }
     case "bool":
-      return html`<label>${prop.label}<input type="checkbox" checked=${value === true}
+      return html`<label>${label}<input type="checkbox" checked=${value === true}
         ref=${(el) => { if (el) el.indeterminate = mixed; }}
         onChange=${(e) => set(e.target.checked)} /></label>`;
     case "string":
-      return html`<label>${prop.label}<${Field} id=${cue.id + ":" + prop.key}
+      return html`<label>${label}<${Field} id=${cue.id + ":" + prop.key}
         value=${mixed ? null : value} mixed=${mixed} onCommit=${set} /></label>`;
     case "enum": {
-      // Labels stay raw: these values come from the cue type's C++ descriptor,
-      // not from a closed catalogue the client could translate. An unset param
-      // falls back to the first value, which is what the native <select> showed.
+      // The values come from the cue type's C++ descriptor; one with no label in
+      // the strings (a third-party type) is shown as it is. An unset param falls
+      // back to the first value.
       const values = prop.extra?.values || [];
-      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
+      return html`<label>${label}<${Dropdown} id=${cue.id + ":" + prop.key}
         value=${mixed ? undefined : (value || values[0] || "")}
         placeholder=${mixed ? S.insp_mixed : null}
-        options=${values.map((v) => ({ value: v, label: v }))}
+        options=${values.map((v) => ({ value: v, label: enumLabel(S, v) }))}
         onChange=${set} /></label>`;
     }
     case "file":
-      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
+      return html`<label>${label}<${MixedTag} on=${mixed} />
         <span class="file-field">
           <${Field} id=${cue.id + ":" + prop.key} value=${mixed ? null : value}
             mixed=${mixed} onCommit=${set} />
@@ -396,18 +401,18 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
       // Edits the cue's duration override (same value as Duration in Basics),
       // surfaced in the type section (e.g. control's fade/ramp time).
       const dur = commonOf(cues, (c) => c.duration_ms);
-      return html`<label>${prop.label}<${TimeField} id=${cue.id + ":" + prop.key}
+      return html`<label>${label}<${TimeField} id=${cue.id + ":" + prop.key}
         valueMs=${isMixed(dur) ? null : (dur != null ? dur : null)} mixed=${isMixed(dur)}
         onCommit=${(ms) => ms == null ? commit(cue, {}, ["duration_ms"])
                                       : commit(cue, { duration_ms: ms })} /></label>`;
     case "cue":
       // Custom dropdown, never a native <select> (CEF corrupts its commit).
-      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
+      return html`<label>${label}<${Dropdown} id=${cue.id + ":" + prop.key}
         value=${mixed ? undefined : (value || "")}
         placeholder=${mixed ? S.insp_mixed : S.pick_cue}
         options=${cueOptions(st.show, cue.id)} onChange=${set} /></label>`;
     case "bus":
-      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
+      return html`<label>${label}<${Dropdown} id=${cue.id + ":" + prop.key}
         value=${mixed ? undefined : (value || "main")}
         placeholder=${mixed ? S.insp_mixed : null}
         options=${buses.map((b) => ({ value: b.id, label: b.name }))}
@@ -423,16 +428,17 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
       const rmRow = (i) => commitSends(sends.filter((_, k) => k !== i));
       const setBus = (i, id) => commitSends(sends.map((s, k) => (k === i ? { ...s, bus: id } : s)));
       const setLvl = (i, v) => commitSends(sends.map((s, k) => (k === i ? { ...s, level: v } : s)));
-      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
+      return html`<label>${label}<${MixedTag} on=${mixed} />
         <div class="sends">
           ${sends.map((s, i) => html`
             <div class="send-row">
               <${Dropdown} id=${cue.id + ":send:" + i}
-                value=${s.bus} placeholder=${S.pick_bus || "Bus"}
+                ariaLabel=${S.pick_bus} value=${s.bus} placeholder=${S.pick_bus || "Bus"}
                 options=${buses.map((b) => ({ value: b.id, label: b.name }))}
                 onChange=${(id) => setBus(i, id)} />
               <span class="fader-field">
                 <input type="range" min="0" max="1" step="0.005"
+                  aria-label=${S.send_level} aria-valuetext=${toDb(s.level == null ? 1 : s.level)}
                   value=${volToPos(s.level == null ? 1 : s.level)}
                   onInput=${(e) => { const d = e.target.nextElementSibling;
                     if (d) d.textContent = toDb(posToVol(parseFloat(e.target.value))); }}
@@ -442,7 +448,7 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
               <button class="send-rm" title=${S.remove} onClick=${() => rmRow(i)}
                 dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
             </div>`)}
-          <button class="send-add" disabled=${!free} onClick=${addRow}>+ send</button>
+          <button class="send-add" disabled=${!free} onClick=${addRow}>${S.add_send}</button>
         </div>
       </label>`;
     }
@@ -458,14 +464,14 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
       const shown = stale
         ? [{ value: value, label: (value || "") + " " + (S.obs_missing || "(missing)") }, ...opts]
         : opts;
-      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":" + prop.key}
+      return html`<label>${label}<${Dropdown} id=${cue.id + ":" + prop.key}
         value=${mixed ? undefined : (value || "")}
         placeholder=${mixed ? S.insp_mixed : (S.obs_pick || "—")}
         options=${shown} onChange=${set} /></label>`;
     }
     case "osc_destination": {
       const dests = (st.show && st.show.osc_destinations) || [];
-      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":dest"}
+      return html`<label>${label}<${Dropdown} id=${cue.id + ":dest"}
         value=${mixed ? undefined : (value || "")}
         placeholder=${mixed ? S.insp_mixed : (S.osc_pick_dest || "Destination")}
         options=${dests.map((d) => ({ value: d.id, label: d.name || d.host }))}
@@ -473,19 +479,19 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
     }
     case "osc_args": {
       const args = parseArgs(mixed ? (cue.params || {})[prop.key] : value);
-      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
+      return html`<label>${label}<${MixedTag} on=${mixed} />
         <div class="osc-args">
           ${args.map((a, i) => html`
             <div class="osc-arg-row">
               <${Dropdown} id=${cue.id + ":arg:" + i}
-                value=${a.type}
-                options=${TYPES.map((t) => ({ value: t, label: t }))}
+                ariaLabel=${S.osc_arg_type} value=${a.type}
+                options=${TYPES.map((t) => ({ value: t, label: S["osc_type_" + t] }))}
                 onChange=${(t) => set(setType(args, i, t))} />
               ${a.type === "s"
-                ? html`<input type="text" value=${a.value == null ? "" : a.value}
+                ? html`<input type="text" aria-label=${S.http_header_value} value=${a.value == null ? "" : a.value}
                     onChange=${(e) => set(setValue(args, i, e.target.value))} />`
                 : a.type === "i" || a.type === "f"
-                ? html`<input type="number" step=${a.type === "f" ? "any" : "1"}
+                ? html`<input type="number" aria-label=${S.http_header_value} step=${a.type === "f" ? "any" : "1"}
                     value=${a.value == null ? 0 : a.value}
                     onChange=${(e) => set(setValue(args, i,
                       a.type === "i" ? parseInt(e.target.value, 10) : parseFloat(e.target.value)))} />`
@@ -500,7 +506,7 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
     }
     case "http_destination": {
       const dests = (st.show && st.show.http_destinations) || [];
-      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":httpdest"}
+      return html`<label>${label}<${Dropdown} id=${cue.id + ":httpdest"}
         value=${mixed ? undefined : (value || "")}
         placeholder=${mixed ? S.insp_mixed : (S.http_pick_dest || "Destination")}
         options=${dests.map((d) => ({ value: d.id, label: d.name || d.base_url }))}
@@ -508,7 +514,7 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
     }
     case "http_headers": {
       const headers = parseHeaders(mixed ? (cue.params || {})[prop.key] : value);
-      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
+      return html`<label>${label}<${MixedTag} on=${mixed} />
         <div class="http-headers">
           ${headers.map((hd, i) => html`
             <div class="http-header-row">
@@ -526,13 +532,13 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
       </label>`;
     }
     case "text":
-      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
+      return html`<label>${label}<${MixedTag} on=${mixed} />
         <textarea class="http-body" rows="4"
           value=${mixed ? ((cue.params || {})[prop.key] || "") : (value || "")}
           onChange=${(e) => set(e.target.value)}></textarea></label>`;
     case "midi_destination": {
       const dests = (st.show && st.show.midi_destinations) || [];
-      return html`<label>${prop.label}<${Dropdown} id=${cue.id + ":mdest"}
+      return html`<label>${label}<${Dropdown} id=${cue.id + ":mdest"}
         value=${mixed ? undefined : (value || "")}
         placeholder=${mixed ? S.insp_mixed : (S.midi_pick_dest || "Destination")}
         options=${dests.map((d) => ({ value: d.id, label: d.name || d.port_name }))}
@@ -540,21 +546,21 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
     }
     case "midi_messages": {
       const msgs = parseMessages(mixed ? (cue.params || {})[prop.key] : value);
-      return html`<label>${prop.label}<${MixedTag} on=${mixed} />
+      return html`<label>${label}<${MixedTag} on=${mixed} />
         <div class="midi-messages">
           ${msgs.map((m, i) => html`
             <div class="midi-msg-row">
               <${Dropdown} id=${cue.id + ":midimsg:" + i}
-                value=${m.type}
-                options=${MIDI_TYPES.map((t) => ({ value: t, label: t }))}
+                ariaLabel=${S.midi_msg_type} value=${m.type}
+                options=${MIDI_TYPES.map((t) => ({ value: t, label: S["msg_" + t] || t }))}
                 onChange=${(t) => set(setField(msgs, i, "type", t))} />
-              <input type="number" min="1" max="16" title="ch" value=${m.channel == null ? 1 : m.channel}
-                onChange=${(e) => set(setField(msgs, i, "channel", parseInt(e.target.value, 10)))} />
-              <input type="number" min="0" max="127" title="note/cc/prog" value=${m.number == null ? 0 : m.number}
-                onChange=${(e) => set(setField(msgs, i, "number", parseInt(e.target.value, 10)))} />
+              <input type="number" min="1" max="16" title=${S.trigger_channel} value=${m.channel == null ? 1 : m.channel}
+                onChange=${(e) => set(setField(msgs, i, "channel", intIn(e.target.value, 1, 16)))} />
+              <input type="number" min="0" max="127" title=${S["number_" + m.type]} value=${m.number == null ? 0 : m.number}
+                onChange=${(e) => set(setField(msgs, i, "number", intIn(e.target.value, 0, 127)))} />
               ${m.type === "program_change" ? null : html`
-                <input type="number" min="0" max="127" title="velocity/value" value=${m.value == null ? 0 : m.value}
-                  onChange=${(e) => set(setField(msgs, i, "value", parseInt(e.target.value, 10)))} />`}
+                <input type="number" min="0" max="127" title=${S.midi_value} value=${m.value == null ? 0 : m.value}
+                  onChange=${(e) => set(setField(msgs, i, "value", intIn(e.target.value, 0, 127)))} />`}
               <button class="midi-msg-rm" title=${S.remove || "Remove"}
                 onClick=${() => set(removeMessage(msgs, i))}
                 dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>
@@ -565,7 +571,7 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
     }
     default:
       // Unknown kind (third-party cue-type): show, never break.
-      return html`<label>${prop.label}<pre class="ro-json">${JSON.stringify(value, null, 1)}</pre></label>`;
+      return html`<label>${label}<pre class="ro-json">${JSON.stringify(value, null, 1)}</pre></label>`;
   }
 }
 
@@ -634,14 +640,14 @@ export function Inspector({ st, store, abSelected, sections, onToggleSection, se
   return html`<div class="inspector">
     <div class="insp-header">${multi
       ? (S.insp_multi || "{n} cues selected").replace("{n}", cues.length)
-      : cue.number + " · " + (cue.name || cue.type)}</div>
+      : cue.number + " · " + (cue.name || typeLabel(S, cue.type))}</div>
     <${Section} id="identity" title=${S.insp_identity}
       open=${open.identity} onToggle=${onToggleSection}>
       <${IdentityFields} cue=${cue} cues=${cues} colorIds=${colorIds} /><//>
     ${multi && !commonType && !props.length
       ? html`<div class="insp-type-mixed">${S.insp_type_mixed}</div>` : null}
     ${!isGroup && props.length ? html`<${Section} id="type"
-      title=${commonType || types.join(" + ")}
+      title=${types.map((t) => typeLabel(S, t)).join(" + ")}
       open=${open.type} onToggle=${onToggleSection}>
       <div class="insp-fields">
         ${props.filter((p) => propVisible(cue, p)).map((p) =>

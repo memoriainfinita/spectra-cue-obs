@@ -59,7 +59,7 @@ void EngineThread::run() {
         // tick queues work of its own (progress callbacks marshal back here),
         // so waking on a non-empty queue made every tick buy the next one with
         // no wait at all -- measured at ~200 ticks/ms and a whole core per
-        // playing cue (s105). Commands still run the moment they arrive.
+        // playing cue. Commands still run the moment they arrive.
         auto now = std::chrono::steady_clock::now();
         if (now >= next_tick) {
             next_tick = now + 5ms;

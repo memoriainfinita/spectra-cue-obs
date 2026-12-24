@@ -6,7 +6,7 @@ Spectra Cue for OBS (`spectra-cue-obs`), the Spectra Cue show controller inside 
 Cues are organized into lists and fired in sequence or out of order, driven from a browser
 panel docked inside OBS. Open source (GPL-3.0).
 
-> **Status:** v0, active development. Windows only. Built against the OBS 31.1.1 SDK; loads in OBS 32.x.
+> **Status:** v0, active development. Windows only. Built against the OBS 31.1.1 SDK; needs OBS 32.1.1 or newer.
 
 ## Screenshots
 
@@ -58,6 +58,9 @@ Show settings, audio buses:
 
 - [User manual](documentation/manual/README.md) — installing, the interface, cue types, playback,
   action buttons, external control, files and recovery.
+- [Plugin API](documentation/plugin-api.md) — writing a plugin for the panel, with a complete one in
+  [`examples/shot-log`](examples/shot-log/README.md).
+- [Example shows](examples/shows/README.md) — a guided tour and the integration cues.
 - [Control API reference](documentation/control-api.md) — the bridge's HTTP routes, commands, and
   event stream, for driving Spectra from an external tool.
 
@@ -66,7 +69,8 @@ Show settings, audio buses:
 - `core/` — engine and show model (C++), platform-agnostic, with unit tests. No OBS/Qt dependency.
 - `host/` — the layer that drives OBS: cue types, audio buses, the bridge server, and the
   browser-panel UI (`host/data/ui`). Includes unit tests and dev tools.
-- `documentation/` — the user manual and the control API reference.
+- `documentation/` — the user manual, the control API reference and the plugin API.
+- `examples/` — example shows and a reference plugin.
 - `tools/` — debugging and probe tooling.
 
 ## Prerequisites (Windows)
@@ -102,7 +106,7 @@ The plugin links against libobs and Qt6. Download the prebuilt dependencies from
 (versions pinned to what this plugin is built against):
 
 - OBS Studio sources `31.1.1` — https://github.com/obsproject/obs-studio (tag `31.1.1`)
-- Pre-built obs-deps `2025-07-11` (windows-x64) — https://github.com/obsproject/obs-deps/releases
+- Pre-built obs-deps `2026-07-15` (windows-x64), for FFmpeg 8, the version OBS ships since 32.1.1 — https://github.com/obsproject/obs-deps/releases
 - Pre-built Qt6 `2025-07-11` (windows-x64) — https://github.com/obsproject/obs-deps/releases
 
 Place them under `poc/.deps/` (create the folder; it is gitignored) so they match the
@@ -111,7 +115,7 @@ Place them under `poc/.deps/` (create the folder; it is gitignored) so they matc
 ## Building the plugin
 
 ```
-cmake -S host -B host/build-plugin -G "Visual Studio 17 2022" -A "x64,version=10.0.22621" -D BUILD_SPECTRA_PLUGIN=ON -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2025-07-11-x64;<repo>/poc/.deps/obs-deps-qt6-2025-07-11-x64;<repo>/poc/.deps"
+cmake -S host -B host/build-plugin -G "Visual Studio 17 2022" -A "x64,version=10.0.22621" -D BUILD_SPECTRA_PLUGIN=ON -D "CMAKE_PREFIX_PATH=<repo>/poc/.deps/obs-deps-2026-07-15-x64;<repo>/poc/.deps/obs-deps-qt6-2025-07-11-x64;<repo>/poc/.deps"
 cmake --build host/build-plugin --config RelWithDebInfo --target spectra-cue-obs
 ```
 
@@ -119,11 +123,20 @@ Output: `host/build-plugin/RelWithDebInfo/spectra-cue-obs.dll`
 
 ## Installing
 
-Close OBS first (the DLL is locked while OBS runs). Copy into
+`tools\package_plugin.ps1` packages the built plugin under `dist\<date>\`: a Windows installer (when
+Inno Setup 6 is present) and a zip with the same files and an `INSTALL.txt`. The installer covers an
+installed OBS and a portable one.
+
+By hand, with OBS closed (the dll is locked while OBS runs), the plugin folder is
 `%ProgramData%\obs-studio\plugins\spectra-cue-obs\`:
 
-- `bin\64bit\spectra-cue-obs.dll`
-- `data\` (panel HTML, shaders, locale, sample assets)
+- `spectra-cue-obs.dll` — read by OBS 33 and newer
+- `bin\64bit\spectra-cue-obs.dll` — the same file, read by OBS 32
+- `data\` — panel, shaders and locale
+
+Then open the panel from OBS's **Docks** menu, as **Spectra Cue**.
+
+The panel is in English and Spanish and follows the language OBS is set to.
 
 ## Contributing
 
@@ -131,9 +144,9 @@ Issues and pull requests are welcome. Build from source following the sections a
 
 ## Development notes
 
-- `state.md` is the development journal (in Spanish) — a running log of design decisions and sessions.
-- Design and process documents are kept private and are not part of this repository.
+- `state.md` is the current state of the project and `state-history.md` what led to it (both in Spanish).
+- `docs/` holds the build notes, investigations and design documents (in Spanish).
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE). Third-party work it includes: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

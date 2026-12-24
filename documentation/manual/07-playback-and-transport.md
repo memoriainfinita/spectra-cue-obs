@@ -32,7 +32,8 @@ Per-cue controls act on that cue's live instances only:
   progress bar you can scrub.
 
 Whole transport: **Pause** / **Resume** affect everything playing; **PANIC**
-stops everything at once.
+fades everything out and stops it, over the time set in **Settings → General**
+(half a second by default). A second PANIC during that fade cuts at once.
 
 ## Active Cues
 

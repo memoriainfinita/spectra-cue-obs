@@ -136,6 +136,11 @@ TEST_CASE("inject_token replaces the placeholder") {
     REQUIRE(inject_token("t=\"__SPECTRA_TOKEN__\";", "abc") == "t=\"abc\";");
 }
 
+TEST_CASE("inject_locale keeps only the characters of a language tag") {
+    REQUIRE(inject_locale("l=\"__SPECTRA_LOCALE__\";", "es-ES") == "l=\"es-ES\";");
+    REQUIRE(inject_locale("l=\"__SPECTRA_LOCALE__\";", "a\";</x>b") == "l=\"axb\";");
+}
+
 TEST_CASE("command_needs_loopback flags host-dialog commands") {
     REQUIRE(command_needs_loopback("pick_file"));
     REQUIRE(command_needs_loopback("import_media"));
@@ -143,6 +148,7 @@ TEST_CASE("command_needs_loopback flags host-dialog commands") {
     REQUIRE(command_needs_loopback("save_show"));
     REQUIRE(command_needs_loopback("set_network_port"));
     REQUIRE(command_needs_loopback("set_osc_input_port"));
+    REQUIRE(command_needs_loopback("set_app_settings"));
     REQUIRE_FALSE(command_needs_loopback("go"));
     REQUIRE_FALSE(command_needs_loopback("edit_cue"));
     REQUIRE_FALSE(command_needs_loopback("play_cue"));

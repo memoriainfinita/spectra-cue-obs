@@ -4,7 +4,7 @@ import htm from "/vendor/htm.mjs";
 import { postCmd, fetchSnapshot, connectEvents, loadStrings, getDescriptors, getMidiPorts, getPlugins, authCheck } from "/api.js";
 import { classifyDisconnect, STALE_TOKEN } from "/connection.mjs";
 import { isLocalHost } from "/is_local.mjs";
-import { setNoticer as setCmdNoticer } from "/cmd_notice.mjs";
+import { setNoticer as setCmdNoticer, postNoticed } from "/cmd_notice.mjs";
 import { createStore } from "/store.js";
 import { Inspector, setStrings as setInspectorStrings,
          setNotifier as setInspectorNotifier } from "/inspector.js";
@@ -35,6 +35,8 @@ import { obsTargetLabel } from "/obs_fields.mjs";
 import { rowColors } from "/cue_color.mjs";
 import { rowMarkers } from "/cue_status.mjs";
 import { classifyKey } from "/key_gate.mjs";
+import { undoLabel, typeLabel, fill } from "/i18n.mjs";
+import { pressable, arrowStep } from "/a11y.mjs";
 import { copyText } from "/clipboard.mjs";
 import { anyModalOpen } from "/modal_stack.mjs";
 import { Modal } from "/modal.js";
@@ -94,19 +96,32 @@ const LAN_URLS = Array.isArray(window.SPECTRA_LAN_URLS) ? window.SPECTRA_LAN_URL
 function setUi(patch) { Object.assign(uiState, patch); draw(store.getState()); }
 function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); }
 function setSettingsOpen(v) {
-  if (v) uiState.netPortMsg = null;
+  if (v) { uiState.netPortMsg = null; uiState.oscPortMsg = null; }
   // Closing the dialog must disarm Learn. startLearn runs a 120 ms poll that
   // only stops on capture, so an abandoned Learn would keep polling and would
   // eventually rewrite a binding with the dialog long closed.
-  if (!v) { stopLearnPoll(); uiState.learningId = null; postCmd("learn_stop"); }
+  if (!v) stopLearn();
   uiState.settingsOpen = v;
   draw(store.getState());
 }
-function setSettingsSection(v) { uiState.settingsSection = v; draw(store.getState()); }
+function setSettingsSection(v) {
+  if (v !== "control") stopLearn();   // its button is no longer on screen
+  uiState.settingsSection = v;
+  draw(store.getState());
+}
 async function saveNetworkPort(port) {
   const r = await postCmd("set_network_port", { port });
   uiState.netPortMsg = r.ok ? S.network_port_saved : S.network_port_bad;
   draw(store.getState());
+}
+async function saveOscPort(port) {
+  const r = await postCmd("set_osc_input_port", { port });
+  uiState.oscPortMsg = r.ok ? S.network_port_saved : S.network_port_bad;
+  draw(store.getState());
+}
+async function saveSettings(patch) {
+  await postNoticed(postCmd, "set_app_settings", patch, S.act_set_app_settings, S);
+  store.refreshHostStatus();   // the host's values, whether it took them or not
 }
 async function refreshPlugins() {
   try { pluginHost.setPlugins(await getPlugins()); }
@@ -189,24 +204,44 @@ function setWarpPreview(v) {
 function stopLearnPoll() {
   if (uiState.learnPoll) { clearInterval(uiState.learnPoll); uiState.learnPoll = null; }
 }
-function startLearn(binding) {
+// Only what this panel armed: another one may be learning, and it is not ours
+// to disarm.
+function stopLearn() {
+  if (!uiState.learningId) return;
   stopLearnPoll();
-  uiState.learningId = binding.id;
-  postCmd("learn_start");
+  uiState.learningId = null;
+  postCmd("learn_stop");
+}
+async function startLearn(binding) {
+  const id = binding.id;
+  if (uiState.learningId === id) { stopLearn(); draw(store.getState()); return; }
+  stopLearnPoll();
+  uiState.learningId = id;
+  draw(store.getState());
+  await postCmd("learn_start");
+  if (uiState.learningId !== id) return;   // cancelled while it was on its way
   // Poll the captured message; when one arrives, write it as this binding's
   // source and disarm. Mold: the warp-preview poll.
   uiState.learnPoll = setInterval(async () => {
     const r = await postCmd("learn_poll");
+    if (uiState.learningId !== id) return;
     const d = r && r.ok ? r.data : null;
     if (d && d.captured) {
+      stopLearn();
+      // The binding as it is now, not as it was when Learn was pressed: an edit
+      // made while listening would be undone by the old copy.
+      const show = store.getState().show;
+      const now = ((show && show.triggers) || []).find((t) => t.id === id);
+      if (now) await postNoticed(postCmd, "edit_trigger",
+        { trigger: { ...now, source: d.source } }, S.act_edit_trigger, S);
+      draw(store.getState());
+    } else if (d && d.learning === false) {
+      // Another panel disarmed it: nothing is going to arrive here.
       stopLearnPoll();
       uiState.learningId = null;
-      await postCmd("edit_trigger", { trigger: { ...binding, source: d.source } });
-      postCmd("learn_stop");
+      draw(store.getState());
     }
-    draw(store.getState());
   }, 120);
-  draw(store.getState());
 }
 function setLayout(patch, persist) {
   Object.assign(uiState.layout, patch);
@@ -383,7 +418,7 @@ async function insertClone(block, location) {
   const body = { cues: out.cues, ...(location ? { location } : {}) };
   // Measured before sending: past the bridge's cap the connection is cut
   // mid-upload and fetch reports a broken socket without ever reading the
-  // status, so the named error has to come from this side (s88).
+  // status, so the named error has to come from this side.
   if (JSON.stringify(body).length > 900000) {
     store.setNotice(S.clip_too_big, "error");
     return;
@@ -527,23 +562,24 @@ function Toolbar({ st }) {
     if (parentLoc) moveTo(cue.id, parentLoc.listId, parentLoc.parentId, parentLoc.index + 1);
   };
   return html`<div class="toolbar">
-    <div class="cue-palette">
+    <div class="cue-palette" role="group" aria-label=${S.add_cue}>
       ${[...types.map((t) => ({ type: t, mode: null })),
          { type: "group", mode: "timeline" }].map(({ type, mode }) => html`
-        <button class="pal-icon" title=${type} data-type=${type}
+        <button class="pal-icon" title=${typeLabel(S, type)} data-type=${type}
           onPointerDown=${(e) => onPalettePointerDown(e, type, mode)}
+          onClick=${(e) => { if (e.detail === 0) addCueOfType(type, mode); }}
           dangerouslySetInnerHTML=${{ __html: ICONS[type] || ICONS.unknown }}></button>`)}
     </div>
     <button onClick=${del} disabled=${!cue}>${S.delete_cue}</button>
-    <button onClick=${up} disabled=${!cue}>↑</button>
-    <button onClick=${down} disabled=${!cue}>↓</button>
+    <button onClick=${up} disabled=${!cue} title=${S.move_up}>↑</button>
+    <button onClick=${down} disabled=${!cue} title=${S.move_down}>↓</button>
     <button onClick=${indent} disabled=${!cue} title=${S.indent}>→</button>
     <button onClick=${outdent} disabled=${!cue} title=${S.outdent}>←</button>
     <button onClick=${() => setRenumberOpen(true)}>${S.renumber}</button>
     <span class="spacer"></span>
-    <button title=${st.undoLabel || ""} disabled=${!st.undoLabel}
+    <button title=${undoLabel(S, st.undoLabel)} disabled=${!st.undoLabel}
       onClick=${() => postCmd("undo")}>${S.undo}</button>
-    <button title=${st.redoLabel || ""} disabled=${!st.redoLabel}
+    <button title=${undoLabel(S, st.redoLabel)} disabled=${!st.redoLabel}
       onClick=${() => postCmd("redo")}>${S.redo}</button>
   </div>`;
 }
@@ -558,7 +594,7 @@ function RenumberModal() {
     const el = root && root.querySelector(sel);
     return (parseInt(el && el.value, 10) || dflt);
   };
-  return html`<${Modal} id="renumber" onClose=${() => setRenumberOpen(false)} closeOnBackdrop=${true}>
+  return html`<${Modal} id="renumber" label=${S.renumber} onClose=${() => setRenumberOpen(false)} closeOnBackdrop=${true}>
     <p>${S.renumber}</p>
     <label>${S.renumber_start}<input class="rn-start" type="number" defaultValue="1" /></label>
     <label>${S.renumber_step}<input class="rn-step" type="number" defaultValue="1" /></label>
@@ -568,7 +604,7 @@ function RenumberModal() {
         const start = read(dlg, ".rn-start", 1), step = read(dlg, ".rn-step", 1);
         setRenumberOpen(false);
         postCmd("renumber", { start, step });
-      }}>OK</button>
+      }}>${S.ok}</button>
       <button onClick=${() => setRenumberOpen(false)}>${S.cancel}</button>
     </div>
   <//>`;
@@ -624,7 +660,7 @@ function ConfirmModal({ st }) {
   if (!st.confirm) return null;
   const { message, action, saveButton, discardButton, saveAs, choices } = st.confirm;   // saveButton: false hides Save
   const close = () => store.setConfirm(null);
-  return html`<${Modal} id="confirm" onClose=${close} closeOnBackdrop=${false}>
+  return html`<${Modal} id="confirm" label=${message} onClose=${close} closeOnBackdrop=${false}>
     <p>${message}</p>
     <div class="modal-buttons">
       ${/* A question that is not "you have unsaved changes" names its own
@@ -653,13 +689,13 @@ function Transport({ st }) {
       ${paused ? S.resume : S.pause}</button>
     <span class="view-group">
       <button class=${"view-toggle " + (uiState.layout.buttonsHidden ? "off" : "on")}
-        title=${S.toggle_buttons}
+        title=${S.toggle_buttons} aria-pressed=${String(!uiState.layout.buttonsHidden)}
         onClick=${() => setLayout({ buttonsHidden: !uiState.layout.buttonsHidden }, true)}>${S.toggle_buttons}</button>
       <button class=${"view-toggle " + (uiState.layout.bottomHidden ? "off" : "on")}
-        title=${S.toggle_bottom}
+        title=${S.toggle_bottom} aria-pressed=${String(!uiState.layout.bottomHidden)}
         onClick=${() => setLayout({ bottomHidden: !uiState.layout.bottomHidden }, true)}>${S.toggle_bottom}</button>
       <button class=${"view-toggle " + (uiState.layout.sidebarHidden ? "off" : "on")}
-        title=${S.toggle_sidebar}
+        title=${S.toggle_sidebar} aria-pressed=${String(!uiState.layout.sidebarHidden)}
         onClick=${() => setLayout({ sidebarHidden: !uiState.layout.sidebarHidden }, true)}>${S.toggle_sidebar}</button>
     </span>
     <span class="file-group">
@@ -681,11 +717,11 @@ function Transport({ st }) {
     <span class="show-name">${showDisplayName(st)}
       ${st.modified ? html`<span class="modified-dot" title=${S.unsaved}>●</span>` : null}
     </span>
-    ${st.connected ? null : st.staleToken
+    <span role="status">${st.connected ? null : st.staleToken
       ? html`<span class="conn stale">${S.session_expired}
           <button onClick=${() => location.reload()}>${S.reload_panel}</button>
         </span>`
-      : html`<span class="conn">${S.reconnecting}</span>`}
+      : html`<span class="conn">${S.reconnecting}</span>`}</span>
   </div>`;
 }
 
@@ -730,7 +766,7 @@ const nextActionLabel = (v) => S["na_" + v] || v.replaceAll("_", " ");
 // interaction corrupts the Preact commit in OBS's CEF). do_nothing shows blank.
 function NextActionCell({ cue, commitCue }) {
   const val = cue.next_action || "do_nothing";
-  return html`<td class="next"><${Dropdown} id=${"next:" + cue.id} className="dd-cell"
+  return html`<td class="next"><${Dropdown} id=${"next:" + cue.id} ariaLabel=${S.col_next} className="dd-cell"
     openOn="dblclick" value=${val}
     buttonLabel=${val === "do_nothing" ? "" : nextActionLabel(val)}
     options=${NEXT_ACTIONS.map((v) => ({ value: v, label: nextActionLabel(v) }))}
@@ -819,7 +855,7 @@ function CueRow({ cue, st, depth }) {
   };
   return html`
     <tr class=${cls + (uiState.drag && uiState.drag.overId === cue.id ? " drop-" + uiState.drag.zone : "")}
-      style=${rowStyle} data-cue-id=${cue.id}
+      style=${rowStyle} data-cue-id=${cue.id} aria-current=${isPlayhead ? "true" : null}
       onPointerDown=${(e) => onRowPointerDown(e, cue)}
       onClick=${(e) => {
         if (suppressClick) return;
@@ -843,13 +879,15 @@ function CueRow({ cue, st, depth }) {
         .map((m) => html`<span key=${m} class=${"st st-" + m}
           title=${S[STATUS_TITLE[m]]}
           dangerouslySetInnerHTML=${{ __html: icon(m, 12) }}></span>`)}</td>
-      <td class="cue-icon" data-icon=${iconKey} title=${iconKey}
+      <td class="cue-icon" data-icon=${iconKey} title=${typeLabel(S, cue.type)}
         dangerouslySetInnerHTML=${{ __html: ICONS[iconKey] || ICONS.unknown }}></td>
       <${EditCell} cue=${cue} field="number" start=${cue.number}
         onCommit=${(v) => commitCue({ number: v })}
         display=${html`
           <span class="indent" style=${`width:${depth * 16}px`}></span>
           ${isGroup ? html`<span class="group-toggle" title=${S.toggle_group}
+              ...${pressable(() => store.toggleCollapsed(cue.id))}
+              aria-expanded=${String(!collapsed)} aria-label=${S.toggle_group}
               onClick=${(e) => { e.stopPropagation(); store.toggleCollapsed(cue.id); }}
               dangerouslySetInnerHTML=${{
                 __html: icon(collapsed ? "collapsed" : "expanded", 12) }}></span>` : null}
@@ -879,7 +917,7 @@ function CueRow({ cue, st, depth }) {
       <td class="target">${cue.type === "control"
         ? (() => {   // control targets a cue: show its number/name, not the raw id
             const t = cue.target ? findCue(st.show, cue.target) : null;
-            return t ? "→ " + t.number + " · " + (t.name || t.type) : "";
+            return t ? "→ " + t.number + " · " + (t.name || typeLabel(S, t.type)) : "";
           })()
         : cue.type === "obs"
         ? obsTargetLabel(cue)   // compound target lives in params, not cue.target
@@ -930,7 +968,8 @@ function CueList({ st }) {
 function Notice({ st }) {
   if (!st.notice) return null;
   const { message, severity } = st.notice;
-  return html`<div class=${"notice" + (severity === "error" ? " error" : "")}>
+  return html`<div class=${"notice" + (severity === "error" ? " error" : "")}
+      role=${severity === "error" ? "alert" : "status"}>
     <span class="notice-text">${message}</span>
     ${severity === "error"
       ? html`<button class="notice-dismiss" title=${S.dismiss}
@@ -938,6 +977,32 @@ function Notice({ st }) {
           dangerouslySetInnerHTML=${{ __html: icon("remove", 12) }}></button>`
       : null}
   </div>`;
+}
+
+// What the row highlight says to the eye. Kept mounted and separate from the
+// table: a live region announces changes to its text, not its arrival.
+function StandbyStatus({ st }) {
+  const id = st.playheads && st.playheads[st.activeListId];
+  const cue = id && st.show ? findCue(st.show, id) : null;
+  const n = selectedIds(st).length;
+  return html`<div class="sr-only" role="status">${cue
+    ? fill(S.sr_standby, { cue: [cue.number, cue.name || typeLabel(S, cue.type)].join(" ") })
+      + (n > 1 ? ". " + fill(S.insp_multi, { n }) : "") : ""}</div>`;
+}
+
+// A panel border: dragged with the pointer, or moved with the arrows along the
+// axis it separates. All three grow towards the start of that axis.
+function Divider({ axis, label, value, onDown, onStep }) {
+  return html`<div class=${axis === "y" ? "row-divider" : "col-divider"} role="separator"
+    tabIndex="0" aria-orientation=${axis === "y" ? "horizontal" : "vertical"}
+    aria-label=${label} aria-valuenow=${value} onPointerDown=${onDown}
+    onKeyDown=${(e) => {
+      const dir = arrowStep(e.key, axis);
+      if (dir === null) return;
+      e.preventDefault();
+      e.stopPropagation();   // the document handler moves the playhead on arrows
+      onStep(value - dir * 16);
+    }}></div>`;
 }
 
 function onBottomResizeDown(e) {
@@ -970,18 +1035,25 @@ function BottomPanel({ st }) {
   const pv = pluginViews.find((c) => c.key === tab);
   const abSel = (uiState.abEdit && !uiState.layout.buttonsHidden) ? uiState.abSelected : null;
   return html`
-    <div class="row-divider" onPointerDown=${onBottomResizeDown}></div>
+    <${Divider} axis="y" label=${S.resize_bottom} value=${uiState.layout.bottomHeight}
+      onDown=${onBottomResizeDown}
+      onStep=${(v) => setLayout({ bottomHeight: clampBottomHeight(v) }, true)} />
     <div class="bottom-panel">
-      <div class="bottom-tabs">
-        <button class=${tab === "inspector" ? "active" : ""}
+      <div class="bottom-tabs" role="tablist" aria-label=${S.toggle_bottom}>
+        <button role="tab" aria-selected=${String(tab === "inspector")}
+          class=${tab === "inspector" ? "active" : ""}
           onClick=${() => setBottomTab("inspector")}>${S.tab_inspector}</button>
-        ${canTimeline ? html`<button class=${tab === "timeline" ? "active" : ""}
+        ${canTimeline ? html`<button role="tab" aria-selected=${String(tab === "timeline")}
+          class=${tab === "timeline" ? "active" : ""}
           onClick=${() => setBottomTab("timeline")}>${S.tab_timeline}</button>` : null}
-        ${canWaveform ? html`<button class=${tab === "waveform" ? "active" : ""}
+        ${canWaveform ? html`<button role="tab" aria-selected=${String(tab === "waveform")}
+          class=${tab === "waveform" ? "active" : ""}
           onClick=${() => setBottomTab("waveform")}>${S.tab_waveform}</button>` : null}
-        ${canWarp ? html`<button class=${tab === "warp" ? "active" : ""}
+        ${canWarp ? html`<button role="tab" aria-selected=${String(tab === "warp")}
+          class=${tab === "warp" ? "active" : ""}
           onClick=${() => setBottomTab("warp")}>${S.tab_warp}</button>` : null}
         ${pluginViews.map((c) => html`<button key=${c.key}
+          role="tab" aria-selected=${String(tab === c.key)}
           class=${tab === c.key ? "active" : ""} title=${c.value.label || c.localId}
           onClick=${() => setBottomTab(c.key)}>${c.value.label || c.localId}</button>`)}
       </div>
@@ -1043,12 +1115,16 @@ function App({ st }) {
     <div class="main-row">
       <${CueList} st=${st} />
       ${L.buttonsHidden ? null : html`
-        <div class="col-divider" onPointerDown=${onButtonsResizeDown}></div>
+        <${Divider} axis="x" label=${S.resize_buttons} value=${L.buttonsWidth}
+          onDown=${onButtonsResizeDown}
+          onStep=${(v) => setLayout({ buttonsWidth: clampButtonsWidth(v) }, true)} />
         <div class="buttons-col">
           <${ActionButtonsPanel} st=${st} ui=${uiState} setUi=${setUi} />
         </div>`}
       ${L.sidebarHidden ? null : html`
-        <div class="col-divider" onPointerDown=${onSidebarResizeDown}></div>
+        <${Divider} axis="x" label=${S.resize_sidebar} value=${L.sidebarWidth}
+          onDown=${onSidebarResizeDown}
+          onStep=${(v) => setLayout({ sidebarWidth: clampSidebarWidth(v) }, true)} />
         <div class="sidebar-col">
           <${Sidebar} st=${st} tab=${uiState.sidebarTab} setTab=${setSidebarTab}
             editingListId=${uiState.editingListId} setEditingListId=${setEditingListId}
@@ -1068,6 +1144,8 @@ function App({ st }) {
       lanUrls=${LAN_URLS} isLocal=${IS_LOCAL}
       netCopied=${uiState.netCopied} netPortMsg=${uiState.netPortMsg}
       onCopyUrl=${copyUrl} onSavePort=${saveNetworkPort}
+      oscPortMsg=${uiState.oscPortMsg} onSaveOscPort=${saveOscPort}
+      onSaveSettings=${saveSettings}
       pluginEntries=${pluginHost.list()} pluginActiveIds=${pluginHost.active()}
       pluginSafeMode=${SAFE_MODE}
       onTogglePlugin=${setPluginEnabled} onReloadPlugin=${reloadPlugin}
@@ -1075,6 +1153,7 @@ function App({ st }) {
       pluginSections=${pluginViewsFor("settings").map(
         (c) => ({ id: c.key, label: c.value.label || c.localId }))}
       onPluginError=${reportPluginError} />` : null}
+    <${StandbyStatus} st=${st} />
     <${Notice} st=${st} />
   </div>`;
 }
