@@ -32,9 +32,10 @@ Qué es verdad ahora. Lo que ya pasó vive en `state-history.md`.
   aquí figuraba 32.2.1 y Steam había vuelto a actualizar sin que el proyecto se enterara. Desde la
   32.1.1 trae FFmpeg 8, y eso obliga a la release de obs-deps con la que se compilan los plugins —
   ver `docs/build-notes.md`)
-- OBS 33.0 salió estable el 2026-10-23; el de esta máquina sigue en 32.2.2 (s138). El
-  33.0.3 portable de pruebas (`D:\OBS-33-portable`, zip oficial de GitHub) ya no está en el disco
-  (s140). En un portable, el `plugin_config` está en `config\obs-studio\plugin_config\spectra-cue-obs\`, y
+- OBS 33.0 salió estable el 2026-10-23; el de esta máquina sigue en 32.2.2 (s138). Para pruebas,
+  un 33.0.3 portable en `D:\OBS-33-portable\OBS-33.0.3`, rehecho en s140 (zip oficial de GitHub,
+  SHA-256 verificado) y **mudo a propósito**: su `MonitoringDeviceId` apunta a un dispositivo que no
+  existe. Su `plugin_config` está en `config\obs-studio\plugin_config\spectra-cue-obs\`, y
   las sondas lo leen de `SPECTRA_PLUGIN_CONFIG` (s139)
 - Windows 10 Pro
 
@@ -45,7 +46,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** ver el build del 2026-12-24 dentro de OBS (primer TODO). Está empaquetado en `dist\2026-12-24\` y sin instalar. Instalado con el setup del 2026-11-25 (los dos formatos, dock «Spectra Cue») en el OBS 32.2.2 de Steam; también se probó en un 33.0.3 portable que ya no está, con las sondas en verde en los dos (s139).
+**Retomar por:** sin siguiente paso decidido; lo abierto está en TODO. El build del 2026-12-24 (`dist\2026-12-24\`) está probado en el 33.0.3 portable (s140) y sin instalar en el de Steam. Instalado con el setup del 2026-11-25 (los dos formatos, dock «Spectra Cue») en el OBS 32.2.2 de Steam; también se probó en un 33.0.3 portable anterior, con las sondas en verde en los dos (s139).
 
 **Fase:** en progreso
 
@@ -57,9 +58,10 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
-- [ ] **Ver el build del 2026-12-24 en OBS** (s140). El panel está comprobado contra `dev_server` en
-  Firefox y Chrome; falta el camino real: idioma tomado de OBS, nombres de hotkeys, ajustes en
-  caliente (fundido de PANIC, autosave, monitorización) y Learn con un controlador.
+- [ ] **Learn con un controlador MIDI físico** (s140): en OBS real solo se ha probado con OSC.
+
+- [ ] **Ejecutar el instalador del 2026-12-24** (s140): en el portable los archivos se copiaron a mano
+  en las rutas que escribe el setup.
 
 - [ ] **16 sondas offline desfasadas** (s140): fallan igual con el código anterior, porque buscan una
   interfaz que ya cambió (pestañas que pasaron a Ajustes, `edit_cue` por `edit_cues`, colores).

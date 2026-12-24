@@ -26,6 +26,11 @@ Más reciente arriba.
 - **El paquete no llevaba la licencia** ni la de terceros; van en `data\`, la única carpeta que
   recibe todo tipo de instalación.
 
+- **Probado en OBS 33.0.3 portable** (copiando los archivos, sin el setup): panel, dock y hotkeys en
+  español, panel en inglés al cambiar OBS; fundido de PANIC a 0,5 / 3 / 0 s sin reiniciar, autoguardado
+  a los 5 s, los ajustes sobreviven al reinicio; Learn por OSC desde el panel, y los disparadores
+  vuelven tras 5 s sin sondeo. `walk_tour` 6/6 y `smoke_dialog_answers` en verde.
+
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 
 - **El fixture `smoke-plugin` existía**: s86 lo archivó al cerrar la fase 4 en

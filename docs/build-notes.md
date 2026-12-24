@@ -173,6 +173,8 @@ Método del precedente (sesiones 16 y 32), la única vía para bugs específicos
   (fusión del "faithful" de sesión 32, verificada en ejecución 13/13 en sesión 33; el faithful se borró).
   Para el resto de comandos sigue enlatado: un bug de refresco de otro comando exigirá extenderlo igual.
   El snapshot muta entre sondas: reiniciar el server entre pruebas.
+- **Las sondas que buscan botones por su texto piden OBS en inglés** (s140): el panel sigue el idioma
+  de OBS. En español, `smoke_dialog_answers.py` no encuentra «Save» y se queda esperando.
 - Capturar excepciones a nivel protocolo (sobrevive recargas): `Runtime.exceptionThrown`. Ver
   `tools/debug/obs_listen.py`. El `window.__errs` in-page se pierde si la página recarga.
 - Herramientas verificadas persistidas en `tools/debug/` (sesión 33): `obs_listen.py` (excepciones
