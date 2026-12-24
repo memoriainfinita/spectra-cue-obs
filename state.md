@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-11-25
+last_updated: 2026-12-24
 ---
 
 # Spectra Cue OBS (spectra-cue-obs) — State
@@ -23,7 +23,7 @@ Qué es verdad ahora. Lo que ya pasó vive en `state-history.md`.
 
 - Proyecto anterior: `DOCS/CODING GIT/plugin OBS/` — Jamming Sessions + panel de audio sobre obs-websocket/BroadcastCustomEvent. Funciona, queda como referencia (no tocar)
 - Decisión previa (plugin OBS, sesión 58): reescritura limpia copiando el diseño; jamming se dejó sin bugs
-- Lecciones destiladas del proyecto anterior: `plugin OBS/docs/auditoria-jamming.md`
+- Lecciones destiladas del proyecto anterior: `plugin OBS/.archive/docs/auditoria-jamming.md`
 - Patrones validados (waveform, CEF, message bus): `plugin OBS/state.md` → Architecture
 
 ## System
@@ -32,9 +32,9 @@ Qué es verdad ahora. Lo que ya pasó vive en `state-history.md`.
   aquí figuraba 32.2.1 y Steam había vuelto a actualizar sin que el proyecto se enterara. Desde la
   32.1.1 trae FFmpeg 8, y eso obliga a la release de obs-deps con la que se compilan los plugins —
   ver `docs/build-notes.md`)
-- OBS 33.0 salió estable el 2026-10-23; el de esta máquina sigue en 32.2.2 (s138). Para pruebas,
-  un 33.0.3 portable en `D:\OBS-33-portable\OBS-33.0.3` (zip oficial de GitHub, SHA-256
-  verificado); su `plugin_config` está en `config\obs-studio\plugin_config\spectra-cue-obs\`, y
+- OBS 33.0 salió estable el 2026-10-23; el de esta máquina sigue en 32.2.2 (s138). El
+  33.0.3 portable de pruebas (`D:\OBS-33-portable`, zip oficial de GitHub) ya no está en el disco
+  (s140). En un portable, el `plugin_config` está en `config\obs-studio\plugin_config\spectra-cue-obs\`, y
   las sondas lo leen de `SPECTRA_PLUGIN_CONFIG` (s139)
 - Windows 10 Pro
 
@@ -45,7 +45,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** sin siguiente paso decidido; lo abierto está en TODO. Instalado con el setup del 2026-11-25 (los dos formatos, dock «Spectra Cue») en el OBS 32.2.2 de Steam y en el 33.0.3 portable, con las sondas en verde en los dos (s139).
+**Retomar por:** ver el build del 2026-12-24 dentro de OBS (primer TODO). Está empaquetado en `dist\2026-12-24\` y sin instalar. Instalado con el setup del 2026-11-25 (los dos formatos, dock «Spectra Cue») en el OBS 32.2.2 de Steam; también se probó en un 33.0.3 portable que ya no está, con las sondas en verde en los dos (s139).
 
 **Fase:** en progreso
 
@@ -56,6 +56,16 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 - [todo] Un TODO abierto es **1-3 líneas y un puntero** al spec, al plan o a la sesión que lo detalla. Confirmed 2026-08 (sesión 100).
 
 ## TODO
+
+- [ ] **Ver el build del 2026-12-24 en OBS** (s140). El panel está comprobado contra `dev_server` en
+  Firefox y Chrome; falta el camino real: idioma tomado de OBS, nombres de hotkeys, ajustes en
+  caliente (fundido de PANIC, autosave, monitorización) y Learn con un controlador.
+
+- [ ] **16 sondas offline desfasadas** (s140): fallan igual con el código anterior, porque buscan una
+  interfaz que ya cambió (pestañas que pasaron a Ajustes, `edit_cue` por `edit_cues`, colores).
+  `choke_group`, `cue_add_palette`, `cue_color`, `cue_icons`, `fade_curve`, `http_cue`, `loop_count`,
+  `midi_feedback`, `obs_cue`, `osc_cue`, `plugins_screen`, `seek_armed`, `seek_row`, `seek_ruler`,
+  `trigger`, `volume_envelope`. Ponerlas al día o retirarlas.
 
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS 32.2.2 de Steam (instalado) y en el 33.0.3
@@ -101,7 +111,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
   ecosistema reserva «Spectra Core» para otra pieza (comunicación y sincronización). Hoy no hay
   colisión real; decidir al abrir el draft de ese Core.
 
-- [ ] **CI en GitHub Actions — aparcado con razón** (s136). Cubriría UI (295 tests) y shot-log (6)
+- [ ] **CI en GitHub Actions — aparcado con razón** (s136). Cubriría UI y shot-log
   sin dependencias, y `core`, que se configura sin prefijo (`tools/run_tests.ps1:50`). `host` y
   `bench` quedan fuera mientras dependan de `poc/.deps`, 3,7 GB sin versionar; sin ellos las
   piezas tras `SPECTRA_HAVE_FFMPEG` salen del build **sin avisar** y el verde mentiría. No es lo

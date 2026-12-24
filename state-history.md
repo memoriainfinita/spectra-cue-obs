@@ -4,6 +4,28 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-24 — Sesión 140: auditoría y arreglo de lo que encontró
+
+- **Learn dejaba los disparadores mudos** si se cerraba el panel que escuchaba: el armado no caducaba.
+  Ahora vive 5 s desde el último `learn_poll`. Un disparador MIDI nuevo nacía en el canal 0, que el
+  host nunca emite, así que no disparaba hasta cambiarlo.
+- **Ajustes que solo estaban en `settings.json`** (fundido de PANIC, autosave, monitorización por
+  defecto) y el puerto OSC tienen sitio en el panel. Los puertos conservan sus comandos propios,
+  porque se aplican al reiniciar; los demás van por `set_app_settings` y en caliente.
+- **Idiomas**: inglés y español, según el de OBS. El inglés es la base de toda traducción y lo que
+  falte cae a él. Las etiquetas de los descriptores y del undo nacen en C++ en inglés y se traducen en
+  el panel por clave (`i18n.mjs`); los errores del motor se quedan en inglés.
+- **Teclado**: lo pulsable que no es `<button>` devuelve el foco tras un clic de ratón, porque Espacio
+  es GO salvo con un control enfocado y la celda pulsada se habría comido el siguiente GO.
+- **Un diálogo perdía el foco** al desaparecer el control enfocado (elegir en una lista con el ratón):
+  Escape no lo cerraba. Lo recoge `modal.js` en el `body`, antes de los atajos globales, para que ese
+  mismo Escape no llegue a ser PANIC.
+- **El `<title>` del panel sigue siendo «Spectra»**: 18 herramientas de `tools/` lo buscan por ahí.
+- **Las sondas offline fallaban a ratos** porque tras `Page.reload` encontraban las filas del documento
+  viejo. Corregido en 45. `dev_server` sirve ahora `/api/peaks`, y las del waveform vuelven a medir algo.
+- **El paquete no llevaba la licencia** ni la de terceros; van en `data\`, la única carpeta que
+  recibe todo tipo de instalación.
+
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 
 - **El fixture `smoke-plugin` existía**: s86 lo archivó al cerrar la fase 4 en
