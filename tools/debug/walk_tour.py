@@ -11,13 +11,15 @@ group modes. Those stay in the human walkthrough.
 """
 import json
 import pathlib
+import sys
 import time
 import urllib.request
 
 import websocket
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-SHOW = str(REPO / "examples" / "shows" / "01-tour.spectra")
+# The Spanish one has the same cues: walk_tour.py 01-recorrido.spectra
+SHOW = str(REPO / "examples" / "shows" / (sys.argv[1:] or ["01-tour.spectra"])[0])
 
 CMD = """(async (payload) => {
   const r = await fetch('/api/cmd', {method:'POST',

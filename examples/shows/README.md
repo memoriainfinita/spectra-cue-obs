@@ -1,12 +1,14 @@
 # Example shows
 
-Two shows for exercising Spectra by hand. Open them from the panel's **Open**
+**English** · [Español](README.es.md)
+
+Two shows for exercising Spectra by hand, each in English and in Spanish. Open them from the panel's **Open**
 button.
 
 | File | What it is |
 |------|------------|
-| `01-tour.spectra` | A guided tour. Every cue's name says what to do and what to expect; press GO from the top and work down. Everything in it works with nothing but OBS. |
-| `02-integrations.spectra` | The cues that talk to something else. They need that something else running. |
+| `01-tour.spectra`, in Spanish `01-recorrido.spectra` | A guided tour. Every cue's name says what to do and what to expect; press GO from the top and work down. Everything in it works with nothing but OBS. |
+| `02-integrations.spectra`, in Spanish `02-integraciones.spectra` | The cues that talk to something else. They need that something else running. |
 
 Start with the tour.
 
@@ -45,7 +47,8 @@ The input trigger and the feedback binding in that show also expect
 These files are generated, not hand-written, so a value the parser would
 quietly degrade cannot get in: a `group_mode` that does not exist would load as
 `none` and leave the cue reading as an unknown cue-type, while the typed struct
-the generator uses will not compile. Edit
+the generator uses will not compile. The Spanish shows are the same ones with the
+names translated; a name without a translation stops the generator. Edit
 `host/tools/make_example_shows.cpp`, then:
 
 ```

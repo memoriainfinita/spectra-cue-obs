@@ -12,6 +12,7 @@
 #include <spectra_host/audio_params.h>
 
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -273,5 +274,48 @@ TEST_CASE("every cue type registered by the plugin appears in an example show") 
     for (const std::string& t : expected) {
         INFO("cue type missing from both example shows: " << t);
         REQUIRE(seen.count(t) == 1);
+    }
+}
+
+namespace {
+// Takes every "name" out, except those of buses and of HTTP headers, which are
+// not translated. Returns how many it took.
+int strip_names(nlohmann::json& j, const std::string& key = "") {
+    int n = 0;
+    if (j.is_object() && key != "buses" && key != "headers" && j.contains("name")) {
+        j.erase("name");
+        ++n;
+    }
+    if (j.is_object())
+        for (auto& [k, v] : j.items()) n += strip_names(v, k);
+    else if (j.is_array())
+        for (auto& v : j) n += strip_names(v, key);
+    return n;
+}
+nlohmann::json show_json(const char* file) {
+    std::ifstream in(shows_dir() / file, std::ios::binary);
+    REQUIRE(in.good());
+    return nlohmann::json::parse(in);   // throws on anything but UTF-8
+}
+}  // namespace
+
+TEST_CASE("the Spanish example shows differ from the English ones only in names") {
+    const std::vector<std::pair<const char*, const char*>> pairs = {
+        {"01-tour.spectra", "01-recorrido.spectra"},
+        {"02-integrations.spectra", "02-integraciones.spectra"}};
+    for (const auto& [en, es] : pairs) {
+        INFO(es);
+        nlohmann::json a = show_json(en), b = show_json(es);
+        REQUIRE(a != b);
+        REQUIRE(strip_names(a) > 5);
+        strip_names(b);
+        REQUIRE(a == b);
+
+        auto res = load_show(shows_dir() / es);
+        REQUIRE(res.ok);
+        res.show.for_each_cue([&](const Cue& c) {
+            if (c.type == "audio" || c.type == "video" || c.type == "image")
+                REQUIRE(std::filesystem::exists(c.target));
+        });
     }
 }

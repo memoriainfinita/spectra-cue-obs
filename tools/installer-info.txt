@@ -21,7 +21,7 @@ What goes where
     A portable OBS does not read C:\ProgramData, only its own folder.
     Nothing is registered in Windows: to remove it, delete those three.
 
-  Two example shows
+  Two example shows, in English and in Spanish
     Documents\Spectra\example-shows
     Shows already in that folder are never overwritten, and uninstalling
     leaves them where they are.

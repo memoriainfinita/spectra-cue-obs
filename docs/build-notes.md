@@ -84,7 +84,9 @@ Se le pasa la **carpeta**, no un archivo, y conviene darla absoluta o desde la r
 una ruta relativa a otro cwd, los targets salen relativos a ese cwd y `relativize_media` no los
 corrige, porque solo reescribe absolutas. Regenerar sin cambiar contenido da un archivo byte a
 byte idéntico, así que `git diff --exit-code examples/shows` es la comprobación de que lo
-commiteado sigue coincidiendo con el generador. Recorrido medible: `tools/debug/walk_tour.py`.
+commiteado sigue coincidiendo con el generador. Recorrido medible: `tools/debug/walk_tour.py`
+(`walk_tour.py 01-recorrido.spectra` para el español). Los shows en español salen del mismo código con los nombres
+traducidos (tabla `kSpanish`); un nombre sin traducción detiene el generador.
 
 ### Sondas CDP (UI offline contra dev_server)
 

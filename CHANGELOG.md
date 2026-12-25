@@ -5,6 +5,7 @@
 ### Added
 
 - The user manual in Spanish, with its own screenshots.
+- The example shows in Spanish: `01-recorrido.spectra` and `02-integraciones.spectra`.
 
 ## 0.1.0 (2026-12-25)
 

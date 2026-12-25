@@ -13,7 +13,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 using namespace spectra;
@@ -429,6 +431,106 @@ Show build_integrations() {
     return s;
 }
 
+// The Spanish shows are the English ones with these names, so the two cannot
+// drift apart in anything else. A name missing here stops the generator. Bus
+// names stay: a new show has them in English in both languages.
+const std::map<std::string, std::string> kSpanish = {
+    {"Spectra tour", "Recorrido por Spectra"},
+    {"Tour", "Recorrido"},
+    {"GO: plain audio, no fades", "GO: audio sin más, sin fundidos"},
+    {"GO: waits 0.5 s, fades in over 2 s, fades out over 1 s",
+     "GO: espera 0,5 s, entra con un fundido de 2 s y sale con uno de 1 s"},
+    {"GO: loops its middle 3 times then plays out. Volume rises and it pans left to right over "
+     "the first 3 s",
+     "GO: repite su parte central 3 veces y sigue hasta el final. En los primeros 3 s sube el "
+     "volumen y pasa de izquierda a derecha"},
+    {"GO: video at half size off-centre with its bottom edge pulled in. Follows straight on to "
+     "cue 5",
+     "GO: vídeo a la mitad de tamaño, descentrado y con el borde inferior encogido. Al acabar "
+     "sigue la cue 5"},
+    {"follows cue 4 by itself: still image held for 5 s",
+     "sigue sola a la cue 4: imagen fija durante 5 s"},
+    {"GO: timeline group, its two children on their own offsets",
+     "GO: grupo en línea de tiempo, cada una de sus dos hijas en su momento"},
+    {"starts now", "empieza ya"},
+    {"starts 1 s in", "empieza al segundo"},
+    {"GO: starts its first child only, playhead ENTERS the group. Next GO fires 7.2",
+     "GO: inicia solo su primera hija y el cabezal ENTRA en el grupo. El próximo GO dispara la 7.2"},
+    {"the one that fires now", "la que se dispara ahora"},
+    {"waits for the next GO", "espera al próximo GO"},
+    {"GO: starts its first child only, playhead LEAVES the group. Next GO fires cue 9, not 8.2",
+     "GO: inicia solo su primera hija y el cabezal SALE del grupo. El próximo GO dispara la cue 9, "
+     "no la 8.2"},
+    {"never reached by GO", "GO nunca llega a esta"},
+    {"GO: playlist, shuffled and repeating. GO again reshuffles and restarts it",
+     "GO: lista de reproducción, en orden aleatorio y repetida. Otro GO la baraja y la reinicia"},
+    {"one", "una"},
+    {"two", "dos"},
+    {"GO: choke group 1. Now fire 11 and hear this cut",
+     "GO: grupo de corte 1. Ahora dispara la 11 y oirás cómo se corta esta"},
+    {"GO: same choke group, cuts cue 10", "GO: mismo grupo de corte, corta la cue 10"},
+    {"GO twice quickly: stacks a second voice (new_instance)",
+     "GO dos veces seguidas: suena una segunda voz encima (Nueva instancia)"},
+    {"GO twice: the second press does nothing (ignore)",
+     "GO dos veces: la segunda no hace nada (Ignorar)"},
+    {"GO: nothing happens, this cue is disarmed", "GO: no pasa nada, esta cue está desarmada"},
+    {"GO: fades cue 3 to silence over 3 s then stops it",
+     "GO: funde la cue 3 hasta el silencio en 3 s y la para"},
+    {"GO: stops cue 3", "GO: para la cue 3"},
+    {"GO: cue 3 leaves its loop and plays out",
+     "GO: la cue 3 sale de su bucle y sigue hasta el final"},
+    {"GO: to Main at unity, FX at -6 dB, Monitor at -12 dB",
+     "GO: a Main sin atenuar, a FX a -6 dB y a Monitor a -12 dB"},
+    {"Second list", "Segunda lista"},
+    {"a cue in the other list", "una cue de la otra lista"},
+    {"Tour buttons", "Botones del recorrido"},
+    {"Button: stop cue 3", "Botón: para la cue 3"},
+    {"Spectra integrations", "Integraciones de Spectra"},
+    {"Integrations", "Integraciones"},
+    {"Local OSC receiver", "Receptor OSC local"},
+    {"Local HTTP receiver", "Receptor HTTP local"},
+    {"loopMIDI", "loopMIDI"},
+    {"GO: sends /spectra/example 1 to 127.0.0.1:9000",
+     "GO: envía /spectra/example 1 a 127.0.0.1:9000"},
+    {"GO: POSTs to 127.0.0.1:8080/example", "GO: hace un POST a 127.0.0.1:8080/example"},
+    {"GO: note on, channel 1, note 60", "GO: nota on, canal 1, nota 60"},
+    {"GO: switches to a scene called Spectra Example",
+     "GO: cambia a una escena llamada Spectra Example"},
+};
+
+void to_spanish(std::string& name) {
+    const auto it = kSpanish.find(name);
+    if (it == kSpanish.end()) {
+        std::cerr << "no Spanish for: " << name << "\n";
+        std::exit(1);
+    }
+    name = it->second;
+}
+
+void to_spanish(std::vector<Cue>& cues) {
+    for (Cue& c : cues) {
+        to_spanish(c.name);
+        to_spanish(c.children);
+    }
+}
+
+Show in_spanish(Show s) {
+    to_spanish(s.name);
+    for (CueList& l : s.lists) {
+        to_spanish(l.name);
+        to_spanish(l.cues);
+    }
+    for (ButtonSet& b : s.button_sets) {
+        to_spanish(b.name);
+        for (ButtonSlot& slot : b.layout)
+            if (slot.cue) to_spanish(slot.cue->name);
+    }
+    for (auto& d : s.osc_destinations) to_spanish(d.name);
+    for (auto& d : s.http_destinations) to_spanish(d.name);
+    for (auto& d : s.midi_destinations) to_spanish(d.name);
+    return s;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -447,16 +549,18 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    if (!save_show(build_tour(), g_dir / "01-tour.spectra")) {
-        std::cerr << "failed to write 01-tour.spectra\n";
-        return 1;
+    const std::vector<std::pair<std::string, Show>> shows = {
+        {"01-tour.spectra", build_tour()},
+        {"01-recorrido.spectra", in_spanish(build_tour())},
+        {"02-integrations.spectra", build_integrations()},
+        {"02-integraciones.spectra", in_spanish(build_integrations())},
+    };
+    for (const auto& [file, show] : shows) {
+        if (!save_show(show, g_dir / file)) {
+            std::cerr << "failed to write " << file << "\n";
+            return 1;
+        }
+        std::cout << "wrote " << file << "\n";
     }
-    std::cout << "wrote 01-tour.spectra\n";
-
-    if (!save_show(build_integrations(), g_dir / "02-integrations.spectra")) {
-        std::cerr << "failed to write 02-integrations.spectra\n";
-        return 1;
-    }
-    std::cout << "wrote 02-integrations.spectra\n";
     return 0;
 }

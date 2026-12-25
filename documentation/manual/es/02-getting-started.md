@@ -30,9 +30,10 @@ Spectra necesita Windows y OBS Studio 32.1.1 o posterior.
 Cada versión incluye también un zip con los mismos archivos y un `INSTALL.txt`, para
 copiarlos a mano.
 
-En `Documentos\Spectra\example-shows` se copian dos shows de ejemplo, en inglés. Abre
-`01-tour.spectra` y pulsa GO desde el principio: el nombre de cada cue dice qué hacer y
-qué esperar.
+En `Documentos\Spectra\example-shows` se copian dos shows de ejemplo. Abre
+`01-recorrido.spectra` y pulsa GO desde el principio: el nombre de cada cue dice qué hacer
+y qué esperar. La versión 0.1.0 solo trae los ejemplos en inglés: ahí es
+`01-tour.spectra`.
 
 ### Actualizar y desinstalar
 

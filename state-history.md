@@ -100,6 +100,8 @@ Más reciente arriba.
   `/PDBALTPATH` deja solo el nombre, y el manifiesto lleva las `urls` que lee el gestor de plugins de OBS.
 - **Manual en español**, después de publicar. Capturas propias, con OBS, el panel y la obra de ejemplo («El faro») en
   español; las del instalador son las mismas, porque el instalador solo está en inglés.
+- **Shows de ejemplo en español**: `01-recorrido` y `02-integraciones`. Se generan de los ingleses cambiando solo los
+  nombres, y un test comprueba que no difieren en nada más. No van en la 0.1.0: entran en la próxima versión.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 

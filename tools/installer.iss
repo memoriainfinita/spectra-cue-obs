@@ -80,7 +80,7 @@ Source: "{#Staging}\spectra-cue-obs\data\*"; DestDir: "{code:PortableObs32DataDi
 Source: "{#Staging}\example-shows\*"; DestDir: "{userdocs}\Spectra\example-shows"; Flags: recursesubdirs onlyifdoesntexist uninsneveruninstall
 
 [Messages]
-FinishedLabel=Start OBS. If the panel is not on screen, open it from the Docks menu: Docks > Spectra Cue.%n%nExample shows were copied to Documents\Spectra\example-shows. Open 01-tour.spectra from the panel and press GO from the top.
+FinishedLabel=Start OBS. If the panel is not on screen, open it from the Docks menu: Docks > Spectra Cue.%n%nExample shows were copied to Documents\Spectra\example-shows. Open 01-tour.spectra (01-recorrido.spectra in Spanish) from the panel and press GO from the top.
 
 [Code]
 // The plugin links FFmpeg 8, which OBS ships from 32.1.1 on. OBS updates often

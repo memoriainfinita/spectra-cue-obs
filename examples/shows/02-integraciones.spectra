@@ -1,0 +1,186 @@
+{
+  "active_list_id": "int-list-main",
+  "active_set_id": "",
+  "buses": [
+    {
+      "balance": 0.0,
+      "id": "main",
+      "mute": false,
+      "name": "Main",
+      "routing": {},
+      "volume": 1.0
+    }
+  ],
+  "button_sets": [],
+  "feedback": [
+    {
+      "enabled": true,
+      "id": "int-feedback-paused",
+      "output": {
+        "channel": 1,
+        "destination": "int-midi-loop",
+        "number": 40,
+        "off_value": 0,
+        "on_value": 127,
+        "type": "note_on"
+      },
+      "state": {
+        "kind": "transport",
+        "params": {
+          "op": "pause"
+        }
+      }
+    }
+  ],
+  "format_version": 3,
+  "http_destinations": [
+    {
+      "base_url": "http://127.0.0.1:8080",
+      "headers": [
+        {
+          "name": "X-Spectra-Example",
+          "value": "1"
+        }
+      ],
+      "id": "int-http-local",
+      "name": "Receptor HTTP local"
+    }
+  ],
+  "lists": [
+    {
+      "cues": [
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "int-osc-cue",
+          "name": "GO: envía /spectra/example 1 a 127.0.0.1:9000",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "1",
+          "params": {
+            "address": "/spectra/example",
+            "args": [
+              {
+                "type": "i",
+                "value": 1
+              }
+            ],
+            "destination": "int-osc-local"
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "",
+          "type": "osc"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "int-http-cue",
+          "name": "GO: hace un POST a 127.0.0.1:8080/example",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "2",
+          "params": {
+            "body": "{\"from\":\"spectra\"}",
+            "destination": "int-http-local",
+            "method": "POST",
+            "path": "/example"
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "",
+          "type": "http"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "int-midi-cue",
+          "name": "GO: nota on, canal 1, nota 60",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "3",
+          "params": {
+            "destination": "int-midi-loop",
+            "messages": [
+              {
+                "channel": 1,
+                "number": 60,
+                "type": "note_on",
+                "value": 127
+              }
+            ]
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "",
+          "type": "midi"
+        },
+        {
+          "armed": true,
+          "children": [],
+          "color": 0,
+          "group_mode": "none",
+          "id": "int-obs-cue",
+          "name": "GO: cambia a una escena llamada Spectra Example",
+          "next_action": "do_nothing",
+          "notes": "",
+          "number": "4",
+          "params": {
+            "action": "set_scene",
+            "scene": "Spectra Example"
+          },
+          "post_wait_ms": 0,
+          "pre_wait_ms": 0,
+          "retrigger": "restart",
+          "target": "",
+          "type": "obs"
+        }
+      ],
+      "id": "int-list-main",
+      "name": "Integraciones"
+    }
+  ],
+  "midi_destinations": [
+    {
+      "id": "int-midi-loop",
+      "name": "loopMIDI",
+      "port_name": "loopMIDI Port"
+    }
+  ],
+  "name": "Integraciones de Spectra",
+  "osc_destinations": [
+    {
+      "host": "127.0.0.1",
+      "id": "int-osc-local",
+      "name": "Receptor OSC local",
+      "port": 9000
+    }
+  ],
+  "triggers": [
+    {
+      "action": {
+        "kind": "transport",
+        "params": {
+          "op": "go"
+        }
+      },
+      "enabled": true,
+      "id": "int-trigger-note",
+      "source": {
+        "address": "",
+        "channel": 1,
+        "kind": "midi_note",
+        "number": 36
+      }
+    }
+  ]
+}

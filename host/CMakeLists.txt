@@ -187,6 +187,10 @@ endif()
 add_executable(spectra-make-example-shows tools/make_example_shows.cpp)
 target_link_libraries(spectra-make-example-shows PRIVATE spectra-core)
 target_include_directories(spectra-make-example-shows PRIVATE include)
+if(MSVC)
+    # The Spanish names are UTF-8 in the source and have to reach the file as such.
+    target_compile_options(spectra-make-example-shows PRIVATE /utf-8)
+endif()
 
 # Plugin target: links libobs + Qt. Built via the obs-plugintemplate flow,
 # not required for the test target above.

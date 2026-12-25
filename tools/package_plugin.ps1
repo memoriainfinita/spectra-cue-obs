@@ -163,6 +163,7 @@ First run:
      -- Documents is fine. Not into the plugin folder: shows get edited and
      saved, and that folder is replaced on the next update.
   2. In the panel, press Open and pick example-shows\01-tour.spectra
+     (in Spanish, example-shows\01-recorrido.spectra)
   3. Press GO from the top and work down. Every cue is named after what it does
      and what you should see or hear, and the whole show runs with nothing but
      OBS installed.
