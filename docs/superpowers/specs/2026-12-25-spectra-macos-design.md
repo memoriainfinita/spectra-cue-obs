@@ -1,6 +1,6 @@
 ---
 created: 2026-12-25
-status: propuesto, pendiente de aprobación
+status: aprobado; paso 1 hecho y comprobado en Windows, el código de macOS sin compilar
 ---
 
 # Spectra Cue en macOS — diseño
@@ -22,10 +22,11 @@ Leído en el código el 2026-12-25. No se ha compilado nada en un Mac.
 ## Cambios
 
 ### Puerto serie
-`RealSerialPort` pasa a tener dos implementaciones con la misma interfaz `SerialPort`: la actual en
-`real_serial_port_win.*` y una nueva en `real_serial_port_posix.*` (`termios`, `poll` y una tubería para cancelar).
-Mantiene lo que ya se garantiza: un hilo de lectura y otro de escritura, escrituras en orden y con límite de tiempo, y
-los errores `busy`, `not_found` y `denied`. La lista de puertos sale de IOKit y usa los `/dev/cu.*`.
+`RealSerialPort` conserva los hilos, la cola y los avisos, y usa un `SerialDevice` por sistema: `serial_device_win.cpp`
+(lo que había) y `serial_device_posix.cpp` (`termios`, `poll` y una tubería para cancelar). Mantiene lo que ya se
+garantiza: lectura y escritura en hilos distintos, escrituras en orden y con límite de tiempo, y los errores `busy`,
+`not_found` y `denied`. La lista de puertos sale de IOKit (`serial_ports_mac.cpp`) y da los `/dev/cu.*`, que son también
+las únicas rutas que se aceptan al abrir.
 Un `path` guardado es de cada máquina (`COM3` o `/dev/cu.usbserial-…`), igual que hoy entre dos PC.
 
 ### MIDI
@@ -34,7 +35,8 @@ Windows, así que hay que repasar `midi_port_match` con nombres reales de CoreMI
 
 ### Procesos hijos
 En Windows, si OBS se cae, el sistema cierra los procesos que lanzó un plugin. macOS no lo hace. Un proceso vigilante
-muy pequeño, uno por OBS, mantiene abierta una tubería: cuando se corta, cierra los que queden. Sin él, un fallo de OBS
+muy pequeño, uno por OBS, espera en un canal que se corta con OBS, y entonces cierra los que queden
+(`child_guard_posix.cpp`; en Windows, `child_guard_win.cpp`). Sin él, un fallo de OBS
 dejaría programas sueltos.
 
 ### Compilación
@@ -74,8 +76,7 @@ Instalación, actualización y desinstalación en Mac en el capítulo 2, sus pro
 - Un Mac con macOS 13 o posterior, Xcode 16 o posterior, CMake y OBS 32.1.1 o posterior.
 - Para probar Intel y Apple hacen falta los dos. Con uno solo, la otra mitad se publica como no probada.
 
-## Decisiones del usuario
+## Decidido por el usuario (2026-12-25)
 
-1. **En qué Mac se compila y se prueba.** Recomendado: el Mac del usuario, porque hay que ver y oír OBS. GitHub Actions
-   puede compilar y pasar las suites, pero no sustituye esa prueba y obliga a subir el código.
-2. **Firma de Apple.** Recomendado: empezar sin ella y explicar el permiso en la guía.
+- Sin cuenta de desarrollador de Apple: no se firma, y la guía explica cómo permitirlo.
+- Binario universal, así que da igual qué Mac se use para compilarlo.
