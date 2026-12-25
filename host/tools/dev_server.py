@@ -899,8 +899,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                         # Several, like the real machine (LAN, VPN, VM, WSL),
                         # with the routable one first as the bridge orders them.
                         .replace("__SPECTRA_LAN_URLS__",
-                                 '"http://192.168.1.34:4470/", '
-                                 '"http://100.92.207.56:4470/", '
+                                 '"http://192.168.1.20:4470/", '
+                                 '"http://100.64.0.7:4470/", '
                                  '"http://172.20.176.1:4470/"')
                         .encode())
             self.send_response(200)

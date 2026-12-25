@@ -31,19 +31,19 @@ function fakeDoc({ execResult = true, throwOnExec = false } = {}) {
 
 test("uses the async clipboard when it exists", async () => {
   let written = null;
-  const ok = await copyText("http://192.168.1.34:4470/", {
+  const ok = await copyText("http://192.168.1.20:4470/", {
     clipboard: { writeText: async (t) => { written = t; } },
   });
   assert.equal(ok, true);
-  assert.equal(written, "http://192.168.1.34:4470/");
+  assert.equal(written, "http://192.168.1.20:4470/");
 });
 
 test("falls back to the textarea when there is no clipboard API (plain HTTP)", async () => {
   const doc = fakeDoc();
-  const ok = await copyText("http://192.168.1.34:4470/", { doc });
+  const ok = await copyText("http://192.168.1.20:4470/", { doc });
   assert.equal(ok, true);
   assert.equal(doc.lastCmd, "copy");
-  assert.equal(doc.created[0].value, "http://192.168.1.34:4470/");
+  assert.equal(doc.created[0].value, "http://192.168.1.20:4470/");
   assert.equal(doc.created[0].selected, true);
 });
 

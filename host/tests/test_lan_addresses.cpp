@@ -25,21 +25,21 @@ TEST_CASE("usable_ipv4 handles no candidates") {
 TEST_CASE("order_by_preferred puts the routable address first and keeps the rest") {
     // The order this machine reports them in (s93): Tailscale first, the actual
     // LAN address third. Picking by position is the trap this exists to avoid.
-    std::vector<std::string> hosts{"100.92.207.56", "192.168.56.1", "192.168.1.34",
+    std::vector<std::string> hosts{"100.64.0.7", "192.168.56.1", "192.168.1.20",
                                    "172.20.176.1"};
-    auto out = order_by_preferred(hosts, "192.168.1.34");
+    auto out = order_by_preferred(hosts, "192.168.1.20");
     REQUIRE(out.size() == 4);
-    REQUIRE(out[0] == "192.168.1.34");
-    REQUIRE(out[1] == "100.92.207.56");
+    REQUIRE(out[0] == "192.168.1.20");
+    REQUIRE(out[1] == "100.64.0.7");
     REQUIRE(out[2] == "192.168.56.1");
     REQUIRE(out[3] == "172.20.176.1");
 }
 
 TEST_CASE("order_by_preferred leaves the list alone when the guess is not in it") {
-    std::vector<std::string> hosts{"192.168.1.34", "10.0.0.9"};
+    std::vector<std::string> hosts{"192.168.1.20", "10.0.0.9"};
     REQUIRE(order_by_preferred(hosts, "192.168.99.99") == hosts);
     REQUIRE(order_by_preferred(hosts, "") == hosts);
-    REQUIRE(order_by_preferred({}, "192.168.1.34").empty());
+    REQUIRE(order_by_preferred({}, "192.168.1.20").empty());
 }
 
 TEST_CASE("make_lan_urls builds one url per host") {

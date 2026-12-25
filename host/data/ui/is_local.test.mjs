@@ -9,7 +9,7 @@ test("loopback hostnames are local", () => {
 });
 
 test("a LAN address is not local", () => {
-  assert.equal(isLocalHost("192.168.1.34"), false);
+  assert.equal(isLocalHost("192.168.1.20"), false);
 });
 
 // The host compares the peer address, not a name that merely looks like one.
