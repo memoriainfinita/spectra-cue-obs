@@ -44,9 +44,11 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** la documentación para publicar está hecha (manual con capturas, `README.md`, `BUILDING.md`, `CHANGELOG.md`, borrador en `docs/release-notes.md`); publicar espera a que el usuario lo diga. El build del 2026-12-25 (`dist\2026-12-25\`) está instalado en el OBS 33.0.1 de Steam, con su setup, y probado ahí y en el 33.0.3 portable. El portable lleva ahora uno posterior, con el código separado por sistema (en Windows no cambia nada). En la 32.2.2 no se ha probado, y no hace falta (usuario, 2026-12-25).
+**Retomar por:** la 0.1.0 está publicada (2026-12-25): https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.1.0
+Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su setup, en el 33.0.3 portable; el OBS de Steam
+(33.0.1) lleva el anterior del mismo día, que en Windows funciona igual. Sigue la versión de macOS.
 
-**Fase:** en progreso
+**Fase:** publicado
 
 ## Patterns
 
