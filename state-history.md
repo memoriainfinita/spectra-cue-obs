@@ -59,6 +59,16 @@ Más reciente arriba.
   disparadores viven en Ajustes, el inspector envía `edit_cues`, el volumen va en `automation`, y un
   `select` de otro cliente no cambia la selección del panel. Cinco sondas de arrastre soltaban en el
   mismo instante de pulsar, y el `select` y la edición podían llegar cambiados de orden.
+- **Learn por MIDI, probado en el OBS de Steam** con un puerto loopMIDI: nota, CC y cambio de programa, y la
+  nota aprendida dispara GO. Sale del TODO sin haber enchufado un controlador: para el plugin es otro
+  puerto MIDI de Windows.
+- **Desinstalar y reinstalar con los dos formatos, en Steam**: no queda carpeta ni entrada en Windows, y
+  configuración, shows de ejemplo y otros plugins siguen idénticos por hash. OBS arranca bien sin el plugin.
+- **Accesibilidad, por el árbol de Chromium y no con NVDA**: ningún control sin nombre en Ajustes, inspector,
+  waveform, timeline, warp y barra lateral, con los dos shows de ejemplo. Dice qué recibe un lector, no
+  cómo suena.
+- **Modo seguro, probado dentro de OBS** (portable) con un plugin que corre y otro que falla al arrancar. El
+  OBS 33 lee `plugins\spectra-cue-obs\data`: al copiar a mano hay que actualizar esa y la de 32.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 

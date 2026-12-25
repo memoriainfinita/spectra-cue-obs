@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-12-24
+last_updated: 2026-12-25
 ---
 
 # Spectra Cue OBS (spectra-cue-obs) — State
@@ -56,12 +56,10 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
-- [ ] **Learn con un controlador MIDI físico** (s140): en OBS real solo se ha probado con OSC.
-
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta
-  que lo haya). La desinstalación con los dos formatos no se ha vuelto a probar desde s137.
+  que lo haya).
 
 ## Aparcado
 
