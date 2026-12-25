@@ -146,6 +146,8 @@ td.cue-status .st svg { display: block; }
 .st-broken { color: var(--broken); }
 .st-disarmed { color: var(--cue-fg-dim, var(--dim)); }
 .group-toggle { display: inline-block; vertical-align: middle; cursor: pointer; margin-right: 4px; color: var(--cue-fg-dim, var(--dim)); }
+/* indent and number of a cue inside a group stay on one line */
+tr.cue td:nth-child(3) { white-space: nowrap; }
 .cell-edit { width: 100%; box-sizing: border-box; background: var(--row);
   color: var(--text); border: 1px solid var(--accent); border-radius: 3px;
   padding: 1px 4px; margin: -2px 0; font: inherit; }
@@ -213,13 +215,17 @@ td.cue-icon svg { display: block; }
 .bind-row input[aria-invalid="true"] { border-color: var(--broken); }
 .midi-dest-row input { flex: 1; min-width: 0; }
 .bind-arrow { color: var(--dim); }
-.bind-panel button:not(.dd-btn):not(.dd-item), .midi-dests button { background: var(--row);
+.bind-panel button:not(.dd-btn):not(.dd-item), .midi-dests button, .osc-dests button,
+.http-dests > button, .http-dest-row > button, .bus-row > button:not(.mute),
+.tl-toolbar button, .plug-actions button { background: var(--row);
   color: var(--text); border: 1px solid var(--border); border-radius: 3px;
   padding: 3px 8px; cursor: pointer; }
 .bind-row .tg-learn { min-width: 118px; text-align: left; }
 .bind-row .tg-learn.learning { border-color: var(--accent); color: var(--accent); }
 .bind-row .bind-rm { margin-left: auto; }
-.bind-add, .midi-dests > button { align-self: flex-start; }
+.bind-add, .midi-dests > button, .osc-dests > button, .http-dests > button, .http-dest-row > button {
+  align-self: flex-start; }
+.plug-actions button:disabled { opacity: 0.4; cursor: default; }
 .set-general label { display: grid; grid-template-columns: 220px 160px; align-items: center;
   gap: 8px; }
 
@@ -262,11 +268,13 @@ td.cue-icon svg { display: block; }
   border: 1px solid var(--border); border-radius: 3px; padding: 3px 6px; width: 100%; }
 .insp-fields input[type="checkbox"] { width: auto; }
 .fader-field { display: flex; align-items: center; gap: 8px; }
-.fader-field input[type="range"] { flex: 1; }
+.fader-field input[type="range"] { flex: 1; min-width: 0; }
 .fader-db { width: 64px; font-family: monospace; color: var(--dim); text-align: right; }
 .sends { display: flex; flex-direction: column; gap: 4px; }
-.send-row { display: flex; align-items: center; gap: 6px; }
-.send-row .fader-field { flex: 1; }
+/* A field is as narrow as 150px: the fader takes its own line under the bus, or
+   it pushes the remove button under the next field's label. */
+.send-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; }
+.send-row .fader-field { flex: 1 1 100%; order: 1; }
 /* OSC arguments editor (mold: sends) + destinations manager (mold: bus rows). */
 .osc-args { display: flex; flex-direction: column; gap: 4px; }
 .osc-arg-row { display: flex; align-items: center; gap: 6px; }
@@ -328,11 +336,11 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
 .bus-panel-header button { background: var(--row); color: var(--text);
   border: 1px solid var(--border); border-radius: 3px; cursor: pointer; padding: 2px 8px; }
 .bus-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
-.bus-row input[type="range"] { flex: 1; max-width: 220px; }
+.bus-row input[type="range"] { flex: 1; min-width: 50px; max-width: 220px; }
 .bus-row input.bus-bal { flex: 0 0 64px; max-width: 64px; }
 .bus-name { width: 120px; background: var(--row); color: var(--text);
   border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
-.bus-db { width: 64px; font-family: monospace; color: var(--dim); text-align: right; }
+.bus-db { flex: 0 0 64px; white-space: nowrap; font-family: monospace; color: var(--dim); text-align: right; }
 .bus-row .mute { border: 1px solid var(--border); background: var(--row);
   color: var(--text); border-radius: 3px; cursor: pointer; padding: 2px 8px; }
 .bus-row .mute.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
