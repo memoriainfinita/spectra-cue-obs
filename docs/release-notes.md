@@ -1,6 +1,6 @@
-<!-- Draft of the text for the first GitHub release. Fill in the version and the file names. -->
+<!-- Draft of the text for the first GitHub release. Fill in the date in the file names. -->
 
-# Spectra Cue for OBS, first public version
+# Spectra Cue for OBS 0.1.0
 
 Spectra Cue adds a cue list to OBS Studio: prepare the sounds, videos, images and scene changes of a
 performance and fire them one by one. For theatre, live events and streaming. Free and open source,

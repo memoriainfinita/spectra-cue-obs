@@ -114,7 +114,7 @@ Commits `37c2646` (numeración) y `2084833` (mensaje de error). Solo panel, sin 
   producto. Medido: 2 y 3 cues de audio muestran Volume y Speed; audio+vídeo y audio+grupo quitan la
   sección de tipo entera.
 - **`navigator.clipboard` no existe en el panel de LAN** (`isSecureContext:false` sobre HTTP plano),
-  medido contra `192.168.1.34:4470`. El portapapeles de cues no lo usa —vive en `uiState.clipboard`—
+  medido contra `192.168.1.20:4470`. El portapapeles de cues no lo usa —vive en `uiState.clipboard`—
   así que copiar y pegar funcionan igual por LAN. Cierra el punto que la sonda de s94 no podía
   responder.
 - **El panel de LAN no mostraba la obra en Firefox, y la causa era del bridge** (commit aparte, ver
@@ -1642,7 +1642,7 @@ UI desplegada idéntica al fuente, OBS parado. Conducido por CDP contra el CEF v
   `navigator.clipboard.writeText` undefined). El fallo pinta `Could not copy…` y **no** se autolimpia.
 - **La comprobación de la IP de LAN no probaba nada al principio**: Tailscale corría pero sin
   conectar (IP link-local `169.254.83.107`), así que el código de ordenación no tenía que elegir.
-  Conectado (`100.92.207.56`), la LAN sale primera en el log y en el panel.
+  Conectado (`100.64.0.7`), la LAN sale primera en el log y en el panel.
 - **Rechazo real del bridge desde la IP de LAN**: 403 `local only` en `set_network_port`,
   `set_osc_input_port` y `save_show`, mientras `add_bus` pasa con 200 — se restringe la máquina y los
   archivos, no la edición de la obra.

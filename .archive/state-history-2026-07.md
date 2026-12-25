@@ -2797,7 +2797,7 @@ plan con 2 gap-checks → ejecución inline 7 tasks TDD). Spec/plan en
   recompilado limpio (símbolos `spectra: panel on`/`local only`/`network port`/`__SPECTRA_LAN_URLS__`
   en el binario). Sin sonda CDP (comportamiento de red, no de UI/DOM).
 - **Deploy**: `spectra-obs.dll` RelWithDebInfo + `index.html` (backup `20260727-111056`), OBS
-  (Steam) relanzado. Log real: bind en 4470 (sin fallback), `panel on` en 4 IPs (192.168.1.34 la
+  (Steam) relanzado. Log real: bind en 4470 (sin fallback), `panel on` en 4 IPs (192.168.1.20 la
   real de la WiFi + virtuales VirtualBox/WSL + link-local 169.254).
 - **Smoke del usuario OK**: "funciona perfectamente, responde en las 4 direcciones". Feature CERRADA.
 - **Refinamiento UI (commit `fb24521`, smoke OK)**: la etiqueta de texto suelta se sustituyó por un

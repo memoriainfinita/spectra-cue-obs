@@ -393,7 +393,7 @@ History. Se copia aqui tal cual antes de sustituirlo.
   `fetch` saboteado, no el bridge)
 - [ ] **Smoke en vivo de los arreglos de s96 — PENDIENTE**. Lo que ninguna sonda offline puede afirmar:
   (1) en el panel de LAN, que **Copy copia de verdad** (el fallback de `execCommand`) y que dice que no
-  cuando no puede; (2) que la IP que Network enseña la primera es la de la LAN (`192.168.1.34`) y no la
+  cuando no puede; (2) que la IP que Network enseña la primera es la de la LAN (`192.168.1.20`) y no la
   de Tailscale — mirar además la línea `spectra: panel on …` del log de OBS, que ahora sale ordenada;
   (3) que Open/Save/Save As salen deshabilitados en LAN y **siguen vivos en el dock**; (4) el token
   caducado end-to-end: abrir el panel en otro dispositivo, por navegador, reiniciar OBS, y ver "This tab is from an earlier
