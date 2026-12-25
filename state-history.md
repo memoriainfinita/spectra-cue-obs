@@ -76,6 +76,12 @@ Más reciente arriba.
 - **Las capturas de la documentación se generan** (`tools/screenshots`) con un show inventado y material hecho por
   código, para que no haya derechos de nadie ni datos de este equipo. Hacerlas destapó tres defectos del
   panel: envíos tapados en el inspector, filas de buses que no cabían y botones sin estilo.
+- **Cambiar de colección de escenas con un show abierto cerraba OBS.** Los buses son fuentes públicas y Spectra solo
+  las soltaba al salir; OBS, si al vaciar la colección queda alguna, muestra un error y se cierra
+  (`OBSBasic::ClearSceneData`, 33.0.3). Ahora las suelta en `SCENE_COLLECTION_CLEANUP`, tras cortar las cues y
+  guardar los niveles en el show, y las rehace en `SCENE_COLLECTION_CHANGED`. Reproducido con el build anterior y probado en
+  el portable: tres cambios seguidos, el volumen movido en el mezclador se conserva y GO vuelve a sonar.
+  La pista llevaba días en el registro de cada cierre: «Not all sources were cleared».
 - **Los tests llevaban las direcciones reales de este PC** (red local y Tailscale); cambiadas por otras de ejemplo.
   Siguen en el historial de git.
 

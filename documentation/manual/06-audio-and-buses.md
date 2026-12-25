@@ -41,5 +41,8 @@ out is chosen in OBS, in **Settings → Audio → Advanced → Monitoring Device
 
 Each bus also shows up in the OBS audio mixer, as *Spectra Bus:* and its name.
 
+Changing the OBS scene collection stops whatever is playing, because OBS clears
+every source. The show stays open and its buses come back with their levels.
+
 Bus faders, mute, and balance take effect live; the show learns their values when
 you save.

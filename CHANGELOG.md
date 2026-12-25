@@ -30,6 +30,8 @@ list below is what changed since the test build of 2026-11-25.
 
 - A MIDI output port is found by its name even when Windows numbers it
   (`loopMIDI Port 1`). A saved show lost its controller when that number changed.
+- Changing the OBS scene collection with a show open made OBS report an error and
+  close.
 - OBS could crash on exit with a show loaded.
 - Seeking a playing cue could leave its audio out of step.
 - In safe mode, a plugin could be enabled but not disabled. The same happened with
