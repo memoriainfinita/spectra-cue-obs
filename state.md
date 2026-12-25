@@ -57,7 +57,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 ## TODO
 
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`, aprobada. Hecho el paso 1 (código
-  separado por sistema). Lo de macOS está escrito y **sin compilar**; sigue el paso 2, en un Mac. No bloquea publicar la de Windows.
+  separado por sistema). La parte POSIX está probada en Linux y lo propio de
+  macOS **sin compilar**; sigue el paso 2, en un Mac, empezando por `tools/posix_check/run.sh`. No bloquea publicar la de Windows.
 - [ ] **Subir y hacer público el repo**: cuando lo diga el usuario. Ya decidido (2026-12-25): versión 0.1.0, el
   historial de git no se reescribe y los documentos internos en español se publican con el resto.
 - [ ] **Al publicar** la 0.1.0: fecha en `docs/release-notes.md` y `CHANGELOG.md`, y `urls` en

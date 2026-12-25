@@ -1,6 +1,6 @@
 ---
 created: 2026-12-25
-status: aprobado; paso 1 hecho y comprobado en Windows, el código de macOS sin compilar
+status: aprobado; paso 1 hecho y comprobado en Windows. La parte POSIX, probada en Linux; lo propio de macOS, sin compilar
 ---
 
 # Spectra Cue en macOS — diseño
@@ -63,6 +63,16 @@ Instalación, actualización y desinstalación en Mac en el capítulo 2, sus pro
 4. Audio, vídeo e imagen con los shows de ejemplo, incluidos el ajuste de esquinas y la monitorización.
 5. MIDI, OSC, HTTP y serie con dispositivos reales o virtuales.
 6. Instalador, documentación y capturas.
+
+## Comprobado en Linux (2026-12-25)
+
+En la VM `arr` (Ubuntu 24.04, g++ 13), porque comparte con macOS casi toda esa API:
+
+- `tools/posix_check/run.sh` prueba el puerto serie sobre un terminal virtual y el cierre de los procesos hijos al matar
+  al proceso que los lanzó. Encontró un fallo: con el dispositivo en pausa, la escritura no se rendía nunca. Corregido.
+  En el Mac, es lo primero que hay que ejecutar: compila además la lista de puertos.
+- Las suites `core` y `host` compilan y pasan fuera de Windows.
+- Sin comprobar ahí: MIDI, IOKit, las velocidades no estándar, el paquete `.plugin` y todo lo que usa Qt u OBS.
 
 ## Riesgos
 
