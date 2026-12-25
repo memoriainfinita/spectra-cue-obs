@@ -8,7 +8,8 @@ collection, in English, monitoring to a device that does not exist (no sound), a
 puts its configuration back at the end. The demo show is generated into D:\\Show,
 because the panel displays the path, and removed afterwards. The panel is
 photographed in a headless Chrome pointed at the bridge; the OBS window with
-PrintWindow. Writes documentation/images/*.png; names limit which.
+PrintWindow. Writes documentation/images/*.png and demo.gif (needs
+ffmpeg on PATH); names limit which.
 """
 import base64
 import ctypes as C
@@ -164,6 +165,9 @@ class Obs:
             f.unlink(missing_ok=True)
 
     def window(self, path):
+        self.grab().save(path, optimize=True)
+
+    def grab(self):
         """The main window, wherever it is on screen and whatever covers it."""
         u, g = C.windll.user32, C.windll.gdi32
         u.SetProcessDpiAwarenessContext(C.c_void_p(-4))
@@ -197,8 +201,7 @@ class Obs:
         # Windows 10 windows carry an invisible resize border.
         frame = W.RECT()
         C.windll.dwmapi.DwmGetWindowAttribute(h, 9, C.byref(frame), C.sizeof(frame))
-        img.crop((frame.left - r.left, frame.top - r.top, frame.right - r.left, frame.bottom - r.top)).save(
-            path, optimize=True)
+        return img.crop((frame.left - r.left, frame.top - r.top, frame.right - r.left, frame.bottom - r.top))
 
 
 # --- the panel, in a browser -----------------------------------------------------
@@ -296,7 +299,7 @@ def main():
                 page.cmd("open_show", path=str(SHOW / "the-lighthouse.spectra"), force=True, from_autosave=False)
                 time.sleep(3)
                 from shots import take
-                take(obs, page, lambda n: OUT / f"{n}.png", lambda n: not only or n in only)
+                take(obs, page, lambda n: OUT / (n if "." in n else f"{n}.png"), lambda n: not only or n in only)
             finally:
                 page.close()
     finally:

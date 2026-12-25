@@ -7,12 +7,23 @@ Spectra needs Windows and OBS Studio 32.1.1 or newer.
 1. Download the installer (`spectra-cue-obs-setup-….exe`) from the
    [releases page](https://github.com/memoriainfinita/spectra-cue-obs/releases).
 2. Close OBS.
-3. Run the installer and choose which OBS it is for: the installed one (from the
-   OBS installer or from Steam) or a portable copy, whose folder you point it to.
-4. Start OBS.
+3. Run the installer. It is not signed, so Windows may stop it with a window titled
+   **Windows protected your PC**. Choose **More info**, and then the **Run anyway**
+   button that appears. If the window does not come up, go on to the next step.
+4. Read the first page, which lists what goes where, and press **Next**.
+5. Choose which OBS it is for: the installed one (from the OBS installer or from
+   Steam) or a portable copy.
 
-The installer is not signed, so Windows SmartScreen warns about an unknown
-publisher. **More info → Run anyway** continues.
+   ![The installer asking which OBS: the installed one, with its folder, or a portable copy](../images/install-which-obs.png)
+
+   For a portable copy, the next page asks for its folder, the one that holds `bin`
+   and `data`.
+
+   ![The installer asking for the folder of the portable OBS](../images/install-portable.png)
+
+6. If Spectra was already there, the installer says that it will be replaced. Press
+   **OK**, then **Install**.
+7. Start OBS. If the panel is not on screen, open it with **Docks → Spectra Cue**.
 
 The release also has a zip with the same files and an `INSTALL.txt`, for copying
 them by hand.

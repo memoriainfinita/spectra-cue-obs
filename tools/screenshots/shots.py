@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0
 """What each documentation screenshot shows. Run by capture.py."""
 import json
+import subprocess
+import tempfile
 import time
+from pathlib import Path
 
 from spectra_bridge import Panel
 
@@ -32,21 +35,55 @@ def close_settings(page):
     page.click(".modal-buttons button", "Close")
 
 
-def obs_window(obs, page, path):
+def storm_playing(obs, page, shoot, lead=False):
+    """The dock beside the preview with the storm's timeline open."""
     dock = Panel()
     before = dock.ev(f"localStorage.getItem('{LAYOUT}')")
     dock.ev(f"localStorage.setItem('{LAYOUT}',JSON.stringify({{sidebarHidden:true,buttonsWidth:330,bottomHeight:250}}));"
             "setTimeout(()=>location.reload(),50)")
     time.sleep(3)
-    page.select("storm")
-    page.cmd("play_cue", cue_id="storm")
-    time.sleep(1)
+    page.select("storm")   # the Timeline tab belongs to the selected group
+    if not lead:
+        page.cmd("play_cue", cue_id="storm")
+        time.sleep(1)
     dock = Panel()
     dock.ev("[...document.querySelectorAll('.bottom-tabs button')].find(b=>b.textContent==='Timeline').click()")
-    time.sleep(4)
-    obs.window(path)
+    shoot()
     quiet(page)
     dock.ev(f"localStorage.setItem('{LAYOUT}',{json.dumps(before)})" if before else f"localStorage.removeItem('{LAYOUT}')")
+
+
+def obs_window(obs, page, path):
+    def shoot():
+        time.sleep(4)
+        obs.window(path)
+    storm_playing(obs, page, shoot)
+
+
+def demo(obs, page, path):
+    """The title card, then the storm over it: about 13 seconds, without sound."""
+    def shoot():
+        steps = [(1.0, "title"), (4.0, "storm")]
+        with tempfile.TemporaryDirectory() as tmp:
+            frames, start = [], time.time()
+            while (now := time.time() - start) < 13:
+                if steps and now >= steps[0][0]:
+                    cue = steps.pop(0)[1]
+                    page.cmd("play_cue", cue_id=cue)
+                frames.append((now, obs.grab().resize((1280, 720))))
+                time.sleep(max(0, .15 - (time.time() - start - now)))
+            lines = []
+            for n, (at, img) in enumerate(frames):
+                img.save(Path(tmp) / f"{n}.png")
+                end = frames[n + 1][0] if n + 1 < len(frames) else at + 1.5
+                lines.append(f"file '{n}.png'\nduration {end - at:.3f}")
+            (Path(tmp) / "list.txt").write_text("\n".join(lines), "utf-8")
+            print(len(frames), "frames")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i", "list.txt", "-vf",
+                            "fps=8,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];"
+                            "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
+                            str(path)], cwd=tmp, check=True)
+    storm_playing(obs, page, shoot, lead=True)
 
 
 def panel(obs, page, path):
@@ -125,6 +162,7 @@ def documentation_address(page):
 
 SHOTS = {
     "obs-window": obs_window,
+    "demo.gif": demo,
     "panel": panel,
     "playing": playing,
     "inspector": inspector,

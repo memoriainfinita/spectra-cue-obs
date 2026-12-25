@@ -7,7 +7,7 @@ theatre, live events and streaming.
 
 Free and open source (GPL-3.0). It collects no data.
 
-![OBS with the Spectra Cue dock: the preview, the cue list, action buttons and the timeline of a storm scene](documentation/images/obs-window.png)
+![A show running in OBS: the title card, then a storm with its video, sounds and timeline](documentation/images/demo.gif)
 
 > **Status:** version 0, in active development. Windows only. Needs OBS Studio 32.1.1 or newer.
 
