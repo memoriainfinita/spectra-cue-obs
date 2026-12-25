@@ -70,8 +70,6 @@ bien, el ajuste de esquinas, MIDI, OSC, HTTP, serie con un aparato, el plugin en
 - [ ] **macOS: el reloj de audio se adelanta si el Mac se suspende** con un show abierto. `AudioClock` marca el paso con
   `steady_clock`, que en Mac cuenta la suspensión, y se ancla a `os_gettime_ns()`, que no. Medido: 1092 s de adelanto tras
   1092 s suspendido, y no se corrige al cambiar de colección. Falta oír qué efecto tiene. Ver history 2026-12-25.
-- [ ] **Probar en Windows los archivos compartidos** que cambió la rama `macos`: `host/CMakeLists.txt` y
-  `host/src/plugin_main.cpp`. Y `tools/posix_check/run.sh` en Linux: cambiaron la prueba y `serial_device_posix.cpp`.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

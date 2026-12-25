@@ -23,6 +23,8 @@ Primera compilación en un Mac (Apple M5 Pro, macOS 26.6.2, Xcode 27.3, OBS 32.2
   suspensión. Sin arreglar; está en el TODO.
 - **Las capturas de la ventana de OBS salen con el panel vacío** si OBS está en otro escritorio de macOS. No es un fallo del
   panel: la página se ve por CDP (`--remote-debugging-port=9222`), y el usuario la usó ya acoplada.
+- **Windows y Linux no cambian**: con esta rama, las cinco suites dan lo mismo en Windows, y el plugin carga en el 33.0.3
+  portable, crea su registro y cierra con 0 fugas. En Linux (VM `arr`), `posix_check` pasa entero tres veces seguidas.
 
 ### 2026-12-24 — Sesión 140: auditoría y arreglo de lo que encontró
 
