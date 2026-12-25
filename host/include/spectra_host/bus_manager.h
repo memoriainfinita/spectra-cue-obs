@@ -37,6 +37,12 @@ public:
     // Re-applies routing to the live buses whose show routing names no monitoring.
     void set_default_monitoring(MonitoringType m);
     void reconcile(const spectra::Show& show);
+    // The buses are public sources, so they belong to the OBS scene collection,
+    // and OBS shuts itself down if one outlives a collection being cleared.
+    // suspend() keeps their levels in the show and lets go of them; resume()
+    // creates them again in the new collection. No live cue may be using one.
+    void suspend(spectra::Show& show);
+    void resume(const spectra::Show& show);
     // Bus handle for a cue about to start. Unknown id falls back to the main
     // bus with a warning; never breaks a cue by itself (spec §5).
     SourceHandle resolve(const std::string& bus_id);
@@ -68,6 +74,7 @@ private:
     std::function<void(const std::string&)> warn_ = [](const std::string&) {};
     std::map<std::string, LiveBus> live_;
     bool applying_{false};
+    bool suspended_{false};
     std::uint64_t subscription_{0};
 };
 

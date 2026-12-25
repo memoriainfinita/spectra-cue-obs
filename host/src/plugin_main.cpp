@@ -3,8 +3,10 @@
 // Qt defines `emit` as a keyword macro. Parsing the core headers before any Qt
 // header (include guards keep them parsed once) avoids that macro collision.
 #include <algorithm>
+#include <chrono>
 #include <ctime>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <string>
 
@@ -166,6 +168,23 @@ static void shut_down();
 // one after which OBS no longer turns back.
 static void on_frontend_event(enum obs_frontend_event event, void*) {
     if (event == OBS_FRONTEND_EVENT_EXIT) shut_down();
+    if (!g_engine) return;
+    if (event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP) {
+        // OBS counts the sources left as soon as this returns, so it waits for
+        // the engine. The engine never waits on this thread (on_ui does not
+        // block), and the limit is only there so that a fault is not a hang.
+        auto done = std::make_shared<std::promise<void>>();
+        auto released = done->get_future();
+        g_engine->post([done](Engine& e) {
+            e.cut_all();
+            if (g_buses) g_buses->suspend(e.show());
+            done->set_value();
+        });
+        if (released.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+            obs_log(LOG_ERROR, "spectra: the buses were not released in time");
+    } else if (event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED) {
+        g_engine->post([](Engine& e) { if (g_buses) g_buses->resume(e.show()); });
+    }
 }
 
 bool obs_module_load(void) {

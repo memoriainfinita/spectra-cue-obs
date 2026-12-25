@@ -335,3 +335,22 @@ TEST_CASE("second panic during the panic fade hard-cuts", "[transport]") {
     f.engine.panic();                         // second panic: cut now
     REQUIRE(f.fake->created[0]->stops == 1);
 }
+
+TEST_CASE("cut_all stops everything at once, without a fade or a panic event", "[transport]") {
+    Fixture f;
+    Cue& a = f.add_cue("1");
+    Cue& b = f.add_cue("2");
+    f.engine.set_panic_fade(250ms);
+    f.engine.trigger(a.id);
+    f.engine.trigger(b.id);
+    f.step(0ms);
+    std::vector<EventType> types;
+    f.bus.subscribe([&](const Event& e) { types.push_back(e.type); });
+    f.engine.cut_all();
+    f.step(0ms);
+    REQUIRE(f.engine.live_count(a.id) == 0);
+    REQUIRE(f.engine.live_count(b.id) == 0);
+    REQUIRE(f.fake->created[0]->stops == 1);
+    REQUIRE(f.fake->created[0]->fades.empty());
+    REQUIRE(std::find(types.begin(), types.end(), EventType::panic) == types.end());
+}

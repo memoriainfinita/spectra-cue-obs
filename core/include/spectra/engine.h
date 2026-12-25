@@ -72,6 +72,7 @@ public:
 
     void trigger(const std::string& cue_id, TriggerMode mode = TriggerMode::sequence);
     void panic();                             // stop-all with panic fade (spec §1)
+    void cut_all();                           // stop-all at once, no fade and no panic event
     void set_panic_fade(Ms fade) { panic_fade_ = fade; }
     Ms panic_fade() const { return panic_fade_; }
     void pause_all();

@@ -679,6 +679,13 @@ void Engine::devamp(const std::string& cue_id) {
     if (any) emit(EventType::cue_devamped, cue_id);
 }
 
+void Engine::cut_all() {
+    panic_until_ = Ms{0};
+    auto snapshot = live_;   // stopping mutates live_
+    for (auto& live : snapshot) stop_now(live);
+    preview_stop();
+}
+
 void Engine::panic() {
     emit(EventType::panic, "");
     // Nothing survives a panic paused; leaving the transport in pause mode
@@ -689,9 +696,7 @@ void Engine::panic() {
     }
     if (timeline_.now() < panic_until_) {
         // Second panic while the first is still fading: hard cut.
-        panic_until_ = Ms{0};
-        auto snapshot = live_;
-        for (auto& live : snapshot) stop_now(live);
+        cut_all();
         return;
     }
     // Snapshot: stopping mutates live_.

@@ -68,7 +68,22 @@ void BusManager::set_default_monitoring(MonitoringType m) {
     }
 }
 
+void BusManager::suspend(spectra::Show& show) {
+    if (live_.empty()) return;   // no show open: resume() must not create any
+    sync_native_to_show(show);
+    for (auto& [id, lb] : live_) teardown(lb);
+    live_.clear();
+    suspended_ = true;
+}
+
+void BusManager::resume(const spectra::Show& show) {
+    if (!suspended_) return;
+    suspended_ = false;
+    reconcile(show);
+}
+
 void BusManager::reconcile(const spectra::Show& show) {
+    if (suspended_) return;
     // Destroy source-buses whose bus left the show (remove_bus, undo of add).
     for (auto it = live_.begin(); it != live_.end();) {
         bool present = false;

@@ -193,3 +193,33 @@ TEST_CASE("live_levels reads current native volume and mute per bus") {
     REQUIRE(j["bus-fx"]["mute"] == true);
     REQUIRE(j.contains("main"));
 }
+
+TEST_CASE("suspend releases every bus and resume brings them back with their levels") {
+    Fixture f;
+    f.engine.load_show(show_with_fx_bus());
+    auto* before = f.bus_rec("bus-fx");
+    before->volume = 0.25f;                       // moved in the OBS mixer, not saved
+    f.buses.suspend(f.engine.show());
+    REQUIRE(before->destroyed);
+    REQUIRE(f.buses.live_levels().empty());
+
+    f.engine.load_show(f.engine.show());          // an edit meanwhile creates nothing
+    REQUIRE(f.buses.live_levels().empty());
+
+    f.buses.resume(f.engine.show());
+    auto* after = f.bus_rec("bus-fx");
+    REQUIRE(after != nullptr);
+    REQUIRE(after->channel_assigned);
+    REQUIRE(after->volume == Catch::Approx(0.25f));
+    REQUIRE(after->muted);
+    REQUIRE(after->track_mask == 3);
+    REQUIRE(f.buses.live_levels().size() == 2);
+    REQUIRE(f.warnings.empty());                  // the pool channels came back too
+}
+
+TEST_CASE("suspending without buses does not make resume create them") {
+    Fixture f;
+    f.buses.suspend(f.engine.show());
+    f.buses.resume(f.engine.show());
+    REQUIRE(f.buses.live_levels().empty());
+}
