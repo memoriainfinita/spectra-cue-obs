@@ -26,6 +26,18 @@ El seam `ObsBackend` tiene dos implementaciones: `RealObsBackend` (libobs, solo
 plugin) y `FakeObsBackend` (`host/tests/fake_obs_backend.h`, graba llamadas y
 simula tiempo/fin de media para los tests).
 
+## Lo que depende del sistema
+
+Cada pieza tiene una interfaz común y un archivo por sistema, elegido en `host/CMakeLists.txt`:
+
+| Pieza | Windows | macOS |
+|-------|---------|-------|
+| Puerto serie (`serial_device.h`) | `serial_device_win.cpp` | `serial_device_posix.cpp`, `serial_ports_mac.cpp` |
+| Procesos hijos si OBS se cae (`child_guard.h`) | `child_guard_win.cpp` | `child_guard_posix.cpp` |
+
+`RealSerialPort` (hilos, cola y avisos) es común. MIDI lo resuelve RtMidi con una definición por sistema.
+Lo de macOS no se ha compilado todavía en un Mac.
+
 ## Hilos
 
 - **Engine thread**: `EngineThread` corre su propio loop y tiquea cada ~5 ms

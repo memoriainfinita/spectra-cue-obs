@@ -24,6 +24,13 @@ saliendo con 1.
 
 `poc/tools/run_tests.ps1` es el del PoC y solo alcanza `poc/`.
 
+### Fuera de Windows
+
+`core` y `host` (las suites, no el plugin) compilan y pasan en Linux con los mismos comandos de CMake y sin FFmpeg.
+`sh tools/posix_check/run.sh` prueba el puerto serie y el cierre de procesos de `serial_device_posix.cpp` y
+`child_guard_posix.cpp` sobre un terminal virtual, sin OBS, Qt ni CMake. En un Mac es lo primero que hay que ejecutar.
+Verificado el 2026-12-25 en la VM `arr` (Ubuntu 24.04, g++ 13).
+
 ### Tests (core y host, sin OBS ni Qt)
 
 - Core: `cmake -S core -B core/build` + `cmake --build core/build --config Debug`.

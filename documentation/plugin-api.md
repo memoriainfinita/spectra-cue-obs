@@ -178,6 +178,49 @@ await udp.close({ ref });
 | `process` | `spawn`, `write`, `kill` | **no — loopback only** |
 | `serial` | `list`, `open`, `write` | **no — loopback only** |
 
+### Arguments and events
+
+A `?` marks what can be left out. Where there is an "Events" entry, the call takes a
+handler and returns `{ ref }`.
+
+| Call | Arguments | Result or events |
+|------|-----------|------------------|
+| `obs.enumerate` | | `{ scenes, program_scene, scene_sources, audio_sources, source_filters, hotkeys }` |
+| `obs.source_kinds` | | `{ kinds }` |
+| `obs.last_recording` | | `{ path }` |
+| `obs.set_scene`, `obs.trigger_transition` | `scene` | |
+| `obs.set_source_visible` | `scene`, `source`, `visible` | |
+| `obs.set_muted` | `source`, `muted` | |
+| `obs.set_filter_enabled` | `source`, `filter`, `enabled` | |
+| `obs.set_recording`, `obs.set_streaming` | `active` | |
+| `obs.trigger_hotkey` | `hotkey`, the `name` of one in `enumerate` | |
+| `obs.create_source` | `scene`, `name`, `kind`, `settings`, `visible?` | |
+| `obs.remove_source` | `name` | |
+| `obs.set_source_settings` | `name`, `settings` | |
+| `obs.set_source_monitoring` | `source`, `monitoring` | |
+| `obs.restart_media` | `source` | |
+| `midi.ports` | | `{ ports }`, output names |
+| `midi.send` | `port`, `bytes` | |
+| `midi.listen` | `port?`, an input name; without it, all of them | Events: `{ port, bytes }` |
+| `http.request` | `url`, `method?` (`GET`), `headers?` as an object, `body?` as text | One event: `{ status, body, error }` |
+| `udp.send` | `host`, `port`, `data`, `broadcast?`, `iface?` | |
+| `udp.listen` | `port`, `iface?`, `group?` for multicast | Events: `{ host, port, data }` |
+| `udp.join`, `udp.leave` | `ref`, `group`, and `iface?` to join | |
+| `tcp.connect` | `host`, `port` | Events: `{ event, data?, error? }`; `event` is `connected`, `data` or `closed` |
+| `tcp.write` | `ref`, `data` | |
+| `fs.list` | `path` | `{ entries }`, each `{ name, dir, size }` |
+| `fs.read` | `path` | Events: `{ path, seq, data }` per chunk, then `{ path, eof, total }`; or `{ path, error }` |
+| `fs.write` | `path`, `data`, `append?` | One event: `{ path, written }` or `{ path, error }` |
+| `process.spawn` | `program`, `args?` as a list of texts, `cwd?` | Events: `started` with `pid`, `stdout` and `stderr` with `data`, `exited` with `code`; `error` if it could not start |
+| `process.write` | `ref`, `data`, for its standard input | |
+| `process.kill` | `ref` | No `exited` event follows |
+| `serial.list` | | `{ ports }`, each `{ path, name }` |
+| `serial.open` | `path` and the options below | Events: `{ event, data?, error? }`; `event` is `open`, `data` or `closed` |
+| `serial.write` | `ref`, `data` | An event on the same `ref`: `{ written }` or `{ error }` |
+
+`iface` is the local address to use, on a machine with more than one network.
+Use absolute paths. For `store`, use `ctx.store`.
+
 **Bytes always cross as arrays of integers 0-255**, never as strings. One
 encoding on the wire, everywhere.
 
@@ -214,6 +257,38 @@ Input and output are two different lists and a device usually appears in both
 under **different names** — loopMIDI shows up as `loopMIDI Port 0` on the way in
 and `loopMIDI Port 1` on the way out. Sending to the input spelling reaches
 nothing, which is why it is refused rather than accepted and dropped.
+
+**`serial.open` answers before the port is open.** Take the path from
+`serial.list` (`COM3`), and wait for the `open` event before writing:
+
+```js
+const serial = ctx.capability("serial");
+const { ports } = await serial.list();          // [{ path, name }]
+
+let ready;
+const opened = new Promise((resolve) => { ready = resolve; });
+const { ref } = await serial.open({ path: "COM3", baud: 115200 }, (e) => {
+  if (e.event === "open") ready();
+  if (e.event === "data") console.log("received", e.data);
+  if (e.event === "closed") ctx.notice("Port closed: " + e.error, "error");
+});
+await opened;
+await serial.write({ ref, data: [0x50, 0x0d] });
+```
+
+| Option | Values | Default |
+|--------|--------|---------|
+| `baud` | a whole number | 9600 |
+| `data_bits` | 5 to 8 | 8 |
+| `parity` | `none`, `even`, `odd` | `none` |
+| `stop_bits` | 1, 2 | 1 |
+| `flow` | `none`, `hardware`, `software` | `none` |
+
+A port that cannot be opened arrives as `closed` with `busy`, `not_found` or
+`denied`. Each write is answered by an event of its own: `{ written }` with the
+number of bytes, or `{ error }`. `timeout` means that the device stopped taking
+data (2 s, plus 1 ms a byte) and that part of it may have gone out; `closed`, that
+the port is gone. One write takes up to 64 KB.
 
 **There is no folder restriction on `fs` and `process`.** A plugin reads, writes
 and runs whatever it likes, with the privileges of OBS. Spectra trusts the

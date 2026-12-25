@@ -9,7 +9,7 @@ For working on the plugin. To use it, see the [README](README.md).
   browser-panel UI (`host/data/ui`). Includes unit tests and dev tools.
 - `documentation/` — the user manual, the control API reference and the plugin API.
 - `examples/` — example shows and a reference plugin.
-- `tools/` — packaging, screenshots, debugging and probe tooling.
+- `tools/` — packaging, screenshots, debugging, probe tooling and the check of the POSIX code.
 
 ## Prerequisites (Windows)
 
@@ -37,6 +37,10 @@ The panel's pure UI modules are tested with the Node test runner (Node 18+, no d
 cd host/data/ui
 node --test *.test.mjs
 ```
+
+Both suites also build on Linux. The plugin itself is Windows only for now; its macOS code is
+written but has never been built on a Mac. `sh tools/posix_check/run.sh` checks the part of it
+that does not need OBS, on macOS or Linux.
 
 ## OBS dependencies (for the plugin build)
 

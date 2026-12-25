@@ -44,7 +44,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** la documentación para publicar está hecha (manual con capturas, `README.md`, `BUILDING.md`, `CHANGELOG.md`, borrador en `docs/release-notes.md`); publicar espera a que el usuario lo diga. El build del 2026-12-25 (`dist\2026-12-25\`) está instalado en el OBS 33.0.1 de Steam, con su setup, y en el 33.0.3 portable, y probado en los dos. En la 32.2.2 no se ha probado, y no hace falta (usuario, 2026-12-25).
+**Retomar por:** la documentación para publicar está hecha (manual con capturas, `README.md`, `BUILDING.md`, `CHANGELOG.md`, borrador en `docs/release-notes.md`); publicar espera a que el usuario lo diga. El build del 2026-12-25 (`dist\2026-12-25\`) está instalado en el OBS 33.0.1 de Steam, con su setup, y probado ahí y en el 33.0.3 portable. El portable lleva ahora uno posterior, con el código separado por sistema (en Windows no cambia nada). En la 32.2.2 no se ha probado, y no hace falta (usuario, 2026-12-25).
 
 **Fase:** en progreso
 
@@ -59,7 +59,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`, aprobada. Hecho el paso 1 (código
   separado por sistema). La parte POSIX está probada en Linux y lo propio de
   macOS **sin compilar**; sigue el paso 2, en un Mac, empezando por `tools/posix_check/run.sh`. No bloquea publicar la de Windows.
-- [ ] **Subir y hacer público el repo**: cuando lo diga el usuario. Ya decidido (2026-12-25): versión 0.1.0, el
+- [ ] **Hacer público el repo**: cuando lo diga el usuario. `master` está subido (2026-12-25), en privado. Ya decidido (2026-12-25): versión 0.1.0, el
   historial de git no se reescribe y los documentos internos en español se publican con el resto.
 - [ ] **Al publicar** la 0.1.0: fecha en `docs/release-notes.md` y `CHANGELOG.md`, y `urls` en
   el `manifest.json` que escribe `tools/package_plugin.ps1` (se omitió por ser privado el repo).

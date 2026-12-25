@@ -84,6 +84,17 @@ Más reciente arriba.
   La pista llevaba días en el registro de cada cierre: «Not all sources were cleared».
 - **Los tests llevaban las direcciones reales de este PC** (red local y Tailscale); cambiadas por otras de ejemplo.
   Siguen en el historial de git.
+- **La guía de instalación lleva capturas del instalador**, tomadas recorriéndolo y cancelando
+  (`tools/screenshots/installer.py`), y el `README.md` una animación. El aviso de SmartScreen va solo en texto: este
+  Windows lo muestra en español y el manual está en inglés.
+- **macOS, paso 1**: el código que depende del sistema va aparte (puerto serie y procesos hijos). En Windows, igual que
+  antes: 41 de 41 en `smoke_serial_live` sobre com0com, y al matar OBS se va el proceso hijo. Tres comprobaciones de ese smoke
+  esperaban la escritura bloqueante que ya no existe; puestas al día.
+- **La parte POSIX se probó en Linux** porque aún no hay sesión en un Mac, y encontró un fallo: `poll` da por
+  escribible una línea parada por control de flujo, y el límite de tiempo solo se miraba cuando decía que no. `core` y
+  `host` se compilaron por primera vez fuera de Windows; los tests del puerto serie daban por hechos los nombres `COM`.
+- **La API de plugins nombraba las funciones de cada capacidad sin decir sus argumentos ni sus eventos**; escritos leyendo
+  el código de cada una.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 

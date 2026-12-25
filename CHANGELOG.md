@@ -16,6 +16,7 @@ list below is what changed since the test build of 2026-11-25.
 - Control API: `set_app_settings`, `settings` in `/api/host_status`, `learning` in
   `learn_poll`.
 - `LICENSE` and `THIRD_PARTY_NOTICES.md` in the package.
+- Plugin API reference: the arguments and events of every capability.
 - Manual: screenshots, how to hear the show on the machine that runs it, and a
   troubleshooting chapter.
 
