@@ -1,4 +1,4 @@
-; Windows installer for the OBS plugin. Built by tools\package_plugin.ps1 from the
+﻿; Windows installer for the OBS plugin. Built by tools\package_plugin.ps1 from the
 ; same staging folder the zip is made of, so both carry exactly the same tree.
 ; Expects /DStaging, /DOutDir, /DStamp and /DAppVersion on the ISCC command line.
 ;
@@ -47,7 +47,13 @@ OutputBaseFilename=spectra-cue-obs-setup-{#Stamp}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-InfoBeforeFile=installer-info.txt
+; The language of Windows decides; any other one gets asked. /LANG=en or /LANG=es forces it.
+ShowLanguageDialog=auto
+
+; This file and installer-info.es.txt carry a BOM so that the accents are read as UTF-8.
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "installer-info.txt"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"; InfoBeforeFile: "installer-info.es.txt"
 
 [InstallDelete]
 ; An update replaces the folder instead of merging into it (see INSTALL.txt).
@@ -79,8 +85,53 @@ Source: "{#Staging}\spectra-cue-obs\data\*"; DestDir: "{code:PortableObs32DataDi
 ; file is never overwritten, and uninstalling leaves them.
 Source: "{#Staging}\example-shows\*"; DestDir: "{userdocs}\Spectra\example-shows"; Flags: recursesubdirs onlyifdoesntexist uninsneveruninstall
 
+; NoIcons is the one shown: this setup creates no shortcuts.
 [Messages]
-FinishedLabel=Start OBS. If the panel is not on screen, open it from the Docks menu: Docks > Spectra Cue.%n%nExample shows were copied to Documents\Spectra\example-shows. Open 01-tour.spectra (01-recorrido.spectra in Spanish) from the panel and press GO from the top.
+en.FinishedLabelNoIcons=Start OBS. If the panel is not on screen, open it from the Docks menu: Docks > Spectra Cue.%n%nExample shows were copied to Documents\Spectra\example-shows. Open 01-tour.spectra (01-recorrido.spectra in Spanish) from the panel and press GO from the top.
+es.FinishedLabelNoIcons=Abra OBS. Si el panel no está a la vista, ábralo en el menú Paneles: Paneles > Spectra Cue.%n%nLos shows de ejemplo se han copiado en Documentos\Spectra\example-shows. Abra 01-recorrido.spectra desde el panel y pulse GO desde el principio.
+
+; %1 and the rest are filled in by FmtMessage; %n is a line break.
+[CustomMessages]
+en.WhichTitle=Which OBS?
+es.WhichTitle=¿Qué OBS?
+en.WhichSubtitle=Choose the OBS Studio this plugin is for.
+es.WhichSubtitle=Elija el OBS Studio al que va destinado el plugin.
+en.WhichText=An OBS installed with its installer or from Steam loads plugins from C:\ProgramData\obs-studio\plugins. A portable OBS only loads plugins from its own folder.
+es.WhichText=Un OBS instalado con su instalador o desde Steam carga los plugins de C:\ProgramData\obs-studio\plugins. Un OBS portable solo carga los de su propia carpeta.
+en.InstalledAt=Installed OBS: %1
+es.InstalledAt=OBS instalado: %1
+en.InstalledNotFound=Installed OBS (installer or Steam) - not found on this computer
+es.InstalledNotFound=OBS instalado (con su instalador o Steam) - no encontrado en este equipo
+en.PortableOption=Portable OBS - its folder is chosen on the next page
+es.PortableOption=OBS portable - su carpeta se elige en la página siguiente
+en.PortableTitle=Portable OBS
+es.PortableTitle=OBS portable
+en.PortableSubtitle=Where is the portable OBS?
+es.PortableSubtitle=¿Dónde está el OBS portable?
+en.PortableText=Choose the folder that holds bin and data.
+es.PortableText=Elija la carpeta que contiene bin y data.
+en.NoObsThere=No bin\64bit\obs64.exe in%n  %1%n%nChoose the folder that holds bin and data.
+es.NoObsThere=No hay ningún bin\64bit\obs64.exe en%n  %1%n%nElija la carpeta que contiene bin y data.
+en.NoPortableMark=This OBS has no portable_mode.txt next to bin. Started without --portable it runs as an installed OBS, reads C:\ProgramData\obs-studio\plugins, and this copy is not the one it loads.%n%nInstall here anyway?
+es.NoPortableMark=Este OBS no tiene portable_mode.txt junto a bin. Si se abre sin --portable funciona como un OBS instalado, lee C:\ProgramData\obs-studio\plugins y no carga esta copia.%n%n¿Instalar aquí de todos modos?
+en.VersionUnknown=The version of this OBS could not be read. The plugin needs OBS 32.1.1 or newer; on an older OBS it fails to load with "LoadLibrary failed ... (126)" in the OBS log.
+es.VersionUnknown=No se ha podido leer la versión de este OBS. El plugin necesita OBS 32.1.1 o posterior; en uno anterior no se carga, y el registro de OBS dice "LoadLibrary failed ... (126)".
+en.VersionOld=This OBS is %1. The plugin needs OBS 32.1.1 or newer and will probably not load until OBS is updated.
+es.VersionOld=Este OBS es el %1. El plugin necesita OBS 32.1.1 o posterior, y probablemente no se cargará hasta que se actualice OBS.
+en.OtherCopy=Another copy of the plugin is installed:%1%n%nOBS loads both, and two copies hang OBS. Remove it before starting OBS.%n%nContinue installing?
+es.OtherCopy=Hay otra copia del plugin instalada:%1%n%nOBS carga las dos, y con dos copias se cuelga. Quítela antes de abrir OBS.%n%n¿Continuar con la instalación?
+en.Replaces=Spectra Cue for OBS %1 is installed and will be replaced by %2.
+es.Replaces=Spectra Cue for OBS %1 está instalado y se sustituirá por la versión %2.
+en.ReplacesPortable=This OBS already has Spectra. It will be replaced by %1.
+es.ReplacesPortable=Este OBS ya tiene Spectra. Se sustituirá por la versión %1.
+en.MemoPlugin=Plugin:
+es.MemoPlugin=Plugin:
+en.MemoShows=Example shows:
+es.MemoShows=Shows de ejemplo:
+en.MemoPortable=Nothing is registered in Windows for a portable OBS.%nTo remove the plugin, delete the three plugin paths above.
+es.MemoPortable=Con un OBS portable no se registra nada en Windows.%nPara quitar el plugin, borre las tres rutas del plugin de arriba.
+en.RemovePortable=To remove the plugin from this portable OBS, delete the folders%n%1%n%2%nand the file%n%3
+es.RemovePortable=Para quitar el plugin de este OBS portable, borre las carpetas%n%1%n%2%ny el archivo%n%3
 
 [Code]
 // The plugin links FFmpeg 8, which OBS ships from 32.1.1 on. OBS updates often
@@ -184,18 +235,17 @@ begin
   Result := True;
 
   if not ObsVersion(ObsRoot, Ver, TooOld) then
-    SuppressibleMsgBox('The version of this OBS could not be read. The plugin needs OBS 32.1.1 or newer; on an older OBS it fails to load with "LoadLibrary failed ... (126)" in the OBS log.',
+    SuppressibleMsgBox(CustomMessage('VersionUnknown'),
       mbInformation, MB_OK, IDOK)
   else if TooOld then
-    SuppressibleMsgBox('This OBS is ' + Ver + '. The plugin needs OBS 32.1.1 or newer and will probably not load until OBS is updated.',
+    SuppressibleMsgBox(FmtMessage(CustomMessage('VersionOld'), [Ver]),
       mbInformation, MB_OK, IDOK);
 
   if not IsPortable then
   begin
     // A stray Enter should cancel here, not install into a setup that hangs OBS.
     Copies := OtherCopies;
-    if (Copies <> '') and (SuppressibleMsgBox('Another copy of the plugin is installed:' + Copies + #13#10#13#10 +
-         'OBS loads both, and two copies hang OBS. Remove it before starting OBS.' + #13#10#13#10 + 'Continue installing?',
+    if (Copies <> '') and (SuppressibleMsgBox(FmtMessage(CustomMessage('OtherCopy'), [Copies]),
          mbError, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDNO) then
     begin
       Result := False;
@@ -203,13 +253,13 @@ begin
     end;
     if RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#AppGuid}' + '}_is1',
          'DisplayVersion', PrevVersion) then
-      Result := SuppressibleMsgBox('Spectra Cue for OBS ' + PrevVersion + ' is installed and will be replaced by {#AppVersion} ({#Stamp}).',
+      Result := SuppressibleMsgBox(FmtMessage(CustomMessage('Replaces'), [PrevVersion, '{#AppVersion} ({#Stamp})']),
         mbInformation, MB_OKCANCEL, IDOK) = IDOK;
   end
   // A portable copy leaves no record of its version, only its files.
   else if FileExists(PortableDllDir('') + '\spectra-cue-obs.dll') or
           FileExists(PluginDir + '\spectra-cue-obs.dll') then
-    Result := SuppressibleMsgBox('This OBS already has Spectra. It will be replaced by {#AppVersion} ({#Stamp}).',
+    Result := SuppressibleMsgBox(FmtMessage(CustomMessage('ReplacesPortable'), ['{#AppVersion} ({#Stamp})']),
       mbInformation, MB_OKCANCEL, IDOK) = IDOK;
 
   if Result then
@@ -225,21 +275,19 @@ begin
   InstalledRoot := RemoveBackslashUnlessRoot(InstalledRoot);
 
   if InstalledRoot <> '' then
-    InstalledLabel := 'Installed OBS: ' + InstalledRoot
+    InstalledLabel := FmtMessage(CustomMessage('InstalledAt'), [InstalledRoot])
   else
-    InstalledLabel := 'Installed OBS (installer or Steam) - not found on this computer';
+    InstalledLabel := CustomMessage('InstalledNotFound');
 
-  TargetPage := CreateInputOptionPage(wpInfoBefore, 'Which OBS?',
-    'Choose the OBS Studio this plugin is for.',
-    'An OBS installed with its installer or from Steam loads plugins from C:\ProgramData\obs-studio\plugins. A portable OBS only loads plugins from its own folder.',
+  TargetPage := CreateInputOptionPage(wpInfoBefore, CustomMessage('WhichTitle'),
+    CustomMessage('WhichSubtitle'), CustomMessage('WhichText'),
     True, False);
   TargetPage.Add(InstalledLabel);
-  TargetPage.Add('Portable OBS - its folder is chosen on the next page');
+  TargetPage.Add(CustomMessage('PortableOption'));
   TargetPage.SelectedValueIndex := 0;
 
-  PortablePage := CreateInputDirPage(TargetPage.ID, 'Portable OBS',
-    'Where is the portable OBS?',
-    'Choose the folder that holds bin and data.', False, '');
+  PortablePage := CreateInputDirPage(TargetPage.ID, CustomMessage('PortableTitle'),
+    CustomMessage('PortableSubtitle'), CustomMessage('PortableText'), False, '');
   PortablePage.Add('');
 end;
 
@@ -260,8 +308,7 @@ begin
     Root := ObsRoot;
     if not FileExists(AddBackslash(Root) + 'bin\64bit\obs64.exe') then
     begin
-      MsgBox('No bin\64bit\obs64.exe in' + #13#10 + '  ' + Root + #13#10#13#10 +
-        'Choose the folder that holds bin and data.', mbError, MB_OK);
+      MsgBox(FmtMessage(CustomMessage('NoObsThere'), [Root]), mbError, MB_OK);
       Result := False;
       Exit;
     end;
@@ -271,8 +318,7 @@ begin
             FileExists(AddBackslash(Root) + 'obs_portable_mode') or
             FileExists(AddBackslash(Root) + 'portable_mode.txt') or
             FileExists(AddBackslash(Root) + 'obs_portable_mode.txt')) then
-      if MsgBox('This OBS has no portable_mode.txt next to bin. Started without --portable it runs as an installed OBS, reads C:\ProgramData\obs-studio\plugins, and this copy is not the one it loads.' + #13#10#13#10 +
-           'Install here anyway?', mbConfirmation, MB_YESNO) = IDNO then
+      if MsgBox(CustomMessage('NoPortableMark'), mbConfirmation, MB_YESNO) = IDNO then
       begin
         Result := False;
         Exit;
@@ -284,24 +330,27 @@ end;
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
-  Result := 'Plugin:' + NewLine;
+  Result := CustomMessage('MemoPlugin') + NewLine;
   if IsPortable then
     Result := Result + Space + PluginDir + NewLine +
       Space + PortableDllDir('') + '\spectra-cue-obs.dll' + NewLine +
       Space + PortableObs32DataDir('') + NewLine
   else
     Result := Result + Space + PluginDir + NewLine;
-  Result := Result + NewLine + 'Example shows:' + NewLine +
+  Result := Result + NewLine + CustomMessage('MemoShows') + NewLine +
     Space + ExpandConstant('{userdocs}\Spectra\example-shows') + NewLine;
   if IsPortable then
-    Result := Result + NewLine + 'Nothing is registered in Windows for a portable OBS. To remove the plugin, delete the three plugin paths above.' + NewLine;
+    Result := Result + NewLine + CustomMessage('MemoPortable') + NewLine;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and IsPortable then
+  begin
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
-      'To remove the plugin from this portable OBS, delete the folders' + #13#10 +
-      PluginDir + #13#10 + PortableObs32DataDir('') + #13#10 + 'and the file' + #13#10 +
-      PortableDllDir('') + '\spectra-cue-obs.dll';
+      FmtMessage(CustomMessage('RemovePortable'), [PluginDir,
+        PortableObs32DataDir(''), PortableDllDir('') + '\spectra-cue-obs.dll']);
+    // The label was sized for the text before this one.
+    WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);
+  end;
 end;

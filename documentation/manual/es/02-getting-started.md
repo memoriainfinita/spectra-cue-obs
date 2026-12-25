@@ -11,20 +11,21 @@ Spectra necesita Windows y OBS Studio 32.1.1 o posterior.
    ventana titulada **Windows protegió su PC**. Elige **Más información** y después el
    botón **Ejecutar de todas formas** que aparece. Si la ventana no sale, sigue con el
    paso siguiente.
-4. El instalador está en inglés. Lee la primera página, que dice dónde va cada cosa, y
-   pulsa **Next**.
+4. El instalador sale en español si Windows lo está. El de la versión 0.1.0 solo está en
+   inglés: **Next** es Siguiente e **Install**, Instalar. Lee la primera página, que dice
+   dónde va cada cosa, y pulsa **Siguiente**.
 5. Elige para qué OBS es: **el instalado** (con el instalador de OBS o desde Steam) o
    **una copia portable**.
 
-   ![El instalador pregunta para qué OBS es: el instalado, con su carpeta, o una copia portable](../../images/install-which-obs.png)
+   ![El instalador pregunta para qué OBS es: el instalado, con su carpeta, o una copia portable](../../images/es/install-which-obs.png)
 
    Para una copia portable, la página siguiente pide su carpeta, la que contiene `bin`
    y `data`.
 
-   ![El instalador pide la carpeta del OBS portable](../../images/install-portable.png)
+   ![El instalador pide la carpeta del OBS portable](../../images/es/install-portable.png)
 
 6. Si Spectra ya estaba instalado, avisa de que lo va a sustituir. Pulsa el botón de
-   aceptar y después **Install**.
+   aceptar y después **Instalar**.
 7. Abre OBS. Si el panel no está a la vista, ábrelo en **Paneles → Spectra Cue**.
 
 Cada versión incluye también un zip con los mismos archivos y un `INSTALL.txt`, para

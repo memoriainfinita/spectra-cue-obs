@@ -1,0 +1,38 @@
+﻿Este programa instala Spectra Cue for OBS, el plugin de control de
+espectáculos por cues de la suite Spectra, para OBS Studio.
+
+Si hay una copia anterior instalada con el nombre spectra-obs, se elimina:
+OBS la cargaría como un segundo plugin junto a este.
+
+La página siguiente pregunta para qué OBS es. La copia para un OBS instalado
+y las copias para un OBS portable son independientes y no se afectan.
+
+Dónde va cada cosa
+
+  El plugin, para un OBS instalado con su instalador o desde Steam
+    C:\ProgramData\obs-studio\plugins\spectra-cue-obs
+    Es la carpeta donde esos OBS buscan los plugins de terceros. Si ya hay
+    una carpeta spectra-cue-obs, se sustituye entera, no se mezcla.
+
+  El plugin, para un OBS portable
+    <carpeta de OBS>\plugins\spectra-cue-obs                  (OBS 33 o posterior)
+    <carpeta de OBS>\obs-plugins\64bit\spectra-cue-obs.dll  (OBS 32)
+    <carpeta de OBS>\data\obs-plugins\spectra-cue-obs       (OBS 32)
+    Un OBS portable no lee C:\ProgramData, solo su propia carpeta.
+    No se registra nada en Windows: para quitarlo, borre esas tres rutas.
+
+  Dos shows de ejemplo, en inglés y en español
+    Documentos\Spectra\example-shows
+    Los shows que ya estén en esa carpeta no se sobrescriben, y al
+    desinstalar se quedan donde están.
+
+  Para un OBS instalado, una entrada en "Aplicaciones y características"
+  de Windows para desinstalarlo.
+
+Requisitos
+
+  OBS Studio 32.1.1 o posterior.
+  Cierre OBS antes de continuar.
+
+Después de instalar, abra OBS. Si el panel no está a la vista, ábralo en el
+menú Paneles: Paneles > Spectra Cue.

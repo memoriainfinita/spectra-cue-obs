@@ -6,6 +6,12 @@
 
 - The user manual in Spanish, with its own screenshots.
 - The example shows in Spanish: `01-recorrido.spectra` and `02-integraciones.spectra`.
+- The installer in Spanish. It follows the language of Windows.
+
+### Fixed
+
+- The last page of the installer shows how to open the panel, where the example shows
+  are and, for a portable OBS, how to remove the plugin. It showed a generic text.
 
 ## 0.1.0 (2026-12-25)
 

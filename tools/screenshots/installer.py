@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0
 """Take the installer screenshots: walk its pages, then cancel. Nothing is installed.
 
-    python tools/screenshots/installer.py <setup.exe> <portable OBS folder>
+    python tools/screenshots/installer.py <setup.exe> <portable OBS folder> [es]
 
 Setup runs elevated and Windows does not let an ordinary program press its buttons,
-so this must run elevated too. Writes documentation/images/install-*.png.
+so this must run elevated too. Writes documentation/images/install-*.png, or
+images/es/install-*.png with es.
 """
 import ctypes as C
 import ctypes.wintypes as W
@@ -16,7 +17,10 @@ from pathlib import Path
 
 from PIL import Image
 
-OUT = Path(__file__).resolve().parents[2] / "documentation" / "images"
+LANG = (sys.argv[3:] or ["en"])[0]
+OUT = Path(__file__).resolve().parents[2] / "documentation" / "images" / ("" if LANG == "en" else LANG)
+NEXT, CANCEL, EXIT = {"en": ("Next", "Cancel", "Exit Setup"),
+                      "es": ("Siguiente", "Cancelar", "Salir de la Instalación")}[LANG]
 u, g = C.windll.user32, C.windll.gdi32
 u.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 for fn in (u.GetWindowDC, g.CreateCompatibleDC, g.CreateCompatibleBitmap, g.SelectObject):
@@ -86,25 +90,25 @@ def shot(h, path):
 def main():
     if not C.windll.shell32.IsUserAnAdmin():
         sys.exit("run this elevated")
-    setup = subprocess.Popen([sys.argv[1]])
+    setup = subprocess.Popen([sys.argv[1], "/LANG=" + LANG])
     wizard = wait(lambda h: cls(h) == "TWizardForm", "the wizard")
     try:
         time.sleep(1)
-        press(wizard, "Next")
+        press(wizard, NEXT)
         shot(wizard, OUT / "install-which-obs.png")
         options = C.c_void_p(child(wizard, "TNewCheckListBox"))
         for key in (0x28, 0x20):   # down, space: the portable option
             u.PostMessageW(options, WM_KEYDOWN, key, 0)
             u.PostMessageW(options, WM_KEYUP, key, 0)
             time.sleep(.3)
-        press(wizard, "Next")
+        press(wizard, NEXT)
         edit = child(wizard, "TNewPathEdit")
         u.SendMessageW(C.c_void_p(edit), WM_SETTEXT, 0, C.c_wchar_p(sys.argv[2]))
         time.sleep(.5)
         shot(wizard, OUT / "install-portable.png")
     finally:
-        press(wizard, "Cancel")
-        ask = wait(lambda h: cls(h) == "#32770" and text(h) == "Exit Setup", "the cancel question", 10)
+        press(wizard, CANCEL)
+        ask = wait(lambda h: cls(h) == "#32770" and text(h) == EXIT, "the cancel question", 10)
         u.PostMessageW(C.c_void_p(ask), 0x111, 6, 0)   # IDYES
         print("setup exit", setup.wait(20))
 

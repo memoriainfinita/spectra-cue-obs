@@ -394,7 +394,11 @@ Una OBS portable no lee `ProgramData` (`frontend/widgets/OBSBasic.cpp` de 32.1.1
 `AddExtraModulePaths` sale antes en modo portable; la KB de OBS 33 dice lo mismo), así que la copia instalada y las portables
 conviven sin cargarse dos veces. En los dos modos, `example-shows` va a `Documentos\Spectra\` sin
 pisar archivos existentes ni borrarlos al desinstalar. Sin firmar: SmartScreen avisa de editor
-desconocido. Texto de la página previa: `tools\installer-info.txt`.
+desconocido. Texto de la página previa: `tools\installer-info.txt` y
+`tools\installer-info.es.txt`. Idioma: el de Windows, y si no es inglés ni español lo pregunta; `/LANG=en` o `/LANG=es` lo
+fuerza. Los textos propios están en `[CustomMessages]`, cada uno en los dos idiomas. `installer.iss` y el texto español llevan
+BOM: sin él, Inno lee los acentos como ANSI. El texto de la página final es `FinishedLabelNoIcons`, no `FinishedLabel`,
+porque el setup no crea accesos directos.
 
 Los shows viajan **al lado** de la carpeta del plugin, no dentro: se editan y se guardan, y un
 show bajo `data\` se pierde en la siguiente actualización. Son portables porque sus `target` son

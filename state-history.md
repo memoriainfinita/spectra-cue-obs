@@ -99,9 +99,13 @@ Más reciente arriba.
   reescribir y los documentos internos en español. El `.dll` llevaba dentro la ruta de este PC a su `.pdb`: ahora
   `/PDBALTPATH` deja solo el nombre, y el manifiesto lleva las `urls` que lee el gestor de plugins de OBS.
 - **Manual en español**, después de publicar. Capturas propias, con OBS, el panel y la obra de ejemplo («El faro») en
-  español; las del instalador son las mismas, porque el instalador solo está en inglés.
+  español.
 - **Shows de ejemplo en español**: `01-recorrido` y `02-integraciones`. Se generan de los ingleses cambiando solo los
   nombres, y un test comprueba que no difieren en nada más. No van en la 0.1.0: entran en la próxima versión.
+- **Instalador en español**, con sus dos capturas. Recorrido e instalado en el 33.0.3 portable en los dos idiomas; el modo
+  «OBS instalado» no se ha recorrido en español. De paso, dos fallos que la 0.1.0 publicada tiene: la página final salía con
+  el texto genérico de Inno (se sobrescribía `FinishedLabel`, que solo sale si hay accesos directos) y el resumen previo cortaba
+  una línea.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 
