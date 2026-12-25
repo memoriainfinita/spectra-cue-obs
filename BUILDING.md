@@ -17,6 +17,19 @@ For working on the plugin. To use it, see the [README](README.md).
 - CMake (may not be on your PATH; typical location `C:\Program Files\CMake\bin`)
 - Windows SDK `10.0.22621`
 
+## Prerequisites (macOS)
+
+- macOS 13 or later
+- Xcode 16 or later, opened once to accept its license. The Command Line Tools alone are not enough:
+  the OBS sources only configure with the Xcode generator.
+- CMake 3.28 or later
+
+If `xcode-select -p` points at the Command Line Tools, set this in the shell you build from:
+
+```
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+```
+
 ## Building and running the tests
 
 `core` and `host` build without OBS or Qt:
@@ -38,9 +51,24 @@ cd host/data/ui
 node --test *.test.mjs
 ```
 
-Both suites also build on Linux. The plugin itself is Windows only for now; its macOS code is
-written but has never been built on a Mac. `sh tools/posix_check/run.sh` checks the part of it
-that does not need OBS, on macOS or Linux.
+Both suites also build on macOS and Linux. On macOS, from the repository root:
+
+```
+DEPS="$PWD/poc/.deps"
+cmake -S core -B core/build -D CMAKE_BUILD_TYPE=Debug
+cmake --build core/build --parallel
+core/build/spectra-core-tests
+
+cmake -S host -B host/build -D CMAKE_BUILD_TYPE=Debug -D "CMAKE_PREFIX_PATH=$DEPS/obs-deps-2026-07-15-universal"
+cmake --build host/build --parallel
+host/build/spectra-host-tests
+```
+
+Without `CMAKE_PREFIX_PATH` the `host` suite still passes, but leaves out the tests that need FFmpeg.
+Two assertions of that suite are Windows only.
+
+`sh tools/posix_check/run.sh` checks the serial port and child process code of macOS and Linux
+without OBS or Qt.
 
 ## OBS dependencies (for the plugin build)
 
@@ -54,6 +82,39 @@ The plugin links against libobs and Qt6. Download the prebuilt dependencies from
 Place them under `poc/.deps/` (create the folder; it is gitignored) so they match the
 `CMAKE_PREFIX_PATH` below.
 
+### macOS
+
+The same versions, in their `macos-…-universal` packages. From the repository root:
+
+```
+mkdir -p poc/.deps && cd poc/.deps
+curl -fLO https://github.com/obsproject/obs-deps/releases/download/2026-07-15/macos-deps-2026-07-15-universal.tar.xz
+curl -fLO https://github.com/obsproject/obs-deps/releases/download/2025-07-11/macos-deps-qt6-2025-07-11-universal.tar.xz
+curl -fLO https://github.com/obsproject/obs-studio/archive/refs/tags/31.1.1.tar.gz
+shasum -a 256 -c <<'EOF'
+4ecb4c598dfa853168df6c2a0c4e0ffec8495a81fbd1ba051ef88ecd5e0f7e53  macos-deps-2026-07-15-universal.tar.xz
+d3f5f04b6ea486e032530bdf0187cbda9a54e0a49621a4c8ba984c5023998867  macos-deps-qt6-2025-07-11-universal.tar.xz
+39751f067bacc13d44b116c5138491b5f1391f91516d3d590d874edd21292291  31.1.1.tar.gz
+EOF
+mkdir obs-deps-2026-07-15-universal obs-deps-qt6-2025-07-11-universal
+tar xf macos-deps-2026-07-15-universal.tar.xz -C obs-deps-2026-07-15-universal
+tar xf macos-deps-qt6-2025-07-11-universal.tar.xz -C obs-deps-qt6-2025-07-11-universal
+tar xf 31.1.1.tar.gz
+```
+
+Then build libobs and obs-frontend-api and install them in the same folder. The first step also
+downloads the dependencies OBS 31.1.1 asks for itself.
+
+```
+DEPS="$PWD"
+cmake -S obs-studio-31.1.1 -B obs-studio-31.1.1/build_universal -G Xcode \
+  -D "CMAKE_OSX_ARCHITECTURES=arm64;x86_64" -D CMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+  -D OBS_CMAKE_VERSION=3.0.0 -D OBS_VERSION_OVERRIDE=31.1.1 -D ENABLE_PLUGINS=OFF -D ENABLE_FRONTEND=OFF \
+  -D "CMAKE_PREFIX_PATH=$DEPS/obs-deps-2026-07-15-universal;$DEPS/obs-deps-qt6-2025-07-11-universal"
+cmake --build obs-studio-31.1.1/build_universal --target obs-frontend-api --config Release --parallel
+cmake --install obs-studio-31.1.1/build_universal --component Development --config Release --prefix "$DEPS"
+```
+
 ## Building the plugin
 
 ```
@@ -62,6 +123,31 @@ cmake --build host/build-plugin --config RelWithDebInfo --target spectra-cue-obs
 ```
 
 Output: `host/build-plugin/RelWithDebInfo/spectra-cue-obs.dll`
+
+### macOS
+
+```
+DEPS="$PWD/poc/.deps"
+cmake -S host -B host/build-plugin -G Xcode -D BUILD_SPECTRA_PLUGIN=ON \
+  -D "CMAKE_OSX_ARCHITECTURES=arm64;x86_64" -D CMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+  -D "CMAKE_PREFIX_PATH=$DEPS/obs-deps-2026-07-15-universal;$DEPS/obs-deps-qt6-2025-07-11-universal;$DEPS" \
+  -D "CMAKE_FRAMEWORK_PATH=$DEPS/Frameworks"
+cmake --build host/build-plugin --config RelWithDebInfo --target spectra-cue-obs --parallel
+```
+
+Output: `host/build-plugin/RelWithDebInfo/spectra-cue-obs.plugin`, universal and signed ad hoc. It
+carries no copy of Qt or FFmpeg: it uses the ones inside OBS, so it needs an OBS with FFmpeg 8
+(32.1.1 or later).
+
+To install it, with OBS closed and no earlier copy in the folder:
+
+```
+mkdir -p ~/Library/Application\ Support/obs-studio/plugins
+ditto host/build-plugin/RelWithDebInfo/spectra-cue-obs.plugin \
+  ~/Library/Application\ Support/obs-studio/plugins/spectra-cue-obs.plugin
+```
+
+The macOS version is still being tested and has no installer yet.
 
 ## Packaging and installing
 
