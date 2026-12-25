@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2026-12-25)
 
 The first public version. What Spectra Cue does is in the [README](README.md); the
 list below is what changed since the test build of 2026-11-25.

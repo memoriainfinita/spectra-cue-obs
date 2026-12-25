@@ -297,6 +297,8 @@ if(BUILD_SPECTRA_PLUGIN)
     if(WIN32)
         target_compile_definitions(spectra-cue-obs PRIVATE __WINDOWS_MM__)
         target_link_libraries(spectra-cue-obs PRIVATE setupapi winmm)
+        # The name of the pdb instead of its path on the machine that built it.
+        target_link_options(spectra-cue-obs PRIVATE "/PDBALTPATH:%_PDB%")
     elseif(APPLE)
         # Not built on a Mac yet: docs/superpowers/specs/2026-12-25-spectra-macos-design.md
         target_compile_definitions(spectra-cue-obs PRIVATE __MACOSX_CORE__)

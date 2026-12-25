@@ -95,6 +95,9 @@ Más reciente arriba.
   `host` se compilaron por primera vez fuera de Windows; los tests del puerto serie daban por hechos los nombres `COM`.
 - **La API de plugins nombraba las funciones de cada capacidad sin decir sus argumentos ni sus eventos**; escritos leyendo
   el código de cada una.
+- **Publicada la 0.1.0** (2026-12-25): repo público y release con instalador y zip. Se mantuvo el historial sin
+  reescribir y los documentos internos en español. El `.dll` llevaba dentro la ruta de este PC a su `.pdb`: ahora
+  `/PDBALTPATH` deja solo el nombre, y el manifiesto lleva las `urls` que lee el gestor de plugins de OBS.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 

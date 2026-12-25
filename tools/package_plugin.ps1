@@ -80,12 +80,16 @@ Copy-Item (Join-Path $repo "THIRD_PARTY_NOTICES.md") (Join-Path $root "data")
 # (libobs/obs-module.c:101 in 33.0.3), a file no OBS doc or the plugin template
 # describes; without it name and version are blank. display_name is required
 # once the file exists: an empty one wins over obs_module_name (obs-module.c:270).
-# No urls while the repository is private.
 $manifest = [ordered]@{
     display_name = "Spectra Cue"
     id           = "spectra-cue-obs"
     version      = $version
     description  = "Cue-based show control for OBS Studio: audio, video, image and control cues."
+    urls         = [ordered]@{
+        repository = "https://github.com/memoriainfinita/spectra-cue-obs"
+        website    = "https://github.com/memoriainfinita/spectra-cue-obs#readme"
+        support    = "https://github.com/memoriainfinita/spectra-cue-obs/issues"
+    }
 } | ConvertTo-Json
 # Without a BOM: it is read by OBS's JSON parser, not by PowerShell.
 [IO.File]::WriteAllText((Join-Path $root "data\manifest.json"), $manifest, (New-Object Text.UTF8Encoding($false)))
