@@ -24,7 +24,8 @@ press GO from the top. If you hear nothing, set the bus to **Monitor and output*
 Buses**: by default OBS sends the audio only to the recording and the stream.
 
 The [manual](https://github.com/memoriainfinita/spectra-cue-obs/blob/v0.1.0/documentation/manual/README.md)
-covers the rest, with a troubleshooting chapter.
+covers the rest, with a troubleshooting chapter. It is also
+[in Spanish](https://github.com/memoriainfinita/spectra-cue-obs/blob/master/documentation/manual/es/README.md).
 
 ## Good to know
 
