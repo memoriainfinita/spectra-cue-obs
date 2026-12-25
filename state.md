@@ -44,7 +44,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** sin siguiente paso decidido; lo abierto está en TODO. El build del 2026-12-24 (`dist\2026-12-24\`) está instalado con su setup en el OBS 33.0.1 de Steam y probado ahí y en el 33.0.3 portable (s140). En la 32.2.2 no se ha probado.
+**Retomar por:** sin siguiente paso decidido; lo abierto está en TODO. El build del 2026-12-24 (`dist\2026-12-24\`) está instalado con su setup en el OBS 33.0.1 de Steam y probado ahí y en el 33.0.3 portable (s140). En la 32.2.2 no se ha probado, y no hace falta (usuario, 2026-12-25).
 
 **Fase:** en progreso
 
