@@ -52,6 +52,7 @@ Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su se
 
 ## Patterns
 
+- [docs] El manual está en inglés (`documentation/manual/`) y en español (`documentation/manual/es/`), con los mismos archivos y secciones: un cambio en uno va también en el otro, y las capturas se rehacen con `capture.py` y con `capture.py --lang es`. Los nombres del panel son los de `strings.es.json`. Confirmed 2026-12 (s140).
 - [naming] La jerarquía es Spectra (suite) > Spectra Cue (la pieza) > Spectra Cue OBS (la pieza dentro de OBS), y los textos de este proyecto no mencionan una variante standalone. Confirmed 2026-11.
 - [todo] Un TODO se cierra **saliendo** de aquí en la misma sesión, no marcándose `[x]`. Su detalle ya queda contado en `state-history.md`. Confirmed 2026-08 (sesión 100).
 - [todo] Un TODO abierto es **1-3 líneas y un puntero** al spec, al plan o a la sesión que lo detalla. Confirmed 2026-08 (sesión 100).
@@ -61,7 +62,6 @@ Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su se
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`, aprobada. Hecho el paso 1 (código
   separado por sistema). La parte POSIX está probada en Linux y lo propio de
   macOS **sin compilar**; sigue el paso 2, en un Mac, empezando por `tools/posix_check/run.sh`. 
-- [ ] **Manual en español** (s140): de momento solo en inglés (usuario, 2026-12-25).
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

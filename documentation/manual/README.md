@@ -1,5 +1,7 @@
 # Spectra User Manual
 
+**English** · [Español](es/README.md)
+
 Spectra is an OBS plugin for cue-based show control: build a show of cues (audio,
 video, image, and control/integration cues), lay them out in lists and button
 grids, and fire them live from a dock inside OBS.

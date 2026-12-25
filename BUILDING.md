@@ -90,6 +90,9 @@ It opens that OBS muted with a temporary profile and scene collection, loads the
 `make_demo_show.py` builds, takes the shots listed in `shots.py`, and restores the OBS configuration. It needs Chrome, `ffmpeg`,
 and the Python packages `websocket-client`, `Pillow` and `numpy`.
 
+With `--lang es` before the names, OBS, the panel and the demo show are in Spanish and the
+pictures go to `documentation/images/es`, for the manual in `documentation/manual/es`.
+
 `demo.gif` comes from the same script. The installer pages have their own, which walks the
 setup and cancels it before anything is installed; run it from an elevated prompt:
 

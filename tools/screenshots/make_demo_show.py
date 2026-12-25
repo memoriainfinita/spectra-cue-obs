@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0
 """Write the show the documentation screenshots are taken with.
 
-    python tools/screenshots/make_demo_show.py <empty folder>
+    python tools/screenshots/make_demo_show.py <empty folder> [es]
 
 An invented one-act play, "The Lighthouse". Every sound, clip and picture is
 synthesised here, so nothing in a screenshot belongs to anyone else, and none of
@@ -16,6 +16,35 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+# Every text of the show that ends up in a picture.
+SPANISH = {
+    "The Lighthouse": "El faro", "A play in one act": "Obra en un acto", "Northern approach": "Acceso norte",
+    "Act One": "Acto único", "House music": "Música de sala", "Title card": "Cartela del título",
+    "House music out": "Fuera música de sala", "Storm at sea": "Tormenta en el mar",
+    "Night sea, back wall": "Mar de noche, pared del fondo", "Wind": "Viento", "Thunder, far": "Trueno lejano",
+    "Foghorn": "Sirena de niebla", "Stage camera to program": "Cámara de escena a programa",
+    "Stage camera": "Cámara de escena", "Lamp room lights up": "Se ilumina la linterna",
+    "Radio broadcast, holds on the tune": "Emisión de radio, espera en la melodía",
+    "Keeper turns the dial": "El farero gira el dial", "Radio: let the tune end": "Radio: dejar acabar la melodía",
+    "Sea chart on the table": "Carta náutica en la mesa", "Haze machine on": "Enciende la máquina de niebla",
+    "Foyer sign: interval": "Cartel del vestíbulo: descanso", "Interval music": "Música del descanso",
+    "Harbour ambience": "Ambiente de puerto", "Spot effects": "Efectos sueltos", "Thunder": "Trueno",
+    "Ship bell": "Campana de barco", "Door knock": "Golpes en la puerta", "Wind gust": "Ráfaga de viento",
+    "Fade the wind": "Fundir el viento", "Main": "Principal", "Effects": "Efectos",
+    "Stage monitor": "Monitor de escena", "Lighting desk": "Mesa de luces", "Haze machine": "Máquina de niebla",
+    "Foyer sign": "Cartel del vestíbulo", '{"text": "Interval, 15 minutes"}': '{"text": "Descanso, 15 minutos"}',
+    "the-lighthouse.spectra": "el-faro.spectra", "Titles": "Títulos", "Backdrop": "Fondo", "Black": "Negro",
+}
+
+
+def translate(v, lang):
+    if isinstance(v, dict):
+        return {k: translate(x, lang) for k, x in v.items()}
+    if isinstance(v, list):
+        return [translate(x, lang) for x in v]
+    return SPANISH.get(v, v) if lang == "es" and isinstance(v, str) else v
+
 
 SR = 48000
 W, H = 1280, 720
@@ -140,7 +169,7 @@ def font(size, bold=False):
     return ImageFont.truetype("georgiab.ttf" if bold else "georgia.ttf", size)
 
 
-def make_pictures(d):
+def make_pictures(d, lang):
     clip = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-s", f"{W}x{H}", "-r", "25", "-i", "-", "-i", str(d / "wind.wav"), "-t", "12",
@@ -154,8 +183,8 @@ def make_pictures(d):
     scene(3).save(d / "stage.png")
     title = scene(0, beam=False).filter(ImageFilter.GaussianBlur(5))
     dr = ImageDraw.Draw(title)
-    dr.text((90, 250), "The Lighthouse", font=font(92, True), fill=(244, 236, 214))
-    dr.text((96, 366), "A play in one act", font=font(38), fill=(200, 206, 220))
+    dr.text((90, 250), translate("The Lighthouse", lang), font=font(92, True), fill=(244, 236, 214))
+    dr.text((96, 366), translate("A play in one act", lang), font=font(38), fill=(200, 206, 220))
     title.save(d / "title-card.png")
     chart = Image.new("RGB", (1280, 720), (226, 212, 176))
     cd = ImageDraw.Draw(chart)
@@ -166,7 +195,7 @@ def make_pictures(d):
     for r in range(40, 420, 38):
         cd.ellipse((820 - r * 1.3, 380 - r, 820 + r * 1.3, 380 + r), outline=(92, 112, 126), width=2)
     cd.line((120, 620, 420, 470, 700, 400), fill=(170, 50, 40), width=5)
-    cd.text((60, 50), "Northern approach", font=font(52, True), fill=(70, 58, 40))
+    cd.text((60, 50), translate("Northern approach", lang), font=font(52, True), fill=(70, 58, 40))
     chart.save(d / "sea-chart.png")
 
 
@@ -285,8 +314,9 @@ def main():
     media = out / "media"
     media.mkdir(parents=True)
     make_sounds(media)
-    make_pictures(media)
-    (out / "the-lighthouse.spectra").write_text(json.dumps(build(), indent=1), encoding="utf-8")
+    lang = (sys.argv[2:] or ["en"])[0]
+    make_pictures(media, lang)
+    (out / translate("the-lighthouse.spectra", lang)).write_text(json.dumps(translate(build(), lang), indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

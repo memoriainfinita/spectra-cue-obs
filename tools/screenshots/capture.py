@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0
 """Take the documentation screenshots from a real OBS.
 
-    python tools/screenshots/capture.py <portable OBS folder> [name ...]
+    python tools/screenshots/capture.py <portable OBS folder> [--lang es] [name ...]
 
 Runs the plugin installed in that portable OBS with a temporary profile and scene
-collection, in English, monitoring to a device that does not exist (no sound), and
+collection, monitoring to a device that does not exist (no sound), and
 puts its configuration back at the end. The demo show is generated into D:\\Show,
 because the panel displays the path, and removed afterwards. The panel is
 photographed in a headless Chrome pointed at the bridge; the OBS window with
 PrintWindow. Writes documentation/images/*.png and demo.gif (needs
-ffmpeg on PATH); names limit which.
+ffmpeg on PATH); names limit which. With --lang es, OBS, the panel and the demo show
+are in Spanish, and the pictures go to documentation/images/es, without demo.gif.
 """
 import base64
 import ctypes as C
@@ -32,10 +33,16 @@ import obs_session  # noqa: E402
 from probe import CHROME  # noqa: E402
 from websocket import create_connection  # noqa: E402
 from PIL import Image  # noqa: E402
+from make_demo_show import translate  # noqa: E402
 
-OUT = REPO / "documentation" / "images"
+LANG = "en"
+if "--lang" in sys.argv:
+    at = sys.argv.index("--lang")
+    LANG = sys.argv[at + 1]
+    del sys.argv[at:at + 2]
+OUT = REPO / "documentation" / "images" / ("" if LANG == "en" else LANG)
 SHOW = Path(r"D:\Show")
-NAME = "The Lighthouse"   # the profile and scene collection, visible in the title bar
+NAME = translate("The Lighthouse", LANG)   # the profile and scene collection, visible in the title bar
 CDP = 9345
 SIZE = (1920, 1080)
 
@@ -76,6 +83,10 @@ def geometry():
 # --- OBS configuration ----------------------------------------------------------
 
 def scene_collection():
+    return translate(english_scenes(), LANG)
+
+
+def english_scenes():
     def source(name, kind, settings):
         return {"name": name, "id": kind, "versioned_id": kind, "settings": settings, "enabled": True}
 
@@ -129,7 +140,7 @@ class Obs:
         user = self.cfg / "user.ini"
         text = user.read_text("utf-8-sig")
         for k, v in (("Profile", NAME), ("ProfileDir", NAME), ("SceneCollection", NAME),
-                     ("SceneCollectionFile", NAME + ".json"), ("Language", "en-US"),
+                     ("SceneCollectionFile", NAME + ".json"), ("Language", {"en": "en-US", "es": "es-ES"}[LANG]),
                      ("geometry", geometry()), ("DockState", dock_state())):
             text, n = re.subn(rf"(?m)^{k}=.*$", lambda _m: f"{k}={v}", text)
             assert n == 1, k
@@ -292,14 +303,15 @@ def main():
         sys.exit(f"{SHOW} already exists")
     OUT.mkdir(exist_ok=True)
     try:
-        subprocess.run([sys.executable, str(Path(__file__).with_name("make_demo_show.py")), str(SHOW)], check=True)
+        subprocess.run([sys.executable, str(Path(__file__).with_name("make_demo_show.py")), str(SHOW), LANG], check=True)
         with Obs(sys.argv[1]) as obs:
             page = Page(obs.url)
             try:
-                page.cmd("open_show", path=str(SHOW / "the-lighthouse.spectra"), force=True, from_autosave=False)
+                page.cmd("open_show", path=str(SHOW / translate("the-lighthouse.spectra", LANG)), force=True, from_autosave=False)
                 time.sleep(3)
                 from shots import take
-                take(obs, page, lambda n: OUT / (n if "." in n else f"{n}.png"), lambda n: not only or n in only)
+                take(obs, page, LANG, lambda n: OUT / (n if "." in n else f"{n}.png"),
+                     lambda n: n in only if only else LANG == "en" or n != "demo.gif")
             finally:
                 page.close()
     finally:

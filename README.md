@@ -63,7 +63,7 @@ The screenshots show *The Lighthouse*, a made-up play.
 
 ## Documentation
 
-- [User manual](documentation/manual/README.md)
+- [User manual](documentation/manual/README.md), also [in Spanish](documentation/manual/es/README.md)
 - [Example shows](examples/shows/README.md): a guided tour and the integration cues
 - [Plugin API](documentation/plugin-api.md), with a complete plugin in [`examples/shot-log`](examples/shot-log/README.md)
 - [Control API](documentation/control-api.md): routes, commands and event stream

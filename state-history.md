@@ -98,6 +98,8 @@ Más reciente arriba.
 - **Publicada la 0.1.0** (2026-12-25): repo público y release con instalador y zip. Se mantuvo el historial sin
   reescribir y los documentos internos en español. El `.dll` llevaba dentro la ruta de este PC a su `.pdb`: ahora
   `/PDBALTPATH` deja solo el nombre, y el manifiesto lleva las `urls` que lee el gestor de plugins de OBS.
+- **Manual en español**, después de publicar. Capturas propias, con OBS, el panel y la obra de ejemplo («El faro») en
+  español; las del instalador son las mismas, porque el instalador solo está en inglés.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 

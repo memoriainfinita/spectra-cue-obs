@@ -9,6 +9,8 @@ from pathlib import Path
 from spectra_bridge import Panel
 
 LAYOUT = "spectra.layout"
+UI = Path(__file__).resolve().parents[2] / "host" / "data" / "ui"
+TEXT = json.loads((UI / "strings.json").read_text("utf-8"))   # the panel's own labels, by key
 
 
 def quiet(page):
@@ -26,13 +28,13 @@ def layout(page, **kw):
 
 def settings(page, section):
     if not page.js("!!document.querySelector('.set-nav')"):
-        page.click(".transport button", "Settings")
-    page.click(".set-nav-item", section)
+        page.click(".transport button", TEXT["settings"])
+    page.click(".set-nav-item", TEXT[section])
     time.sleep(.5)
 
 
 def close_settings(page):
-    page.click(".modal-buttons button", "Close")
+    page.click(".modal-buttons button", TEXT["close"])
 
 
 def storm_playing(obs, page, shoot, lead=False):
@@ -47,7 +49,8 @@ def storm_playing(obs, page, shoot, lead=False):
         page.cmd("play_cue", cue_id="storm")
         time.sleep(1)
     dock = Panel()
-    dock.ev("[...document.querySelectorAll('.bottom-tabs button')].find(b=>b.textContent==='Timeline').click()")
+    dock.ev("[...document.querySelectorAll('.bottom-tabs button')]"
+            f".find(b=>b.textContent==={json.dumps(TEXT['tab_timeline'])}).click()")
     shoot()
     quiet(page)
     dock.ev(f"localStorage.setItem('{LAYOUT}',{json.dumps(before)})" if before else f"localStorage.removeItem('{LAYOUT}')")
@@ -95,7 +98,7 @@ def panel(obs, page, path):
 def playing(obs, page, path):
     layout(page, bottomHidden=True)
     page.select("storm")
-    page.click(".sidebar-tabs button", "Active Cues")
+    page.click(".sidebar-tabs button", TEXT["tab_active"])
     page.cmd("play_cue", cue_id="radio")
     page.cmd("play_cue", cue_id="storm")
     time.sleep(5)
@@ -110,13 +113,13 @@ def tab(name, cue, height, zoom=None, before=None):
         layout(page, bottomHeight=height, buttonsHidden=True, sidebarHidden=True)
         page.size(1200, 1000)
         page.select(cue)
-        page.click(".bottom-tabs button", name)
+        page.click(".bottom-tabs button", TEXT[name])
         time.sleep(1.5)
         if before:
             before(page)
         page.shot(path, ".bottom-panel")
         page.size(1440, 900)
-        page.click(".bottom-tabs button", "Inspector")
+        page.click(".bottom-tabs button", TEXT["tab_inspector"])
     return take_it
 
 
@@ -131,10 +134,10 @@ def inspector(obs, page, path):
 
 def buttons_edit(obs, page, path):
     layout(page, buttonsWidth=460, bottomHeight=260)
-    page.click(".buttons-col button", "Edit")
+    page.click(".buttons-col button", TEXT["btn_edit"])
     time.sleep(.4)
     page.shot(path, ".buttons-col")
-    page.click(".buttons-col button", "Play")
+    page.click(".buttons-col button", TEXT["btn_play"])
 
 
 def buttons_play(obs, page, path):
@@ -166,22 +169,24 @@ SHOTS = {
     "panel": panel,
     "playing": playing,
     "inspector": inspector,
-    "waveform": tab("Waveform", "radio", 330),
-    "timeline": tab("Timeline", "storm", 260),
-    "warp": tab("Warp", "chart", 420),
+    "waveform": tab("tab_waveform", "radio", 330),
+    "timeline": tab("tab_timeline", "storm", 260),
+    "warp": tab("tab_warp", "chart", 420),
     "buttons": buttons_play,
     "buttons-edit": buttons_edit,
-    "settings-buses": section("Buses"),
-    "settings-osc": section("OSC"),
-    "settings-control": section("Control"),
-    "settings-feedback": section("Feedback"),
-    "settings-general": section("General"),
-    "settings-network": section("Network", documentation_address),
-    "settings-plugins": section("Plugins"),
+    "settings-buses": section("tab_buses"),
+    "settings-osc": section("tab_osc"),
+    "settings-control": section("tab_control"),
+    "settings-feedback": section("tab_feedback"),
+    "settings-general": section("settings_general"),
+    "settings-network": section("network", documentation_address),
+    "settings-plugins": section("settings_plugins"),
 }
 
 
-def take(obs, page, path, want):
+def take(obs, page, lang, path, want):
+    if lang != "en":
+        TEXT.update(json.loads((UI / f"strings.{lang}.json").read_text("utf-8")))
     for name, shot in SHOTS.items():
         if want(name):
             shot(obs, page, path(name))

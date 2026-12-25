@@ -1,6 +1,7 @@
 # Internal documents
 
-Working notes of the project, in Spanish. To use the plugin, see the [manual](../documentation/manual/README.md).
+Working notes of the project, in Spanish. To use the plugin, see the [manual](../documentation/manual/README.md)
+([en español](../documentation/manual/es/README.md)).
 
 | Documento | Qué es |
 |-----------|--------|

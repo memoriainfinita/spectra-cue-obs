@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The user manual in Spanish, with its own screenshots.
+
 ## 0.1.0 (2026-12-25)
 
 The first public version. What Spectra Cue does is in the [README](README.md); the
