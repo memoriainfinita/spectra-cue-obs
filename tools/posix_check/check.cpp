@@ -58,6 +58,35 @@ static long long ms_since(steady_clock::time_point t) {
     return duration_cast<milliseconds>(steady_clock::now() - t).count();
 }
 
+#ifdef __APPLE__
+// macOS accepts TIOCEXCL on a pseudo-terminal and does not enforce it, so this
+// needs a port of the real serial driver. The debug console is part of the
+// system and has nothing attached; no other port is touched.
+static void exclusive_on_real_port(const SerialConfig& cfg) {
+    const char* path = "/dev/cu.debug-console";
+    if (geteuid() == 0 || access(path, F_OK) != 0) {
+        std::printf("SKIP a second open is busy: needs %s and a normal user\n", path);
+        return;
+    }
+    auto dev = make_serial_device();
+    const bool opened = dev->open(path, cfg).empty();
+    check(opened, "a real port opens");
+    if (!opened) return;
+    check(make_serial_device()->open(path, cfg) == "busy", "a second open is busy");
+    dev->close();
+    check(make_serial_device()->open(path, cfg).empty(), "and it is free after closing");
+}
+#endif
+
+// Writes with the far end reading meanwhile, as a device does: on macOS the
+// bytes count as queued until it has taken them, and write() waits for that.
+static bool write_read(SerialDevice& dev, Pty& far, const Bytes& data, Bytes& arrived, std::string& error) {
+    std::thread reader([&] { arrived = far.take(200); });
+    const bool ok = dev.write(data, error);
+    reader.join();
+    return ok;
+}
+
 static void serial() {
     std::string error;
     Bytes in;
@@ -68,15 +97,22 @@ static void serial() {
 
     Pty far;
     auto dev = make_serial_device();
-    check(dev->open(far.path, cfg).empty(), "opens");
+    const bool opened = dev->open(far.path, cfg).empty();
+    check(opened, "opens");
+    if (!opened) return;   // a read on a closed device would wait for good
+#ifdef __APPLE__
+    exclusive_on_real_port(cfg);
+#else
     if (geteuid() != 0)
         check(make_serial_device()->open(far.path, cfg) == "busy", "a second open is busy");
+#endif
 
     // Every byte value: nothing may be taken as a control character or translated.
     Bytes all;
     for (int i = 0; i < 256; ++i) all.push_back(static_cast<unsigned char>(i));
-    check(dev->write(all, error), "writes");
-    check(far.take(200) == all, "all 256 byte values arrive untouched");
+    Bytes arrived;
+    check(write_read(*dev, far, all, arrived, error), "writes");
+    check(arrived == all, "all 256 byte values arrive untouched");
     far.put(all);
     check(dev->read(in, error) && in == all, "and are read back in one batch");
 
@@ -108,8 +144,8 @@ static void serial() {
     check(ms_since(start) >= 1900 && ms_since(start) < 3000, "after about 2 s");
     far.put({0x11});   // XON
     std::this_thread::sleep_for(milliseconds(100));
-    check(dev->write({'n', 'e', 'w'}, error), "and the next one goes through");
-    check(far.take(200) == Bytes({'n', 'e', 'w'}), "without the bytes that were given up");
+    check(write_read(*dev, far, {'n', 'e', 'w'}, arrived, error), "and the next one goes through");
+    check(arrived == Bytes({'n', 'e', 'w'}), "without the bytes that were given up");
 
     std::thread leave([&] { std::this_thread::sleep_for(milliseconds(200)); far.hang_up(); });
     error.clear();

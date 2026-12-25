@@ -74,7 +74,11 @@ bool configure(int fd, const SerialConfig& cfg) {
     cfsetspeed(&t, B9600);
     if (tcsetattr(fd, TCSANOW, &t) != 0) return false;
     speed_t speed = static_cast<speed_t>(cfg.baud);
-    return ioctl(fd, IOSSIOSPEED, &speed) == 0;
+    if (ioctl(fd, IOSSIOSPEED, &speed) == 0) return true;
+    // Only IOKit's serial driver knows that call. A pseudo-terminal does not,
+    // and takes any speed the plain way.
+    if (errno != ENOTTY) return false;
+    return cfsetspeed(&t, speed) == 0 && tcsetattr(fd, TCSANOW, &t) == 0;
 #else
     speed_t speed{};
     if (!standard_speed(cfg.baud, speed) || cfsetspeed(&t, speed) != 0) return false;
