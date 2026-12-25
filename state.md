@@ -56,6 +56,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
+- [ ] **Versión de macOS**: diseño propuesto en `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`, sin aprobar y
+  sin código. No bloquea publicar la de Windows.
 - [ ] **Subir y hacer público el repo**: cuando lo diga el usuario. Ya decidido (2026-12-25): versión 0.1.0, el
   historial de git no se reescribe y los documentos internos en español se publican con el resto.
 - [ ] **Al publicar** la 0.1.0: fecha en `docs/release-notes.md` y `CHANGELOG.md`, y `urls` en
