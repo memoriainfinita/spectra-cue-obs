@@ -43,6 +43,7 @@ add_executable(spectra-host-tests
     src/client_presence.cpp
     src/store_capability.cpp
     src/obs_capability.cpp
+    src/midi_port_match.cpp
     src/midi_capability.cpp
     src/http_capability.cpp
     src/fs_capability.cpp
@@ -133,6 +134,7 @@ add_executable(spectra-host-tests
     tests/test_http_cue.cpp
     tests/test_midi_message.cpp
     tests/test_midi_cue.cpp
+    tests/test_midi_port_match.cpp
     tests/test_midi_parse.cpp
     tests/test_declarations.cpp
     tests/test_declare_capability.cpp
@@ -250,6 +252,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/client_presence.cpp
         src/store_capability.cpp
         src/obs_capability.cpp
+        src/midi_port_match.cpp
         src/midi_capability.cpp
         src/http_capability.cpp
         src/fs_capability.cpp

@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "real_midi_sender.h"
+#include "midi_port_match.h"
 
 namespace spectra::host {
+
+namespace {
+
+std::optional<unsigned int> find_port(RtMidiOut& out, const std::string& wanted) {
+    std::vector<std::string> names;
+    const unsigned int n = out.getPortCount();
+    for (unsigned int i = 0; i < n; ++i) names.push_back(out.getPortName(i));
+    return match_midi_port(names, wanted);
+}
+
+}  // namespace
 
 void RealMidiSender::set_destinations(const std::vector<spectra::MidiDestination>& dests) {
     dests_ = dests;
@@ -19,12 +31,9 @@ void RealMidiSender::resolve() {
         ports_seen_ = n;
         for (const auto& d : dests_) {
             Out o; o.port_name = d.port_name;
-            for (unsigned int i = 0; i < n; ++i) {
-                if (probe.getPortName(i) == d.port_name) {
-                    o.out = std::make_unique<RtMidiOut>();
-                    o.out->openPort(i);
-                    break;
-                }
+            if (const auto port = find_port(probe, d.port_name)) {
+                o.out = std::make_unique<RtMidiOut>();
+                o.out->openPort(*port);
             }
             map_[d.id] = std::move(o);
         }
@@ -76,12 +85,9 @@ bool RealMidiSender::send_raw(const std::string& port_name, const std::vector<st
         // to a device, so an unknown name opens a private port here.
         try {
             auto out = std::make_unique<RtMidiOut>();
-            unsigned int n = out->getPortCount();
-            for (unsigned int i = 0; i < n; ++i) {
-                if (out->getPortName(i) != port_name) continue;
-                out->openPort(i);
+            if (const auto port = find_port(*out, port_name)) {
+                out->openPort(*port);
                 it = raw_.emplace(port_name, std::move(out)).first;
-                break;
             }
         } catch (const RtMidiError&) {
             return false;
