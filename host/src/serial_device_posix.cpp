@@ -150,8 +150,11 @@ public:
             }
             if (n == -1 && errno != EAGAIN && errno != EINTR) return fail("closed", error);
             const Wait w = wait(POLLOUT, ms_left(deadline));
-            if (w == Wait::timeout) return fail("timeout", error);
-            if (w != Wait::ready) return fail("closed", error);
+            if (w == Wait::cancelled || w == Wait::failed) return fail("closed", error);
+            // Ready is no promise: a line held by flow control can say so and
+            // still take nothing, so the limit counts and the retry is paced.
+            if (ms_left(deadline) == 0) return fail("timeout", error);
+            if (pause(2)) return fail("closed", error);
         }
         // write() only hands the bytes to the kernel, and the answer is about
         // the wire. tcdrain would say so, but it has no limit: a device holding
@@ -161,8 +164,7 @@ public:
             if (ioctl(fd_, TIOCOUTQ, &queued) != 0) return fail("closed", error);
             if (queued == 0) return true;
             if (ms_left(deadline) == 0) return fail("timeout", error);
-            pollfd stop{cancel_[0], POLLIN, 0};
-            if (poll(&stop, 1, 2) > 0) return fail("closed", error);
+            if (pause(2)) return fail("closed", error);
         }
     }
 
@@ -194,6 +196,12 @@ private:
             if (p[1].revents) return Wait::cancelled;
             return p[0].revents & what ? Wait::ready : Wait::failed;
         }
+    }
+
+    // True when it was cut short by a cancel.
+    bool pause(int ms) {
+        pollfd stop{cancel_[0], POLLIN, 0};
+        return poll(&stop, 1, ms) > 0;
     }
 
     // What did not go out is dropped, so the next write does not send it late.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
+#include <chrono>
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/engine.h>
 #include <spectra/show_io.h>
@@ -510,6 +511,9 @@ TEST_CASE("a show restored from autosave opens dirty") {
     REQUIRE(apply_command(f.ctx, {{"cmd", "save_show"}, {"path", path.string()}}).ok);
     apply_command(f.ctx, {{"cmd", "add_cue"}, {"type", "audio"}});
     autosave_on_engine(f.ctx);                                    // writes .autosave
+    // Two writes in a row can carry the same time on a file system with a coarse clock.
+    std::filesystem::last_write_time(path, std::filesystem::last_write_time(path) -
+                                               std::chrono::seconds(1));
     REQUIRE(spectra::has_newer_autosave(path));
     auto r = open_show_on_engine(f.ctx, path, true, /*from_autosave=*/true);
     REQUIRE(r.ok);

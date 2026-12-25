@@ -95,7 +95,7 @@ spectra::CueNumber next_auto_number(const spectra::Show& show) {
     show.for_each_cue([&](const spectra::Cue& c) {
         std::string s = c.number.str();
         try {
-            max_int = std::max(max_int, std::stoll(s.substr(0, s.find('.'))));
+            max_int = std::max<std::int64_t>(max_int, std::stoll(s.substr(0, s.find('.'))));
         } catch (...) {}
     });
     return *spectra::CueNumber::parse(std::to_string(max_int + 1));

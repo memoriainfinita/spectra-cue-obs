@@ -21,6 +21,13 @@ CapabilityCall serial_call(const std::string& method, nlohmann::json args,
 }
 }  // namespace
 
+// Two paths the capability accepts on the system the tests run on.
+#ifdef _WIN32
+static const std::string kPort = "COM3", kOtherPort = "COM4";
+#else
+static const std::string kPort = "/dev/cu.a", kOtherPort = "/dev/cu.b";
+#endif
+
 TEST_CASE("serial list comes from the seam because the capability cannot link Win32") {
     FakeSerialState st;
     st.ports = {{"COM3", "Test port (COM3)"}, {"COM7", "COM7"}};
@@ -58,9 +65,9 @@ TEST_CASE("opening hands the seam the path and the defaults a plugin omitted") {
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
 
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
     REQUIRE(st.opens.size() == 1);
-    REQUIRE(st.opens[0].path == "COM3");
+    REQUIRE(st.opens[0].path == kPort);
     REQUIRE(st.opens[0].cfg.baud == 9600);
     REQUIRE(st.opens[0].cfg.data_bits == 8);
     REQUIRE(st.opens[0].cfg.parity == "none");
@@ -73,13 +80,13 @@ TEST_CASE("every port parameter reaches the seam as given") {
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
 
-    REQUIRE(cap.call(serial_call("open", {{"path", "com7"},
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort},
                                           {"baud", 115200},
                                           {"data_bits", 7},
                                           {"parity", "even"},
                                           {"stop_bits", 2},
                                           {"flow", "hardware"}})).ok);
-    REQUIRE(st.opens[0].path == "COM7");   // normalised on the way in
+    REQUIRE(st.opens[0].path == kPort);
     REQUIRE(st.opens[0].cfg.baud == 115200);
     REQUIRE(st.opens[0].cfg.data_bits == 7);
     REQUIRE(st.opens[0].cfg.parity == "even");
@@ -87,7 +94,7 @@ TEST_CASE("every port parameter reaches the seam as given") {
     REQUIRE(st.opens[0].cfg.flow == "hardware");
 }
 
-TEST_CASE("a path that is not a COM port is refused before it reaches the OS") {
+TEST_CASE("a path that is not a serial port is refused before it reaches the OS") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
@@ -98,6 +105,14 @@ TEST_CASE("a path that is not a COM port is refused before it reaches the OS") {
         REQUIRE(cap.call(serial_call("open", {{"path", bad}})).error ==
                 std::string(kErrBadArgs));
     REQUIRE(st.opens.empty());
+}
+
+TEST_CASE("a COM port path is normalised on the way in") {
+    std::string out;
+    REQUIRE(valid_com_path("com7", out));
+    REQUIRE(out == "COM7");
+    for (const char* bad : {"PhysicalDrive0", "COM", "COM3x", "", "..\\PhysicalDrive0"})
+        REQUIRE_FALSE(valid_com_path(bad, out));
 }
 
 TEST_CASE("a macOS port path is a callout device and nothing else") {
@@ -115,17 +130,17 @@ TEST_CASE("port parameters outside their sets are refused") {
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
 
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}, {"baud", 0}})).error ==
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}, {"baud", 0}})).error ==
             std::string(kErrBadArgs));
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}, {"data_bits", 9}})).error ==
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}, {"data_bits", 9}})).error ==
             std::string(kErrBadArgs));
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}, {"parity", "mark"}})).error ==
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}, {"parity", "mark"}})).error ==
             std::string(kErrBadArgs));
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}, {"stop_bits", 3}})).error ==
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}, {"stop_bits", 3}})).error ==
             std::string(kErrBadArgs));
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}, {"flow", "xon"}})).error ==
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}, {"flow", "xon"}})).error ==
             std::string(kErrBadArgs));
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "")).error ==
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "")).error ==
             std::string(kErrBadArgs));
     REQUIRE(st.opens.empty());
 }
@@ -134,21 +149,22 @@ TEST_CASE("a second owner of the same port is told busy instead of racing the dr
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#1", "cli1")).ok);
 
     // A different panel, and a different plugin, are both the normal case: the
     // port is exclusive to the machine, not to the owner.
-    auto other = serial_call("open", {{"path", "COM3"}}, "q#1", "cli2");
+    auto other = serial_call("open", {{"path", kPort}}, "q#1", "cli2");
     other.plugin = "q";
     REQUIRE(cap.call(other).error == std::string(kErrBusy));
     REQUIRE(st.opens.size() == 1);
 }
 
+#ifdef _WIN32
 TEST_CASE("the same port spelled in another case is still the same port") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#1", "cli1")).ok);
 
     // Windows does not care about the case and neither can the exclusivity
     // check, or two plugins end up holding one device.
@@ -156,13 +172,14 @@ TEST_CASE("the same port spelled in another case is still the same port") {
     other.plugin = "q";
     REQUIRE(cap.call(other).error == std::string(kErrBusy));
 }
+#endif
 
 TEST_CASE("a ref that is already open cannot be reopened") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1")).ok);
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM4"}}, "p#1")).error ==
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kOtherPort}}, "p#1")).error ==
             std::string(kErrBadArgs));
 }
 
@@ -173,7 +190,7 @@ TEST_CASE("the port is registered before it is opened so an instant failure is n
     SerialCapability cap(&factory, [&pushed](const std::string&, const nlohmann::json& p) {
         pushed.push_back(p);
     });
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
 
     // Firing from inside open() is what a port that fails instantly does. If
     // registration happened afterwards the event would land in a table that does
@@ -189,7 +206,7 @@ TEST_CASE("the three things a port does all arrive on the ref that opened it") {
     SerialCapability cap(&factory, [&pushed](const std::string&, const nlohmann::json& p) {
         pushed.push_back(p);
     });
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
 
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
     st.fire(0, SerialEvent{SerialEvent::Kind::data, {65, 66}, ""});
@@ -212,7 +229,7 @@ TEST_CASE("a panel leaving drops its ports and silences them") {
     int pushes = 0;
     SerialCapability cap(&factory,
                          [&pushes](const std::string&, const nlohmann::json&) { ++pushes; });
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#1", "cli1")).ok);
 
     cap.release("cli1", "");
     st.fire(0, SerialEvent{SerialEvent::Kind::data, {1}, ""});
@@ -225,8 +242,8 @@ TEST_CASE("disabling a plugin closes its ports on every panel at once") {
     int pushes = 0;
     SerialCapability cap(&factory,
                          [&pushes](const std::string&, const nlohmann::json&) { ++pushes; });
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM4"}}, "p#2", "cli2")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#1", "cli1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kOtherPort}}, "p#2", "cli2")).ok);
 
     // The empty client axis is what reload_plugin and disable_plugin use.
     cap.release("", "p");
@@ -242,8 +259,8 @@ TEST_CASE("closing one port leaves the other panel's port alive") {
     SerialCapability cap(&factory, [&clients](const std::string& c, const nlohmann::json&) {
         clients.push_back(c);
     });
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM4"}}, "p#1", "cli2")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#1", "cli1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kOtherPort}}, "p#1", "cli2")).ok);
 
     cap.close_ref("cli1", "p", "p#1");
     st.fire(0, SerialEvent{SerialEvent::Kind::data, {1}, ""});
@@ -255,21 +272,21 @@ TEST_CASE("a closed port frees its path for the next owner") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#1")).ok);
     cap.close_ref("cli1", "p", "p#1");
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#2")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#2")).ok);
 }
 
 TEST_CASE("a port that failed to open stops claiming its path") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}}, "p#1", "cli1")).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}}, "p#1", "cli1")).ok);
     // The device was never taken and the port said so. The ref stays for its
     // owner to close; the device does not.
     st.fire(0, SerialEvent{SerialEvent::Kind::closed, {}, "busy"});
 
-    auto other = serial_call("open", {{"path", "COM3"}}, "q#1", "cli2");
+    auto other = serial_call("open", {{"path", kPort}}, "q#1", "cli2");
     other.plugin = "q";
     REQUIRE(cap.call(other).ok);
 }
@@ -281,7 +298,7 @@ TEST_CASE("writing after the port announced itself reaches the seam") {
     SerialCapability cap(&factory, [&](const std::string&, const nlohmann::json& e) {
         events.push_back(e);
     });
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
     // The open announced itself through the same sink; what is counted below is
     // the write's answer alone.
@@ -306,7 +323,7 @@ TEST_CASE("a write still on the wire does not hold up the next call") {
     SerialCapability cap(&factory, [&](const std::string&, const nlohmann::json& e) {
         events.push_back(e);
     });
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
     // The open announced itself through the same sink; what is counted below is
     // the write's answer alone.
@@ -330,7 +347,7 @@ TEST_CASE("writes reach the wire in the order they were handed over") {
     st.defer_writes = true;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
 
     REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1}}}, "")).ok);
@@ -344,7 +361,7 @@ TEST_CASE("writing before the open event says closed rather than pretending") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
 
     // The ref exists; the port is not usable yet. A plugin waits for "open".
     auto r = cap.call(serial_call("write", {{"ref", "p#1"}, {"data", {1}}}, ""));
@@ -369,7 +386,7 @@ TEST_CASE("a device that stopped accepting bytes says timeout and not closed") {
     SerialCapability cap(&factory, [&](const std::string&, const nlohmann::json& e) {
         events.push_back(e);
     });
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
     // The open announced itself through the same sink; what is counted below is
     // the write's answer alone.
@@ -390,7 +407,7 @@ TEST_CASE("a port that went away while open says closed on the next write") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
     // A USB adapter unplugged mid-show: the entry stays until the plugin closes,
     // so the answer is closed rather than not_found.
@@ -405,7 +422,7 @@ TEST_CASE("a write above the documented ceiling is refused whole") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
 
     nlohmann::json big = nlohmann::json::array();
@@ -420,7 +437,7 @@ TEST_CASE("serial write refuses data that is not a byte array") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
     SerialCapability cap(&factory, [](const std::string&, const nlohmann::json&) {});
-    REQUIRE(cap.call(serial_call("open", {{"path", "COM3"}})).ok);
+    REQUIRE(cap.call(serial_call("open", {{"path", kPort}})).ok);
     st.fire(0, SerialEvent{SerialEvent::Kind::open, {}, ""});
 
     REQUIRE(cap.call(serial_call("write", {{"ref", "p#1"}, {"data", "hi"}}, "")).error ==
