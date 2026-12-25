@@ -22,7 +22,7 @@ TODO abierto en `state.md`, quinta ronda del PoC, puntos 2 y 3. Lo que los motiv
 | s104, s105 | Residuo de 1-2 clicks por 30 s que **no** es de Spectra: es el hilo de monitoring de OBS sin CPU en un i5-6500 de 4 hilos. Si hace falta garantía, la salida no debería depender del monitoring |
 | s108 | El búfer de audio global de OBS es monótono. Refuerza la salida propia, que entonces quedó fuera de alcance |
 | s110, prior art | Ningún actor establecido hace pasar el audio del espectáculo por el compositor. Dentro de OBS ya hay plugins con mezclador propio y salida por ASIO/WASAPI. La compensación de deriva tiene dos implementaciones independientes en el ecosistema, y es **requisito de C2, no de C1** |
-| Ronda 5 pregunta 1 (hoy) | Ocho hilos de reloj conviven. `docs/poc-resultados.md` |
+| Ronda 5 pregunta 1 (hoy) | Ocho hilos de reloj conviven. `docs/archive/poc-resultados.md` |
 | Spec de la cuarta ronda | A4 midió el coste de CPU con el archivo **entero en RAM**, y declara ese hueco: 20 cues de 5 min en float estéreo son ~1,1 GB si se cargan todas |
 
 La latencia de GO a sonido **no se ha medido nunca**, por ninguna de las dos cadenas.

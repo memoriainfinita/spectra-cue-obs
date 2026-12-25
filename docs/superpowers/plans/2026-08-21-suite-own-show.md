@@ -1353,7 +1353,7 @@ Lo único que puede decir si el show propio reproduce lo que reproducía el edit
 mide offline.
 
 **Files:**
-- Modify: `docs/poc-resultados.md` (duodécima tanda)
+- Modify: `docs/archive/poc-resultados.md` (duodécima tanda)
 - Modify: `state.md` (History y TODO)
 
 **Interfaces:**
@@ -1390,7 +1390,7 @@ Los tres puntos a mirar, que son cambios reales y no ruido:
 
 Un número que se mueva se investiga. **No se reajusta ninguna cota** para taparlo.
 
-- [ ] **Step 4: Escribir la tanda en `docs/poc-resultados.md`**
+- [ ] **Step 4: Escribir la tanda en `docs/archive/poc-resultados.md`**
 
 Duodécima tanda: cabecera con OBS, dll, máquina y **ruta del show**, los 19 criterios con su número
 y su margen, y qué se movió respecto de s123.
@@ -1421,6 +1421,6 @@ mientras corre siguen valiendo igual.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add docs/poc-resultados.md state.md
+git add docs/archive/poc-resultados.md state.md
 git commit -m "docs(s124): the suite measured against a show of its own"
 ```

@@ -46,7 +46,7 @@ UI:
 - `host/data/ui/action_buttons.js` — panel component.
 - `host/data/ui/app.js`, `layout.mjs`, `inspector.js`, `styles.css`, `strings.json` — wiring.
 - `host/tools/dev_server.py` — fixture with buttons.
-- `docs/smoke-test-action-buttons.md` — smoke checklist.
+- `docs/archive/smoke-test-action-buttons.md` — smoke checklist.
 
 ---
 
@@ -1298,7 +1298,7 @@ git commit -m "feat(ui): inspector Action Button section + UI-local button selec
 ## Task 15: Smoke checklist + build the plugin
 
 **Files:**
-- Create: `docs/smoke-test-action-buttons.md`
+- Create: `docs/archive/smoke-test-action-buttons.md`
 
 - [ ] **Step 1: Write the checklist** covering what offline CDP cannot: real audio/video fire, owned-action create+fire, local keys with panel focus, show-file persistence of `button_layout` across save/open, layout column persistence across OBS restarts.
 
@@ -1335,7 +1335,7 @@ git commit -m "feat(ui): inspector Action Button section + UI-local button selec
 - [ ] **Step 2: Commit the checklist**
 
 ```bash
-git add docs/smoke-test-action-buttons.md
+git add docs/archive/smoke-test-action-buttons.md
 git commit -m "docs: smoke checklist for Action Buttons"
 ```
 

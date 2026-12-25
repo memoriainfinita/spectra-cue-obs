@@ -3,7 +3,7 @@
 Build: spectra-obs.dll RelWithDebInfo (2026-07-10, session 25), installed in
 `%ProgramData%` with `data\` (includes the regenerated `video/clip.mp4`: 10 s,
 keyframe every 15 frames — the old 3 s clip had a single keyframe and could not
-in-point at all; see `docs/poc-media-in-point.md`).
+in-point at all; see `docs/archive/poc-media-in-point.md`).
 
 Prep: a show with an audio cue (a file several seconds long) and a video cue.
 

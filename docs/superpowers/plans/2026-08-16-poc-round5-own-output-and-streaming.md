@@ -55,7 +55,7 @@ CMake + VS 2022.
 
 ### Task 1: El material del banco vuelve a ser reproducible
 
-`docs/poc-resultados.md` afirma que el material lo reproduce `make_material.py`, y **no es cierto
+`docs/archive/poc-resultados.md` afirma que el material lo reproduce `make_material.py`, y **no es cierto
 desde s109**: `material-48000-plain.wav` y su versión a -12 dBFS se generaron a mano y no están en el
 guion. A2 se mide con ellos. Y B3 necesita un material nuevo que no existe.
 
@@ -775,7 +775,7 @@ git commit -m "feat(poc): /go, /stop, /pause and /seek, with the GO instant seal
 **Files:**
 - Create: `poc/tools/probe_latency.py` (dispara N veces y recoge las parejas GO / primer sonido)
 - Modify: `poc/tools/run_take.ps1` (pasar `SPECTRA_POC_DEVICE` y `SPECTRA_POC_EXCLUSIVE`)
-- Modify: `docs/poc-resultados.md`
+- Modify: `docs/archive/poc-resultados.md`
 
 - [ ] **Step 1: B1 — la deriva**
 
@@ -820,10 +820,10 @@ declarada **como modelo y no como observación**, y confirmación de oído del u
 
 - [ ] **Step 5: Escribir los resultados y commit**
 
-En `docs/poc-resultados.md`, sección de la quinta ronda, junto a la pregunta 1.
+En `docs/archive/poc-resultados.md`, sección de la quinta ronda, junto a la pregunta 1.
 
 ```bash
-git add docs/poc-resultados.md poc/tools/probe_latency.py poc/tools/run_take.ps1
+git add docs/archive/poc-resultados.md poc/tools/probe_latency.py poc/tools/run_take.ps1
 git commit -m "docs(poc): round 5 question 2 measured, own device output and GO latency"
 ```
 
@@ -1082,7 +1082,7 @@ git commit -m "feat(poc): 24-bit and flac material for the format matrix"
 ### Task 12: Medir D1, D2, D3 y D4, y la corrida larga
 
 **Files:**
-- Modify: `docs/poc-resultados.md`
+- Modify: `docs/archive/poc-resultados.md`
 
 - [ ] **Step 1: Corridas cortas con derivación**
 
@@ -1110,7 +1110,7 @@ horas que murió a los veinte minutos se lee igual de bien y no dice lo mismo.
 - [ ] **Step 4: Escribir resultados y commit**
 
 ```bash
-git add docs/poc-resultados.md
+git add docs/archive/poc-resultados.md
 git commit -m "docs(poc): round 5 question 3 measured, streaming from disk"
 ```
 
@@ -1119,7 +1119,7 @@ git commit -m "docs(poc): round 5 question 3 measured, streaming from disk"
 ### Task 13: Las preguntas baratas
 
 **Files:**
-- Modify: `docs/poc-resultados.md`
+- Modify: `docs/archive/poc-resultados.md`
 
 - [ ] **Step 1: Retrigger y salto mientras suena**
 
@@ -1134,7 +1134,7 @@ OBS al reanclar `base_ts`. Comprobar que al reanudar no hay salto de marca ni hu
 - [ ] **Step 3: Escribir resultados y commit**
 
 ```bash
-git add docs/poc-resultados.md
+git add docs/archive/poc-resultados.md
 git commit -m "docs(poc): retrigger, seek and pause on the own engine"
 ```
 

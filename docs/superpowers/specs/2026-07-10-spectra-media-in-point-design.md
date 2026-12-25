@@ -34,12 +34,12 @@ slice: 3c-3b (media in-point)
 
 ## 3. Backend seek (gated por PoC — rediseñado tras la sesión 24)
 
-Hechos establecidos por el PoC de la sesión 24 (`docs/poc-media-in-point.md`):
+Hechos establecidos por el PoC de la sesión 24 (`docs/archive/poc-media-in-point.md`):
 - `set_time` inmediato tras attach = no-op (la ffmpeg_source tarda ~70-250 ms en abrir el archivo).
 - `media_started` con `restart_on_activate=yes` reapea el audio del bus (media_ended al hacer seek); con `restart_on_activate=false` el reap se arregla y la reproducción normal es correcta, pero **`media_started` no dispara nunca**.
 - Reintento de `set_time` por tick sin cota = tormenta de media-ops, implicada en un BSOD de driver. **Prohibido.**
 
-Mecanismo v3 (pausa-seek-resume, **verificado en OBS en sesión 25** — el v2 "seek armado con gate PLAYING" se probó y se descartó: dejaba ~100-200 ms sonando desde 0 y seguía reapeando mp3 con carátula embebida; detalle en `docs/poc-media-in-point.md`):
+Mecanismo v3 (pausa-seek-resume, **verificado en OBS en sesión 25** — el v2 "seek armado con gate PLAYING" se probó y se descartó: dejaba ~100-200 ms sonando desde 0 y seguía reapeando mp3 con carátula embebida; detalle en `docs/archive/poc-media-in-point.md`):
 - `create_media_source` fija `restart_on_activate=false`. Doble efecto verificado contra el código de OBS 31.1.1: (a) la activación ya no reinicia la media (el reinicio disparaba `media_ended` en miembros de bus → reap), y (b) `ffmpeg_source_update` arranca la reproducción **en la creación** (`(!restart_on_activate || active) && should_restart_media → ffmpeg_source_start`), así `mp_media` está activo y sus guards `m->active` aceptan pause/seek antes del attach.
 - `MediaPlayback::apply_in_point()` (llamado donde iba el seek, tras el attach), síncrono en el `start()`: `pause_backing` → `seek_media(start_ms)` → `resume_backing`. Sin polling, sin deadline, sin estado pendiente; presupuesto de `set_time`: exactamente 1.
 - Por qué en pausa: el hilo de media (`shared/media-playback/media.c`) procesa el seek en su propia rama y solo ejecuta el detector de EOF (`mp_media_eof`) en el bloque activo/no pausado; un seek con la media sonando flushea los decoders en vuelo y puede disparar ese detector (`stopping` → `media_ended` → reap a ~50 ms, reproducido). En pausa el seek se respeta y el refill ocurre antes del siguiente chequeo. Además nunca suena nada desde 0.

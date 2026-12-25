@@ -678,7 +678,7 @@ git commit -m "feat(ui): Browse imports media into the show folder"
 ### Task 7: Smoke test in OBS
 
 **Files:**
-- Create: `docs/smoke-test-media-import.md`
+- Create: `docs/archive/smoke-test-media-import.md`
 
 No code. Build the plugin, install, drive it in OBS 32.1.1, record results.
 
@@ -688,7 +688,7 @@ Build per Task 4 Step 4. Close OBS (the dll is locked while it runs). Copy `host
 
 - [ ] **Step 2: Write the checklist**
 
-Create `docs/smoke-test-media-import.md` with these items (mark PASS/FAIL with the observed result):
+Create `docs/archive/smoke-test-media-import.md` with these items (mark PASS/FAIL with the observed result):
 
 ```
 # Smoke test — 3c-1 media import
@@ -720,7 +720,7 @@ Drive each item in OBS. Fill PASS/FAIL and any notes into the file.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add docs/smoke-test-media-import.md
+git add docs/archive/smoke-test-media-import.md
 git commit -m "docs: smoke-test checklist and results for 3c-1 media import"
 ```
 

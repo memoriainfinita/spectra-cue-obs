@@ -89,4 +89,4 @@ and the Python packages `websocket-client`, `Pillow` and `numpy`.
 ## Development notes
 
 - `state.md` is the current state of the project and `state-history.md` what led to it (both in Spanish).
-- `docs/` holds the build notes, investigations and design documents (in Spanish).
+- `docs/` holds the build notes and design documents (in Spanish); [`docs/README.md`](docs/README.md) is the index.

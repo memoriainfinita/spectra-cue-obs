@@ -63,7 +63,7 @@ OBS, sin exponer libobs. Grupos de operaciones:
 ### RealObsBackend
 
 `host/src/real_obs_backend.{h,cpp}`. El único componente que toca libobs.
-Mecanismos validados en la PoC (`docs/poc-resultados.md`).
+Mecanismos validados en la PoC (`docs/archive/poc-resultados.md`).
 
 - **Mix de buses por callback de audio**: cada bus es una fuente `spectra_bus`
   (tipo registrado con `register_bus_source()`, `OBS_SOURCE_AUDIO`). Los miembros

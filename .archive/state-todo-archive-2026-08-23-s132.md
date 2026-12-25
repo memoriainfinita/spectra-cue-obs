@@ -15,7 +15,7 @@ Triaje de s112: clicks de monitoring, búfer global monótono y búsqueda por es
 Dropdown, cerrados; texto literal en `.archive/state-todo-archive-2026-08-16-s112.md`.
 
 Quinta ronda del PoC, cerrada en s113: preguntas 1 y 2 medidas, resultados en
-`docs/poc-resultados.md`. La 3 sigue viva dentro del TODO de C1-al-producto.
+`docs/archive/poc-resultados.md`. La 3 sigue viva dentro del TODO de C1-al-producto.
 
 Sexta tanda, s114: producto contra C1 con el mismo instrumento y el mismo día. Cierra la duda de si
 los números de s107 eran comparables con los del PoC. No lo eran, y el diagnóstico cambió.
@@ -43,7 +43,7 @@ basta para no re-derivar el CDP cada sesión.
 
 El desfase entre el audio de una cue de vídeo y el de una de audio, s128: **0 muestras**, deriva 0,
 y el audio de una cue de vídeo vuelve a nivel unidad. Hueco declarado en s123, cerrado con
-instrumento propio y con criterio en la suite. Números en `docs/poc-resultados.md`, decimotercera
+instrumento propio y con criterio en la suite. Números en `docs/archive/poc-resultados.md`, decimotercera
 tanda.
 
 La ventaja de un bloque en el ancla, s128: **descartada con número**, no aparcada. El coste que la

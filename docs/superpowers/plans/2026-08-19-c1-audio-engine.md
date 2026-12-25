@@ -2722,7 +2722,7 @@ git commit -m "feat(ui): one decoder draws and plays"
 ### Task 19: The smoke inside OBS, against the acceptance thresholds
 
 **Files:**
-- Modify: `docs/poc-resultados.md` (a new section for the product takes)
+- Modify: `docs/archive/poc-resultados.md` (a new section for the product takes)
 - Modify: `docs/build-notes.md` if the harness invocation changes
 
 **Interfaces:**
@@ -2767,14 +2767,14 @@ Any criterion that misses is a finding, not a rounding: stop and diagnose before
 
 - [ ] **Step 4: Record the numbers**
 
-Write the section in `docs/poc-resultados.md` with the same shape as the sixth and seventh runs:
+Write the section in `docs/archive/poc-resultados.md` with the same shape as the sixth and seventh runs:
 what was measured, with what instrument, what the limits of the take are, and every defect found
 while measuring.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add docs/poc-resultados.md docs/build-notes.md
+git add docs/archive/poc-resultados.md docs/build-notes.md
 git commit -m "docs(poc): C1 measured inside the product"
 ```
 

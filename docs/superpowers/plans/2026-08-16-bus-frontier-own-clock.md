@@ -1001,7 +1001,7 @@ and call `round6_stop()` from `poc_round4_stop` (`:1012`) before the round-5 tea
 
 Run: `cd poc && cmake --build build_x64 --config RelWithDebInfo`
 Then run a round-4 take exactly as s114 did: `cd poc/tools && ./run_take.ps1 -Round4 -Label regression -Seconds 60 -Derive $env:TEMP\r4.wav`
-Expected: the take behaves as before — `SPECTRA_POC_ROUND6` is unset, so nothing in the round-4 path changed. Compare the resulting derivation's mark positions against the sixth-tanda figures in `docs/poc-resultados.md:289-291` (entry marks 99/98, period 2000,0).
+Expected: the take behaves as before — `SPECTRA_POC_ROUND6` is unset, so nothing in the round-4 path changed. Compare the resulting derivation's mark positions against the sixth-tanda figures in `docs/archive/poc-resultados.md:289-291` (entry marks 99/98, period 2000,0).
 
 - [ ] **Step 5: Commit**
 
@@ -1398,7 +1398,7 @@ git commit -m "feat(bench): drive round-6 takes from the harness"
 Nothing here is code. It is the measurement the previous eight tasks exist to make possible, and the spec's take table is the contract.
 
 **Files:**
-- Modify: `docs/poc-resultados.md` (new section after the sixth tanda, `:276-346`)
+- Modify: `docs/archive/poc-resultados.md` (new section after the sixth tanda, `:276-346`)
 
 - [ ] **Step 1: Verify the bench before measuring**
 
@@ -1488,10 +1488,10 @@ A take failing any of these is discarded, not interpreted.
 
 - [ ] **Step 5: Write the results and commit**
 
-Add a `### Séptima tanda (s115) — la frontera del bus` section to `docs/poc-resultados.md`, following the shape of the sixth tanda (`:276-346`): the numbers, then the declared limits, then the defects found while building the instrument. Every figure carries which take it came from.
+Add a `### Séptima tanda (s115) — la frontera del bus` section to `docs/archive/poc-resultados.md`, following the shape of the sixth tanda (`:276-346`): the numbers, then the declared limits, then the defects found while building the instrument. Every figure carries which take it came from.
 
 ```bash
-git add docs/poc-resultados.md
+git add docs/archive/poc-resultados.md
 git commit -m "docs(poc): the bus frontier measured under both frontiers"
 ```
 

@@ -974,7 +974,7 @@ git commit -m "feat(ui): drag to move offset and resize timeline blocks"
 Build the plugin, install it, and drive the timeline editor against real media to confirm move, resize/restore, and the animated playhead end-to-end.
 
 **Files:**
-- Create: `docs/smoke-test-timeline.md`
+- Create: `docs/archive/smoke-test-timeline.md`
 
 - [ ] **Step 1: Build the plugin (RelWithDebInfo)**
 
@@ -992,7 +992,7 @@ Copy `spectra-obs.dll` to `%ProgramData%\obs-studio\plugins\spectra-obs\bin\64bi
 
 - [ ] **Step 3: Write the checklist**
 
-Create `docs/smoke-test-timeline.md` with these checks (mark results after running):
+Create `docs/archive/smoke-test-timeline.md` with these checks (mark results after running):
 
 ```markdown
 # Smoke test — 3c-3 timeline editor
@@ -1020,12 +1020,12 @@ indefinite and no playhead renders (H3).
 
 - [ ] **Step 4: Run OBS and walk the checklist**
 
-Launch OBS, open/build the timeline show, and record pass/fail for each item in `docs/smoke-test-timeline.md`. Fix any failure (new task / debugging) before closing the slice.
+Launch OBS, open/build the timeline show, and record pass/fail for each item in `docs/archive/smoke-test-timeline.md`. Fix any failure (new task / debugging) before closing the slice.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add docs/smoke-test-timeline.md
+git add docs/archive/smoke-test-timeline.md
 git commit -m "docs: smoke-test checklist and results for 3c-3 timeline"
 ```
 

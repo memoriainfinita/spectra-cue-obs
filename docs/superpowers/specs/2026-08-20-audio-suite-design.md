@@ -163,7 +163,7 @@ marca, que es la del propio escenario.
   que pasa por los pelos y uno que pasa con diez veces de holgura son la misma palabra y no la
   misma salud, y es la holgura la que transfiere a otra máquina.
 - Cada umbral lleva **de dónde sale**: qué sesión lo midió y sobre qué máquina. Los que ya existen
-  vienen de las tandas novena y décima (`docs/poc-resultados.md`).
+  vienen de las tandas novena y décima (`docs/archive/poc-resultados.md`).
 - Un umbral que no existe nace `[PENDIENTE]` y su criterio sale **no medido**, nunca pasado. Es la
   regla que `read_criteria.py` ya se aplica.
 

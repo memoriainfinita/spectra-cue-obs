@@ -1,7 +1,7 @@
 ---
 created: 2026-08-16
 origen: sesión 110
-relacionado: superpowers/specs/2026-08-15-spectra-own-audio-decoder-poc-design.md, poc-resultados.md
+relacionado: superpowers/specs/2026-08-15-spectra-own-audio-decoder-poc-design.md, archive/poc-resultados.md
 ---
 
 # Prior art: audio propio dentro de OBS

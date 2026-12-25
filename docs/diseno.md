@@ -1,7 +1,7 @@
 ---
 created: 2026-07-04
 status: aprobado por secciones en sesión de brainstorming
-origen: docs/investigacion-hallazgos.md, docs/investigacion-hallazgos-2.md, docs/poc-resultados.md
+origen: docs/archive/investigacion-hallazgos.md, docs/archive/investigacion-hallazgos-2.md, docs/archive/poc-resultados.md
 ---
 
 # spectra — Diseño

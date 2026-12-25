@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - **No se toca ningún archivo de `core/`, `host/`, `examples/` ni `tools/` del producto.** Todo el trabajo vive en `poc/`, que está fuera del repo. `host/CMakeLists.txt:209-217` se lee como referencia de cómo enlazar FFmpeg; no se modifica.
-- **El registro de resultados es `docs/poc-resultados.md`** (sí tracked), como cuarta ronda. `poc/` no lo preserva git.
+- **El registro de resultados es `docs/archive/poc-resultados.md`** (sí tracked), como cuarta ronda. `poc/` no lo preserva git.
 - Sin nombres de producto de terceros en comentarios de código.
 - Comentarios en inglés; conversación y documento de resultados en español.
 - Frecuencia de mezcla de OBS: 48000 Hz. Tamaño de bloque: 1024 muestras (`AUDIO_OUTPUT_FRAMES`).
@@ -100,7 +100,7 @@ Crear `poc/tools/a0_verify.md` con una tabla de siete filas: número de afirmaci
 
 - [ ] **Step 5: Commit**
 
-`poc/` está ignorado, así que no hay nada que commitear en esta tarea. El resultado se traslada a `docs/poc-resultados.md` en la tarea 11.
+`poc/` está ignorado, así que no hay nada que commitear en esta tarea. El resultado se traslada a `docs/archive/poc-resultados.md` en la tarea 11.
 
 ---
 
@@ -1400,7 +1400,7 @@ Lo que decide A5 no es que el desplazamiento sea cero —con mp3 no puede serlo,
 ### Task 11: Registrar los resultados
 
 **Files:**
-- Modify: `docs/poc-resultados.md`
+- Modify: `docs/archive/poc-resultados.md`
 
 - [ ] **Step 1: Añadir la cuarta ronda**
 
@@ -1417,7 +1417,7 @@ La tabla "Qué se decide con cada resultado" del spec dice qué implica cada com
 - [ ] **Step 4: Commit**
 
 ```bash
-git add docs/poc-resultados.md
+git add docs/archive/poc-resultados.md
 git commit -m "docs(poc): record the fourth round, own audio decoding"
 ```
 
@@ -1427,7 +1427,7 @@ git commit -m "docs(poc): record the fourth round, own audio decoding"
 
 - **El orden importa.** La tarea 1 va primero porque un A0 rojo puede reabrir los caminos 1 y 4 de s107, y eso es una decisión de diseño que no debe tomarse a mitad de la implementación.
 - **La tarea 8 paso 5 es una puerta.** Si A3a no sale exacto, el defecto es del PoC y hay que arreglarlo antes de medir en vivo: cualquier medición posterior estaría midiendo nuestro error además del de OBS.
-- **Nada de esto entra en el repo salvo `docs/poc-resultados.md`.**
+- **Nada de esto entra en el repo salvo `docs/archive/poc-resultados.md`.**
 
 ## Huecos corregidos en la revisión del plan
 

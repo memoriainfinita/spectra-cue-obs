@@ -2184,7 +2184,7 @@ Hasta aquí no se ha medido nada: se ha construido el instrumento. Esta tarea lo
 
 **Files:**
 - Modify: los `bounds` de cada escenario
-- Modify: `docs/poc-resultados.md` (undécima tanda)
+- Modify: `docs/archive/poc-resultados.md` (undécima tanda)
 - Modify: `docs/build-notes.md` (cómo se corre la suite)
 
 - [ ] **Step 1: Deploy the current dll and confirm it is current**
@@ -2212,7 +2212,7 @@ variación en un fallo.
 
 - [ ] **Step 5: Write the round up in the results doc**
 
-Undécima tanda en `docs/poc-resultados.md`: qué escenarios corrieron, qué dio cada criterio, cuánto
+Undécima tanda en `docs/archive/poc-resultados.md`: qué escenarios corrieron, qué dio cada criterio, cuánto
 tardó la tanda, y qué quedó no medido y por qué.
 
 - [ ] **Step 6: Document how to run it**
@@ -2223,7 +2223,7 @@ quedan los artefactos y qué significan los tres códigos de salida.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add tools/audio_bench docs/poc-resultados.md docs/build-notes.md
+git add tools/audio_bench docs/archive/poc-resultados.md docs/build-notes.md
 git commit -m "feat(bench): the first real batch, and the thresholds it measured"
 ```
 

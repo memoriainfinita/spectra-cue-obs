@@ -67,7 +67,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   ligada al TODO "Sistema de plugins v1", a documentar cuando se construya
 - [x] **Slices de audio (feature QLab) — DESCARTADO s77** (decisión del usuario): la región de loop
   (s59) con cuenta finita + devamp ya cubre la necesidad; no se generaliza a N secciones con marcadores
-  (tecla M). Referencia histórica en `docs/investigacion-hallazgos-2.md:30` y `diseno.md` §1b
+  (tecla M). Referencia histórica en `docs/archive/investigacion-hallazgos-2.md:30` y `diseno.md` §1b
 - [ ] **Sistema de plugins — EN CURSO desde s83; FASES 1 Y 2 DE 6 HECHAS**. Petición s34. El análisis de
   s71 se **auditó y corrigió en s83** contra el código (7 correcciones en el spec de extensibilidad;
   la de fondo: el runtime nativo MIDI/OSC/HTTP que ese análisis daba como el bloque de trabajo del v1
@@ -306,7 +306,7 @@ vídeo + pausar). Arranque: cue-types Camera/Text/Mic vía brainstorming.
   regenerados salen byte a byte idénticos, así que el cambio no altera lo commiteado
 ### Cerrado (detalle en History / `.archive/state-history-2026-07.md` / `.archive/state-history-2026-08.md`)
 
-- [x] Hitos base: investigación, PoC (`docs/poc-resultados.md`), diseño (`docs/diseno.md`), planes
+- [x] Hitos base: investigación, PoC (`docs/archive/poc-resultados.md`), diseño (`docs/diseno.md`), planes
   1/2/2b/3a/3b, media import, timeline, mini-transporte — detalle en el archivo del mes
 - [x] 3c troceado: media in-point (s25), Action Buttons (s31/33/34), bug crear-botón (s33 `ad16d74`)
 - [x] Gap-check diseño vs código (nº1-7): fades UI (s35), preview (s35), multi-listas (s49), relink

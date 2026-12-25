@@ -104,7 +104,7 @@ banco. Un arranque de OBS y un despliegue de UI.
 
 Petición: leer state y entrar por el frente del reloj. Un frente, cerrado. Suite host de 648 a 652
 casos; las otras cuatro sin cambio (core 261, UI 290, shot-log 6, banco 303). Dos despliegues del dll
-y 20 arranques de OBS. Números en `docs/poc-resultados.md`, decimoquinta tanda.
+y 20 arranques de OBS. Números en `docs/archive/poc-resultados.md`, decimoquinta tanda.
 
 - **El enunciado del TODO era falso, y lo dijo la lectura del código antes que ninguna toma.** El
   bucle de `AudioClock::start` usa rejilla absoluta (`next += period`), así que sí recupera un
@@ -141,7 +141,7 @@ y 20 arranques de OBS. Números en `docs/poc-resultados.md`, decimoquinta tanda.
 
 Petición: leer state y entrar por los frentes 1 y 2. 44 tomas de la sonda, tres despliegues del dll,
 cinco suites en verde al cerrar (core 261, host 648, UI 290, shot-log 6, banco 303). Números en
-`docs/poc-resultados.md`, decimocuarta tanda.
+`docs/archive/poc-resultados.md`, decimocuarta tanda.
 
 - **Empecé con una hipótesis buena que resultó no ser la causa.** El drenaje del anillo ajeno empalma
   silencio dentro del flujo cuando un periodo llega corto, y eso no se recupera nunca. Reproducido
@@ -189,7 +189,7 @@ cinco suites en verde al cerrar (core 261, host 648, UI 290, shot-log 6, banco 3
 Petición: leer state y entrar por los frentes 1 y 2 (desfase audio/vídeo y búfer global). Cinco
 commits. Banco de Python de 245 a 302 tests; las otras cuatro suites sin tocar (core 261, host 646,
 UI 290, shot-log 6). Sin compilar C++: **la sesión termina sin tocar el producto**, y eso es el
-resultado, no una tarea pendiente. Números en `docs/poc-resultados.md`, decimotercera tanda.
+resultado, no una tarea pendiente. Números en `docs/archive/poc-resultados.md`, decimotercera tanda.
 
 - **El frente 1 se cierra con 0 muestras.** Las dos cues, hijas de un grupo timeline, arrancan en la
   misma muestra de salida, y los cuatro ataques vuelven exactamente a 48000 unos de otros: deriva 0
@@ -355,7 +355,7 @@ Python de 239 a 245. Un commit por frente.
 
 Petición: leer state, archivar y mantener, y luego continuar. Se ejecutaron las nueve tareas del plan
 del show propio, inline y con un commit por tarea. Banco de Python de **193 a 239 tests**. Tres
-tandas enteras dentro de OBS y dos pasadas de un solo escenario. Números en `docs/poc-resultados.md`,
+tandas enteras dentro de OBS y dos pasadas de un solo escenario. Números en `docs/archive/poc-resultados.md`,
 duodécima tanda.
 
 - **La suite abre un show que genera ella**, con los tres buses y las 19 cues declarados. `build()`,
@@ -411,7 +411,7 @@ Petición: leer state, y archivar y mantener. Sin código y sin tomas.
 Petición: leer state y continuar; luego, arreglar y ver antes de cerrar. Se ejecutó el plan de la
 suite completo, **las 20 tareas, inline**, con un commit por tarea. Suites: host de 626 a 630 casos,
 UI de 300 a 290 tests, banco de Python de **83 a 193**. Cinco tandas reales dentro de OBS. Números en
-`docs/poc-resultados.md`, undécima tanda.
+`docs/archive/poc-resultados.md`, undécima tanda.
 
 - **El pan de una cue de vídeo ya suena en la cadena nueva, y hay un criterio que lo vigila.** La
   aritmética salió a `member_channel_gain` (`host/src/member_gain.h`), probada sin libobs. Medido en
@@ -492,7 +492,7 @@ tocó código del producto. Salieron un spec (commiteado, `0201f41`) y un plan d
 
 Petición: leer state y arreglar primero lo que surgió al hacer las 19 tareas de C1, antes de la 20.
 Entraron los cinco puntos de esa lista. Suites: core de 260 casos a 261, host de 624 a 626, banco de
-Python 83. Tres tomas con OBS. Números en `docs/poc-resultados.md`, décima tanda.
+Python 83. Tres tomas con OBS. Números en `docs/archive/poc-resultados.md`, décima tanda.
 
 - **El desfase de arranque entre hijos de un grupo timeline iba al revés, y era del instrumento.**
   `locate_mix` buscaba en la rejilla de bloques y validaba con comparación exacta, pero el material de
@@ -531,7 +531,7 @@ Python 83. Tres tomas con OBS. Números en `docs/poc-resultados.md`, décima tan
 
 Petición: leer state y continuar. Se ejecutó la tarea 19 del plan de C1 entera. La tanda se tomó
 **cuatro veces**: cada pasada destapó un defecto que invalidaba la lectura de algún criterio. Suite
-host de 615 casos a 622. Números completos en `docs/poc-resultados.md`, novena tanda.
+host de 615 casos a 622. Números completos en `docs/archive/poc-resultados.md`, novena tanda.
 
 - **Los siete criterios de aceptación pasan.** Marcas de entrada y de salida 20/20, periodo 2000,0 ms,
   costuras en la referencia exacta, cero `Restarting source audio`, exactitud contra la concatenación

@@ -2085,16 +2085,16 @@ git commit -m "feat(host): plugin serves the real bridge and UI, smoke harness r
 ### Task 10: Smoke-test checklist + run in OBS
 
 **Files:**
-- Create: `docs/smoke-test-bridge-ui.md`
+- Create: `docs/archive/smoke-test-bridge-ui.md`
 
 **Interfaces:**
 - Consumes: the installed plugin (Tasks 8-9).
 - Produces: validated slice. Results recorded in the checklist file, per project
-  convention (`docs/smoke-test-audio.md`, `docs/smoke-test-video-image.md`).
+  convention (`docs/archive/smoke-test-audio.md`, `docs/archive/smoke-test-video-image.md`).
 
 - [ ] **Step 1: Write the checklist**
 
-`docs/smoke-test-bridge-ui.md`:
+`docs/archive/smoke-test-bridge-ui.md`:
 
 ```markdown
 # Smoke test: bridge + execution UI (plan 3a)
@@ -2139,6 +2139,6 @@ filename in the Results section.
 - [ ] **Step 3: Commit**
 
 ```bash
-git add docs/smoke-test-bridge-ui.md
+git add docs/archive/smoke-test-bridge-ui.md
 git commit -m "test(host): bridge + UI smoke-test checklist and results"
 ```

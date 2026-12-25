@@ -85,5 +85,5 @@ La investigación debe responder, por vía:
 ## Método
 
 - Búsqueda web profunda + docs.obsproject.com + lectura de código en GitHub
-- Síntesis por punto en documento de hallazgos (`docs/investigacion-hallazgos.md`)
+- Síntesis por punto en documento de hallazgos (`docs/archive/investigacion-hallazgos.md`)
 - Cierre: recomendación de vía razonada contra los criterios del punto 8

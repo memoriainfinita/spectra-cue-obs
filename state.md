@@ -44,7 +44,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** la documentación para publicar está hecha (manual con capturas, `README.md`, `BUILDING.md`, `CHANGELOG.md`, borrador en `docs/release-notes.md`); publicar espera a las decisiones del TODO. El build del 2026-12-25 (`dist\2026-12-25\`) está instalado en el OBS 33.0.1 de Steam, con su setup, y en el 33.0.3 portable, y probado en los dos. En la 32.2.2 no se ha probado, y no hace falta (usuario, 2026-12-25).
+**Retomar por:** la documentación para publicar está hecha (manual con capturas, `README.md`, `BUILDING.md`, `CHANGELOG.md`, borrador en `docs/release-notes.md`); publicar espera a que el usuario lo diga. El build del 2026-12-25 (`dist\2026-12-25\`) está instalado en el OBS 33.0.1 de Steam, con su setup, y en el 33.0.3 portable, y probado en los dos. En la 32.2.2 no se ha probado, y no hace falta (usuario, 2026-12-25).
 
 **Fase:** en progreso
 
@@ -56,9 +56,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
-- [ ] **Decisiones del usuario antes de publicar** (s140): si los documentos internos en
-  español (`docs/`, `state*.md`, `.archive`) se publican; el correo `.local` y las direcciones privadas que
-  siguen en el historial de git (recomendado: no reescribirlo); push y hacer público el repo.
+- [ ] **Subir y hacer público el repo**: cuando lo diga el usuario. Ya decidido (2026-12-25): versión 0.1.0, el
+  historial de git no se reescribe y los documentos internos en español se publican con el resto.
 - [ ] **Al publicar** la 0.1.0: fecha en `docs/release-notes.md` y `CHANGELOG.md`, y `urls` en
   el `manifest.json` que escribe `tools/package_plugin.ps1` (se omitió por ser privado el repo).
 - [ ] **Manual en español** (s140): de momento solo en inglés (usuario, 2026-12-25).

@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-status: pendiente de ejecutar
+status: ejecutado — hallazgos en investigacion-hallazgos-2.md
 ---
 
 # Plan de investigación 2 — dominio, vídeo y supuestos restantes
@@ -53,6 +53,6 @@ Objetivo: cerrar los supuestos previos al diseño del plugin (brainstorming). Pr
 
 ## Método
 
-- A + B + G: búsqueda documental (docs QLab, código LiSP, ecosistema OBS) → `docs/investigacion-hallazgos-2.md`
+- A + B + G: búsqueda documental (docs QLab, código LiSP, ecosistema OBS) → `docs/archive/investigacion-hallazgos-2.md`
 - B/C/F técnicos: validar en la PoC lo que la documentación no responda
 - D y E: código de referencia cuando toquen en el diseño

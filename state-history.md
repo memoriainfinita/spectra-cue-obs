@@ -274,7 +274,7 @@ que había no eran duplicados sueltos sino escalas que nadie llegó a nombrar. `
 tokens y no queda un color fuera, salvo dos `color-mix` que se dejan a propósito. Detalle en History.
 
 Triaje de los aparcados, s131 (decisiones del usuario): **salir de OBS fuera de la lista** — la
-decisión y sus números ya están en History s114 y en `docs/poc-resultados.md`, y no necesita un TODO.
+decisión y sus números ya están en History s114 y en `docs/archive/poc-resultados.md`, y no necesita un TODO.
 **Familia action/integration de QLab y multi-surface se quedan.** Thumbnails de vídeo se queda: es
 feature, no deuda. **Precomputar peaks al importar, fuera**: optimización sin síntoma medido —
 ninguna sesión ha registrado lentitud ahí, y hoy se calculan bajo demanda (`peaks_service.h`), con

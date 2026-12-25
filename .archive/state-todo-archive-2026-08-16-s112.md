@@ -106,7 +106,7 @@ s112 sobre la propuesta de triaje.
   **PoC de la vía C terminado y en verde (s109)**: spec
   `docs/superpowers/specs/2026-08-15-spectra-own-audio-decoder-poc-design.md`, plan
   `docs/superpowers/plans/2026-08-15-own-audio-decoder-poc.md`, resultados en
-  `docs/poc-resultados.md` (cuarta ronda). Los seis supuestos medidos: **A2 da 1 transitorio en
+  `docs/archive/poc-resultados.md` (cuarta ronda). Los seis supuestos medidos: **A2 da 1 transitorio en
   44,69 s y está en t=0**, con 22 costuras limpias, contra 3 por vuelta del camino actual; **A3b da
   21 intervalos de 2000,0 ms sin deriva**, contra 1963 ms y 170 ms de error de entrada del camino
   actual; A3a exacto a nivel de muestra. **La cifra de A4 queda retirada**: sus 0,9 puntos sobre un

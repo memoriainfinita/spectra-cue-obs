@@ -4612,14 +4612,14 @@ git commit -m "feat(plugin): settings from config dir, autosave, save/pick dialo
 ### Task 15: Smoke test in OBS
 
 **Files:**
-- Create: `docs/smoke-test-editing-buses.md`
+- Create: `docs/archive/smoke-test-editing-buses.md`
 - Possibly touched by findings: any.
 
 **Interfaces:** consumes the installed plugin; gates the close of plan 3b.
 
 - [ ] **Step 1: Write the checklist**
 
-`docs/smoke-test-editing-buses.md`:
+`docs/archive/smoke-test-editing-buses.md`:
 
 ```markdown
 # Smoke test — plan 3b (edición + buses)
@@ -4698,7 +4698,7 @@ launch OBS via Steam. Walk every box; keep the OBS log open
 - [ ] **Step 3: Commit**
 
 ```bash
-git add docs/smoke-test-editing-buses.md
+git add docs/archive/smoke-test-editing-buses.md
 git commit -m "docs: smoke-test checklist for editing + buses"
 ```
 

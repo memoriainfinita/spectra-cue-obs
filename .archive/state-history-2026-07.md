@@ -8,17 +8,17 @@ El archivo no está en orden cronológico: las sesiones 1-38 van ascendentes y c
 
 Carpeta creada. Decisión del usuario: empezar fresco con plugin nativo en lugar de continuar con HTMLs. El proyecto `plugin OBS` queda como consulta de lo que funcionó.
 
-Plan de investigación escrito (`docs/plan-investigacion.md`) tras búsqueda web previa. Hallazgos que moldearon el plan: browser-panel API de obs-browser usable por plugins de terceros (vía híbrida nativo+UI web), obs-soundboard como proyecto de referencia prioritario, Vendor API de obs-websocket como mecanismo de extensibilidad, scripting Lua/Python pre-descartado (sin docks reales).
+Plan de investigación escrito (`docs/archive/plan-investigacion.md`) tras búsqueda web previa. Hallazgos que moldearon el plan: browser-panel API de obs-browser usable por plugins de terceros (vía híbrida nativo+UI web), obs-soundboard como proyecto de referencia prioritario, Vendor API de obs-websocket como mecanismo de extensibilidad, scripting Lua/Python pre-descartado (sin docks reales).
 
 ### 2026-07-01 — Sesión 2: Investigación ejecutada
 
-Hallazgos en `docs/investigacion-hallazgos.md`. Decisión recomendada: vía híbrida
+Hallazgos en `docs/archive/investigacion-hallazgos.md`. Decisión recomendada: vía híbrida
 (motor nativo C++ + UI en browser panel vía obs_browser_init_panel, patrón en
 producción por Aitum/StreamElements). Hallazgo central: audio sin escena vía
 obs_set_output_source (obs-soundboard, canal 63; MAX_CHANNELS=64). Gap: canal
 JS→C++ no existe en la panel API, hay que construirlo. SQA descartado (muerto 2017).
 
-Investigación 2 ejecutada (`docs/plan-investigacion-2.md` → `docs/investigacion-hallazgos-2.md`):
+Investigación 2 ejecutada (`docs/archive/plan-investigacion-2.md` → `docs/archive/investigacion-hallazgos-2.md`):
 modelo de cue de QLab v5 documentado (pre/post-wait, continue modes, fades, matriz de
 niveles, stages); vídeo sobre programa confirmado vía canales de salida 7+ (patrón
 Downstream Keyer); mercado libre — no existe QLab para OBS, demanda registrada en
@@ -32,7 +32,7 @@ Toolchain instalado (Build Tools 2022 + SDK 22621 + CMake 4.3.3, winget). Plugin
 32.1.1 de Steam. Validado: dock CEF de terceros (panel API v3, window.obsstudio
 presente), audio sin escena (canal 62, en mixer, retrigger fiable), imagen sobre
 programa (canal 61, toggle), JS→C++ vía HTTP local (round-trip 6.4 ms). Vía híbrida
-confirmada como arquitectura. Resultados: `docs/poc-resultados.md`. Instalación de
+confirmada como arquitectura. Resultados: `docs/archive/poc-resultados.md`. Instalación de
 plugin en `%ProgramData%\obs-studio\plugins\`.
 
 Segunda ronda de PoC: multi-voz (3 voces simultáneas, canales 58-60), fade por rampa
@@ -187,7 +187,7 @@ parsea a un audio cue armado con media resuelta y existente; cableado con
 Toolchain host: `cmake -S host -B host/build` + `cmake --build host/build --config Debug`;
 tests en `host\build\Debug\spectra-host-tests.exe`. Añadido `host/.gitignore` (build/).
 
-Pendiente: smoke-test manual del plugin (`docs/smoke-test-audio.md`) — construir
+Pendiente: smoke-test manual del plugin (`docs/archive/smoke-test-audio.md`) — construir
 `spectra-obs` por el flujo obs-plugintemplate, instalar en `%ProgramData%\obs-studio\plugins\`
 y recorrer el checklist. Gatea el cierre real del plan 2.
 
@@ -370,7 +370,7 @@ scratchpad). `BridgeServer` Qt compilado solo en el plugin; `plugin_main` recabl
 (arnés del 42840 y `panel.html` fuera; hotkeys ahora comandos puros del engine; dock CEF
 apunta a la URL del bridge con token inyectado).
 
-Smoke-test (checklist en `docs/smoke-test-bridge-ui.md`): la parte API conducida por
+Smoke-test (checklist en `docs/archive/smoke-test-bridge-ui.md`): la parte API conducida por
 curl contra el OBS vivo (403 sin token, 404 traversal, arranque en frío, open_show con
 playhead a la primera cue, GO/pause/resume/panic/select/preview/stop, SSE completo);
 la parte visual validada por el usuario ("funciona todo ok").
@@ -525,7 +525,7 @@ resolver en `bridge_server.cpp`; faltaba `#include <spectra/show_io.h>`.
 Smoke-test parcial (misma sesión, plugin instalado y OBS lanzado): la parte funcional
 conducida por API contra OBS vivo pasó (migración v1→v2, buses, edición, ciclo de archivo,
 autosave+recovery), con **audio confirmado a oído por el usuario** a través del bus. Dos
-bugs abiertos, documentados en `docs/debug-notes-3b-smoke.md`:
+bugs abiertos, documentados en `docs/archive/debug-notes-3b-smoke.md`:
 1. **Audio (Task 13):** el hilo bomba desincroniza — OBS loguea buffering creciente (hasta
    533 ms) para el bus/source. Fallback pre-autorizado: esquema clock-member de la PoC.
 2. **UI al dar GO:** el usuario ve campos duplicándose + "reconnecting". No se reproduce en
@@ -572,7 +572,7 @@ promoción del reloj verificada (parar la cue-reloj deja sonando las demás).
 
 Decisión del usuario: NO desinstalar `spectra-poc.dll` (se mantiene por si hacen falta más
 pruebas). Pendiente para cerrar 3b formalmente: resto del checklist manual
-(`docs/smoke-test-editing-buses.md`). Nuevo TODO de UX: barras de progreso en las cues.
+(`docs/archive/smoke-test-editing-buses.md`). Nuevo TODO de UX: barras de progreso en las cues.
 
 ### 2026-07-08 — Sesión 17: UX de volumen y velocidad de la cue
 
@@ -745,7 +745,7 @@ si ya está bajo el show por el idiom `fs::relative`); (4) transporte `begin_imp
 sin guardar → modal Save-only) + stub en `dev_server.py`; (7) smoke-test. Suites: core 486→489,
 host 415→431. Plugin compilado, instalado en `%ProgramData%`, OBS relanzado.
 
-Smoke-test (`docs/smoke-test-media-import.md`): el usuario recorrió los 7 puntos, todo OK.
+Smoke-test (`docs/archive/smoke-test-media-import.md`): el usuario recorrió los 7 puntos, todo OK.
 Dos cosas salieron del smoke:
 
 1. **Modal reaparecía tras guardar (bug reportado).** Root cause (systematic-debugging,
@@ -910,7 +910,7 @@ Ejecución inline (executing-plans) de Tasks 1-2, commit por tarea, master:
 **Task 3 (PoC del seek en OBS real) = GATE NO SUPERADO.** Método de medición objetivo (sin oído): montar el
 show por API (`/api/cmd`, header `x-spectra-token`; `new_show`/`add_cue`/`edit_cue`/`play_cue`) y leer
 `position` (= `media_time`) del SSE `cue_progress`. Media: guitar.mp3 (82 s) + clip.mp4 (3 s). Cuatro
-intentos (detalle en `docs/poc-media-in-point.md`):
+intentos (detalle en `docs/archive/poc-media-in-point.md`):
 1. `set_time` inmediato tras attach → NO-OP (posición arranca en ~0; el ffmpeg_source no ha abierto el
    archivo, latencia ~70-250 ms).
 2. Diferir a la señal `media_started` con `restart_on_activate=yes` → el audio del bus SE REAPA
@@ -927,7 +927,7 @@ intentos (detalle en `docs/poc-media-in-point.md`):
 Cierre cauto: revertido el bucle de reintento (`media_playback.h` a la versión de Task 2) y el
 `restart_on_activate=false` (sin seek activo no aporta y cambia comportamiento global). Master queda
 compilable (plugin build exit=0) y suites verdes (host 441); `RealObsBackend::seek_media` es un `set_time`
-mínimo que aún no aterriza. Los hallazgos y leads viven en `docs/poc-media-in-point.md`, no en código.
+mínimo que aún no aterriza. Los hallazgos y leads viven en `docs/archive/poc-media-in-point.md`, no en código.
 No se relanzó OBS tras el BSOD. Imprecisiones del plan verificadas y corregidas: endpoint `/api/cmd` (no
 `/api/command`), header `x-spectra-token` (no `Authorization: Bearer`), header del backend en `host/src/`
 (no `host/include/`).
@@ -977,7 +977,7 @@ Ejecución inline de Tasks 3-6 (+5b), commit por tarea:
   normal servía el inspector.js viejo) → recarga con `Page.reload ignoreCache` por CDP; y huérfanos
   de `dev_server.py` acumulados en :8765 (allow_reuse_address en Windows permite doble bind) — matar
   por CommandLine antes de verificar.
-- **T6**: checklist `docs/smoke-test-media-in-point.md`; la mitad API verificada por mí contra OBS
+- **T6**: checklist `docs/archive/smoke-test-media-in-point.md`; la mitad API verificada por mí contra OBS
   (aterrizajes, cascada de duración, persistencia save/open de `media_in_ms`, no-in-point intacto).
   **Pendiente: pasada manual del usuario (blip a oído, vídeo a vista, handles+inspector en el panel).**
 
@@ -1539,7 +1539,7 @@ diseñado por implementar.
   del usuario), sin TODO propio; los fades actuales (modos + tiempos) se quedan como están.
 - **Choke groups**: idea del usuario (no es de QLab). Exclusividad estilo drum pads para Action Buttons.
   Apuntado como TODO nuevo. Decidir si group mode nuevo, flag de button set, o ambos.
-- **Investigación 3** (`docs/investigacion-hallazgos-3.md`, nueva): el usuario detecta que las
+- **Investigación 3** (`docs/archive/investigacion-hallazgos-3.md`, nueva): el usuario detecta que las
   investigaciones 1/2 no barrieron todo QLab. Búsquedas web (docs oficiales v5 + foros/GitHub OBS):
   - **Modelo de vídeo QLab v5**: jerarquía Stage → Region → Output Route → Device; stages ilimitados;
     cues targetean stages no devices; warp Perspective/Linear/Bézier; edge blending; masking; per-region
@@ -1556,7 +1556,7 @@ diseñado por implementar.
   paraguas §7/Plan 4.
 - **5 TODOs nuevos** en `state.md`: choke groups, cue-types afines, corner-pin, multi-surface parado +
   multi-device descartado, familia action/integration.
-- Sin cambios de código; árbol solo con `state.md` + `docs/investigacion-hallazgos-3.md`.
+- Sin cambios de código; árbol solo con `state.md` + `docs/archive/investigacion-hallazgos-3.md`.
 
 ### 2026-07-22 — Sesión 60: gap-check diseño vs código, `preserve_pitch` eliminado
 

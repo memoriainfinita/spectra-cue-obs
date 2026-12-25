@@ -28,7 +28,7 @@ void register_bus_source();
 void register_cornerpin_filter();
 
 // The only libobs-touching component. Mechanisms validated in the PoC
-// (docs/poc-resultados.md): ffmpeg_source on an output channel, volume ramp,
+// (docs/archive/poc-resultados.md): ffmpeg_source on an output channel, volume ramp,
 // audio mixers + monitoring, media_ended signal; private-scene geometry +
 // color_filter_v2 opacity for the visual cue-types.
 class RealObsBackend : public ObsBackend {

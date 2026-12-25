@@ -13,7 +13,7 @@ sola hacia la cola hasta el out. Hoy la región solo vampea infinito hasta un de
 ## Precedente
 
 Es un caso particular del modelo de slices de QLab (`qlab.app/docs/v5`, recogido en
-`docs/investigacion-hallazgos-2.md:30`): allí cada tramo tiene su cuenta de reproducciones y una
+`docs/archive/investigacion-hallazgos-2.md:30`): allí cada tramo tiene su cuenta de reproducciones y una
 región de loop simple es un clip de 3 tramos `1× / ∞ / 1×`. Aquí se generaliza solo la cuenta del
 tramo de loop (de "∞ siempre" a "N o ∞"), sin abrir el clip a N tramos.
 

@@ -109,12 +109,12 @@ de que este defecto estuviera resuelto allí.
 
 Cuarta ronda dentro de `poc/`, el plugin del PoC original: 890 líneas en `poc/src/plugin-main.cpp`,
 fuera del repo desde `9610655`, con su toolchain funcionando. Los resultados van a
-`docs/poc-resultados.md`, que sí está tracked y ya está organizado por rondas.
+`docs/archive/poc-resultados.md`, que sí está tracked y ya está organizado por rondas.
 
 No se toca ningún archivo de `core/`, `host/` ni `examples/`.
 
 **`poc/` está ignorado, así que git no preserva el banco.** Es deliberado y con precedente —el PoC
-original vive igual—, pero tiene consecuencia: el registro de esto es `docs/poc-resultados.md`, que
+original vive igual—, pero tiene consecuencia: el registro de esto es `docs/archive/poc-resultados.md`, que
 sí está tracked. Lo que no quede escrito allí se pierde cuando la carpeta desaparezca. Los dos
 analizadores nuevos de la pieza 7, en cambio, van a `tools/debug/` si el PoC valida C, porque
 entonces sirven para el spec de C1.

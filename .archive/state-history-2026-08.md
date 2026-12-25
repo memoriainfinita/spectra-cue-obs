@@ -1781,7 +1781,7 @@ dos sentidos**, y eso es lo que decidió el caso.
   resuelven **todas** a specs existentes (8 fechas distintas, verificadas contra
   `docs/superpowers/specs/`), y "cart" está a cero en el árbol entero tras el corte de `core`.
 - **`obs_backend.h:133` conserva su "PoC-validated"**: eso sí tiene origen
-  (`docs/poc-resultados.md`); lo que se fue es el localizador que lo acompañaba.
+  (`docs/archive/poc-resultados.md`); lo que se fue es el localizador que lo acompañaba.
 - **Suites tras los 14 cortes de `host`**: host **2507/518**, UI **295 en 36 archivos**, core
   **962/259**. Las tres idénticas a sus baselines.
 - **Recompilado y desplegado el dll + los 3 archivos de panel tocados** (`inspector.js`,

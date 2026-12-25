@@ -151,7 +151,7 @@ Triaje de s112: clicks de monitoring, búfer global monótono y búsqueda por es
 Dropdown, cerrados; texto literal en `.archive/state-todo-archive-2026-08-16-s112.md`.
 
 Quinta ronda del PoC, cerrada en s113: preguntas 1 y 2 medidas, resultados en
-`docs/poc-resultados.md`. La 3 sigue viva dentro del TODO de C1-al-producto.
+`docs/archive/poc-resultados.md`. La 3 sigue viva dentro del TODO de C1-al-producto.
 
 Sexta tanda, s114: producto contra C1 con el mismo instrumento y el mismo día. Cierra la duda de si
 los números de s107 eran comparables con los del PoC. No lo eran, y el diagnóstico cambió.
@@ -182,7 +182,7 @@ Sesiones 78-107 (2026-08-01 a 2026-08-15) archivadas en `.archive/state-history-
 Petición: leer state y continuar; luego, arreglar y ver antes de cerrar. Se ejecutó el plan de la
 suite completo, **las 20 tareas, inline**, con un commit por tarea. Suites: host de 626 a 630 casos,
 UI de 300 a 290 tests, banco de Python de **83 a 193**. Cinco tandas reales dentro de OBS. Números en
-`docs/poc-resultados.md`, undécima tanda.
+`docs/archive/poc-resultados.md`, undécima tanda.
 
 - **El pan de una cue de vídeo ya suena en la cadena nueva, y hay un criterio que lo vigila.** La
   aritmética salió a `member_channel_gain` (`host/src/member_gain.h`), probada sin libobs. Medido en
@@ -263,7 +263,7 @@ tocó código del producto. Salieron un spec (commiteado, `0201f41`) y un plan d
 
 Petición: leer state y arreglar primero lo que surgió al hacer las 19 tareas de C1, antes de la 20.
 Entraron los cinco puntos de esa lista. Suites: core de 260 casos a 261, host de 624 a 626, banco de
-Python 83. Tres tomas con OBS. Números en `docs/poc-resultados.md`, décima tanda.
+Python 83. Tres tomas con OBS. Números en `docs/archive/poc-resultados.md`, décima tanda.
 
 - **El desfase de arranque entre hijos de un grupo timeline iba al revés, y era del instrumento.**
   `locate_mix` buscaba en la rejilla de bloques y validaba con comparación exacta, pero el material de
@@ -302,7 +302,7 @@ Python 83. Tres tomas con OBS. Números en `docs/poc-resultados.md`, décima tan
 
 Petición: leer state y continuar. Se ejecutó la tarea 19 del plan de C1 entera. La tanda se tomó
 **cuatro veces**: cada pasada destapó un defecto que invalidaba la lectura de algún criterio. Suite
-host de 615 casos a 622. Números completos en `docs/poc-resultados.md`, novena tanda.
+host de 615 casos a 622. Números completos en `docs/archive/poc-resultados.md`, novena tanda.
 
 - **Los siete criterios de aceptación pasan.** Marcas de entrada y de salida 20/20, periodo 2000,0 ms,
   costuras en la referencia exacta, cero `Restarting source audio`, exactitud contra la concatenación
@@ -451,7 +451,7 @@ Petición: leer state y ejecutar lo que abría la sesión. Se desplegó el dll d
 de la frontera del bus y se registró. Commit: `91833e2` (séptima tanda).
 
 - **C1 se diseña sobre F2**, el bus por tirón. Gana en todos los criterios que discriminan y empata
-  en el único que no. Números completos en `docs/poc-resultados.md`, séptima tanda.
+  en el único que no. Números completos en `docs/archive/poc-resultados.md`, séptima tanda.
 - **F2 es exacto muestra a muestra**: 0 discrepancias en 2.922.496 muestras con dos miembros y en
   2.918.400 con cuatro. **F1 discrepa en el 97,5 % y el 99,6 %** de las mismas.
 - **El defecto de F1 no es deriva, es desalineación de arranque.** Los miembros 1 y 2 leen 16 y 32
@@ -592,7 +592,7 @@ el banco entero. Commits: `23653c2` (spec), `0ea8ac5` + `6d63bbd` (plan), `7beb5
 
 Petición: repasar los frentes activos. Decidido terminar el proyecto dentro de OBS, y medido el
 camino actual contra C1 con el mismo instrumento. Commits: `907a6b0` (analizadores fuera del PoC),
-`81b744b` (grifo de derivación), `86d86a4` (arnés del producto). Números en `docs/poc-resultados.md`,
+`81b744b` (grifo de derivación), `86d86a4` (arnés del producto). Números en `docs/archive/poc-resultados.md`,
 sexta tanda.
 
 - **Decisión del usuario: salir de OBS se aparca hasta el final del proyecto**, por el vídeo. Una
@@ -620,7 +620,7 @@ sexta tanda.
   moverlos era la dependencia, no el riesgo de pérdida.
 - **Ocho defectos encontrados construyendo el instrumento**, cinco del banco por tests, dos del arnés
   corriéndolo y uno de método. El de método habría invalidado la tanda entera: `-Instances 1` corre
-  la **ronda 5**, no C1, y no deriva. Detalle en `docs/poc-resultados.md`.
+  la **ronda 5**, no C1, y no deriva. Detalle en `docs/archive/poc-resultados.md`.
 - **Vía D anotada, sin evaluar** (pregunta del usuario): preparar el material ya concatenado en vez
   de saltar. Para bucle finito, un temporal con las N repeticiones; para infinito, recortar la región
   y usar el bucle nativo, que el código ya usa cuando no hay in-point. Sin seek, no hay salto que
@@ -637,7 +637,7 @@ sexta tanda.
 Petición: ejecutar el plan de la ronda 5. Las ocho tareas hechas y la pregunta 2 respondida. Commits:
 `504f8ce` (material), `691b006` (pendiente), `98fc353` (WASAPI), `91ed662` (sonda + sordera del
 exclusivo), `7a176ac` (runner de tests), `7ee6168` (productor y transporte), `645964c` (resultados).
-Números íntegros en `docs/poc-resultados.md`.
+Números íntegros en `docs/archive/poc-resultados.md`.
 
 - **B1: deriva de 0,0070 ms/min** en diez minutos con el dispositivo mandando —0,117 ppm contra
   cristales típicos de 20-100—, `bounded`, cero eventos de búfer, cero reinicios y la misma CPU que
@@ -729,7 +729,7 @@ spec y plan. Commits: `f02a07a` (pregunta 1), `6993b1b` + `be62441` (spec), `efe
 - **Ocho hilos de reloj conviven en esta máquina de 4 hilos.** `SPECTRA_POC_INSTANCES=N` monta N
   fuentes privadas, una por canal desde el 40. Las ocho trazas `bounded`, medianas de 0,005 a 0,249
   ms, y **cero** `adding N milliseconds` y **cero** `Restarting source audio` en las cuatro tomas.
-  "Un hilo por cue" sigue en pie. Detalle en `docs/poc-resultados.md`.
+  "Un hilo por cue" sigue en pie. Detalle en `docs/archive/poc-resultados.md`.
 - **Lo que sí escala con N es el retraso**: bloques que llegan más de un bloque tarde, del 1,1% con
   una instancia al 3,8% con ocho.
 - **Los picos grandes no eran contención entre hilos**: caen en el **mismo número de bloque en todas
@@ -845,7 +845,7 @@ dispositivo de audio— resultó no ser el problema.
 - **Corrección a s108**: el log **no** daba el dispositivo de monitoring en blanco. Es una entrada de
   tres líneas (`name:` / `id:` debajo) y un grep de una línea se come las dos siguientes. Decía
   `Por defecto` / `default`.
-- **La cuarta ronda queda medida entera**, en `docs/poc-resultados.md`: A1, A2, A3a, A3b, A4 y A5.
+- **La cuarta ronda queda medida entera**, en `docs/archive/poc-resultados.md`: A1, A2, A3a, A3b, A4 y A5.
   Lo que decide: **A2 da 1 transitorio en 44,69 s y está en t=0**, con 22 costuras limpias, contra los
   3 por vuelta que s107 midió en el camino actual. A3b da 21 intervalos de 2000,0 ms sin deriva,
   contra los 1963 ms del camino actual. Replicado en un segundo dispositivo.
@@ -952,6 +952,6 @@ Brainstorming pedido al cerrar s107. Commits: `e1b9be3` (spec), `e06dd2b` + `927
   `%ProgramData%\obs-studio\plugins\spectra-poc` (dll + `data`); **3 grabaciones** nuevas en
   `C:\Users\mykl\Videos` (00-45-14, 00-50-47, 00-55-23); fuentes de OBS 32.1.1 clonadas en
   `poc/.deps/obs-studio-32.1.1`.
-- **Sin hacer**: A2, A3b, A4 y A5, y el registro de la cuarta ronda en `docs/poc-resultados.md`.
+- **Sin hacer**: A2, A3b, A4 y A5, y el registro de la cuarta ronda en `docs/archive/poc-resultados.md`.
   **PRÓXIMA SESIÓN**: arreglar la salida de audio (dispositivo por defecto) antes de nada, remedir la
   toma de mezcla de S2, y seguir el plan desde la tarea 10.

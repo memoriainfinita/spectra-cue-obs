@@ -236,11 +236,11 @@ git commit -m "feat(host): seek_media seam, applied after activation"
 
 ### Task 3: In-point seek + OBS PoC (risk gate) — EXECUTED session 25, GATE PASSED
 
-Session 24 established (see `docs/poc-media-in-point.md`): an immediate `set_time` after attach no-ops (the ffmpeg_source takes ~70-250 ms to open its file); `media_started` reaps the bus audio with `restart_on_activate=yes` and never fires with `restart_on_activate=false`; an unbounded per-tick `set_time` retry is a media-op storm implicated in a driver BSOD and is BANNED.
+Session 24 established (see `docs/archive/poc-media-in-point.md`): an immediate `set_time` after attach no-ops (the ffmpeg_source takes ~70-250 ms to open its file); `media_started` reaps the bus audio with `restart_on_activate=yes` and never fires with `restart_on_activate=false`; an unbounded per-tick `set_time` retry is a media-op storm implicated in a driver BSOD and is BANNED.
 
 **As executed (deviation from the planned "armed one-shot" v2):** the v2 armed seek (gate `PLAYING && media_time > 0`, 3000 ms deadline) was implemented and driven in OBS first — it landed on wav/mp4 but leaked ~100-200 ms of audio from position 0 before the jump, and STILL reaped mp3s with embedded cover art (a seek on a playing source flushes decoders mid-flight and can trip the media thread's EOF detector; the one-frame attached-pic stream never refills). Superseded in the same session by **mechanism v3** (spec §3, verified against obs-studio 31.1.1 source): `restart_on_activate=false` (activation no longer restarts; playback starts at source creation so `mp_media` guards accept pause/seek pre-attach) + synchronous `MediaPlayback::apply_in_point()` after attach — `pause_backing` → `seek_media` → `resume_backing`. A paused seek never runs the EOF detector, produces no sound from 0, needs no polling/deadline, and its `set_time` budget is exactly 1. The `media_playing` seam from v2 was removed again (dead).
 
-Measured over SSE (`docs/poc-media-in-point.md`): guitar.mp3 (cover art) in=20000 → lands 20112; long_tone.wav in=20000 → 20185; clip10.mp4 (keyframe/15) in=5000 → 4840 (video lands on the previous keyframe — v1 limitation, precision = the file's GOP; a single-keyframe video like the bundled clip.mp4 cannot in-point). No in-point → choreography skipped, playback unchanged. Suites green (host 446). Tests: `media_ops == [pause, seek, resume]` order, empty without in-point, `update()` never re-seeks.
+Measured over SSE (`docs/archive/poc-media-in-point.md`): guitar.mp3 (cover art) in=20000 → lands 20112; long_tone.wav in=20000 → 20185; clip10.mp4 (keyframe/15) in=5000 → 4840 (video lands on the previous keyframe — v1 limitation, precision = the file's GOP; a single-keyframe video like the bundled clip.mp4 cannot in-point). No in-point → choreography skipped, playback unchanged. Suites green (host 446). Tests: `media_ops == [pause, seek, resume]` order, empty without in-point, `update()` never re-seeks.
 
 **Steps as executed (one commit):**
 
@@ -248,7 +248,7 @@ Measured over SSE (`docs/poc-media-in-point.md`): guitar.mp3 (cover art) in=2000
 - [x] `MediaPlayback::apply_in_point()` replaces the seek call; armed-seek state and `media_playing` seam removed (`media_playback.h`, `obs_backend.h`)
 - [x] `RealObsBackend`: `restart_on_activate=false` in `create_media_source`; `seek_media` = plain `set_time` documented as pause-gated (`real_obs_backend.cpp`)
 - [x] Audio and video call `apply_in_point()` after their attach (`audio_cue.cpp:43`, `video_cue.cpp:46`)
-- [x] Suites green (host 446); plugin rebuilt (RelWithDebInfo), installed with clean OBS shutdown, PoC driven over the bridge (`/api/cmd` + SSE), results in `docs/poc-media-in-point.md`
+- [x] Suites green (host 446); plugin rebuilt (RelWithDebInfo), installed with clean OBS shutdown, PoC driven over the bridge (`/api/cmd` + SSE), results in `docs/archive/poc-media-in-point.md`
 
 ---
 
@@ -536,7 +536,7 @@ git commit -m "feat(ui): inspector Media in/out fields for media cues"
 Build, install, and confirm the full feature end-to-end with real media.
 
 **Files:**
-- Create: `docs/smoke-test-media-in-point.md`
+- Create: `docs/archive/smoke-test-media-in-point.md`
 
 - [ ] **Step 1: Build and install**
 
@@ -544,7 +544,7 @@ Build the plugin as in Task 3 Step 2, then install as in Task 3 Step 3 (archive 
 
 - [ ] **Step 2: Write the checklist**
 
-Create `docs/smoke-test-media-in-point.md`:
+Create `docs/archive/smoke-test-media-in-point.md`:
 
 ```markdown
 # Smoke test — media in-point (3c-3b)
@@ -565,12 +565,12 @@ seconds long) and, ideally, a video cue.
 
 - [ ] **Step 3: Run OBS and walk the checklist**
 
-Launch OBS, walk the checklist, record pass/fail in `docs/smoke-test-media-in-point.md`. Fix any failure (new task / debugging) before closing the slice.
+Launch OBS, walk the checklist, record pass/fail in `docs/archive/smoke-test-media-in-point.md`. Fix any failure (new task / debugging) before closing the slice.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add docs/smoke-test-media-in-point.md
+git add docs/archive/smoke-test-media-in-point.md
 git commit -m "docs: smoke-test checklist and results for media in-point"
 ```
 

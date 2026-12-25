@@ -1375,7 +1375,7 @@ The single libobs-touching translation of the seam. **No automated tests** (desi
 namespace spectra::host {
 
 // The only libobs-touching component. Mechanisms validated in the PoC
-// (docs/poc-resultados.md): ffmpeg_source on an output channel, volume ramp,
+// (docs/archive/poc-resultados.md): ffmpeg_source on an output channel, volume ramp,
 // audio mixers + monitoring, media_ended signal.
 class RealObsBackend : public ObsBackend {
 public:
@@ -1520,7 +1520,7 @@ Note: `EngineThread::run()` already calls `engine_.tick()` every ~5 ms, so the p
 - Create: `host/src/plugin-support.h`, `host/src/plugin-support.c.in` (copy from `poc/src/`)
 - Create: `host/data/test-show.spectra` (one audio cue) and `host/data/beep.wav` (bundled test media)
 - Modify: `host/CMakeLists.txt` (add the `spectra-obs` plugin target)
-- Create: `docs/smoke-test-audio.md` (the manual checklist)
+- Create: `docs/archive/smoke-test-audio.md` (the manual checklist)
 
 **Interfaces:**
 - Consumes: `spectra::EngineThread`, `spectra::CueTypeRegistry`, `spectra::EventBus`, `AudioCueType`, `RealObsBackend`, `ChannelPool`, `AppSettings`.
@@ -1595,7 +1595,7 @@ void obs_module_post_load(void) {
     }
     g_go_hotkey = obs_hotkey_register_frontend("spectra_go", "Spectra: GO", on_go_hotkey, nullptr);
 
-    // CEF dock, per PoC (docs/poc-resultados.md). Placeholder page until plan 3.
+    // CEF dock, per PoC (docs/archive/poc-resultados.md). Placeholder page until plan 3.
     g_cef = obs_browser_init_panel();
     if (g_cef) {
         g_cef->init_browser();
@@ -1658,18 +1658,18 @@ Expected: PASS, all host assertions green (plugin target OFF by default).
 
 - [ ] **Step 4: Write the smoke-test checklist**
 
-`docs/smoke-test-audio.md` — a reproducible manual checklist (design §6). Bind "Spectra: GO" to a key in OBS Settings → Hotkeys first (the harness registers it). Include, one line each: plugin loads in OBS 32.1.1 without errors; Spectra dock appears; the bundled show loads (log line); pressing the GO hotkey fires the audio cue and it is audible on an output channel; GO again retriggers per policy; a fade_out cue ramps to silence over its duration without clicks; global pause freezes a running fade and resume continues it; panic stops all with the panic fade; setting the pool range to a single occupied channel makes the cue go broken and the show continues; the cue's displayed duration is non-zero (verifies `probe_duration` actually returns a value against the real SDK — it can return 0 until the media is opened); OBS closes cleanly (ordered shutdown). Reference the PoC install path `%ProgramData%\obs-studio\plugins\` and the "close OBS before recopying the dll" note.
+`docs/archive/smoke-test-audio.md` — a reproducible manual checklist (design §6). Bind "Spectra: GO" to a key in OBS Settings → Hotkeys first (the harness registers it). Include, one line each: plugin loads in OBS 32.1.1 without errors; Spectra dock appears; the bundled show loads (log line); pressing the GO hotkey fires the audio cue and it is audible on an output channel; GO again retriggers per policy; a fade_out cue ramps to silence over its duration without clicks; global pause freezes a running fade and resume continues it; panic stops all with the panic fade; setting the pool range to a single occupied channel makes the cue go broken and the show continues; the cue's displayed duration is non-zero (verifies `probe_duration` actually returns a value against the real SDK — it can return 0 until the media is opened); OBS closes cleanly (ordered shutdown). Reference the PoC install path `%ProgramData%\obs-studio\plugins\` and the "close OBS before recopying the dll" note.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add host/src/plugin_main.cpp host/src/browser-panel.hpp host/src/plugin-support.h host/src/plugin-support.c.in host/data/panel.html host/data/test-show.spectra host/data/beep.wav host/CMakeLists.txt docs/smoke-test-audio.md
+git add host/src/plugin_main.cpp host/src/browser-panel.hpp host/src/plugin-support.h host/src/plugin-support.c.in host/data/panel.html host/data/test-show.spectra host/data/beep.wav host/CMakeLists.txt docs/archive/smoke-test-audio.md
 git commit -m "feat(host): obs plugin entry, engine-thread wiring and audio smoke-test checklist"
 ```
 
 - [ ] **Step 6: Manual smoke test**
 
-Build the plugin target through the obs-plugintemplate flow, install to `%ProgramData%\obs-studio\plugins\spectra\`, launch OBS 32.1.1, and walk `docs/smoke-test-audio.md`. Record results (pass/fail per line) at the bottom of that file. This step gates the plan's completion.
+Build the plugin target through the obs-plugintemplate flow, install to `%ProgramData%\obs-studio\plugins\spectra\`, launch OBS 32.1.1, and walk `docs/archive/smoke-test-audio.md`. Record results (pass/fail per line) at the bottom of that file. This step gates the plan's completion.
 
 ---
 

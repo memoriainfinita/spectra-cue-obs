@@ -28,7 +28,7 @@
 - Create: `host/data/ui/dnd_drop.test.mjs` — tests node de `dnd_drop.mjs`.
 - Modify: `host/data/ui/app.js` — carga/guardado de layout; divisores; toggles; middle-ellipsis en target; wiring de drag & drop.
 - Modify: `host/data/ui/styles.css` — divisores, panel inferior con altura propia, target dos spans, clases de drop.
-- Create: `docs/smoke-test-layout-ergonomics.md` — checklist del smoke manual en OBS.
+- Create: `docs/archive/smoke-test-layout-ergonomics.md` — checklist del smoke manual en OBS.
 - Create (scratchpad, no commit): `scratchpad/cdp.mjs`, `scratchpad/probe_*.mjs` — sonda CDP.
 
 ---
@@ -961,7 +961,7 @@ git commit -m "feat(ui): drag & drop cues to reorder and (un)nest, with drop ind
 ## Task 8: Smoke checklist + pasada de verificación completa
 
 **Files:**
-- Create: `docs/smoke-test-layout-ergonomics.md`
+- Create: `docs/archive/smoke-test-layout-ergonomics.md`
 
 - [ ] **Step 1: Full offline pass**
 
@@ -980,7 +980,7 @@ Expected: node suites PASS; each probe prints the expected values from its task.
 
 - [ ] **Step 2: Write the smoke checklist**
 
-Create `docs/smoke-test-layout-ergonomics.md`:
+Create `docs/archive/smoke-test-layout-ergonomics.md`:
 
 ```markdown
 # Smoke test — layout ergonomics (sesión 27)
@@ -1004,7 +1004,7 @@ y relanzar OBS (cierre limpio). Verificar en el panel Spectra:
 - [ ] **Step 3: Commit**
 
 ```bash
-git add docs/smoke-test-layout-ergonomics.md
+git add docs/archive/smoke-test-layout-ergonomics.md
 git commit -m "docs: smoke checklist for layout ergonomics"
 ```
 

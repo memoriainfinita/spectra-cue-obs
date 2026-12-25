@@ -348,7 +348,8 @@ mínimo —dll en la raíz y en `bin\64bit`, `data\ui` sin los `*.test.mjs`, `sh
 `manifest.json`— más `example-shows\` (los dos
 shows de `examples/shows` con su `media\`) y un `INSTALL.txt`. Aborta si el dll es más viejo que
 el `.cpp`/`.h` más nuevo. Si ya existe la carpeta del día, **la renombra entera** a
-`<fecha>-prev-<HHmmss>` en vez de pisarla. Hasta s139 las tres salidas iban sueltas en `dist\`, cada
+`<fecha>-prev-<HHmmss>` en vez de pisarla. En `dist\` se queda solo el build vigente; los
+anteriores están en `dist\archive\`. Hasta s139 las tres salidas iban sueltas en `dist\`, cada
 una con su propio `-prev-<HHmmss>` y horas distintas, y no se veía qué iba con qué; los builds de
 septiembre a noviembre se movieron a sus carpetas por fecha sin borrar nada (los de septiembre
 conservan dentro el nombre `spectra-obs`, que es como se entregaron).

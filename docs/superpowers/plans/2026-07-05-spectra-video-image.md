@@ -43,7 +43,7 @@
 - `host/data/test-show.spectra` — add a video and an image cue.
 - `host/tests/test_bundled_show.cpp` — assert 3 cues, resolve their media.
 - New media: `host/data/video/clip.mp4`, `host/data/image/still.png`.
-- `docs/smoke-test-video-image.md` — manual checklist.
+- `docs/archive/smoke-test-video-image.md` — manual checklist.
 
 ---
 
@@ -1694,13 +1694,13 @@ git commit -m "test(host): extend bundled show with video + image cues and guard
 ## Task 10: Manual smoke-test in OBS
 
 **Files:**
-- Create: `docs/smoke-test-video-image.md`
+- Create: `docs/archive/smoke-test-video-image.md`
 
 Build and install the plugin per state.md (Build section), then run the checklist. This is the only validation for Tasks 7-8 and confirms the video-audio-through-scene assumption.
 
 - [ ] **Step 1: Write the checklist**
 
-Create `docs/smoke-test-video-image.md`:
+Create `docs/archive/smoke-test-video-image.md`:
 
 ```markdown
 # Smoke test: video + image cue-types
@@ -1732,7 +1732,7 @@ Follow state.md Build + install steps; walk the checklist above in OBS 32.1.1. R
 - [ ] **Step 3: Commit**
 
 ```bash
-git add docs/smoke-test-video-image.md
+git add docs/archive/smoke-test-video-image.md
 git commit -m "docs: video + image smoke-test checklist and results"
 ```
 
