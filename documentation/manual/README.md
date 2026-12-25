@@ -8,6 +8,8 @@ This manual describes the panel and how to run a show. For the HTTP control
 surface (driving Spectra from an external tool or script), see
 [`../control-api.md`](../control-api.md).
 
+The screenshots show *The Lighthouse*, a made-up play.
+
 ## Contents
 
 1. [What Spectra is](01-overview.md)
@@ -21,3 +23,4 @@ surface (driving Spectra from an external tool or script), see
 9. [External control (MIDI / OSC / HTTP)](09-external-control.md)
 10. [Files and recovery](10-files-and-recovery.md)
 11. [Plugins](11-plugins.md)
+12. [Troubleshooting](12-troubleshooting.md)

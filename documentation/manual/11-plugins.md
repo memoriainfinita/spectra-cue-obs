@@ -5,14 +5,20 @@ of their own, a section in Settings, or behaviour that reacts to your show. They
 are optional, and Spectra works fully without any.
 
 This page is for running them. If you want to *write* one, see
-`documentation/plugin-api.md`.
+[`../plugin-api.md`](../plugin-api.md).
 
 ## Installing one
 
-A plugin is a folder. Copy it into the `plugins` directory that sits beside
-Spectra's own `settings.json` and `logs/`, in the configuration folder OBS gives
-the plugin. Spectra creates `plugins/` the first time it loads, so the quickest
-way to find it is to look for the folder holding `settings.json`.
+A plugin is a folder. Copy it into Spectra's `plugins` folder, which is created
+the first time Spectra loads:
+
+| OBS | Folder |
+|-----|--------|
+| Installed, or from Steam | `%APPDATA%\obs-studio\plugin_config\spectra-cue-obs\plugins` |
+| Portable | `<OBS folder>\config\obs-studio\plugin_config\spectra-cue-obs\plugins` |
+
+It is not the OBS plugins folder: that one is for OBS's own plugins, like Spectra.
+
 Uninstalling is deleting the folder: a plugin keeps its data inside its own
 folder, so nothing is left behind anywhere else.
 
@@ -20,8 +26,10 @@ Copying a folder in does **not** start it. Nothing runs until you switch it on.
 
 ## Switching one on
 
+![Settings, Plugins: an installed plugin with Enable and Reload](../images/settings-plugins.png)
+
 **Settings → Plugins** lists everything installed, with its name, version, author
-and description, a switch, and a reload button.
+and description, and the buttons **Enable** / **Disable** and **Reload**.
 
 A plugin that cannot be loaded is listed too, greyed, **with the reason** — a
 manifest that does not parse, an entrypoint that is not there, a plugin built for
@@ -65,6 +73,9 @@ URL:
 ```
 http://127.0.0.1:<port>/?safe=1
 ```
+
+In a browser on the machine running OBS; the port is the one in **Settings →
+Network**, 4470 unless you changed it.
 
 The panel starts with no plugins running. The switches on the Plugins screen
 still work, so you can turn the offending one off, then reload normally.

@@ -17,6 +17,8 @@ has a **main** bus that cannot be removed. Which buses a *cue* sends to stays in
 that cue's inspector (**Sends**, above): the dialog defines the buses, the
 inspector assigns them.
 
+![Settings, Buses: three buses with level, mute, balance, tracks and monitoring](../images/settings-buses.png)
+
 Each bus row has:
 
 | Control | Notes |
@@ -28,6 +30,16 @@ Each bus row has:
 | **Tracks 1–6** | Which of OBS's six audio tracks the bus routes to. |
 | **Monitoring** | No monitoring, Monitor only, or Monitor and output. A bus that has never set it uses the default in **Settings → General**. |
 | **✕** | Remove the bus (not shown for main). |
+
+### Hearing the show on this machine
+
+A bus goes to the OBS output — the recording and the stream — and, with **No
+monitoring**, to nothing else: that is the default, and the speakers of the
+machine stay silent. To hear a bus here, or to send it to the PA from this
+machine, set it to **Monitor and output** or **Monitor only**. Where monitored audio comes
+out is chosen in OBS, in **Settings → Audio → Advanced → Monitoring Device**.
+
+Each bus also shows up in the OBS audio mixer, as *Spectra Bus:* and its name.
 
 Bus faders, mute, and balance take effect live; the show learns their values when
 you save.

@@ -2,9 +2,34 @@
 
 ## Installing
 
-Spectra needs Windows and OBS Studio 32.1.1 or newer. Close OBS, run the
-installer and choose which OBS it is for: the installed one or a portable copy.
-The zip holds the same files with an `INSTALL.txt` for copying them by hand.
+Spectra needs Windows and OBS Studio 32.1.1 or newer.
+
+1. Download the installer (`spectra-cue-obs-setup-….exe`) from the
+   [releases page](https://github.com/memoriainfinita/spectra-cue-obs/releases).
+2. Close OBS.
+3. Run the installer and choose which OBS it is for: the installed one (from the
+   OBS installer or from Steam) or a portable copy, whose folder you point it to.
+4. Start OBS.
+
+The installer is not signed, so Windows SmartScreen warns about an unknown
+publisher. **More info → Run anyway** continues.
+
+The release also has a zip with the same files and an `INSTALL.txt`, for copying
+them by hand.
+
+Two example shows are copied to `Documents\Spectra\example-shows`. Open
+`01-tour.spectra` and press GO from the top: each cue's name says what to do and
+what to expect.
+
+### Updating and uninstalling
+
+To update, close OBS and run the newer installer. Your settings and your shows
+are not touched.
+
+To uninstall from an installed OBS, use Windows **Apps & features**. A portable
+OBS has no entry there: delete the paths the installer lists on its first page.
+Either way your settings, your panel plugins and the example shows stay where
+they are.
 
 ## Opening the panel
 
@@ -14,6 +39,8 @@ Spectra interface.
 
 The panel is in English and Spanish, and follows the language OBS is set to.
 Error messages that come from the engine, and what plugins write, stay in English.
+
+![The Spectra panel: transport bar, cue list, action buttons, sidebar and inspector](../images/panel.png)
 
 ## Starting or opening a show
 
@@ -123,6 +150,13 @@ same network, in a browser — any device with one. There is no native app. Open
 - **Port** sets the network port. After changing it, **restart OBS to apply**
   (the panel shows "Saved. Restart OBS to apply.").
 - **OSC input port** sets where incoming OSC is received, also after a restart.
+
+![Settings, Network: the address to open from another device, the port and the OSC input port](../images/settings-network.png)
+
+There is no password: anyone on the same network who opens that address can run
+the show. Use a network you control. Opening and saving shows, choosing files,
+switching plugins and changing the application settings stay reserved to the
+panel inside OBS.
 
 A panel left open in another browser across an **OBS restart** stops working: its
 session ended with the previous run of OBS. The transport bar says *"This tab is

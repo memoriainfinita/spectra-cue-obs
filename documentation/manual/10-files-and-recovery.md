@@ -4,7 +4,7 @@
 
 A show lives in **its own folder**, which holds the `.spectra` file and a `media/`
 subfolder for imported media. **Save As** creates that folder for you; plain
-**Save** writes back to it.
+**Save** writes back to it, keeping the previous version beside it as `.bak`.
 
 ## Importing media
 

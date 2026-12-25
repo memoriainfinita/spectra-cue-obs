@@ -26,7 +26,8 @@ You do not have to run cues in order:
 
 Per-cue controls act on that cue's live instances only:
 
-- From a cue's **row**: **Play** (fire out of sequence) and **Stop**.
+- From a cue's **row**: **Play** (fire out of sequence), **Pause** while it runs,
+  and **Stop**.
 - From **Active Cues** (per running cue): **Pause** / **Resume**, **Devamp**
   (leave a loop and play the tail out — shown while looping), **Stop**, and a
   progress bar you can scrub.

@@ -1,9 +1,9 @@
 # Changelog
 
-No version has been released yet. This lists what has changed since the build of
-2026-11-25.
-
 ## Unreleased
+
+The first public version. What Spectra Cue does is in the [README](README.md); the
+list below is what changed since the test build of 2026-11-25.
 
 ### Added
 
@@ -16,6 +16,8 @@ No version has been released yet. This lists what has changed since the build of
 - Control API: `set_app_settings`, `settings` in `/api/host_status`, `learning` in
   `learn_poll`.
 - `LICENSE` and `THIRD_PARTY_NOTICES.md` in the package.
+- Manual: screenshots, how to hear the show on the machine that runs it, and a
+  troubleshooting chapter.
 
 ### Changed
 
@@ -26,6 +28,15 @@ No version has been released yet. This lists what has changed since the build of
 
 ### Fixed
 
+- A MIDI output port is found by its name even when Windows numbers it
+  (`loopMIDI Port 1`). A saved show lost its controller when that number changed.
+- OBS could crash on exit with a show loaded.
+- Seeking a playing cue could leave its audio out of step.
+- In safe mode, a plugin could be enabled but not disabled. The same happened with
+  one that failed on start.
+- Inspector: the level and the remove button of a send were covered by the next
+  field. Settings → Buses: the rows did not fit the dialog.
+- White scrollbars, and buttons without the style of the panel.
 - Learn stayed armed, and silenced every trigger, when its panel was closed. It
   now disarms by itself after 5 seconds, when its section is left, or on a second
   press.

@@ -9,12 +9,14 @@ see [`../control-api.md`](../control-api.md).
 
 ## Receiving: triggers (Settings → Control)
 
+![Settings, Control: two MIDI notes and an OSC address bound to GO, a cue and PANIC](../images/settings-control.png)
+
 **Settings → Control** holds **trigger bindings** — each maps an incoming message
-(the **source**) to an **action**.
+(the **source**) to an **action**. **Add binding** creates one.
 
 **Source** — pick a kind and type it, or let **Learn** fill it in:
 
-- Kinds: MIDI note, MIDI CC, MIDI program change, or OSC.
+- Kinds: MIDI note, MIDI CC, MIDI program, or OSC.
 - **Learn** is the button that names the source. Press it and it listens for the
   next incoming message ("Listening…") and captures it; press it again to cancel.
   While it listens, incoming messages fire nothing. It also stops when you leave
@@ -45,9 +47,14 @@ once and reuse:
 
 - **Settings → OSC** — **Name**, **Host (IP)**, **Port**.
 - **Settings → MIDI** — **Name** and **Output port** (type it, or pick from the
-  detected ports offered as suggestions).
+  detected ports offered as suggestions). Windows may add a number to the name
+  (`loopMIDI Port 1`) that changes when you plug in something else; Spectra
+  ignores it, so the name alone is enough. With two identical devices it does not
+  guess: write the full name of the one you want.
 - **Settings → HTTP** — **Name**, **Base URL**, and default **Headers** (a cue's
   own headers merge over these).
+
+![Settings, OSC: a destination with its name, address and port](../images/settings-osc.png)
 
 The cue then picks a destination and fills in the message — see
 [Cue types in depth](05-cue-types.md).
@@ -56,6 +63,8 @@ The cue then picks a destination and fills in the message — see
 
 **Settings → Feedback** maps show **state** to a MIDI **output**, so a controller's
 LEDs track what Spectra is doing.
+
+![Settings, Feedback: a cue bound to a MIDI note](../images/settings-feedback.png)
 
 - **State**: a **cue**, an **Action Button** (page, row and column, counted from 0), or the
   **transport** (paused / running).

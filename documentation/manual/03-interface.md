@@ -3,6 +3,8 @@
 The Spectra dock is divided into a transport bar, the cue list, and three
 dockable panels you can show, hide, and resize.
 
+![A show running: progress in the cue list and in Active Cues](../images/playing.png)
+
 ## Transport bar
 
 Across the top: **GO**, **PANIC**, **Pause** / **Resume**, the show buttons
@@ -38,9 +40,12 @@ that one cue, without moving the playhead or firing anything else. They are
 always visible, drawn muted, and brighten when you point at them or reach them
 with the keyboard. Stop is greyed out while the cue is not playing.
 
-The cue-list toolbar: the **palette** (click a type to add a cue, or drag it to
-where it goes), **Delete**, **Move up** / **Move down**, **Renumber**, **Undo**, **Redo**, and **Into group** / **Out of group** for
-nesting cues inside a group.
+### Toolbar
+
+Above the list, from left to right: the **palette**, one icon per cue type (click
+one to add a cue, or drag it to where it goes); **Delete**; **↑** / **↓** to move
+the cue; **→** / **←** to put it into a group or take it out; **Renumber**;
+**Undo** and **Redo**.
 
 ### Row colour and the status column
 
@@ -101,6 +106,8 @@ with no media), the panel falls back to the Inspector.
 **Settings** in the transport bar opens a dialog where the show's global objects
 are defined. Its navigation is split into two blocks, because they are saved in
 different places:
+
+![Settings, General: PANIC fade, autosave interval and default monitoring](../images/settings-general.png)
 
 | Block | Sections | Saved in |
 |-------|----------|----------|

@@ -2,8 +2,9 @@
 
 ## Adding, selecting, and removing
 
-- **Add…** opens the cue-type palette; pick a type and a new cue is appended to
-  the active list (and selected). New cues get the next free number.
+- The **palette** at the left of the toolbar has one icon per cue type. Click one
+  to append a cue of that type to the active list, or drag it onto the list to
+  place it. New cues get the next free number.
 - Selecting a cue moves the **playhead** to it; the inspector and the contextual
   tabs follow the selection.
 - **Delete** removes the selected cue. If it is playing, Spectra asks first.
@@ -44,11 +45,14 @@ Everything else about a cue is edited in the inspector.
 
 ## Grouping
 
-Use **Into group** / **Out of group** to nest cues. A **group** cue holds child
+Use **→** (into group) and **←** (out of group) in the toolbar to nest cues, or
+drag them onto the group. A **group** cue holds child
 cues and fires them according to its **Group mode** (see
 [Cue types in depth](05-cue-types.md)).
 
 ## The inspector
+
+![The inspector of an audio cue, with the Identity, Audio, Timing and Behavior sections](../images/inspector.png)
 
 Select a cue and open the **Inspector** tab. Its fields are grouped into
 collapsible sections, in this order:
@@ -154,9 +158,9 @@ clipboard loaded — the copy happened, only the delete did not.
 
 | Field | Notes |
 |-------|-------|
-| **Pre-wait** | Delay before the cue acts. |
-| **Duration** | The cue's duration; leaving it empty uses the cue's natural length. |
-| **Post-wait** | Delay after the cue, before an auto-continue fires the next cue. |
+| **Pre-wait (ms)** | Delay before the cue acts. |
+| **Duration (ms)** | The cue's duration; leaving it empty uses the cue's natural length. |
+| **Post-wait (ms)** | Delay after the cue, before an auto-continue fires the next cue. |
 | **Fade in** / **Fade out** | Fade times; when set, a **curve** selector appears. Not shown for groups or Control cues. |
 
 ## Behavior fields

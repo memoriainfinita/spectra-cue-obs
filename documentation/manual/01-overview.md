@@ -5,6 +5,8 @@ switching scenes by hand, you prepare a list of **cues** and fire them in order
 during a performance. It runs entirely inside OBS as a dock — no separate
 application, no external websocket bridge.
 
+![OBS with the Spectra Cue dock beside the preview: transport bar, cue list, action buttons and a timeline](../images/obs-window.png)
+
 ## Core concepts
 
 - **Show** — the document you build and save (a `.spectra` file inside its own
