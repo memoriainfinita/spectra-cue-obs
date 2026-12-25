@@ -199,6 +199,13 @@ if(BUILD_SPECTRA_PLUGIN)
     find_package(libobs REQUIRED)
     find_package(obs-frontend-api REQUIRED)
     find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui Network)
+    if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+        # Qt 6.8 asks everything that uses it to link AGL, which the macOS 26 SDK
+        # dropped. Nothing here calls it.
+        get_target_property(_gl_libs WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+        list(FILTER _gl_libs EXCLUDE REGEX "AGL")
+        set_target_properties(WrapOpenGL::WrapOpenGL PROPERTIES INTERFACE_LINK_LIBRARIES "${_gl_libs}")
+    endif()
 
     # PLUGIN_NAME / PLUGIN_VERSION for obs_log and the locale, generated from the
     # obs-plugintemplate plugin-support.c.in (extern const char*, not macros).
@@ -304,8 +311,9 @@ if(BUILD_SPECTRA_PLUGIN)
         # The name of the pdb instead of its path on the machine that built it.
         target_link_options(spectra-cue-obs PRIVATE "/PDBALTPATH:%_PDB%")
     elseif(APPLE)
-        # Not built on a Mac yet: docs/superpowers/specs/2026-12-25-spectra-macos-design.md
         target_compile_definitions(spectra-cue-obs PRIVATE __MACOSX_CORE__)
+        target_compile_options(spectra-cue-obs PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/src/mac_prefix.h\">")
         target_link_libraries(spectra-cue-obs PRIVATE
             "-framework CoreMIDI" "-framework CoreAudio" "-framework CoreFoundation" "-framework IOKit")
         # OBS loads <name>.plugin and reads its data from Contents/Resources.
@@ -314,7 +322,12 @@ if(BUILD_SPECTRA_PLUGIN)
             BUNDLE_EXTENSION plugin
             MACOSX_BUNDLE_GUI_IDENTIFIER io.github.memoriainfinita.spectra-cue-obs
             MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-            MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
+            MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER io.github.memoriainfinita.spectra-cue-obs
+            # Qt, FFmpeg and libobs are the ones inside OBS. Without this the
+            # binary carries the paths of poc/.deps and can load a second Qt.
+            BUILD_WITH_INSTALL_RPATH TRUE
+            INSTALL_RPATH "@executable_path/../Frameworks")
         add_custom_command(TARGET spectra-cue-obs POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_directory
                 ${CMAKE_CURRENT_SOURCE_DIR}/data

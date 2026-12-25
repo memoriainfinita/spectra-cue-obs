@@ -325,7 +325,11 @@ void obs_module_post_load(void) {
 
         std::time_t now = std::time(nullptr);
         std::tm tm{};
+#ifdef _WIN32
         localtime_s(&tm, &now);
+#else
+        localtime_r(&now, &tm);
+#endif
         char stamp[32];
         std::strftime(stamp, sizeof(stamp), "spectra-%Y%m%d-%H%M%S.log", &tm);
         std::filesystem::path log_path = logs_dir.empty() ? "" : logs_dir / stamp;
