@@ -7,7 +7,6 @@
 #include <initializer_list>
 
 namespace spectra::host {
-namespace {
 
 // Normalises as it validates: COM3 and com3 are one device to Windows, so
 // leaving the case alone would put two rows in the table for one port and the
@@ -25,6 +24,29 @@ bool valid_com_path(const std::string& in, std::string& out) {
         return false;
     out = p;
     return true;
+}
+
+// Only the callout devices list() offers, and nothing that could walk out of
+// /dev from there. Case is kept: here it does tell two devices apart.
+bool valid_cu_path(const std::string& in, std::string& out) {
+    const std::string prefix = "/dev/cu.";
+    if (in.size() <= prefix.size() || in.size() > 255 || in.compare(0, prefix.size(), prefix) != 0)
+        return false;
+    if (!std::all_of(in.begin() + static_cast<std::ptrdiff_t>(prefix.size()), in.end(),
+                     [](unsigned char ch) { return ch > 0x20 && ch != 0x7F && ch != '/'; }))
+        return false;
+    out = in;
+    return true;
+}
+
+namespace {
+
+bool valid_path(const std::string& in, std::string& out) {
+#ifdef _WIN32
+    return valid_com_path(in, out);
+#else
+    return valid_cu_path(in, out);
+#endif
 }
 
 bool read_int(const nlohmann::json& args, const char* key, int& out) {
@@ -84,7 +106,7 @@ CapabilityResult SerialCapability::do_open(const CapabilityCall& c) {
     if (!c.args.contains("path") || !c.args["path"].is_string())
         return CapabilityResult::bad(kErrBadArgs);
     std::string path;
-    if (!valid_com_path(c.args["path"].get<std::string>(), path))
+    if (!valid_path(c.args["path"].get<std::string>(), path))
         return CapabilityResult::bad(kErrBadArgs);
 
     SerialConfig cfg;

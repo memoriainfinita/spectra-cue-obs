@@ -1,49 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "real_child_process.h"
 
-#ifdef _WIN32
-#include <windows.h>
+#include "child_guard.h"
+
+#ifndef _WIN32
+#include <unistd.h>
 #endif
 
 namespace spectra::host {
-namespace {
-
-#ifdef _WIN32
-// One job for the whole module, created on first spawn. Never closed by hand:
-// the handle dying with the process is exactly the mechanism being relied on.
-HANDLE job_handle() {
-    static HANDLE job = [] {
-        HANDLE h = CreateJobObjectW(nullptr, nullptr);
-        if (!h) return HANDLE(nullptr);
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(h, JobObjectExtendedLimitInformation, &info, sizeof(info));
-        return h;
-    }();
-    return job;
-}
-
-void adopt(qint64 pid) {
-    HANDLE job = job_handle();
-    if (!job || pid <= 0) return;
-    HANDLE proc =
-        OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, static_cast<DWORD>(pid));
-    if (!proc) return;
-    AssignProcessToJobObject(job, proc);
-    CloseHandle(proc);
-}
-#else
-void adopt(qint64) {}
-#endif
-
-}  // namespace
 
 RealChildProcess::RealChildProcess() {
+#ifndef _WIN32
+    proc_.setChildProcessModifier([] { ::setpgid(0, 0); });   // see child_guard.h
+#endif
     connect(&proc_, &QProcess::started, this, [this] {
-        adopt(proc_.processId());
+        pid_ = static_cast<long long>(proc_.processId());
+        guard_child(pid_);
         ProcessEvent e;
         e.kind = ProcessEvent::Kind::started;
-        e.pid = static_cast<long long>(proc_.processId());
+        e.pid = pid_;
         emit_event(e);
     });
     connect(&proc_, &QProcess::readyReadStandardOutput, this, [this] {
@@ -63,6 +38,7 @@ RealChildProcess::RealChildProcess() {
         emit_event(e);
     });
     connect(&proc_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus) {
+        release_child(pid_);
         ProcessEvent e;
         e.kind = ProcessEvent::Kind::exited;
         e.code = code;

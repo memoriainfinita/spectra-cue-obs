@@ -3,10 +3,10 @@
 #
 # What only this can show. host/tests/test_serial_capability.cpp already covers
 # serial_capability.cpp whole -- 23 test cases against a fake seam -- so nothing
-# here re-measures that. Everything below the seam, real_serial_port.cpp, had
-# never run once before this file existed: CreateFileA on \\.\COMn, the DCB and
+# here re-measures that. Everything below the seam, real_serial_port.cpp and
+# serial_device_win.cpp, had never run once before this file existed: CreateFileA on \\.\COMn, the DCB and
 # COMMTIMEOUTS, the overlapped reader thread, the overlapped write, the
-# destructor's CancelIoEx + join, and the SERIALCOMM + SetupAPI enumeration.
+# destructor's cancel + join, and the SERIALCOMM + SetupAPI enumeration.
 #
 # Two of the checks are NOT what the TODO asked for, and the reason is worth
 # keeping. It asked to provoke "busy" with a second open: that never reaches
@@ -189,7 +189,7 @@ def main():
         # --- 1. list, against a machine whose ports are known. Both name paths
         # are exercised: COM3 and COM4 are in the Ports device class and get a
         # friendly name from SetupAPI; CNCA0 is in com0com's own class and must
-        # fall back to its path (real_serial_port.cpp:193).
+        # fall back to its path (list_serial_ports).
         got = p.ev("window.__slList()") or {}
         ports = {e["path"]: e["name"] for e in (got.get("ports") or [])}
         print(f"    list returned: {json.dumps(ports, ensure_ascii=False)}")
@@ -257,10 +257,9 @@ def main():
               [e for e in evs if e.get("event") == "data"],
               [{"event": "data", "data": [79, 75]}])
 
-        # --- 6. The write timeout, and what it costs the Qt thread.
-        # caps_.dispatch runs inline on the Qt thread (bridge_server.cpp:294),
-        # with no engine_.post, so a blocked write blocks the whole bridge. The
-        # comment at real_serial_port.cpp:22-24 claims a bound; this measures it.
+        # --- 6. The write timeout, and that nobody waits for it. The device holds
+        # CTS low, so the write cannot finish; its answer comes as an event when
+        # the bound expires, and the bridge keeps answering meanwhile.
         check("6 the host lets go of the near end", p.ev("window.__slClose('port')"), "closed")
         time.sleep(0.5)
         check("6 the far end raises RTS first", far.do(f"rts {FAR} 1"), "RTS 1")
@@ -273,35 +272,35 @@ def main():
               far.do(f"rts {FAR} 0"), "RTS 0")
         time.sleep(0.3)
 
-        # A cheap request is fired 200 ms into the write. If the bridge really
-        # is held, it cannot answer until the write gives up.
+        p.ev("window.__slTake()")
         blocked = p.ev(
             "(async () => {"
             "  const t0 = performance.now();"
-            "  const w = window.__slWrite([66,76,79,67,75,69,68]);"
-            "  await new Promise(r => setTimeout(r, 200));"
+            "  const wr = await window.__slWrite([66,76,79,67,75,69,68]);"
             "  const t1 = performance.now();"
             "  const r = await fetch('/api/host_status',"
             "    {headers:{'x-spectra-token': window.SPECTRA_TOKEN||''}});"
             "  await r.json();"
             "  const statusMs = Math.round(performance.now() - t1);"
-            "  const wr = await w;"
-            "  return {write: wr, statusMs};"
+            "  const seen = window.__sl.events;"
+            "  while (!seen.length && performance.now() - t0 < 6000)"
+            "    await new Promise(r => setTimeout(r, 20));"
+            "  return {write: wr, statusMs, events: seen.slice(),"
+            "          eventMs: Math.round(performance.now() - t0)};"
             "})()") or {}
-        wr = blocked.get("write") or {}
-        print(f"    write: {json.dumps(wr)}   concurrent /api/host_status: "
-              f"{blocked.get('statusMs')} ms")
-        check("6 the write reports timeout, not closed", wr.get("error"), "timeout")
-        check_that("6 and it took about the documented 2 s bound",
-                   wr.get("ms"), lambda v: isinstance(v, int) and 1800 <= v <= 4000,
-                   "kWriteConstMs is 2000 plus 1 ms/byte")
-        check_that("6 THE BRIDGE WAS HELD while the write blocked",
-                   blocked.get("statusMs"), lambda v: isinstance(v, int) and v >= 1000,
-                   "a free bridge answers this in milliseconds")
+        print(f"    {json.dumps(blocked)}")
+        check("6 the write is accepted at once", (blocked.get("write") or {}).get("ok"), True)
+        check("6 and the answer is timeout, not closed",
+              [e.get("error") for e in blocked.get("events") or []], ["timeout"])
+        check_that("6 after about the documented 2 s bound", blocked.get("eventMs"),
+                   lambda v: isinstance(v, int) and 1800 <= v <= 4000,
+                   "kSerialWriteConstMs is 2000 plus 1 ms/byte")
+        check_that("6 the bridge answers while the write waits", blocked.get("statusMs"),
+                   lambda v: isinstance(v, int) and v < 500, "nothing blocks the Qt thread")
 
         check("6 raising RTS again lets the port work", far.do(f"rts {FAR} 1"), "RTS 1")
 
-        # --- 7. The batching claim. real_serial_port.cpp:17-19 says reads end on
+        # --- 7. The batching claim. serial_device.h says reads end on
         # a short gap because ending on the first byte would emit "thousands of
         # events a second". Nothing had ever tested that: check 5 sent four bytes.
         # A burst is what tells the two apart.

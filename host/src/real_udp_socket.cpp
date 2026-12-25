@@ -3,6 +3,8 @@
 // other way round is the classic winsock 1/2 redefinition clash.
 #ifdef _WIN32
 #include <winsock2.h>
+#else
+#include <sys/socket.h>
 #endif
 
 #include "real_udp_socket.h"

@@ -11,13 +11,14 @@
 #include <vector>
 
 #include <QObject>
-#include <windows.h>
 
 #include <spectra_host/serial_port.h>
 
+#include "serial_device.h"
+
 namespace spectra::host {
 
-// A COM port with two dedicated threads of its own, one reading and one writing.
+// A serial port with two dedicated threads of its own, one reading and one writing.
 //
 // Neither is ever the global pool: FsCapability is handed a runner backed by
 // QThreadPool, and reusing it here would park a pool thread on a blocking read
@@ -56,16 +57,16 @@ private:
     void run(std::string path, SerialConfig cfg);
     // Drains the queue one job at a time. A queue and not a thread per write:
     // bytes handed over in order have to reach the wire in that order, and two
-    // threads on one handle would decide that by racing.
+    // threads on one device would decide that by racing.
     void write_loop();
     bool write_blocking(const std::vector<unsigned char>& data, std::string& error);
     void finish_write(std::function<void(bool, const std::string&)> done, bool ok,
                       std::string error);
     void emit_event(const SerialEvent& e);
-    void close_handle();
+    void close_device();
 
-    HANDLE handle_{INVALID_HANDLE_VALUE};
-    HANDLE cancel_{nullptr};
+    std::unique_ptr<SerialDevice> device_;
+    bool open_{false};   // guarded by write_mutex_
     std::thread reader_;
     std::thread writer_;
     std::mutex write_mutex_;

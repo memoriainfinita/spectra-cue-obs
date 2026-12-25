@@ -12,16 +12,13 @@ namespace spectra::host {
 // QProcess on the Qt thread: start() returns immediately and everything else
 // arrives as a signal, which is the shape the seam wants.
 //
-// Every child is put in one process-wide job object that kills its members when
-// the last handle closes. The capability kills children when their owner goes
-// away, but that path needs this process to still be running. If the host is
-// terminated -- a crash, or the task manager -- the job handle closes with it
-// and the OS ends the children, which is the only thing that can. Without it a
-// plugin that spawned a long running tool would leave it behind with nothing
-// able to address it.
+// The capability kills children when their owner goes away, but that path needs
+// this process to still be running. child_guard.h covers the rest: without it a
+// host that crashed would leave a long running tool behind with nothing able to
+// address it.
 //
-// Known limit, stated rather than papered over: the child is assigned to the
-// job from the started handler, so a process that spawns its own children and
+// Known limit on Windows, stated rather than papered over: the child is assigned
+// to the job from the started handler, so a process that spawns its own children and
 // exits inside that window leaves grandchildren outside the job. Closing it
 // needs a suspended launch instead of QProcess, which is a bigger change than
 // the risk warrants today.
@@ -40,6 +37,7 @@ private:
     void emit_event(const ProcessEvent& e);
 
     QProcess proc_;
+    long long pid_{0};
     std::function<void(const ProcessEvent&)> handler_;
 };
 

@@ -11,6 +11,11 @@
 
 namespace spectra::host {
 
+// The paths open accepts: COM3 on Windows, /dev/cu.* on macOS. Both are compiled
+// everywhere so that both are tested; the capability uses its own system's.
+bool valid_com_path(const std::string& in, std::string& out);
+bool valid_cu_path(const std::string& in, std::string& out);
+
 // Serial for plugins: projectors, dongles, motor controllers -- the parked half
 // of show control that never moved to a network socket. Loopback-only, because
 // it is a device on this machine and not a thing on the network.

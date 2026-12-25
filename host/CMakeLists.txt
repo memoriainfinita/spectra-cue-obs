@@ -218,8 +218,13 @@ if(BUILD_SPECTRA_PLUGIN)
         src/real_tcp_connection.h        # Q_OBJECT: needs AUTOMOC
         src/real_child_process.cpp
         src/real_child_process.h         # Q_OBJECT: needs AUTOMOC
+        src/child_guard.h
+        $<IF:$<BOOL:${WIN32}>,src/child_guard_win.cpp,src/child_guard_posix.cpp>
         src/real_serial_port.cpp
         src/real_serial_port.h           # Q_OBJECT: needs AUTOMOC
+        src/serial_device.h
+        $<IF:$<BOOL:${WIN32}>,src/serial_device_win.cpp,src/serial_device_posix.cpp>
+        $<$<BOOL:${APPLE}>:src/serial_ports_mac.cpp>
         third_party/rtmidi/RtMidi.cpp
         src/channel_pool.cpp
         src/audio_params.cpp
@@ -287,11 +292,27 @@ if(BUILD_SPECTRA_PLUGIN)
 
     # spectra-core comes from the add_subdirectory at the top of this file.
     target_include_directories(spectra-cue-obs PRIVATE include src ${FFMPEG_INCLUDE_DIR})
-    target_link_libraries(spectra-cue-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${SPECTRA_FFMPEG_LIBS} setupapi)
+    target_link_libraries(spectra-cue-obs PRIVATE spectra-core OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network ${SPECTRA_FFMPEG_LIBS})
     target_include_directories(spectra-cue-obs PRIVATE third_party/rtmidi)
     if(WIN32)
         target_compile_definitions(spectra-cue-obs PRIVATE __WINDOWS_MM__)
-        target_link_libraries(spectra-cue-obs PRIVATE winmm)
+        target_link_libraries(spectra-cue-obs PRIVATE setupapi winmm)
+    elseif(APPLE)
+        # Not built on a Mac yet: docs/superpowers/specs/2026-12-25-spectra-macos-design.md
+        target_compile_definitions(spectra-cue-obs PRIVATE __MACOSX_CORE__)
+        target_link_libraries(spectra-cue-obs PRIVATE
+            "-framework CoreMIDI" "-framework CoreAudio" "-framework CoreFoundation" "-framework IOKit")
+        # OBS loads <name>.plugin and reads its data from Contents/Resources.
+        set_target_properties(spectra-cue-obs PROPERTIES
+            BUNDLE TRUE
+            BUNDLE_EXTENSION plugin
+            MACOSX_BUNDLE_GUI_IDENTIFIER io.github.memoriainfinita.spectra-cue-obs
+            MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+            MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
+        add_custom_command(TARGET spectra-cue-obs POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/data
+                $<TARGET_BUNDLE_CONTENT_DIR:spectra-cue-obs>/Resources)
     endif()
     set_target_properties(spectra-cue-obs PROPERTIES AUTOMOC ON)
 endif()

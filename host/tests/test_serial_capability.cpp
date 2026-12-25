@@ -100,6 +100,16 @@ TEST_CASE("a path that is not a COM port is refused before it reaches the OS") {
     REQUIRE(st.opens.empty());
 }
 
+TEST_CASE("a macOS port path is a callout device and nothing else") {
+    std::string out;
+    REQUIRE(valid_cu_path("/dev/cu.usbserial-A10K", out));
+    REQUIRE(out == "/dev/cu.usbserial-A10K");   // case kept
+    for (const char* bad : {"", "COM3", "/dev/cu.", "/dev/tty.usbserial", "/dev/disk0",
+                            "/dev/cu./../disk0", "cu.usbserial", "/dev/cu.a b", "/dev/cu.a\n"})
+        REQUIRE_FALSE(valid_cu_path(bad, out));
+    REQUIRE_FALSE(valid_cu_path("/dev/cu." + std::string(300, 'a'), out));
+}
+
 TEST_CASE("port parameters outside their sets are refused") {
     FakeSerialState st;
     FakeSerialPortFactory factory(&st);
