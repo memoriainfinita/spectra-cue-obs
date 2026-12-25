@@ -71,7 +71,7 @@ def playing(obs, page, path):
 def tab(name, cue, height, zoom=None, before=None):
     def take_it(obs, page, path):
         layout(page, bottomHeight=height, buttonsHidden=True, sidebarHidden=True)
-        page.size(1200, 1160)
+        page.size(1200, 1000)
         page.select(cue)
         page.click(".bottom-tabs button", name)
         time.sleep(1.5)
@@ -84,9 +84,9 @@ def tab(name, cue, height, zoom=None, before=None):
 
 
 def inspector(obs, page, path):
-    layout(page, bottomHeight=600, buttonsHidden=True, sidebarHidden=True,
-           inspectorSections={"behavior": True})
-    page.size(1200, 1160)
+    layout(page, bottomHeight=500, buttonsHidden=True, sidebarHidden=True,
+           inspectorSections={"behavior": False})
+    page.size(1200, 1000)
     page.select("radio")
     page.shot(path, ".bottom-panel")
     page.size(1440, 900)
