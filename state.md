@@ -36,6 +36,7 @@ Qué es verdad ahora. Lo que ya pasó vive en `state-history.md`.
   existe. Su `plugin_config` está en `config\obs-studio\plugin_config\spectra-cue-obs\`, y
   las sondas lo leen de `SPECTRA_PLUGIN_CONFIG` (s139)
 - Windows 10 Pro
+- Mac de pruebas: Apple M5 Pro, macOS 26.6.2, Xcode 27.3, CMake 4.5.2 y OBS 32.2.2 (solo arm64). Repo en `~/CODE/spectra-cue-obs`
 
 ## Build
 
@@ -46,7 +47,12 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 **Retomar por:** la 0.1.0 está publicada (2026-12-25): https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.1.0
 Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su setup, en el 33.0.3 portable; el OBS de Steam
-(33.0.1) lleva el anterior del mismo día, que en Windows funciona igual. Sigue la versión de macOS.
+(33.0.1) lleva el anterior del mismo día, que en Windows funciona igual.
+
+**macOS**, en la rama `macos`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
+Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con el
+show abierto y dos cierres con 0 fugas. Compilar e instalar: `BUILDING.md`. Sin probar: que el audio y el vídeo salgan
+bien, el ajuste de esquinas, MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
 
 **Fase:** publicado
 
@@ -59,9 +65,13 @@ Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su se
 
 ## TODO
 
-- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`, aprobada. Hecho el paso 1 (código
-  separado por sistema). La parte POSIX está probada en Linux y lo propio de
-  macOS **sin compilar**; sigue el paso 2, en un Mac, empezando por `tools/posix_check/run.sh`. 
+- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 3; sigue
+  el 4 (audio y vídeo), cuando lo diga el usuario.
+- [ ] **macOS: el reloj de audio se adelanta si el Mac se suspende** con un show abierto. `AudioClock` marca el paso con
+  `steady_clock`, que en Mac cuenta la suspensión, y se ancla a `os_gettime_ns()`, que no. Medido: 1092 s de adelanto tras
+  1092 s suspendido, y no se corrige al cambiar de colección. Falta oír qué efecto tiene. Ver history 2026-12-25.
+- [ ] **Probar en Windows los archivos compartidos** que cambió la rama `macos`: `host/CMakeLists.txt` y
+  `host/src/plugin_main.cpp`. Y `tools/posix_check/run.sh` en Linux: cambiaron la prueba y `serial_device_posix.cpp`.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

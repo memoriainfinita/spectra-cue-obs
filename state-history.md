@@ -4,6 +4,26 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-25 — El plugin compila y carga en macOS
+
+Primera compilación en un Mac (Apple M5 Pro, macOS 26.6.2, Xcode 27.3, OBS 32.2.2). Lo que hubo que cambiar y por qué:
+
+- **`IOSSIOSPEED` solo existe en los puertos del controlador serie de IOKit.** En un terminal virtual da `ENOTTY` y el
+  puerto no abría; en ese caso la velocidad se pone con `tcsetattr`. En un puerto real (`/dev/cu.debug-console`) ya funcionaba.
+- **La prueba POSIX daba por hecho el terminal virtual de Linux.** En macOS, `TIOCEXCL` no impide una segunda apertura en
+  él, y lo escrito cuenta como pendiente hasta que el otro extremo lo lee. El `busy` se prueba en el puerto real y la
+  prueba lee mientras escribe.
+- **Qt 6.8.3 es anterior a las herramientas de Apple actuales.** `qyieldcpu.h` usa `__yield()` sin su cabecera (la pone
+  `mac_prefix.h`), y su CMake pide enlazar `AGL`, que el SDK ya no trae (se quita en `host/CMakeLists.txt`).
+- **El binario llevaba las rutas de `poc/.deps`** como sitio donde buscar Qt y FFmpeg: podía cargar un segundo Qt dentro
+  de OBS. Ahora solo busca en los Frameworks de OBS.
+- **La suite `host` da 3358 comprobaciones y no 3360**: el caso `COM3`/`com3` solo se compila en Windows y tiene 2.
+- **El reloj de audio y la suspensión**: apareció en la línea `bus lead` del registro. `steady_clock` y `os_gettime_ns()`
+  son el mismo reloj en Windows y no en macOS (`CLOCK_MONOTONIC_RAW` y `CLOCK_UPTIME_RAW`): se separan lo que dure la
+  suspensión. Sin arreglar; está en el TODO.
+- **Las capturas de la ventana de OBS salen con el panel vacío** si OBS está en otro escritorio de macOS. No es un fallo del
+  panel: la página se ve por CDP (`--remote-debugging-port=9222`), y el usuario la usó ya acoplada.
+
 ### 2026-12-24 — Sesión 140: auditoría y arreglo de lo que encontró
 
 - **Learn dejaba los disparadores mudos** si se cerraba el panel que escuchaba: el armado no caducaba.

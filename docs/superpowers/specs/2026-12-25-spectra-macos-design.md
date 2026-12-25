@@ -1,6 +1,6 @@
 ---
 created: 2026-12-25
-status: aprobado; paso 1 hecho y comprobado en Windows. La parte POSIX, probada en Linux; lo propio de macOS, sin compilar
+status: aprobado; pasos 1 a 3 hechos (el 3, en un Mac Apple con OBS 32.2.2). Siguen el 4, el 5 y el 6
 ---
 
 # Spectra Cue en macOS — diseño
