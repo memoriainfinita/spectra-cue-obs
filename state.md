@@ -44,7 +44,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** sin siguiente paso decidido; lo abierto está en TODO. El build del 2026-12-24 (`dist\2026-12-24\`) está instalado con su setup en el OBS 33.0.1 de Steam y probado ahí y en el 33.0.3 portable (s140). En la 32.2.2 no se ha probado, y no hace falta (usuario, 2026-12-25).
+**Retomar por:** la documentación para publicar está hecha (manual con capturas, `README.md`, `BUILDING.md`, `CHANGELOG.md`, borrador en `docs/release-notes.md`); publicar espera a las decisiones del TODO. El build del 2026-12-25 (`dist\2026-12-25\`) está en el OBS 33.0.3 portable; el OBS 33.0.1 de Steam tiene el del 2026-12-24, sin el arreglo del puerto MIDI. En la 32.2.2 no se ha probado, y no hace falta (usuario, 2026-12-25).
 
 **Fase:** en progreso
 
@@ -56,6 +56,12 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## TODO
 
+- [ ] **Decisiones del usuario antes de publicar** (s140): número de versión; qué hacer con los documentos
+  internos en español (`docs/`, `state*.md`, `.archive`), que contienen direcciones de red privadas de este
+  equipo; el correo `.local` de los commits antiguos; push y hacer público el repo.
+- [ ] **Al publicar**: versión y nombres de archivo en `docs/release-notes.md` y `CHANGELOG.md`, y `urls` en
+  el `manifest.json` que escribe `tools/package_plugin.ps1` (se omitió por ser privado el repo).
+- [ ] **Manual en español** (s140): de momento solo en inglés (usuario, 2026-12-25).
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

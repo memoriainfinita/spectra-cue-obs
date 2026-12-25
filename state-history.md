@@ -69,6 +69,15 @@ Más reciente arriba.
   cómo suena.
 - **Modo seguro, probado dentro de OBS** (portable) con un plugin que corre y otro que falla al arrancar. El
   OBS 33 lee `plugins\spectra-cue-obs\data`: al copiar a mano hay que actualizar esa y la de 32.
+- **Un show guardado perdía su puerto MIDI de salida** cuando Windows cambiaba el número que RtMidi pone al
+  final del nombre (`loopMIDI Port 1`): se exigía el nombre exacto. Ahora gana el exacto, luego se ignora el número, y con
+  dos iguales no se adivina (`midi_port_match`). Salió al hacer las capturas. Probado en el portable con el puerto en
+  bucle: tres cues enviadas, tres notas recibidas por Learn.
+- **Las capturas de la documentación se generan** (`tools/screenshots`) con un show inventado y material hecho por
+  código, para que no haya derechos de nadie ni datos de este equipo. Hacerlas destapó tres defectos del
+  panel: envíos tapados en el inspector, filas de buses que no cabían y botones sin estilo.
+- **Los tests llevaban las direcciones reales de este PC** (red local y Tailscale); cambiadas por otras de ejemplo.
+  Siguen en el historial de git.
 
 ### 2026-11-25 — Sesión 139: el smoke-plugin no estaba perdido, y el dock pasa a «Spectra Cue»
 
