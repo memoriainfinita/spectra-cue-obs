@@ -15,14 +15,18 @@ void RealOscSender::set_destinations(const std::vector<spectra::OscDestination>&
     }
 }
 
-bool RealOscSender::send(const std::string& dest_id, const std::vector<std::byte>& datagram) {
+std::string RealOscSender::send(const std::string& dest_id, const std::vector<std::byte>& datagram) {
     auto it = map_.find(dest_id);
-    if (it == map_.end() || !it->second.valid) return false;
+    if (it == map_.end() || !it->second.valid) return "unknown destination '" + dest_id + "'";
     QUdpSocket socket;   // local: created + destroyed on this (engine) thread
-    socket.writeDatagram(reinterpret_cast<const char*>(datagram.data()),
-                         static_cast<qint64>(datagram.size()),
-                         it->second.addr, it->second.port);
-    return true;
+    // Nobody answers a datagram, but the system can refuse to send it: no route,
+    // or on macOS an OBS without permission for the local network.
+    const qint64 sent = socket.writeDatagram(reinterpret_cast<const char*>(datagram.data()),
+                                             static_cast<qint64>(datagram.size()),
+                                             it->second.addr, it->second.port);
+    if (sent >= 0) return {};
+    return it->second.addr.toString().toStdString() + ":" + std::to_string(it->second.port) +
+           " -> " + socket.errorString().toStdString();
 }
 
 }  // namespace spectra::host

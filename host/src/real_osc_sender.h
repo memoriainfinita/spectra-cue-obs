@@ -19,7 +19,7 @@ namespace spectra::host {
 class RealOscSender : public OscSender {
 public:
     void set_destinations(const std::vector<spectra::OscDestination>& dests) override;
-    bool send(const std::string& dest_id, const std::vector<std::byte>& datagram) override;
+    std::string send(const std::string& dest_id, const std::vector<std::byte>& datagram) override;
 
 private:
     struct Endpoint { QHostAddress addr; quint16 port{0}; bool valid{false}; };

@@ -64,3 +64,19 @@ TEST_CASE("osc cue start to an unknown destination reports error but still finis
     REQUIRE_FALSE(err.empty());
     REQUIRE(finished);
 }
+
+TEST_CASE("osc cue: a message the system refuses to send is an error", "[osc]") {
+    FakeOscSender s;
+    spectra::OscDestination d; d.id = "d1"; d.host = "10.0.0.9"; d.port = 9000;
+    s.set_destinations({d});
+    s.fail = "10.0.0.9:9000 -> Host unreachable";
+    OscCueType t(s);
+    std::string err; bool finished = false;
+    spectra::CueTypeCallbacks cb;
+    cb.on_error = [&](const std::string& m){ err = m; };
+    cb.on_finished = [&]{ finished = true; };
+    auto inst = t.create_instance(osc_cue({{"destination","d1"},{"address","/go"}}), cb);
+    REQUIRE(inst->start());
+    REQUIRE(err == "osc: 10.0.0.9:9000 -> Host unreachable");
+    REQUIRE(finished);
+}

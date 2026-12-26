@@ -21,8 +21,8 @@ public:
         const std::string address = params_.value("address", "/");
         OscArgs args = osc_message::parse_args(params_.value("args", json::array()));
         std::vector<std::byte> bytes = osc_message::encode(address, args);
-        if (!sender_.send(dest, bytes) && cb_.on_error)
-            cb_.on_error("osc: unknown destination '" + dest + "'");
+        const std::string error = sender_.send(dest, bytes);
+        if (!error.empty() && cb_.on_error) cb_.on_error("osc: " + error);
         if (cb_.on_finished) cb_.on_finished();
         return true;
     }

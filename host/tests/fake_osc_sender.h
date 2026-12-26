@@ -14,7 +14,8 @@ struct FakeOscSender : OscSender {
         map.clear();
         for (const auto& d : dests) map[d.id] = d;
     }
-    bool send(const std::string& dest_id, const std::vector<std::byte>& datagram) override {
+    std::string fail;   // what send() answers for a known destination
+    std::string send(const std::string& dest_id, const std::vector<std::byte>& datagram) override {
         auto it = map.find(dest_id);
         nlohmann::json bytes = nlohmann::json::array();
         for (std::byte b : datagram) bytes.push_back(static_cast<int>(static_cast<unsigned char>(b)));
@@ -22,7 +23,7 @@ struct FakeOscSender : OscSender {
                         {"host", it == map.end() ? "" : it->second.host},
                         {"port", it == map.end() ? 0 : it->second.port},
                         {"bytes", bytes}});
-        return it != map.end();
+        return it == map.end() ? "unknown destination '" + dest_id + "'" : fail;
     }
 };
 

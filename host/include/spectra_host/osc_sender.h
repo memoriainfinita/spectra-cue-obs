@@ -15,8 +15,8 @@ class OscSender {
 public:
     virtual ~OscSender() = default;
     virtual void set_destinations(const std::vector<spectra::OscDestination>& dests) = 0;
-    // Resolve dest_id -> endpoint and send. false if the id is unknown.
-    virtual bool send(const std::string& dest_id, const std::vector<std::byte>& datagram) = 0;
+    // Resolve dest_id -> endpoint and send. Empty if it went out, else why not.
+    virtual std::string send(const std::string& dest_id, const std::vector<std::byte>& datagram) = 0;
 };
 
 }  // namespace spectra::host
