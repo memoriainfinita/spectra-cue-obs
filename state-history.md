@@ -16,7 +16,9 @@ Con `medidas.spectra` abierto en OBS 32.2.2 y el Mac suspendido 957 s, sin altav
 - **En Windows no debería pasar**: `steady_clock` y `os_gettime_ns()` leen el mismo contador. No se ha probado.
 - **Arreglo**: `AudioClock::start()` lleva la rejilla con `now_`, la fuente del sello, y vuelve a preguntarle después de
   cada espera. Prueba en `test_audio_clock_grid.cpp`, con una fuente que se para 600 ms: antes, 604 ms de adelanto. En
-  Windows las dos fuentes son la misma. Falta otra suspensión real en Mac y la suite en Windows.
+  Windows las dos fuentes son la misma; falta pasar allí la suite.
+- **Comprobado en Mac** con otra suspensión de 97 s, mismo show y misma medida: cues lanzadas a los 2, 8, 15, 25, 40 y 50 s
+  salen con 0,03 a 0,05 s de retraso. `bus lead` máximo al cerrar: 0,0 ms. Sin altavoces: la monitorización no se ha medido.
 - **Confirmación de la causa**: el OBS que quedó abierto con el plugin sin arreglar cerró con `bus lead` en 49.408 s, y
   `steady_clock` se había separado de `os_gettime_ns()` 49.408,6 s.
 
