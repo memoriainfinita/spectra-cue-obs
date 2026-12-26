@@ -67,10 +67,8 @@ OBS. Compilar e instalar: `BUILDING.md`. Sin probar: el audio de oído, la monit
 
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 3; a
   medias el 4 (audio y vídeo). El material de medida está en `~/spectra-mac-test`, fuera del repo.
-- [ ] **Arreglo del fundido de audio, por probar en Windows** (`host/src/cue_voice.cpp`, compartido): suite `host` y la cue
-  2 del recorrido. La 0.1.0 publicada lleva el código con el fallo. Ver history 2026-12-26.
-- [ ] **Un fundido que interrumpe a otro salta de nivel**: `AudioPlayback::volume()` devuelve el destino del fundido en
-  curso, no el nivel que suena. Medido: de 0,48 a 1,00. PANIC usa el mismo camino. Ver history 2026-12-26.
+- [ ] **Arreglos del fundido de audio, por probar en Windows** (código compartido): suite `host`, la cue 2 del recorrido y
+  PANIC a mitad de un fundido. La 0.1.0 publicada lleva el código con los fallos. Ver history 2026-12-26.
 - [ ] **macOS: el reloj de audio se adelanta si el Mac se suspende** con un show abierto. `AudioClock` marca el paso con
   `steady_clock`, que en Mac cuenta la suspensión, y se ancla a `os_gettime_ns()`, que no. Medido: 1092 s de adelanto tras
   1092 s suspendido, y no se corrige al cambiar de colección. Falta oír qué efecto tiene. Ver history 2026-12-25.

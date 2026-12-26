@@ -17,8 +17,11 @@ sistema; en Windows no se ha comprobado.
 - **Arreglo**: mientras dura, el fundido sustituye al volumen, y al terminar le deja su valor final. Tres pruebas en
   `test_cue_voice.cpp`, vistas fallar antes. Medido en OBS 32.2.2: la cue 2 sube en 2 s y baja en 1 s, y un fundido a 0,25 se
   queda en 0,25.
-- **Queda otro, sin tocar**: `volume()` da el destino del fundido en curso, así que el siguiente arranca desde ahí. Un fundido
-  de salida a mitad de uno de entrada salta de 0,48 a 1,00. Antes no se oía porque el de entrada era mudo.
+- **Un fundido que interrumpía a otro saltaba de nivel** (de 0,48 a 1,00 en uno de salida a mitad del de entrada; PANIC, el
+  stop con fundido y la cue de control usan el mismo camino). `AudioPlayback::volume()` daba el destino del fundido en curso
+  como si ya sonara. Ahora se pide `fade_volume_to` y la voz pone el punto de partida al recibirlo: el hilo del motor solo
+  podría saberlo con un bloque de retraso. `volume()` se retiró por quedarse sin uso. Tres pruebas en `test_audio_cue.cpp`,
+  sobre la cadena que usa el producto. Medido en OBS: PANIC en 0,49 baja desde 0,49.
 
 ### 2026-12-25 — El plugin compila y carga en macOS
 
