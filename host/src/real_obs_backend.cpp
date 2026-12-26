@@ -286,7 +286,12 @@ void cp_render(void* data, gs_effect_t*) {
     gs_effect_set_vec3(gs_effect_get_param_by_name(f->effect, "cp_row0"), &r0);
     gs_effect_set_vec3(gs_effect_get_param_by_name(f->effect, "cp_row1"), &r1);
     gs_effect_set_vec3(gs_effect_get_param_by_name(f->effect, "cp_row2"), &r2);
+    // The texture handed to a filter is premultiplied, so it goes down as it is:
+    // the default blend would apply the alpha a second time.
+    gs_blend_state_push();
+    gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
     obs_source_process_filter_end(f->source, f->effect, 0, 0);
+    gs_blend_state_pop();
 }
 
 struct obs_source_info g_cornerpin_info;
@@ -295,7 +300,9 @@ struct obs_source_info g_cornerpin_info;
 void register_cornerpin_filter() {
     g_cornerpin_info.id = "spectra_cornerpin";
     g_cornerpin_info.type = OBS_SOURCE_TYPE_FILTER;
-    g_cornerpin_info.output_flags = OBS_SOURCE_VIDEO;
+    // SRGB: blended in linear light, like the opacity filter below it. Without the
+    // flag OBS runs this one in gamma space and a half-opaque layer comes out bright.
+    g_cornerpin_info.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_SRGB;
     g_cornerpin_info.get_name = cp_get_name;
     g_cornerpin_info.create = cp_create;
     g_cornerpin_info.destroy = cp_destroy;
