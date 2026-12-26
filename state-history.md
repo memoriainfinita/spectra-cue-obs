@@ -4,6 +4,20 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-26 — La opacidad se aplicaba dos veces
+
+Salió al comparar píxeles en el Mac. El código es compartido y no depende del sistema; en Windows no se ha comprobado.
+
+- **Causa**: el filtro de esquinas va en toda cue de vídeo e imagen, detrás del de opacidad. OBS le da la textura ya
+  multiplicada por su transparencia, y él la mezclaba como si no lo estuviera y sin luz lineal. Al 50 %, un blanco salía en
+  94 en vez de 188, y una imagen sobre sí misma se oscurecía (110 en vez de 128).
+- **Arreglo**: mezcla `ONE, INVSRCALPHA` y `OBS_SOURCE_SRGB`, como hace el filtro de color de OBS. No hay prueba automática:
+  la suite no tiene gráficos. Medido con capturas antes y después.
+- **Un PNG blanco con alfa 128 sale en 128, y es lo normal**: la fuente de imagen de OBS multiplica el alfa sin luz lineal
+  salvo que se active `linear_alpha`.
+- **Geometría**: once casos (tres de ellos con esquinas, uno girado) coinciden con la calculada y no pintan nada fuera.
+- **La cue 5 solo sigue a la 4 si la 4 se lanza con GO**: suelta va fuera de secuencia y no encadena.
+
 ### 2026-12-26 — El fundido de audio se multiplicaba por el volumen
 
 Salió al medir en el Mac la cue 2 del recorrido, que duraba lo suyo y no sonaba. El código es compartido y no depende del

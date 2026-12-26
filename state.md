@@ -50,9 +50,11 @@ Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su se
 (33.0.1) lleva el anterior del mismo día, que en Windows funciona igual.
 
 **macOS**, en la rama `macos`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
-Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con el
-show abierto y dos cierres con 0 fugas. El audio del recorrido, medido sin altavoces en los WAV por bus y en la grabación de
-OBS. Compilar e instalar: `BUILDING.md`. Sin probar: el audio de oído, la monitorización, el vídeo y la imagen, el ajuste de esquinas, MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
+Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
+el show abierto y dos cierres con 0 fugas. El audio del recorrido, medido sin altavoces en los WAV por bus y en la
+grabación de OBS; posición, tamaño, giro, relleno, opacidad y esquinas, medidos en píxeles con OpenGL (error máximo 0,9
+sobre 255). Compilar e instalar: `BUILDING.md`. Sin probar: el audio de oído, la monitorización, el renderizador Metal,
+MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
 
 **Fase:** publicado
 
@@ -69,6 +71,8 @@ OBS. Compilar e instalar: `BUILDING.md`. Sin probar: el audio de oído, la monit
   medias el 4 (audio y vídeo). El material de medida está en `~/spectra-mac-test`, fuera del repo.
 - [ ] **Arreglos del fundido de audio, por probar en Windows** (código compartido): suite `host`, la cue 2 del recorrido y
   PANIC a mitad de un fundido. La 0.1.0 publicada lleva el código con los fallos. Ver history 2026-12-26.
+- [ ] **Arreglo de la opacidad, por probar en Windows** (`host/src/real_obs_backend.cpp`): una imagen blanca al 50 % sobre
+  negro da 188, no 94. Cambia cómo se ven los fundidos de vídeo e imagen. Ver history 2026-12-26.
 - [ ] **macOS: el reloj de audio se adelanta si el Mac se suspende** con un show abierto. `AudioClock` marca el paso con
   `steady_clock`, que en Mac cuenta la suspensión, y se ancla a `os_gettime_ns()`, que no. Medido: 1092 s de adelanto tras
   1092 s suspendido, y no se corrige al cambiar de colección. Falta oír qué efecto tiene. Ver history 2026-12-25.
