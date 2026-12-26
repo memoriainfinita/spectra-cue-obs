@@ -4,6 +4,15 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-26 — La escucha en Mac y el fundido de los vídeos
+
+- **Escucha**: buses al 10 %, monitorización en los altavoces del MacBook. El usuario oyó bien las cues 2, 3, 10 y 11, 12
+  dos veces, 18, y la 18 con Main y FX silenciados. Los altavoces eran también la salida predeterminada del sistema, así
+  que no se distingue si OBS usa el dispositivo elegido o el predeterminado.
+- **Volumen de una cue de vídeo** tras el cambio a `fade_volume_to`, medido en mudo en el WAV del bus Main, con un tono fijo
+  en una cue de tipo vídeo: fundido a 0,25 se queda en 0,25; opacidad a 0,5 lleva el volumen a 0,50; un fundido de salida o
+  un PANIC a mitad de la entrada bajan desde 0,47 a 0,49, sin salto.
+
 ### 2026-12-26 — Qué se oye tras suspender el Mac
 
 Con `medidas.spectra` abierto en OBS 32.2.2 y el Mac suspendido 957 s, sin altavoces, mirando la grabación de OBS.

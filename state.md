@@ -53,8 +53,9 @@ Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su se
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
 el show abierto y dos cierres con 0 fugas. El audio del recorrido, medido sin altavoces en los WAV por bus y en la
 grabación de OBS; posición, tamaño, giro, relleno, opacidad y esquinas, medidos en píxeles con OpenGL (error máximo 0,9
-sobre 255). Compilar e instalar: `BUILDING.md`. Sin probar: el audio de oído, la monitorización, el renderizador Metal,
-MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
+sobre 255). De oído, por los altavoces del Mac (2026-12-26): cues 2, 3, 10 a 12 y 18, y la 18 solo por el bus Monitor.
+Compilar e instalar: `BUILDING.md`. Sin probar: la monitorización por un dispositivo distinto del predeterminado del
+sistema, el renderizador Metal, MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
 
 **Fase:** publicado
 
@@ -67,8 +68,8 @@ MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
 
 ## TODO
 
-- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 3; a
-  medias el 4 (audio y vídeo). El material de medida está en `~/spectra-mac-test`, fuera del repo.
+- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4.
+  El material de medida está en `~/spectra-mac-test`, fuera del repo.
 - [ ] **Arreglos del fundido de audio, por probar en Windows** (código compartido): suite `host`, la cue 2 del recorrido y
   PANIC a mitad de un fundido. La 0.1.0 publicada lleva el código con los fallos. Ver history 2026-12-26.
 - [ ] **Arreglo de la opacidad, por probar en Windows** (`host/src/real_obs_backend.cpp`): una imagen blanca al 50 % sobre
