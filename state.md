@@ -45,11 +45,11 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** la 0.1.0 está publicada (2026-12-25): https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.1.0
-La **0.1.1 está preparada y sin publicar**, en `dist\2026-12-26\`; su texto, en `docs/release-notes.md`. Está instalada, con su
-setup, en el 33.0.3 portable; el OBS de Steam (33.0.1) sigue con la 0.1.0.
+**Retomar por:** la 0.1.1 está publicada (2026-12-26): https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.1.1
+Sus archivos son los de `dist\2026-12-26\`. Está instalada, con su setup, en el 33.0.3 portable; el OBS de Steam (33.0.1)
+sigue con la 0.1.0. Sigue la versión de macOS, paso 5.
 
-**macOS**, en la rama `macos`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
+**macOS**, unido a `master`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
 el show abierto y dos cierres con 0 fugas. El audio del recorrido, medido sin altavoces en los WAV por bus y en la
 grabación de OBS; posición, tamaño, giro, relleno, opacidad y esquinas, medidos en píxeles con OpenGL (error máximo 0,9
@@ -70,9 +70,6 @@ sistema, el renderizador Metal, MIDI, OSC, HTTP, serie con un aparato, el plugin
 
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4.
   El material de medida está en `~/spectra-mac-test`, fuera del repo.
-- [ ] **Publicar la 0.1.1**, cuando lo diga el usuario: push, tag `v0.1.1` y release con el setup y el zip de `dist\2026-12-26\`.
-  Urge más que otras: en la 0.1.0 una cue de audio con fundido de entrada no suena. Si sale otro día, cambiar la fecha
-  del `CHANGELOG.md`.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

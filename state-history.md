@@ -4,6 +4,11 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-26 — Publicada la 0.1.1
+
+Al día siguiente de la 0.1.0, porque en esa versión una cue de audio con fundido de entrada no sonaba. Lleva también la
+opacidad corregida y el instalador, los ejemplos y el manual en español.
+
 ### 2026-12-26 — Los arreglos del Mac, comprobados en Windows
 
 En el 33.0.3 portable, en mudo, con el build anterior (7153ae5) y el nuevo (bb69514), sobre el WAV del bus Main y capturas:
