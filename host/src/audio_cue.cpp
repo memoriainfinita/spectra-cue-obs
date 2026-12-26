@@ -86,7 +86,7 @@ public:
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {
         if (param != "volume") return;
-        mp_->arm_volume_fade(mp_->volume(), static_cast<float>(value), curve, duration);
+        mp_->fade_volume_to(static_cast<float>(value), curve, duration);
     }
 
     void update(Ms now) override {

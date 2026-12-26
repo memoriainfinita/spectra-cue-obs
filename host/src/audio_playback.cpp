@@ -127,7 +127,6 @@ void AudioPlayback::post(const VoiceCommand& cmd) {
 }
 
 void AudioPlayback::set_master(float v) {
-    master_ = v;
     VoiceCommand c;
     c.kind = VoiceCommand::Kind::master;
     c.to = v;
@@ -136,17 +135,27 @@ void AudioPlayback::set_master(float v) {
 
 void AudioPlayback::arm_volume_fade(float from, float to, const spectra::Curve& curve,
                                     spectra::Ms d) {
+    VoiceCommand c;
+    c.from = from;
+    c.to = to;
+    post_fade(c, curve, d);
+}
+
+void AudioPlayback::fade_volume_to(float to, const spectra::Curve& curve, spectra::Ms d) {
+    VoiceCommand c;
+    c.from_current = true;
+    c.to = to;
+    post_fade(c, curve, d);
+}
+
+void AudioPlayback::post_fade(VoiceCommand c, const spectra::Curve& curve, spectra::Ms d) {
     spectra::Curve& slot = curve_slots_[next_curve_];
     next_curve_ = (next_curve_ + 1) % 4;
     slot = curve;
-    VoiceCommand c;
     c.kind = VoiceCommand::Kind::fade;
-    c.from = from;
-    c.to = to;
     c.value = samples_from_ms(d, rate_);
     c.curve = &slot;
     post(c);
-    master_ = to;
 }
 
 void AudioPlayback::apply_in_point() {

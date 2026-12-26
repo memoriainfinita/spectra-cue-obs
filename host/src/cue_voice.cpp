@@ -53,6 +53,16 @@ void CueVoice::suspend() {
     while (rendering_.load(std::memory_order_seq_cst)) std::this_thread::yield();
 }
 
+double CueVoice::level_at(std::int64_t done) const {
+    // A fade's ends are levels, so while it runs it stands in for the master
+    // rather than scaling it: a fade in is armed over a master of zero.
+    if (!fade_active_) return static_cast<double>(master_);
+    const double t = fade_len_ > 0 ? std::min(1.0, static_cast<double>(done) /
+                                                       static_cast<double>(fade_len_))
+                                   : 1.0;
+    return fade_from_ + (fade_to_ - fade_from_) * spectra::curve_value(fade_curve_, t);
+}
+
 void CueVoice::drain() {
     const std::size_t w = cmd_w_.load(std::memory_order_acquire);
     std::size_t r = cmd_r_.load(std::memory_order_relaxed);
@@ -65,7 +75,7 @@ void CueVoice::drain() {
             case VoiceCommand::Kind::pause: paused_.store(true, std::memory_order_release); break;
             case VoiceCommand::Kind::resume: paused_.store(false, std::memory_order_release); break;
             case VoiceCommand::Kind::fade:
-                fade_from_ = c.from;
+                fade_from_ = c.from_current ? level_at(fade_done_) : c.from;
                 fade_to_ = c.to;
                 fade_curve_ = c.curve ? *c.curve : spectra::Curve{};
                 fade_len_ = c.value;
@@ -122,18 +132,7 @@ AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
             while (p >= le) p -= span;
         const spectra::Ms at = ms_from_samples(p, rate_);
 
-        double g = static_cast<double>(master_);
-
-        // A fade's ends are levels, so while it runs it stands in for the master
-        // rather than scaling it: a fade in is armed over a master of zero.
-        if (fade_active_) {
-            const std::int64_t done = fade_done_ + static_cast<std::int64_t>(i);
-            const double t = fade_len_ > 0
-                                 ? std::min(1.0, static_cast<double>(done) /
-                                                     static_cast<double>(fade_len_))
-                                 : 1.0;
-            g = fade_from_ + (fade_to_ - fade_from_) * spectra::curve_value(fade_curve_, t);
-        }
+        double g = level_at(fade_done_ + static_cast<std::int64_t>(i));
 
         if (!vol_env_.empty()) g *= envelope_gain(vol_env_, at);
 

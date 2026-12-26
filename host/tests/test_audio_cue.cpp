@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <catch2/catch_amalgamated.hpp>
+#include <fake_audio_source.h>
+#include <fake_bus_sink.h>
 #include <spectra_host/audio_cue.h>
+#include <spectra_host/audio_playback.h>
 #include <spectra_host/bus_manager.h>
 #include "fake_obs_backend.h"
 
@@ -33,6 +36,41 @@ Cue make_audio(const std::string& file) {
     c.target = file;
     return c;
 }
+
+// An audio cue over the chain the product plays it with, on a clock the test
+// turns by hand. Sample i of the fake source has value i, so a sample over its
+// index is the gain it left with.
+struct ClockedCue {
+    BusFixture f;
+    AudioClock clock{48000, 2};
+    PrefetchPool pool;
+    FakeBusSink sink;
+    AudioCueType type{f.obs, f.buses, [this] {
+        return std::make_unique<AudioPlayback>(
+            clock, pool, [](const std::string&) -> std::unique_ptr<AudioSource> {
+                return std::make_unique<FakeAudioSource>(480000, 48000, 2);
+            });
+    }};
+    std::unique_ptr<CueInstance> inst;
+
+    explicit ClockedCue(const Cue& c) {
+        void* bus = f.buses.resolve("main").ptr;
+        clock.add_bus(bus, &sink);
+        inst = type.create_instance(c, {});
+        REQUIRE(inst->start());
+        clock.release_pending();
+    }
+    void run(int blocks) {
+        for (int i = 0; i < blocks; ++i) clock.render_block();
+    }
+    double gain_at(std::size_t sample) const {
+        const std::size_t n = sink.blocks.front().left.size();
+        return sink.blocks.at(sample / n).left[sample % n] / static_cast<double>(sample);
+    }
+    std::size_t played() const {
+        return sink.blocks.size() * sink.blocks.front().left.size();
+    }
+};
 }  // namespace
 
 TEST_CASE("fake backend records per-bus send gains and master") {
@@ -238,6 +276,45 @@ TEST_CASE("audio instance ramps the master across update ticks and freezes on pa
     REQUIRE(member->master == Catch::Approx(0.5f).margin(0.01));
     inst->update(std::chrono::milliseconds{180});      // +50 active -> t=1.0
     REQUIRE(member->master == Catch::Approx(0.0f).margin(0.01));
+}
+
+TEST_CASE("a fade out during the fade in starts from the level that is sounding") {
+    // What PANIC, a stop with a fade out and a control cue all do.
+    Cue c = make_audio("a.wav");
+    c.params = {{"volume", 0.8}};
+    c.fade_in = spectra::FadeSpec{spectra::Ms{1000}, {}};
+    ClockedCue p(c);
+    p.run(24);
+    const std::size_t at = p.played();
+    const double before = p.gain_at(at - 1);
+    REQUIRE(before == Catch::Approx(0.41).margin(0.01));   // halfway up to 0.8
+
+    p.inst->fade_to("volume", 0.0, spectra::Curve{}, spectra::Ms{1000});
+    p.run(24);
+    REQUIRE(p.gain_at(at) == Catch::Approx(before).margin(0.001));
+    REQUIRE(p.gain_at(p.played() - 1) == Catch::Approx(before * (1.0 - 24 * 1024 / 48000.0)).margin(0.002));
+}
+
+TEST_CASE("a fade over a control fade starts from the level that is sounding") {
+    ClockedCue p(make_audio("a.wav"));
+    p.run(1);
+    p.inst->fade_to("volume", 0.2, spectra::Curve{}, spectra::Ms{1000});
+    p.run(12);
+    const std::size_t at = p.played();
+    const double before = p.gain_at(at - 1);
+    p.inst->fade_to("volume", 1.0, spectra::Curve{}, spectra::Ms{1000});
+    p.run(1);
+    REQUIRE(p.gain_at(at) == Catch::Approx(before).margin(0.001));
+}
+
+TEST_CASE("a fade out before the first block of a fade in stays silent") {
+    Cue c = make_audio("a.wav");
+    c.fade_in = spectra::FadeSpec{spectra::Ms{1000}, {}};
+    ClockedCue p(c);
+    p.inst->fade_to("volume", 0.0, spectra::Curve{}, spectra::Ms{1000});
+    p.run(2);
+    REQUIRE(p.gain_at(1) == Catch::Approx(0.0).margin(0.0001));
+    REQUIRE(p.gain_at(p.played() - 1) == Catch::Approx(0.0).margin(0.0001));
 }
 
 TEST_CASE("audio instance reports progress from media time") {

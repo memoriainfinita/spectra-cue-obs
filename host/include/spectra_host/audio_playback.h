@@ -37,6 +37,7 @@ public:
     // is no demux thread whose EOF detector a mid-flight seek could trip.
     void apply_in_point() override;
     void arm_volume_fade(float from, float to, const spectra::Curve& c, spectra::Ms d) override;
+    void fade_volume_to(float to, const spectra::Curve& c, spectra::Ms d) override;
 
     void stop() override;
     void pause() override;
@@ -49,7 +50,6 @@ public:
     int loops_total() const override;
     int plays_done() const override;
     spectra::Ms region_consumed() const override;
-    float volume() const override { return master_; }
     std::optional<spectra::Ms> media_time() const override;
 
     void update(spectra::Ms engine_now) override;
@@ -86,6 +86,7 @@ public:
 
 private:
     void post(const VoiceCommand& cmd);
+    void post_fade(VoiceCommand cmd, const spectra::Curve& curve, spectra::Ms d);
     void rebuild_at(std::uint32_t rate, std::size_t channels);
 
     AudioClock& clock_;
@@ -97,7 +98,6 @@ private:
     SlackReporter on_slack_;
     ReaderRegion region_{};
     std::uint32_t rate_{48000};
-    float master_{1.0f};
 
     MediaSettings settings_;
     std::vector<RoutedSend> sends_;

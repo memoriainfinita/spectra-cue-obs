@@ -137,9 +137,11 @@ public:
         if (!buses_.empty()) obs_.set_source_master(handle_, v); else obs_.set_volume(handle_, v);
         last_volume_ = v;
     }
-    float volume() const override { return static_cast<float>(last_volume_); }
     void arm_volume_fade(float from, float to, const spectra::Curve& c, spectra::Ms d) override {
         vol_.arm(from, to, c, d);
+    }
+    void fade_volume_to(float to, const spectra::Curve& c, spectra::Ms d) override {
+        vol_.arm(last_volume_, to, c, d);
     }
     // The position to publish (progress bar, media_pos). While a loop jump is
     // in flight the backend still reports the pre-jump position, but the pass

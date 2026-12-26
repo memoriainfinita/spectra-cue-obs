@@ -31,6 +31,9 @@ public:
     virtual void apply_in_point() = 0;
     virtual void arm_volume_fade(float from, float to, const spectra::Curve& c,
                                  spectra::Ms d) = 0;
+    // From whatever level is sounding, which mid-fade is neither of its ends.
+    // Only the implementation knows it, so the caller does not pass it.
+    virtual void fade_volume_to(float to, const spectra::Curve& c, spectra::Ms d) = 0;
 
     virtual void stop() = 0;
     virtual void pause() = 0;
@@ -43,7 +46,6 @@ public:
     virtual int loops_total() const = 0;
     virtual int plays_done() const = 0;
     virtual spectra::Ms region_consumed() const = 0;
-    virtual float volume() const = 0;
     virtual std::optional<spectra::Ms> media_time() const = 0;
 
     virtual void update(spectra::Ms engine_now) = 0;

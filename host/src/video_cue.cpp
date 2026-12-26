@@ -107,11 +107,11 @@ public:
     void fade_to(const std::string& param, double value, const spectra::Curve& curve,
                  Ms duration) override {
         if (param == "volume") {
-            mp_.arm_volume_fade(mp_.volume(), static_cast<float>(value), curve, duration);
+            mp_.fade_volume_to(static_cast<float>(value), curve, duration);
         } else if (param == "opacity") {
             // Coupled: opacity to `value`, volume to master * value, same ramp.
             opacity_fade_.arm(last_opacity_, value, curve, duration);
-            mp_.arm_volume_fade(mp_.volume(), static_cast<float>(master_ * value), curve, duration);
+            mp_.fade_volume_to(static_cast<float>(master_ * value), curve, duration);
         }
     }
 

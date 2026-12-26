@@ -19,6 +19,7 @@ struct VoiceCommand {
     enum class Kind { master, seek, devamp, pause, resume, fade };
     Kind kind{Kind::master};
     float from{0.0f};
+    bool from_current{false};         // fade from the level sounding when it lands
     float to{1.0f};
     std::int64_t value{0};            // seek index, or fade length in samples
     const spectra::Curve* curve{nullptr};   // owned by the caller, outlives the ring
@@ -65,6 +66,8 @@ public:
 
 private:
     void drain();
+    // The fade at `done` samples while one runs, the master otherwise.
+    double level_at(std::int64_t done) const;
 
     static constexpr std::size_t kCommandRing = 32;
     VoiceCommand ring_[kCommandRing];

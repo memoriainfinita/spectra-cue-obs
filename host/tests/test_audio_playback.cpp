@@ -207,7 +207,6 @@ TEST_CASE("the master posted before a block is the gain that block carries") {
     pb->set_master(0.25f);
     c.render_block();
     REQUIRE(bus.blocks[0].left[100] == Catch::Approx(25.0f));
-    REQUIRE(pb->volume() == Catch::Approx(0.25f));
 }
 
 TEST_CASE("a paused cue holds its position instead of advancing") {
