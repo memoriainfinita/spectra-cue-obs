@@ -4,10 +4,24 @@
 #include "child_guard.h"
 
 #ifndef _WIN32
+#include <signal.h>
 #include <unistd.h>
 #endif
 
 namespace spectra::host {
+namespace {
+
+// With what the program started in turn. On Windows the job object ends those
+// with OBS; here nothing would, because the group leaves the guard's list as
+// soon as its leader ends.
+void kill_all(QProcess& proc) {
+#ifndef _WIN32
+    if (const qint64 pid = proc.processId(); pid > 0) ::kill(-static_cast<pid_t>(pid), SIGKILL);
+#endif
+    proc.kill();
+}
+
+}  // namespace
 
 RealChildProcess::RealChildProcess() {
 #ifndef _WIN32
@@ -59,7 +73,7 @@ RealChildProcess::RealChildProcess() {
 RealChildProcess::~RealChildProcess() {
     handler_ = nullptr;   // the capability is going away; do not call back into it
     if (proc_.state() != QProcess::NotRunning) {
-        proc_.kill();
+        kill_all(proc_);
         proc_.waitForFinished(2000);
     }
 }
@@ -87,7 +101,7 @@ bool RealChildProcess::write(const std::vector<unsigned char>& data, std::string
 }
 
 void RealChildProcess::kill() {
-    if (proc_.state() != QProcess::NotRunning) proc_.kill();
+    if (proc_.state() != QProcess::NotRunning) kill_all(proc_);
 }
 
 void RealChildProcess::on_event(std::function<void(const ProcessEvent&)> h) {
