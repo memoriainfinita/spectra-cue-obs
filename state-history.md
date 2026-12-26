@@ -4,6 +4,22 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-26 — El fundido de audio se multiplicaba por el volumen
+
+Salió al medir en el Mac la cue 2 del recorrido, que duraba lo suyo y no sonaba. El código es compartido y no depende del
+sistema; en Windows no se ha comprobado.
+
+- **Causa**: `audio_cue.cpp` pone el volumen a 0 y arma el fundido de entrada. En `MediaPlayback` el fundido escribe el
+  volumen; en `CueVoice` lo multiplicaba, y 0 por lo que sea es 0. Por lo mismo, un fundido desde 0,5 empezaba en 0,25, y al
+  acabar uno sin parar la cue, el nivel volvía de golpe al de antes.
+- **Por qué no lo vio la suite**: la prueba del fundido partía de volumen 1, donde multiplicar y sustituir dan lo mismo, y la
+  de la cue de audio usa `MediaPlayback`.
+- **Arreglo**: mientras dura, el fundido sustituye al volumen, y al terminar le deja su valor final. Tres pruebas en
+  `test_cue_voice.cpp`, vistas fallar antes. Medido en OBS 32.2.2: la cue 2 sube en 2 s y baja en 1 s, y un fundido a 0,25 se
+  queda en 0,25.
+- **Queda otro, sin tocar**: `volume()` da el destino del fundido en curso, así que el siguiente arranca desde ahí. Un fundido
+  de salida a mitad de uno de entrada salta de 0,48 a 1,00. Antes no se oía porque el de entrada era mudo.
+
 ### 2026-12-25 — El plugin compila y carga en macOS
 
 Primera compilación en un Mac (Apple M5 Pro, macOS 26.6.2, Xcode 27.3, OBS 32.2.2). Lo que hubo que cambiar y por qué:

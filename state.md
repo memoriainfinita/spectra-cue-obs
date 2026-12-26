@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Spectra Cue OBS (spectra-cue-obs) — State
@@ -51,8 +51,8 @@ Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su se
 
 **macOS**, en la rama `macos`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con el
-show abierto y dos cierres con 0 fugas. Compilar e instalar: `BUILDING.md`. Sin probar: que el audio y el vídeo salgan
-bien, el ajuste de esquinas, MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
+show abierto y dos cierres con 0 fugas. El audio del recorrido, medido sin altavoces en los WAV por bus y en la grabación de
+OBS. Compilar e instalar: `BUILDING.md`. Sin probar: el audio de oído, la monitorización, el vídeo y la imagen, el ajuste de esquinas, MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
 
 **Fase:** publicado
 
@@ -65,8 +65,12 @@ bien, el ajuste de esquinas, MIDI, OSC, HTTP, serie con un aparato, el plugin en
 
 ## TODO
 
-- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 3; sigue
-  el 4 (audio y vídeo), cuando lo diga el usuario.
+- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 3; a
+  medias el 4 (audio y vídeo). El material de medida está en `~/spectra-mac-test`, fuera del repo.
+- [ ] **Arreglo del fundido de audio, por probar en Windows** (`host/src/cue_voice.cpp`, compartido): suite `host` y la cue
+  2 del recorrido. La 0.1.0 publicada lleva el código con el fallo. Ver history 2026-12-26.
+- [ ] **Un fundido que interrumpe a otro salta de nivel**: `AudioPlayback::volume()` devuelve el destino del fundido en
+  curso, no el nivel que suena. Medido: de 0,48 a 1,00. PANIC usa el mismo camino. Ver history 2026-12-26.
 - [ ] **macOS: el reloj de audio se adelanta si el Mac se suspende** con un show abierto. `AudioClock` marca el paso con
   `steady_clock`, que en Mac cuenta la suspensión, y se ancla a `os_gettime_ns()`, que no. Medido: 1092 s de adelanto tras
   1092 s suspendido, y no se corrige al cambiar de colección. Falta oír qué efecto tiene. Ver history 2026-12-25.
