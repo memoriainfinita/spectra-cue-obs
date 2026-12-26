@@ -10,6 +10,10 @@
 
 ### Fixed
 
+- An audio cue with a fade in was silent. A volume fade now also stays at its end level,
+  and a fade that interrupts another, PANIC included, starts from the level that is sounding.
+- The opacity of video and image cues was applied twice, so anything half transparent came
+  out too dark. Shows that made up for it with a higher opacity will look brighter.
 - The last page of the installer shows how to open the panel, where the example shows
   are and, for a portable OBS, how to remove the plugin. It showed a generic text.
 

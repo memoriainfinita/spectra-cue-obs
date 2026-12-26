@@ -4,6 +4,17 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-26 — Los arreglos del Mac, comprobados en Windows
+
+En el 33.0.3 portable, en mudo, con el build anterior (7153ae5) y el nuevo (bb69514), sobre el WAV del bus Main y capturas:
+
+- **Los dos fallos estaban también en Windows.** Una cue con fundido de entrada de 2 s no sonaba en ningún momento, ni al
+  acabar el fundido; ahora sube en 2 s y se queda en su nivel. Un blanco al 50 % daba 94; ahora 187. Al 100 % no cambia.
+- **PANIC a mitad del fundido de entrada** baja desde el nivel que suena, sin salto.
+- **El reloj no cambia en Windows**: `bus lead` como máximo -0,1 ms con los dos builds.
+- Suite `host`: 3377 comprobaciones. `walk_tour.py`, 6 de 6 con los dos builds. Cierre con 0 fugas. Sin probar aquí: fundido
+  de volumen y opacidad animada en una cue de vídeo, y las cues 16 a 18 del recorrido.
+
 ### 2026-12-26 — La escucha en Mac y el fundido de los vídeos
 
 - **Escucha**: buses al 10 %, monitorización en los altavoces del MacBook. El usuario oyó bien las cues 2, 3, 10 y 11, 12

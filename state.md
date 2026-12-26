@@ -70,12 +70,8 @@ sistema, el renderizador Metal, MIDI, OSC, HTTP, serie con un aparato, el plugin
 
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4.
   El material de medida está en `~/spectra-mac-test`, fuera del repo.
-- [ ] **Arreglos del fundido de audio, por probar en Windows** (código compartido): suite `host`, la cue 2 del recorrido y
-  PANIC a mitad de un fundido. La 0.1.0 publicada lleva el código con los fallos. Ver history 2026-12-26.
-- [ ] **Arreglo de la opacidad, por probar en Windows** (`host/src/real_obs_backend.cpp`): una imagen blanca al 50 % sobre
-  negro da 188, no 94. Cambia cómo se ven los fundidos de vídeo e imagen. Ver history 2026-12-26.
-- [ ] **Arreglo del reloj de audio, por probar en Windows** (`host/src/audio_clock.cpp`, compartido): suite `host` y el
-  recorrido. En Mac, comprobado tras una suspensión de 97 s. Ver history 2026-12-26.
+- [ ] **La 0.1.0 publicada lleva dos fallos ya corregidos aquí**: una cue de audio con fundido de entrada no suena, y la
+  opacidad de vídeo e imagen se aplica dos veces. Versión nueva, cuando lo diga el usuario. Ver history 2026-12-26.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta
