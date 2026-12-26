@@ -46,6 +46,10 @@ def decode(buf):
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 9000
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    # Spectra's own OSC input holds port 9000 on every address, and off Windows
+    # that keeps 127.0.0.1:9000 from being bound as well unless this is asked.
+    if sys.platform != "win32":
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind(("127.0.0.1", port))
     print(f"OSC listening on 127.0.0.1:{port}  (Ctrl-C to stop)")
     while True:
