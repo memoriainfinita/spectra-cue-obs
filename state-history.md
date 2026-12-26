@@ -12,8 +12,9 @@ En el 33.0.3 portable, en mudo, con el build anterior (7153ae5) y el nuevo (bb69
   acabar el fundido; ahora sube en 2 s y se queda en su nivel. Un blanco al 50 % daba 94; ahora 187. Al 100 % no cambia.
 - **PANIC a mitad del fundido de entrada** baja desde el nivel que suena, sin salto.
 - **El reloj no cambia en Windows**: `bus lead` como máximo -0,1 ms con los dos builds.
-- Suite `host`: 3377 comprobaciones. `walk_tour.py`, 6 de 6 con los dos builds. Cierre con 0 fugas. Sin probar aquí: fundido
-  de volumen y opacidad animada en una cue de vídeo, y las cues 16 a 18 del recorrido.
+- Suite `host`: 3377 comprobaciones. `walk_tour.py`, 6 de 6 con los dos builds. Cierre con 0 fugas.
+- **Con la 0.1.1 instalada por su setup**: en una cue de vídeo, un fundido de volumen a 0,25 y uno de opacidad a 0,5 llegan a
+  su nivel y se quedan; las cues 16 a 18 hacen lo que dicen, y la 18 reparte 1, 0,5 y 0,25 entre Main, FX y Monitor.
 
 ### 2026-12-26 — La escucha en Mac y el fundido de los vídeos
 

@@ -46,8 +46,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 ## Status
 
 **Retomar por:** la 0.1.0 está publicada (2026-12-25): https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.1.0
-Sus archivos son los de `dist\2026-12-25\`. Ese build está instalado, con su setup, en el 33.0.3 portable; el OBS de Steam
-(33.0.1) lleva el anterior del mismo día, que en Windows funciona igual.
+La **0.1.1 está preparada y sin publicar**, en `dist\2026-12-26\`; su texto, en `docs/release-notes.md`. Está instalada, con su
+setup, en el 33.0.3 portable; el OBS de Steam (33.0.1) sigue con la 0.1.0.
 
 **macOS**, en la rama `macos`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
@@ -70,8 +70,9 @@ sistema, el renderizador Metal, MIDI, OSC, HTTP, serie con un aparato, el plugin
 
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4.
   El material de medida está en `~/spectra-mac-test`, fuera del repo.
-- [ ] **La 0.1.0 publicada lleva dos fallos ya corregidos aquí**: una cue de audio con fundido de entrada no suena, y la
-  opacidad de vídeo e imagen se aplica dos veces. Versión nueva, cuando lo diga el usuario. Ver history 2026-12-26.
+- [ ] **Publicar la 0.1.1**, cuando lo diga el usuario: push, tag `v0.1.1` y release con el setup y el zip de `dist\2026-12-26\`.
+  Urge más que otras: en la 0.1.0 una cue de audio con fundido de entrada no suena. Si sale otro día, cambiar la fecha
+  del `CHANGELOG.md`.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

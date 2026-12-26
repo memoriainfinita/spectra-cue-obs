@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-26)
 
 ### Added
 
 - The user manual in Spanish, with its own screenshots.
 - The example shows in Spanish: `01-recorrido.spectra` and `02-integraciones.spectra`.
 - The installer in Spanish. It follows the language of Windows.
+- The plugin can be built on macOS from source, see [BUILDING.md](BUILDING.md). There is
+  no download for Mac yet.
 
 ### Fixed
 

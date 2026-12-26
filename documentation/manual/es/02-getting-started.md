@@ -11,8 +11,7 @@ Spectra necesita Windows y OBS Studio 32.1.1 o posterior.
    ventana titulada **Windows protegió su PC**. Elige **Más información** y después el
    botón **Ejecutar de todas formas** que aparece. Si la ventana no sale, sigue con el
    paso siguiente.
-4. El instalador sale en español si Windows lo está. El de la versión 0.1.0 solo está en
-   inglés: **Next** es Siguiente e **Install**, Instalar. Lee la primera página, que dice
+4. El instalador sale en español si Windows lo está. Lee la primera página, que dice
    dónde va cada cosa, y pulsa **Siguiente**.
 5. Elige para qué OBS es: **el instalado** (con el instalador de OBS o desde Steam) o
    **una copia portable**.
@@ -33,8 +32,7 @@ copiarlos a mano.
 
 En `Documentos\Spectra\example-shows` se copian dos shows de ejemplo. Abre
 `01-recorrido.spectra` y pulsa GO desde el principio: el nombre de cada cue dice qué hacer
-y qué esperar. La versión 0.1.0 solo trae los ejemplos en inglés: ahí es
-`01-tour.spectra`.
+y qué esperar.
 
 ### Actualizar y desinstalar
 
