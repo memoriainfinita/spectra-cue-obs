@@ -14,8 +14,11 @@ Con `medidas.spectra` abierto en OBS 32.2.2 y el Mac suspendido 957 s, sin altav
   encola hasta su tope por fuente (1000 bloques de 1024 muestras, 21,3 s a 48 kHz) y descarta el resto; desde ahí la cola
   sigue llena. Con una suspensión más corta, el retraso debería ser lo que durase; no se ha medido.
 - **En Windows no debería pasar**: `steady_clock` y `os_gettime_ns()` leen el mismo contador. No se ha probado.
-- **Propuesta, sin aplicar**: que `AudioClock::start()` mida cuánto le falta al siguiente bloque con `now_`, la fuente del
-  sello, en vez de con `steady_clock`. En Mac no habría bloques que recuperar; en Windows la cuenta no cambia.
+- **Arreglo**: `AudioClock::start()` lleva la rejilla con `now_`, la fuente del sello, y vuelve a preguntarle después de
+  cada espera. Prueba en `test_audio_clock_grid.cpp`, con una fuente que se para 600 ms: antes, 604 ms de adelanto. En
+  Windows las dos fuentes son la misma. Falta otra suspensión real en Mac y la suite en Windows.
+- **Confirmación de la causa**: el OBS que quedó abierto con el plugin sin arreglar cerró con `bus lead` en 49.408 s, y
+  `steady_clock` se había separado de `os_gettime_ns()` 49.408,6 s.
 
 ### 2026-12-26 — La opacidad se aplicaba dos veces
 
