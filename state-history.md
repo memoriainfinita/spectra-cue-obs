@@ -4,6 +4,19 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-26 — Qué se oye tras suspender el Mac
+
+Con `medidas.spectra` abierto en OBS 32.2.2 y el Mac suspendido 957 s, sin altavoces, mirando la grabación de OBS.
+
+- **Efecto**: cues lanzadas a los 2, 8, 15 y 25 s salen a los 23,1, 29,1, 36,1 y 46,1 s: 21,1 s tarde, sin recuperarse. Antes
+  de suspender, el retraso era de 0,1 s. El Mac volvió a suspenderse durante la medida, unos 45 s después de empezar.
+- **Causa**: al despertar, el bucle recupera de golpe los bloques de toda la suspensión, con sellos adelantados. OBS los
+  encola hasta su tope por fuente (1000 bloques de 1024 muestras, 21,3 s a 48 kHz) y descarta el resto; desde ahí la cola
+  sigue llena. Con una suspensión más corta, el retraso debería ser lo que durase; no se ha medido.
+- **En Windows no debería pasar**: `steady_clock` y `os_gettime_ns()` leen el mismo contador. No se ha probado.
+- **Propuesta, sin aplicar**: que `AudioClock::start()` mida cuánto le falta al siguiente bloque con `now_`, la fuente del
+  sello, en vez de con `steady_clock`. En Mac no habría bloques que recuperar; en Windows la cuenta no cambia.
+
 ### 2026-12-26 — La opacidad se aplicaba dos veces
 
 Salió al comparar píxeles en el Mac. El código es compartido y no depende del sistema; en Windows no se ha comprobado.
