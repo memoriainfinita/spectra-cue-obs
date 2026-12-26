@@ -15,8 +15,18 @@ std::string without_position(const std::string& name) {
 }  // namespace
 
 std::optional<unsigned int> match_midi_port(const std::vector<std::string>& ports,
-                                            const std::string& wanted) {
+                                            const std::string& wanted,
+                                            bool names_carry_position) {
     if (wanted.empty()) return std::nullopt;
+    if (!names_carry_position) {
+        std::optional<unsigned int> found;
+        for (unsigned int i = 0; i < ports.size(); ++i) {
+            if (ports[i] != wanted) continue;
+            if (found) return std::nullopt;
+            found = i;
+        }
+        return found;
+    }
     for (unsigned int i = 0; i < ports.size(); ++i)
         if (ports[i] == wanted) return i;
     for (const std::string& name : {wanted, without_position(wanted)}) {

@@ -61,6 +61,7 @@ private:
     QTimer* rescan_{nullptr};
     std::vector<In> midi_;
     unsigned int midi_ports_open_{0};
+    unsigned int midi_changes_seen_{0};
 };
 
 }  // namespace spectra::host

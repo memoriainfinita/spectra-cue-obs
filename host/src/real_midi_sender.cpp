@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "real_midi_sender.h"
 #include "midi_port_match.h"
+#include "midi_setup.h"
 
 namespace spectra::host {
 
@@ -16,6 +17,7 @@ std::optional<unsigned int> find_port(RtMidiOut& out, const std::string& wanted)
 }  // namespace
 
 void RealMidiSender::set_destinations(const std::vector<spectra::MidiDestination>& dests) {
+    std::lock_guard<std::mutex> lock(mx_);
     dests_ = dests;
     resolve();
 }
@@ -43,10 +45,13 @@ void RealMidiSender::resolve() {
 }
 
 bool RealMidiSender::rescan() {
+    const unsigned int changes = midi_setup_changes();
     try {
         RtMidiOut probe;
         unsigned int n = probe.getPortCount();
-        if (n == ports_seen_) return false;
+        std::lock_guard<std::mutex> lock(mx_);
+        if (n == ports_seen_ && changes == changes_seen_) return false;
+        changes_seen_ = changes;
         resolve();   // sets ports_seen_ = n
         return true;
     } catch (const RtMidiError&) {
@@ -67,12 +72,14 @@ bool RealMidiSender::write_bytes(RtMidiOut& out, const std::vector<std::byte>& b
 }
 
 bool RealMidiSender::send(const std::string& dest_id, const std::vector<std::byte>& bytes) {
+    std::lock_guard<std::mutex> lock(mx_);
     auto it = map_.find(dest_id);
     if (it == map_.end() || !it->second.out) return false;
     return write_bytes(*it->second.out, bytes);
 }
 
 bool RealMidiSender::send_raw(const std::string& port_name, const std::vector<std::byte>& bytes) {
+    std::lock_guard<std::mutex> lock(mx_);
     // Reuse a port a destination already opened when the name matches: two
     // RtMidiOut on one port is two handles to the same device for no reason.
     for (auto& entry : map_)

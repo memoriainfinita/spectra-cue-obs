@@ -236,6 +236,7 @@ if(BUILD_SPECTRA_PLUGIN)
         src/serial_device.h
         $<IF:$<BOOL:${WIN32}>,src/serial_device_win.cpp,src/serial_device_posix.cpp>
         $<$<BOOL:${APPLE}>:src/serial_ports_mac.cpp>
+        $<$<BOOL:${APPLE}>:src/midi_setup_mac.cpp>
         third_party/rtmidi/RtMidi.cpp
         src/channel_pool.cpp
         src/audio_params.cpp

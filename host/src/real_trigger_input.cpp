@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "real_trigger_input.h"
+#include "midi_setup.h"
 
 #include <RtMidi.h>
 
@@ -80,11 +81,13 @@ void RealTriggerInput::midi_callback(double, std::vector<unsigned char>* msg, vo
 }
 
 void RealTriggerInput::rescan_midi() {
-    // Probe count via a throwaway input; reopen all if it changed.
+    // Probe count via a throwaway input; reopen all if it changed, or if the
+    // system says its devices did.
+    const unsigned int changes = midi_setup_changes();
     try {
         RtMidiIn probe;
         unsigned int n = probe.getPortCount();
-        if (n == midi_ports_open_) return;
+        if (n == midi_ports_open_ && changes == midi_changes_seen_) return;
         midi_.clear();
         for (unsigned int i = 0; i < n; ++i) {
             In slot;
@@ -99,6 +102,7 @@ void RealTriggerInput::rescan_midi() {
             midi_.push_back(std::move(slot));
         }
         midi_ports_open_ = n;
+        midi_changes_seen_ = changes;
     } catch (const RtMidiError&) {
         // A device vanished mid-scan; try again next tick.
     }
