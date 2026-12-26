@@ -68,8 +68,13 @@ sistema, el renderizador Metal, MIDI, OSC, HTTP, serie con un aparato, el plugin
 
 ## TODO
 
-- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4.
-  El material de medida está en `~/spectra-mac-test`, fuera del repo.
+- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4;
+  del 5 falta lo que necesita aparatos: IAC Driver, interfaz MIDI, puerto serie real, y el panel desde otro equipo de la
+  red. El material de medida está en `~/spectra-mac-test`, fuera del repo.
+- [ ] **Arreglos del paso 5, por probar en Windows** (código compartido): suite `host`, una cue y un disparador MIDI,
+  conectar un puerto con cues MIDI disparándose, y una cue OSC. Ver history 2026-12-26.
+- [ ] **Guía de Mac**: permiso de red local para OBS (sin él, OSC y HTTP no salen del equipo) y el puerto 9000, que en Mac
+  no comparten la entrada OSC de Spectra y otro programa.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

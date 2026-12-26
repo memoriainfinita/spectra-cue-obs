@@ -4,6 +4,28 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-26 — Paso 5 en Mac: OSC, HTTP, MIDI y serie con puertos virtuales
+
+Copia de `02-integraciones.spectra`, OBS 32.2.2 mudo. MIDI con puertos virtuales de CoreMIDI creados por otro proceso.
+
+- **Un puerto MIDI podía ser otro**: RtMidi añade la posición al nombre en Windows y no en CoreMIDI. `match_midi_port` la
+  quitaba igual, y con «Bus 1» ausente enviaba a «Bus 2». Fuera de Windows, ahora solo vale el nombre exacto, y dos puertos
+  con el mismo nombre no se eligen al azar: la cue da error.
+- **Desconectar y volver a conectar en menos de 1,5 s dejaba MIDI muerto**, sin error: el repaso solo comparaba el número de
+  puertos. `midi_setup_mac.cpp` cuenta los avisos de CoreMIDI. En Windows sigue comparándose solo el número.
+- **Dos hilos a la vez en `RealMidiSender`, en todas las plataformas**: `rescan()` va en el hilo de Qt y cerraba puertos
+  mientras el motor enviaba. Visto con el thread sanitizer en `tools/midi_check`; resuelto con un mutex.
+- **OSC callaba si el sistema no dejaba enviar**: sin permiso de red local para OBS, la cue acababa sin error y HTTP decía
+  «Host unreachable». `OscSender::send` devuelve ahora el motivo.
+- **Parar un programa de un plugin dejaba vivos a sus hijos**, incluso tras cerrar OBS. Ahora se termina el grupo entero.
+- **Sin fallos**: tipos OSC, entrada OSC por local y por la IP del Mac, Learn (OSC, CC, PC), disparador de nota, feedback de
+  pausa al conectar y al volver, HTTP con cinco métodos, 500, redirección y servidor ausente; lista de puertos serie, abrir,
+  ocupado e inexistente; y con OBS matado de golpe, ningún proceso vivo.
+- **Serie virtual**: los terminales virtuales no son `/dev/cu.*` y el panel no los admite, así que leer y escribir se prueba
+  solo con `tools/posix_check`.
+- **El puerto 9000**: es la entrada OSC de Spectra y el destino de la cue 1 del ejemplo. En Mac, otro programa no puede
+  abrirlo a la vez salvo que lo pida. Está en el TODO, para la documentación de Mac.
+
 ### 2026-12-26 — Publicada la 0.1.1
 
 Al día siguiente de la 0.1.0, porque en esa versión una cue de audio con fundido de entrada no sonaba. Lleva también la
