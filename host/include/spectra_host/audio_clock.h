@@ -77,10 +77,10 @@ public:
     // itself on its first turn; setting it here overrides that, which is what
     // the tests that measure the grid against a known anchor do.
     void set_anchor(std::uint64_t ns) { anchor_ns_ = ns; }
-    // The clock the anchor is read from, which has to be the one whatever
-    // consumes the stamps times itself by -- os_gettime_ns() for libobs. The
-    // default is the same steady_clock the loop sleeps on, so a clock nobody
-    // configures still anchors itself somewhere consistent.
+    // The clock the anchor is read from and the blocks are paced by, which has
+    // to be the one whatever consumes the stamps times itself by --
+    // os_gettime_ns() for libobs. Set it before start(). The default is
+    // steady_clock, for a clock nobody configures.
     using NowNs = std::function<std::uint64_t()>;
     void set_time_source(NowNs now) { now_ = std::move(now); }
     std::uint64_t timestamp_for(std::uint64_t block) const;

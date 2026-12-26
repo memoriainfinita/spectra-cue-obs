@@ -3,9 +3,12 @@
 #include <spectra_host/audio_clock.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace spectra::host;
@@ -13,7 +16,7 @@ using namespace spectra::host;
 namespace {
 
 // The same counter both sides of the measurement read. In the product the two
-// are os_gettime_ns() and the MSVC steady_clock the loop sleeps on, which are
+// are os_gettime_ns() and, on Windows, the steady_clock read here, which are
 // both QueryPerformanceCounter (libobs/util/platform-windows.c:391-396), so
 // reading one clock here keeps the arithmetic the same as the product's.
 std::int64_t now_ns() {
@@ -147,4 +150,62 @@ TEST_CASE("the clock anchors itself, so the start-up is not in the offset") {
     // run with nothing in front of it measured at -0,49 ms.
     REQUIRE(best_ms(leads) > -5.0);
     REQUIRE(best_ms(tail(leads, 20)) > -5.0);
+}
+
+TEST_CASE("time the consumer's clock does not count is not rendered") {
+    // A suspended Mac: steady_clock keeps counting and os_gettime_ns() does
+    // not, so on waking the first is ahead of the second by the length of the
+    // suspension. Played here by a time source that stands still for 600 ms. A
+    // loop that slept on steady_clock went on rendering through it, and the
+    // blocks reached libobs that far in the future: after a real suspension it
+    // queued 21 s of audio in OBS, and every cue came out that late for good.
+    std::atomic<std::int64_t> frozen_at{0};
+    std::atomic<std::int64_t> lost{0};
+    const auto source = [&]() -> std::int64_t {
+        const std::int64_t held = frozen_at.load();
+        return held ? held : now_ns() - lost.load();
+    };
+
+    class SourceLead : public BusSink {
+    public:
+        explicit SourceLead(std::function<std::int64_t()> now) : now_(std::move(now)) {}
+        void emit_block(const float* const*, std::size_t, std::uint64_t ts) override {
+            const std::int64_t lead = static_cast<std::int64_t>(ts) - now_();
+            if (lead > worst.load()) worst.store(lead);
+            blocks.fetch_add(1);
+        }
+        std::atomic<std::int64_t> worst{INT64_MIN};
+        std::atomic<std::size_t> blocks{0};
+
+    private:
+        std::function<std::int64_t()> now_;
+    };
+
+    AudioClock c(48000, 2);
+    SourceLead s(source);
+    c.add_bus(&s, &s);
+    c.set_time_source([&] { return static_cast<std::uint64_t>(source()); });
+    c.start();
+    const auto wait_for = [&](std::size_t want) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (s.blocks.load() < want && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return s.blocks.load() >= want;
+    };
+    const bool before = wait_for(10);
+
+    const std::int64_t from = now_ns();
+    frozen_at.store(from);
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    lost.store(now_ns() - from);
+    frozen_at.store(0);
+
+    // And it goes on rendering afterwards, at the pace of the source.
+    const bool after = wait_for(s.blocks.load() + 10);
+    c.stop();
+    REQUIRE(before);
+    REQUIRE(after);
+    // One block of room: the source is frozen a moment after `from` is read, so
+    // a block may leave stamped inside that gap.
+    REQUIRE(static_cast<double>(s.worst.load()) / 1e6 < 22.0);
 }

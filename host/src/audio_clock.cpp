@@ -344,8 +344,7 @@ void AudioClock::reconfigure(std::uint32_t rate, std::size_t channels) {
 void AudioClock::start() {
     if (running_.exchange(true)) return;
     thread_ = std::thread([this] {
-        using clock = std::chrono::steady_clock;
-        const auto period = std::chrono::nanoseconds(kBlockFrames * kNsPerSecond / rate_);
+        const std::uint64_t period = kBlockFrames * kNsPerSecond / rate_;
         // Both references are taken here, one line apart, on the thread that
         // uses them: whatever the caller did to get this far -- opening the
         // prefetch pool, creating this thread -- is already behind and cannot
@@ -354,12 +353,21 @@ void AudioClock::start() {
         // never recovered: the loop's grid is absolute, so what it can pay back
         // is a late wake-up, not its own origin. Measured at -50.4 ms permanent
         // for 50 ms of caller.
-        auto next = clock::now();
+        //
+        // The grid is kept on now_ and not on steady_clock, because the two can
+        // part: on macOS steady_clock counts the time the machine was suspended
+        // and os_gettime_ns() does not. Paced by the first, the loop woke up
+        // owing the whole suspension and rendered it in one burst, stamped far
+        // ahead of libobs, which then played everything 21 s late for good.
+        std::uint64_t next = now_();
         if (anchor_ns_ == 0) anchor_ns_ = now_();
         while (running_.load()) {
             render_block();
             next += period;
-            std::this_thread::sleep_until(next);
+            // Asked again after each sleep: it is now_ that has to reach the
+            // grid, and a sleep only promises time on its own clock.
+            for (std::uint64_t t = now_(); t < next && running_.load(); t = now_())
+                std::this_thread::sleep_for(std::chrono::nanoseconds(next - t));
         }
     });
 }
