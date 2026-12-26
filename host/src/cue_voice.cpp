@@ -124,13 +124,15 @@ AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
 
         double g = static_cast<double>(master_);
 
+        // A fade's ends are levels, so while it runs it stands in for the master
+        // rather than scaling it: a fade in is armed over a master of zero.
         if (fade_active_) {
             const std::int64_t done = fade_done_ + static_cast<std::int64_t>(i);
             const double t = fade_len_ > 0
                                  ? std::min(1.0, static_cast<double>(done) /
                                                      static_cast<double>(fade_len_))
                                  : 1.0;
-            g *= fade_from_ + (fade_to_ - fade_from_) * spectra::curve_value(fade_curve_, t);
+            g = fade_from_ + (fade_to_ - fade_from_) * spectra::curve_value(fade_curve_, t);
         }
 
         if (!vol_env_.empty()) g *= envelope_gain(vol_env_, at);
@@ -156,7 +158,10 @@ AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
 
     if (fade_active_) {
         fade_done_ += static_cast<std::int64_t>(frames);
-        if (fade_len_ <= 0 || fade_done_ >= fade_len_) fade_active_ = false;
+        if (fade_len_ <= 0 || fade_done_ >= fade_len_) {
+            fade_active_ = false;
+            master_ = static_cast<float>(fade_to_);   // the level it leaves behind
+        }
     }
     if (st == AudioReader::ReadState::exhausted)
         exhausted_.store(true, std::memory_order_release);

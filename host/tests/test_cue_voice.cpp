@@ -53,6 +53,43 @@ TEST_CASE("a volume fade moves within one block instead of once per block") {
     REQUIRE(g_late == Catch::Approx(0.01).margin(0.002));
 }
 
+TEST_CASE("a fade in from a silent master is heard, and stays at its target") {
+    // What an audio cue with a fade in does: silence first so nothing leaks
+    // before the ramp, then the ramp. Its ends are levels, not a factor on top
+    // of the master, which here would keep the cue silent to its end.
+    auto v = voice();
+    v->set_master(0.0f);
+    v->arm_volume_fade(0.0f, 0.8f, Curve{}, Ms{10});
+    Buf b(480);
+    v->render(480, b.out);
+    REQUIRE(b.l[240] / 240.0 == Catch::Approx(0.4).margin(0.01));
+    Buf after(480);
+    v->render(480, after.out);
+    REQUIRE_FALSE(v->fading());
+    REQUIRE(after.l[100] / 580.0 == Catch::Approx(0.8).margin(0.001));
+}
+
+TEST_CASE("a fade starts at the level it is given, not at that level squared") {
+    auto v = voice();
+    v->set_master(0.5f);
+    v->arm_volume_fade(0.5f, 0.0f, Curve{}, Ms{1000});
+    Buf b(480);
+    v->render(480, b.out);
+    REQUIRE(b.l[10] / 10.0 == Catch::Approx(0.5).margin(0.005));
+}
+
+TEST_CASE("a finished fade does not jump back to the level before it") {
+    auto v = voice();
+    v->set_master(1.0f);
+    v->arm_volume_fade(1.0f, 0.25f, Curve{}, Ms{10});
+    Buf b(480);
+    v->render(480, b.out);
+    Buf after(480);
+    v->render(480, after.out);
+    REQUIRE(after.l[0] / 480.0 == Catch::Approx(0.25).margin(0.001));
+    REQUIRE(after.l[479] / 959.0 == Catch::Approx(0.25).margin(0.001));
+}
+
 TEST_CASE("a pan envelope attenuates the opposite channel per sample") {
     auto v = voice();
     v->set_master(1.0f);
