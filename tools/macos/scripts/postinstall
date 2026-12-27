@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0
+# Copies the example shows that are not there yet. Never over an existing file: a
+# show gets edited and saved in place. A failure here does not undo the plugin.
+from="$(cd "$(dirname "$0")" && pwd)/example-shows"
+to="$HOME/Documents/Spectra/example-shows"
+cd "$from" || exit 0
+find . -type f | while read -r file; do
+    [ -e "$to/$file" ] && continue
+    mkdir -p "$to/$(dirname "$file")" && cp "$file" "$to/$file" || echo "could not copy $file"
+done
+exit 0

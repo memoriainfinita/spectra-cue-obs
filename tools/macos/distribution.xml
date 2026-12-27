@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Filled in by tools/package_plugin_mac.sh. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Spectra Cue for OBS</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <!-- The user's own folder and nothing else, where OBS looks for plugins on macOS. -->
+    <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+    <volume-check>
+        <allowed-os-versions><os-version min="13.0"/></allowed-os-versions>
+    </volume-check>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <choices-outline><line choice="plugin"/></choices-outline>
+    <choice id="plugin" title="Spectra Cue for OBS"><pkg-ref id="@ID@"/></choice>
+    <pkg-ref id="@ID@" version="@VERSION@">plugin.pkg</pkg-ref>
+    <!-- The installer offers to quit OBS if it is running. -->
+    <pkg-ref id="@ID@">
+        <must-close><app id="com.obsproject.obs-studio"/></must-close>
+    </pkg-ref>
+</installer-gui-script>

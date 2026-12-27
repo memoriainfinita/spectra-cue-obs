@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- An installer for macOS 13 or later, for Apple and Intel Macs. See
+  [Getting started](documentation/manual/02-getting-started.md#on-a-mac).
+
+### Fixed
+
+- Plugging in a MIDI device while MIDI cues were firing could crash OBS.
+- An OSC cue ended as if it had been sent when the system refused to send it. It is
+  now an error of the cue.
+
 ## 0.1.1 (2026-12-26)
 
 ### Added

@@ -1,0 +1,39 @@
+Spectra Cue for OBS Studio (spectra-cue-obs), macOS
+
+Requires macOS 13 or later and OBS Studio 32.1.1 or later, on an Apple or an
+Intel Mac. The .pkg of the same release does all of this for you.
+
+Install:
+  1. Quit OBS.
+  2. Open Terminal, type "cd " with a space after it, drag this folder onto the
+     window and press Return. Then run these three lines:
+
+     mkdir -p ~/Library/Application\ Support/obs-studio/plugins
+     ditto spectra-cue-obs.plugin ~/Library/Application\ Support/obs-studio/plugins/spectra-cue-obs.plugin
+     xattr -dr com.apple.quarantine ~/Library/Application\ Support/obs-studio/plugins/spectra-cue-obs.plugin
+
+     The last one is needed because the plugin is not signed by Apple: it takes
+     off the mark macOS puts on downloads, which stops OBS from loading it.
+  3. Start OBS. If the panel is not on screen, open it from the Docks menu:
+     Docks > Spectra Cue.
+
+Updating: quit OBS, delete the spectra-cue-obs.plugin that is there and install
+the new one. Do not leave the old one renamed beside it: OBS loads every plugin
+in that folder, whatever its name, and two copies of Spectra hang it.
+
+Uninstall: quit OBS and delete spectra-cue-obs.plugin from
+  ~/Library/Application Support/obs-studio/plugins
+In Finder, that folder opens with Go > Go to Folder.
+
+License: GPL-3.0, in spectra-cue-obs.plugin/Contents/Resources/LICENSE.txt. The
+third-party work it includes is listed in THIRD_PARTY_NOTICES.md beside it.
+
+First run:
+  1. Copy the example-shows folder anywhere you can write to. Documents is fine.
+  2. In the panel, press Open and pick example-shows/01-tour.spectra
+     (in Spanish, example-shows/01-recorrido.spectra).
+  3. Press GO from the top and work down. Every cue is named after what it does
+     and what you should see or hear.
+
+  02-integrations.spectra needs something else to talk to (OSC, HTTP, MIDI, an
+  OBS scene). See example-shows/README.md for what each cue needs.
