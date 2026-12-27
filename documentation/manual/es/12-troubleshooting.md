@@ -10,6 +10,8 @@ OBS no ha cargado el plugin.
 
 - **OBS anterior a la 32.1.1.** El registro de OBS dice `LoadLibrary failed` con `(126)`
   para `spectra-cue-obs.dll`. Actualiza OBS.
+- **En un Mac, copiado a mano desde el zip**, el plugin conserva la marca que macOS pone a
+  las descargas y no se carga. `INSTALL.txt` trae la orden que la quita.
 - **Instalado para otro OBS.** Un OBS portable solo lee su propia carpeta, y uno instalado
   no lee la de un portable. Ejecuta otra vez el instalador y elige la otra opción.
 - **OBS arrancó en modo seguro**, que deja fuera los plugins de terceros. Reinícialo en
@@ -19,7 +21,15 @@ OBS no ha cargado el plugin.
 
 Puede que haya dos copias de Spectra. OBS carga todas las carpetas que encuentra en
 `C:\ProgramData\obs-studio\plugins`, se llamen como se llamen, así que una copia vieja
-renombrada junto a la nueva también se carga. Saca la vieja de `plugins` por completo.
+renombrada junto a la nueva también se carga. En un Mac la carpeta es
+`~/Library/Application Support/obs-studio/plugins`. Saca la vieja de `plugins` por completo.
+
+## En un Mac, el panel se para al abrir un show
+
+Busca un aviso de macOS, quizá detrás de otra ventana: pregunta si OBS puede leer la
+carpeta donde está el show, y el panel espera la respuesta. Si ya dijiste que no,
+permítelo en **Ajustes del Sistema → Privacidad y seguridad → Archivos y carpetas** y
+reinicia OBS.
 
 ## Una cue se reproduce y no oigo nada
 
@@ -54,12 +64,20 @@ renombró después de elegirla.
   ningún otro programa lo está usando: muchos controladores MIDI de Windows solo admiten un
   programa a la vez.
 
+## En un Mac, una cue OSC o HTTP da error
+
+Si el error es **Unable to send a message** o **Host unreachable**, y el otro equipo está
+encendido y en la misma red, puede que OBS no tenga permiso para la red local. Dáselo en
+**Ajustes del Sistema → Privacidad y seguridad → Red local**.
+
 ## El OSC no llega
 
 - **Ajustes → Control** avisa si otro programa ocupa el puerto de entrada OSC. Libéralo, o
   cámbialo en **Ajustes → Red**, y reinicia OBS.
 - Comprueba que quien envía usa la dirección de este equipo y ese puerto, 9000 por defecto,
   por UDP.
+- En un Mac, un programa del mismo equipo no puede escuchar en el 9000 mientras lo hace
+  Spectra. Pon otro puerto a uno de los dos.
 - El firewall de Windows puede estar bloqueando OBS en esta red.
 
 ## Otro dispositivo no puede abrir el panel

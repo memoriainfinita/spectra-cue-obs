@@ -68,7 +68,8 @@ Without `CMAKE_PREFIX_PATH` the `host` suite still passes, but leaves out the te
 Two assertions of that suite are Windows only.
 
 `sh tools/posix_check/run.sh` checks the serial port and child process code of macOS and Linux
-without OBS or Qt.
+without OBS or Qt. On macOS, `sh tools/midi_check/run.sh` does the same for the MIDI output, with
+virtual ports.
 
 ## OBS dependencies (for the plugin build)
 
@@ -147,7 +148,7 @@ ditto host/build-plugin/RelWithDebInfo/spectra-cue-obs.plugin \
   ~/Library/Application\ Support/obs-studio/plugins/spectra-cue-obs.plugin
 ```
 
-The macOS version is still being tested and has no installer yet.
+The macOS version is still being tested.
 
 ## Packaging and installing
 
@@ -155,12 +156,21 @@ The macOS version is still being tested and has no installer yet.
 Inno Setup 6 is present) and a zip with the same files and an `INSTALL.txt`. The installer covers an
 installed OBS and a portable one.
 
-By hand, with OBS closed (the dll is locked while OBS runs), the plugin folder is
+By hand on Windows, with OBS closed (the dll is locked while OBS runs), the plugin folder is
 `%ProgramData%\obs-studio\plugins\spectra-cue-obs\`:
 
 - `spectra-cue-obs.dll` — read by OBS 33 and newer
 - `bin\64bit\spectra-cue-obs.dll` — the same file, read by OBS 32
 - `data\` — panel, shaders and locale
+
+On a Mac, `tools/package_plugin_mac.sh` does the same: a `.pkg` that installs for the current user,
+and a zip with the same files and an `INSTALL.txt`. Its texts are in `tools/macos`. Both are signed ad
+hoc, unless `SPECTRA_SIGN_APP` and `SPECTRA_SIGN_PKG` name Developer ID identities; it does not
+notarize. To install the result without its window:
+
+```
+installer -pkg dist/<date>/spectra-cue-obs-<date>-macos.pkg -target CurrentUserHomeDirectory
+```
 
 Then open the panel from OBS's **Docks** menu, as **Spectra Cue**.
 

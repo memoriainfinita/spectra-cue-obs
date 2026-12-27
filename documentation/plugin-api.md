@@ -326,7 +326,7 @@ Everything a plugin opens is tagged with your plugin id **and the panel that
 asked for it**. It is closed when the plugin is disabled, and also when that
 panel goes away — which is what stops one panel's close from taking down a socket
 another panel is using. A spawned child process is killed by the same rule, and
-by a Windows Job Object if the host dies without unloading.
+also if the host dies without unloading.
 
 ## Declarations: the half that survives the panel
 

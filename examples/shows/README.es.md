@@ -27,6 +27,16 @@ tienes que poder distinguir, mirando y escuchando, si algo funciona o falta.
 
 El disparador de entrada y el feedback de ese show también esperan `loopMIDI Port`.
 
+En un Mac:
+
+- Spectra escucha OSC en el 9000, y otro programa del mismo Mac no puede abrir ese puerto
+  mientras OBS está abierto. Para la primera cue, cambia el puerto de su destino en
+  **Ajustes → OSC**, o el de Spectra en **Ajustes → Red**.
+- El sistema trae un puerto MIDI virtual, el **IAC Driver**, que se activa en
+  **Configuración de Audio MIDI → Ventana → Mostrar estudio MIDI**. Escribe su nombre
+  exacto, por ejemplo `IAC Driver Bus 1`, en **Ajustes → MIDI**, y elígelo también en el
+  disparador y en el feedback.
+
 ## Tres cosas que conviene saber
 
 - **Abrir un show deja archivos a su lado:** un autoguardado, y un `.bak` con el contenido

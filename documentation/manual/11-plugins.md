@@ -15,6 +15,7 @@ the first time Spectra loads:
 | OBS | Folder |
 |-----|--------|
 | Installed, or from Steam | `%APPDATA%\obs-studio\plugin_config\spectra-cue-obs\plugins` |
+| On a Mac | `~/Library/Application Support/obs-studio/plugin_config/spectra-cue-obs/plugins` |
 | Portable | `<OBS folder>\config\obs-studio\plugin_config\spectra-cue-obs\plugins` |
 
 It is not the OBS plugins folder: that one is for OBS's own plugins, like Spectra.

@@ -2,7 +2,9 @@
 
 ## Installing
 
-Spectra needs Windows and OBS Studio 32.1.1 or newer.
+Spectra needs OBS Studio 32.1.1 or newer, on Windows or on macOS 13 or later.
+
+### On Windows
 
 1. Download the installer (`spectra-cue-obs-setup-….exe`) from the
    [releases page](https://github.com/memoriainfinita/spectra-cue-obs/releases).
@@ -28,18 +30,50 @@ Spectra needs Windows and OBS Studio 32.1.1 or newer.
 The release also has a zip with the same files and an `INSTALL.txt`, for copying
 them by hand.
 
-Two example shows are copied to `Documents\Spectra\example-shows`. Open
+### On a Mac
+
+The same installer is for Apple and Intel Macs. It installs for your user only and
+asks for no administrator password.
+
+1. Download the installer (`spectra-cue-obs-…-macos.pkg`) from the
+   [releases page](https://github.com/memoriainfinita/spectra-cue-obs/releases).
+2. Quit OBS.
+3. Open the installer. It is not signed by Apple, so macOS stops it the first time.
+   Close that message without moving the file to the Trash.
+4. Open **System Settings → Privacy & Security**, go down to the message about the
+   installer and press **Open Anyway**. macOS asks for your password to confirm.
+5. Read the first page, which lists what goes where, and follow the steps.
+6. Start OBS. If the panel is not on screen, open it with **Docks → Spectra Cue**.
+
+macOS asks for two permissions when they are first needed, on behalf of OBS:
+
+- **Files in your Documents folder**, when you open a show that is there, like the
+  examples. Until you answer, the panel waits.
+- **Devices on your local network**, when a cue sends OSC or HTTP to other equipment.
+  Without it those cues fail.
+
+Both can be changed later in **System Settings → Privacy & Security**.
+
+There is also a zip with the same files and an `INSTALL.txt`, for copying them by hand.
+
+### The example shows
+
+Two example shows are copied to `Spectra/example-shows`, inside your Documents folder. Open
 `01-tour.spectra` and press GO from the top: each cue's name says what to do and
 what to expect.
 
 ### Updating and uninstalling
 
-To update, close OBS and run the newer installer. Your settings and your shows
+To update, close OBS and run the newer installer, on Windows or on a Mac. Your settings and your shows
 are not touched.
 
-To uninstall from an installed OBS, use Windows **Apps & features**. A portable
+To uninstall from an installed OBS on Windows, use **Apps & features**. A portable
 OBS has no entry there: delete the paths the installer lists on its first page.
-Either way your settings, your panel plugins and the example shows stay where
+
+On a Mac, quit OBS, choose **Go → Go to Folder** in Finder, enter
+`~/Library/Application Support/obs-studio/plugins` and delete `spectra-cue-obs.plugin`.
+
+In every case your settings, your panel plugins and the example shows stay where
 they are.
 
 ## Opening the panel
@@ -100,6 +134,9 @@ While the Spectra panel has focus:
 | **Delete** | Delete the selected cues (Spectra asks first if one is playing). |
 | **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / Redo. |
 | Any single character | Fires the Action Button bound to that key on the active page — see [Action Buttons](08-action-buttons.md). |
+
+On a Mac, **⌘** works as well as **Ctrl**, and **Delete** is the forward delete key:
+**fn+⌫** on a laptop.
 
 These are deliberately inhibited where they would do harm:
 

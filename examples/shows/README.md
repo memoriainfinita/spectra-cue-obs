@@ -29,6 +29,15 @@ working product from a missing one by looking and listening.
 The input trigger and the feedback binding in that show also expect
 `loopMIDI Port`.
 
+On a Mac:
+
+- Spectra itself listens for OSC on 9000, and another program on the same Mac cannot open
+  that port while OBS runs. For the first cue, change the port of its destination in
+  **Settings → OSC**, or Spectra's own in **Settings → Network**.
+- The system brings a virtual MIDI port, the **IAC Driver**, switched on in **Audio MIDI
+  Setup → Window → Show MIDI Studio**. Put its exact name, such as `IAC Driver Bus 1`, in
+  **Settings → MIDI**, and choose it again in the trigger and the feedback.
+
 ## Three things worth knowing
 
 - **Opening a show leaves files next to it.** An autosave, and a `.bak` of the

@@ -10,6 +10,8 @@ OBS did not load the plugin.
 
 - **OBS older than 32.1.1.** The OBS log says `LoadLibrary failed` with `(126)`
   for `spectra-cue-obs.dll`. Update OBS.
+- **On a Mac, copied by hand from the zip**, the plugin keeps the mark macOS puts on
+  downloads, and is not loaded. `INSTALL.txt` has the command that takes it off.
 - **Installed for the wrong OBS.** A portable OBS only reads its own folder, and an
   installed one does not read a portable's. Run the installer again and choose the
   other option.
@@ -20,7 +22,15 @@ OBS did not load the plugin.
 
 There may be two copies of Spectra. OBS loads every folder it finds under
 `C:\ProgramData\obs-studio\plugins`, whatever its name, so an old copy renamed
-beside the new one loads as well. Move the old one out of `plugins` altogether.
+beside the new one loads as well. On a Mac the folder is
+`~/Library/Application Support/obs-studio/plugins`. Move the old one out of `plugins` altogether.
+
+## On a Mac, the panel stops when I open a show
+
+Look for a message from macOS, perhaps behind another window: it is asking whether OBS
+may read the folder where the show is. The panel waits for the answer. If you already
+said no, allow it in **System Settings → Privacy & Security → Files and Folders**, and
+restart OBS.
 
 ## A cue plays and I hear nothing
 
@@ -52,12 +62,20 @@ picked it.
   it is captured, check the action. If not, check that the device is connected and that no other program holds it:
   many Windows MIDI drivers admit one program at a time.
 
+## On a Mac, an OSC or HTTP cue fails
+
+If the error is **Unable to send a message** or **Host unreachable** and the other device
+is on and on the same network, OBS may lack permission for the local network. Allow it in
+**System Settings → Privacy & Security → Local Network**.
+
 ## OSC does not arrive
 
 - **Settings → Control** warns when another program holds the OSC input port. Free
   it, or change it in **Settings → Network**, and restart OBS.
 - Check that the sender uses this machine's address and that port, 9000 by default,
   over UDP.
+- On a Mac, a program on the same machine cannot listen on 9000 while Spectra does. Give one
+  of the two another port.
 - Windows Firewall may be blocking OBS on this network.
 
 ## Another device cannot open the panel

@@ -50,7 +50,9 @@ once and reuse:
   detected ports offered as suggestions). Windows may add a number to the name
   (`loopMIDI Port 1`) that changes when you plug in something else; Spectra
   ignores it, so the name alone is enough. With two identical devices it does not
-  guess: write the full name of the one you want.
+  guess: write the full name of the one you want. On a Mac the name has to match
+  exactly, final number included: `IAC Driver Bus 1` and `IAC Driver Bus 2` are two
+  ports.
 - **Settings → HTTP** — **Name**, **Base URL**, and default **Headers** (a cue's
   own headers merge over these).
 

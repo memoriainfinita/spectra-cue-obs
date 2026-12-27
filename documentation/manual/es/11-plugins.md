@@ -15,6 +15,7 @@ primera vez que Spectra arranca:
 | OBS | Carpeta |
 |-----|---------|
 | Instalado, o de Steam | `%APPDATA%\obs-studio\plugin_config\spectra-cue-obs\plugins` |
+| En un Mac | `~/Library/Application Support/obs-studio/plugin_config/spectra-cue-obs/plugins` |
 | Portable | `<carpeta de OBS>\config\obs-studio\plugin_config\spectra-cue-obs\plugins` |
 
 No es la carpeta de plugins de OBS: esa es para los plugins del propio OBS, como Spectra.

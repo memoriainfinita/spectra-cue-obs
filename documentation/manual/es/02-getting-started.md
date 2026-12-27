@@ -2,7 +2,9 @@
 
 ## Instalación
 
-Spectra necesita Windows y OBS Studio 32.1.1 o posterior.
+Spectra necesita OBS Studio 32.1.1 o posterior, en Windows o en macOS 13 o posterior.
+
+### En Windows
 
 1. Descarga el instalador (`spectra-cue-obs-setup-….exe`) de la
    [página de versiones](https://github.com/memoriainfinita/spectra-cue-obs/releases).
@@ -30,18 +32,51 @@ Spectra necesita Windows y OBS Studio 32.1.1 o posterior.
 Cada versión incluye también un zip con los mismos archivos y un `INSTALL.txt`, para
 copiarlos a mano.
 
-En `Documentos\Spectra\example-shows` se copian dos shows de ejemplo. Abre
+### En un Mac
+
+El mismo instalador vale para los Mac con chip de Apple y con Intel. Instala solo para tu
+usuario y no pide contraseña de administrador.
+
+1. Descarga el instalador (`spectra-cue-obs-…-macos.pkg`) de la
+   [página de versiones](https://github.com/memoriainfinita/spectra-cue-obs/releases).
+2. Cierra OBS.
+3. Abre el instalador. No está firmado por Apple, así que macOS lo detiene la primera
+   vez. Cierra ese aviso sin mover el archivo a la papelera.
+4. Abre **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el mensaje sobre el
+   instalador y pulsa **Abrir igualmente**. macOS pide tu contraseña para confirmarlo.
+5. Lee la primera página, que dice dónde va cada cosa, y sigue los pasos.
+6. Abre OBS. Si el panel no está a la vista, ábrelo en **Paneles → Spectra Cue**.
+
+macOS pide dos permisos en nombre de OBS, la primera vez que hacen falta:
+
+- **Archivos de la carpeta Documentos**, al abrir un show que esté ahí, como los de
+  ejemplo. Hasta que respondas, el panel espera.
+- **Dispositivos de la red local**, cuando una cue envía OSC o HTTP a otro equipo. Sin
+  él, esas cues dan error.
+
+Los dos se pueden cambiar después en **Ajustes del Sistema → Privacidad y seguridad**.
+
+Hay también un zip con los mismos archivos y un `INSTALL.txt`, para copiarlos a mano.
+
+### Los shows de ejemplo
+
+En `Spectra/example-shows`, dentro de tu carpeta Documentos, se copian dos shows de ejemplo. Abre
 `01-recorrido.spectra` y pulsa GO desde el principio: el nombre de cada cue dice qué hacer
 y qué esperar.
 
 ### Actualizar y desinstalar
 
-Para actualizar, cierra OBS y ejecuta el instalador nuevo. Tus ajustes y tus shows no
+Para actualizar, cierra OBS y ejecuta el instalador nuevo, en Windows o en un Mac. Tus ajustes y tus shows no
 se tocan.
 
-Para desinstalarlo de un OBS instalado, usa **Aplicaciones y características** de
-Windows. Un OBS portable no aparece ahí: borra las rutas que el instalador enumera en
-su primera página. En los dos casos se conservan tus ajustes, tus plugins del panel y
+Para desinstalarlo de un OBS instalado en Windows, usa **Aplicaciones y
+características**. Un OBS portable no aparece ahí: borra las rutas que el instalador
+enumera en su primera página.
+
+En un Mac, cierra OBS, elige **Ir → Ir a la carpeta** en el Finder, escribe
+`~/Library/Application Support/obs-studio/plugins` y borra `spectra-cue-obs.plugin`.
+
+En todos los casos se conservan tus ajustes, tus plugins del panel y
 los shows de ejemplo.
 
 ## Abrir el panel
@@ -103,6 +138,9 @@ Mientras el panel de Spectra tiene el foco:
 | **Supr** | Elimina las cues seleccionadas (Spectra pregunta antes si alguna está sonando). |
 | **Ctrl+Z** / **Ctrl+Mayús+Z** | Deshacer / Rehacer. |
 | Cualquier carácter suelto | Dispara el botón de acción que tiene esa tecla en la página activa. Ver [Botones de acción](08-action-buttons.md). |
+
+En un Mac, **⌘** funciona igual que **Ctrl**, y **Supr** es la tecla de borrar hacia
+delante: **fn+⌫** en un portátil.
 
 Se desactivan a propósito donde harían daño:
 
