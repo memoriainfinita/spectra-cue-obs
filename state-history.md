@@ -4,6 +4,17 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-27 — El paso 5 del Mac, comprobado en Windows
+
+En el 33.0.3 portable, con un puerto virtual de teVirtualMIDI propio, la 0.1.1 y la rama (a330977):
+
+- **La rama no rompe nada**: suite `host` 3385 comprobaciones; cue y disparador MIDI, nombre con otra posición y cue OSC, bien.
+  1114 cues MIDI enviadas con otro puerto entrando y saliendo: llegaron las 1114. Un OSC que el sistema rechaza ya da error.
+  Cierre con 0 fugas.
+- **Reconectar un puerto en uso lo deja muerto**, con los dos builds y con cualquier pausa (de 0,05 a 8 s), de entrada y de
+  salida, y las cues no dan error. Mientras OBS lo tiene abierto, Windows lo sigue listando aunque ya no exista: el número
+  de puertos no cambia y `rescan()` no hace nada. Otro programa sí lo abre al volver. Con un aparato USB no se ha probado.
+
 ### 2026-12-27 — Paso 6 en Mac: el instalador
 
 `tools/package_plugin_mac.sh` deja en `dist/<fecha>/` un `.pkg` y un zip. Textos en `tools/macos`.
