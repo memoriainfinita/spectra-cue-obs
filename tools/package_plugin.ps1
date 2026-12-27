@@ -47,6 +47,13 @@ if ($cmake -notmatch 'project\(spectra-host VERSION (\d+\.\d+\.\d+)') {
 }
 $version = $Matches[1]
 
+# The dll carries its own copy of the version, the one OBS logs. A build right
+# after changing it can reuse the old object, and then only that copy is wrong.
+$text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($dll))
+if (-not $text.Contains("`0$version`0")) {
+    Write-Error "The dll does not say version $version. Rebuild it with --clean-first before packaging"
+}
+
 $stamp = Get-Date -Format "yyyy-MM-dd"
 $dist = Join-Path $repo "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null

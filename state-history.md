@@ -4,6 +4,13 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-27 — Los paquetes comprueban la versión del binario
+
+Al preparar la 0.2.0, Xcode reutilizó un objeto viejo y el primer binario de Mac decía 0.1.1, con `Info.plist` y `manifest.json`
+ya en 0.2.0. Los dos scripts paran ahora si el binario no lleva la versión del proyecto; el de Mac mira cada arquitectura.
+Probado en Windows con la dll buena y la de la 0.1.1, y el de Mac con el binario publicado, dos copias alteradas y un `lipo`
+simulado. En un Mac no se ha ejecutado.
+
 ### 2026-12-27 — Publicada la 0.2.0
 
 La primera con instalador de Mac, y con los arreglos de MIDI y de OSC. En Windows se probó en el OBS 33.0.3, no en el 32. En el

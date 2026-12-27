@@ -33,6 +33,18 @@ done
 version=$(sed -n 's/^project(spectra-host VERSION \([0-9.]*\).*/\1/p' "$repo/host/CMakeLists.txt")
 [ -n "$version" ] || die "no project VERSION in host/CMakeLists.txt"
 
+# The binary carries its own copy of the version, the one OBS logs. A build right
+# after changing it can reuse the old object, and then only that copy is wrong.
+thin=$(mktemp)
+for arch in arm64 x86_64; do
+    lipo "$binary" -thin "$arch" -output "$thin"
+    LC_ALL=C tr '\000' '\n' < "$thin" | LC_ALL=C grep -a -F -x -c -- "$version" >/dev/null || {
+        rm -f "$thin"
+        die "the $arch code of the plugin does not say version $version. Build it again from scratch"
+    }
+done
+rm -f "$thin"
+
 # One folder per build. An earlier one of the same day is renamed, never
 # overwritten. Windows and macOS builds live on different machines, but a dist
 # carried over from the other one is kept the same way.

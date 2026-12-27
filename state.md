@@ -75,8 +75,8 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 - [ ] **Instalador de Mac, por probar**: otro Mac, también con Intel, y otra versión de macOS.
 - [ ] **Reconexión MIDI en Windows, con un aparato USB real** y con un puerto ocupado por otro programa que luego lo suelta.
   Con puertos virtuales va bien. Ver history 2026-12-27.
-- [ ] **`package_plugin_mac.sh` no compara la versión del binario** con la del proyecto. Al cambiar la versión, Xcode reutilizó un
-  objeto viejo y el binario decía 0.1.1: tras cambiarla, compilar desde cero. En Windows no pasó (0.2.0 en el registro de OBS).
+- [ ] **La comprobación de versión de `package_plugin_mac.sh`, por ejecutar en el Mac** al hacer el próximo paquete. Ver history 2026-12-27.
+- [ ] **La 0.2.0 en OBS 32 para Windows**: no hay un OBS 32 portable en este equipo.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta
