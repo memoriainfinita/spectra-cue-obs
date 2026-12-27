@@ -196,6 +196,9 @@ setup and cancels it before anything is installed; run it from an elevated promp
 python tools/screenshots/installer.py "<setup.exe>" "<portable OBS folder>"
 ```
 
+The two pictures of a Mac, `install-mac.jpg` and `obs-window-mac.jpg`, are taken by hand.
+`python tools/screenshots/stage_mac.py [--lang es]` sets up the OBS one and restores the configuration.
+
 ## Development notes
 
 - `state.md` is the current state of the project and `state-history.md` what led to it (both in Spanish).

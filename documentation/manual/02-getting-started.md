@@ -43,7 +43,12 @@ asks for no administrator password.
 4. Open **System Settings → Privacy & Security**, go down to the message about the
    installer and press **Open Anyway**. macOS asks for your password to confirm.
 5. Read the first page, which lists what goes where, and follow the steps.
+
+   ![The installer on a Mac: where the plugin and the example shows go, and the requirements](../images/install-mac.jpg)
+
 6. Start OBS. If the panel is not on screen, open it with **Docks → Spectra Cue**.
+
+   ![OBS on a Mac with the Spectra Cue dock beside the preview](../images/obs-window-mac.jpg)
 
 macOS asks for two permissions when they are first needed, on behalf of OBS:
 

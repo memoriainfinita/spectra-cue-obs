@@ -166,7 +166,8 @@ def scene(sec, beam=True):
 
 
 def font(size, bold=False):
-    return ImageFont.truetype("georgiab.ttf" if bold else "georgia.ttf", size)
+    names = ("Georgia Bold.ttf", "Georgia.ttf") if sys.platform == "darwin" else ("georgiab.ttf", "georgia.ttf")
+    return ImageFont.truetype(names[0 if bold else 1], size)
 
 
 def make_pictures(d, lang):

@@ -45,7 +45,12 @@ usuario y no pide contraseña de administrador.
 4. Abre **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el mensaje sobre el
    instalador y pulsa **Abrir igualmente**. macOS pide tu contraseña para confirmarlo.
 5. Lee la primera página, que dice dónde va cada cosa, y sigue los pasos.
+
+   ![El instalador en un Mac: dónde van el plugin y los shows de ejemplo, y los requisitos](../../images/es/install-mac.jpg)
+
 6. Abre OBS. Si el panel no está a la vista, ábrelo en **Paneles → Spectra Cue**.
+
+   ![OBS en un Mac con el panel de Spectra Cue junto a la vista previa](../../images/es/obs-window-mac.jpg)
 
 macOS pide dos permisos en nombre de OBS, la primera vez que hacen falta:
 
