@@ -23,6 +23,8 @@ Más reciente arriba.
 - **El bloqueo de macOS**, con una copia marcada como descargada (`com.apple.quarantine`), en macOS 26.6.2: la detiene, sale
   en Privacidad y seguridad con «Open Anyway» / «Abrir igualmente», y al permitirla el usuario se abre el instalador.
   Instalado desde su ventana, el plugin queda sin la marca y OBS lo carga; un archivo de ejemplo modificado antes se respetó.
+- **El zip a mano**, marcado como descargado: la marca pasa a todos los archivos al descomprimir, las tres órdenes de
+  `INSTALL.txt` la quitan y OBS carga el plugin. No se probó qué pasa si no se quita.
 - **Capturas**: `tools/screenshots/stage_mac.py` prepara OBS con el show de demostración, mudo, y restaura la configuración.
 
 ### 2026-12-26 — Paso 5 en Mac: OSC, HTTP, MIDI y serie con puertos virtuales

@@ -68,12 +68,13 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 
 ## TODO
 
-- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4;
-  del 6 faltan las secciones de Mac de `README.md`, que esperan al permiso del usuario; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
+- [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4
+  y el 6; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.
 - [ ] **Arreglos del paso 5, por probar en Windows** (código compartido): suite `host`, una cue y un disparador MIDI,
   conectar un puerto con cues MIDI disparándose, y una cue OSC. Ver history 2026-12-26.
-- [ ] **Instalador de Mac, por probar**: el zip a mano y otro Mac, también con Intel.
+- [ ] **Instalador de Mac, por probar**: otro Mac, también con Intel, y otra versión de macOS.
+  `README.md` dice que el `.pkg` llega con la primera versión posterior a la 0.1.1: quitar esa frase al publicarla.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

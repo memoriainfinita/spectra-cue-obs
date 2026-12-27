@@ -1,6 +1,6 @@
 ---
 created: 2026-12-25
-status: aprobado; pasos 1 a 4 hechos, el 5 con puertos virtuales. Del 6 falta README.md
+status: aprobado; pasos 1 a 4 hechos, el 5 con puertos virtuales. El 6, hecho
 ---
 
 # Spectra Cue en macOS — diseño
