@@ -18,6 +18,9 @@ Más reciente arriba.
 - **Documentos pide permiso**: al abrir un show que está ahí, macOS pregunta si OBS puede leer la carpeta, y el hilo del
   motor espera en `open()` hasta que alguien responde. Mientras, la petición no contesta y OBS no termina de cerrarse
   («the buses were not released in time»). La guía lo explica; el código no se ha cambiado.
+  Con el permiso dado, el show se abre en 0,02 s, sin cues rotas.
+- **La ventana del instalador**, vista en los dos idiomas hasta el botón Instalar, sin pulsarlo. No pide elegir destino.
+- **Capturas**: `tools/screenshots/stage_mac.py` prepara OBS con el show de demostración, mudo, y restaura la configuración.
 
 ### 2026-12-26 — Paso 5 en Mac: OSC, HTTP, MIDI y serie con puertos virtuales
 

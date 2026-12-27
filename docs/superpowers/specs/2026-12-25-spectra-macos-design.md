@@ -1,6 +1,6 @@
 ---
 created: 2026-12-25
-status: aprobado; pasos 1 a 4 hechos, el 5 con puertos virtuales. Del 6, hechos el instalador y el manual; faltan las capturas y README.md
+status: aprobado; pasos 1 a 4 hechos, el 5 con puertos virtuales. Del 6 faltan las capturas del bloqueo de macOS y README.md
 ---
 
 # Spectra Cue en macOS — diseño
