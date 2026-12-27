@@ -9,21 +9,37 @@ Free and open source (GPL-3.0). It collects no data.
 
 ![A show running in OBS: the title card, then a storm with its video, sounds and timeline](documentation/images/demo.gif)
 
-> **Status:** version 0, in active development. Windows only. Needs OBS Studio 32.1.1 or newer.
+> **Status:** version 0, in active development. For Windows, and for macOS 13 or later. Needs OBS
+> Studio 32.1.1 or newer. The macOS version is new: it has been tested on one Apple Mac with OBS 32.2.2,
+> and not yet on an Intel one.
 
 ## Install
+
+### Windows
 
 1. Download the installer from the [releases page](https://github.com/memoriainfinita/spectra-cue-obs/releases).
 2. Close OBS and run it. It installs into a regular OBS, a Steam one or a portable copy.
 3. Start OBS. If the panel is not on screen, open it with **Docks → Spectra Cue**.
 
 The installer is not signed, so Windows warns about an unknown publisher: **More info → Run
-anyway**. There is also a zip for copying the files by hand. Details, updating and
-uninstalling: [Getting started](documentation/manual/02-getting-started.md).
+anyway**.
+
+### macOS
+
+The installer for the Mac comes with the first release after 0.1.1. Until then, [build it](BUILDING.md).
+
+1. Download the `.pkg` from the [releases page](https://github.com/memoriainfinita/spectra-cue-obs/releases).
+2. Quit OBS and open it. It is not signed by Apple, so macOS blocks it the first time: allow it in
+   **System Settings → Privacy & Security → Open Anyway**. It installs for your user only.
+3. Start OBS. If the panel is not on screen, open it with **Docks → Spectra Cue**.
+
+For both there is also a zip for copying the files by hand. Details, updating and uninstalling:
+[Getting started](documentation/manual/02-getting-started.md).
 
 ## First steps
 
-1. In the panel press **Open** and choose `Documents\Spectra\example-shows\01-tour.spectra`.
+1. In the panel press **Open** and choose `Spectra/example-shows/01-tour.spectra`, in your
+   Documents folder.
 2. Press **GO**, or the space bar with the panel focused, and work down the list. Each cue's
    name says what to do and what to expect.
 3. If you hear nothing, that is OBS's default: audio goes to the recording and the stream, not to
