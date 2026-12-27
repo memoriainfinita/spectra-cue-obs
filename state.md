@@ -47,7 +47,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 **Retomar por:** la 0.1.1 está publicada (2026-12-26): https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.1.1
 Sus archivos son los de `dist\2026-12-26\`. Está instalada, con su setup, en el 33.0.3 portable; el OBS de Steam (33.0.1)
-sigue con la 0.1.0. Sigue la versión de macOS, paso 5.
+sigue con la 0.1.0. Sigue la versión de macOS, paso 6.
 
 **macOS**, unido a `master`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
@@ -69,12 +69,13 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 ## TODO
 
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4;
-  del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
+  del 6 falta abrir en OBS lo que instala el `.pkg`, sus capturas (ventana de OBS e instalador), y las secciones de Mac de
+  `README.md`, que esperan al permiso del usuario; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.
 - [ ] **Arreglos del paso 5, por probar en Windows** (código compartido): suite `host`, una cue y un disparador MIDI,
   conectar un puerto con cues MIDI disparándose, y una cue OSC. Ver history 2026-12-26.
-- [ ] **Guía de Mac**: permiso de red local para OBS (sin él, OSC y HTTP no salen del equipo) y el puerto 9000, que en Mac
-  no comparten la entrada OSC de Spectra y otro programa.
+- [ ] **Instalador de Mac, por probar**: el bloqueo de macOS al abrir un `.pkg` descargado y el camino por Privacidad y
+  seguridad (la guía lo describe sin haberlo visto), la ventana del instalador en los dos idiomas, el zip a mano y otro Mac.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

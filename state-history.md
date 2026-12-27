@@ -4,6 +4,21 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-27 — Paso 6 en Mac: el instalador
+
+`tools/package_plugin_mac.sh` deja en `dist/<fecha>/` un `.pkg` y un zip. Textos en `tools/macos`.
+
+- **Sin contraseña**: el `.pkg` solo admite la carpeta del usuario (`enable_currentUserHome`). Instalado con `installer
+  -target CurrentUserHomeDirectory`: sustituye la copia anterior entera, sin mezclar, y copia los 11 archivos de ejemplo.
+  Que no pisa un show existente se probó con su script en una carpeta temporal.
+- **No reubicable**: por defecto el instalador busca otra copia del mismo plugin en el disco, por ejemplo una apartada, y
+  actualiza esa.
+- **Los símbolos se quitan** (`strip -S`): el mapa de depuración nombra los objetos por su ruta en el equipo que compila.
+  Hay que volver a firmar después.
+- **Documentos pide permiso**: al abrir un show que está ahí, macOS pregunta si OBS puede leer la carpeta, y el hilo del
+  motor espera en `open()` hasta que alguien responde. Mientras, la petición no contesta y OBS no termina de cerrarse
+  («the buses were not released in time»). La guía lo explica; el código no se ha cambiado.
+
 ### 2026-12-26 — Paso 5 en Mac: OSC, HTTP, MIDI y serie con puertos virtuales
 
 Copia de `02-integraciones.spectra`, OBS 32.2.2 mudo. MIDI con puertos virtuales de CoreMIDI creados por otro proceso.
