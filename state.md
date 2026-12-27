@@ -45,12 +45,10 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** la 0.1.1 está publicada (2026-12-26): https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.1.1
-Sus archivos son los de `dist\2026-12-26\`. El OBS de Steam (33.0.1)
-sigue con la 0.1.0. La **0.2.0** (primera para Mac) está preparada
-y sin publicar: versión, `CHANGELOG.md` y `docs/release-notes.md` listos.
-En Windows, empaquetada en `dist\2026-12-27\` e instalada con su setup en el 33.0.3 portable. El de Mac está
-en `dist/2026-12-27/` del Mac, probado allí con el `.pkg` por terminal y con el zip; sin repetir el aviso de bloqueo de macOS.
+**Retomar por:** la 0.2.0, primera para Mac, está publicada (2026-12-27):
+https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.2.0
+Los archivos de Windows son los de `dist\2026-12-27\`; los de Mac, los de `dist/2026-12-27/` del Mac. El 33.0.3 portable tiene
+la 0.2.0, instalada con su setup; el OBS de Steam (33.0.1) sigue con la 0.1.0. Sigue lo pendiente de TODO.
 
 **macOS**, unido a `master`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con

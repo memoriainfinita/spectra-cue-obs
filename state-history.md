@@ -4,6 +4,12 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-27 — Publicada la 0.2.0
+
+La primera con instalador de Mac, y con los arreglos de MIDI y de OSC. En Windows se probó en el OBS 33.0.3, no en el 32. En el
+Mac, el `.pkg` se instaló por terminal; el bloqueo de macOS solo se vio con el paquete anterior. La subieron las dos sesiones a un
+borrador, cada una sus archivos, y se publicó tras comprobar los cuatro SHA-256.
+
 ### 2026-12-27 — MIDI en Windows: reconectar un puerto y abrir cada uno por su lado
 
 - **Aviso de Windows** (`midi_setup_win.cpp`): da la ruta del aparato, la misma que `DRV_QUERYDEVICEINTERFACE` da para cada
