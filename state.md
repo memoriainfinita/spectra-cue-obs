@@ -49,7 +49,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 Sus archivos son los de `dist\2026-12-26\`. El OBS de Steam (33.0.1)
 sigue con la 0.1.0. La **0.2.0** (primera para Mac) está preparada
 y sin publicar: versión, `CHANGELOG.md` y `docs/release-notes.md` listos.
-En Windows, empaquetada en `dist\2026-12-27\` e instalada con su setup en el 33.0.3 portable. Falta el paquete de Mac.
+En Windows, empaquetada en `dist\2026-12-27\` e instalada con su setup en el 33.0.3 portable. El de Mac está
+en `dist/2026-12-27/` del Mac, probado allí con el `.pkg` por terminal y con el zip; sin repetir el aviso de bloqueo de macOS.
 
 **macOS**, unido a `master`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
@@ -76,6 +77,8 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 - [ ] **Instalador de Mac, por probar**: otro Mac, también con Intel, y otra versión de macOS.
 - [ ] **Reconexión MIDI en Windows, con un aparato USB real** y con un puerto ocupado por otro programa que luego lo suelta.
   Con puertos virtuales va bien. Ver history 2026-12-27.
+- [ ] **`package_plugin_mac.sh` no compara la versión del binario** con la del proyecto. Al cambiar la versión, Xcode reutilizó un
+  objeto viejo y el binario decía 0.1.1: tras cambiarla, compilar desde cero. En Windows no pasó (0.2.0 en el registro de OBS).
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

@@ -38,14 +38,17 @@ The installer is not signed, so Windows warns about an unknown publisher: **More
 - `spectra-cue-obs-2026-12-27-macos.pkg`: installer, for your user only.
 - `spectra-cue-obs-2026-12-27-macos.zip`: the same files, for copying by hand. See `INSTALL.txt` inside.
 
-It is not signed by Apple, so macOS blocks it the first time: allow it in **System Settings → Privacy &
+The installer is not signed by Apple, so macOS blocks it the first time: allow it in **System Settings → Privacy &
 Security → Open Anyway**. [Step by step](https://github.com/memoriainfinita/spectra-cue-obs/blob/v0.2.0/documentation/manual/02-getting-started.md#on-a-mac).
+From the zip, run the commands in `INSTALL.txt`, the last one included: without it OBS does not load the plugin.
 
 ## Start here
 
 In the panel (**Docks → Spectra Cue**), open `Spectra/example-shows/01-tour.spectra`, in your Documents folder
 (`01-recorrido.spectra` in Spanish), and press GO from the top. If you hear nothing, set the bus to **Monitor and output** in **Settings →
 Buses**: by default OBS sends the audio only to the recording and the stream.
+
+On a Mac, macOS asks whether OBS may read your Documents folder. The panel waits until you answer.
 
 The [manual](https://github.com/memoriainfinita/spectra-cue-obs/blob/v0.2.0/documentation/manual/README.md)
 covers the rest, with a troubleshooting chapter. It is also
