@@ -4,6 +4,19 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-27 — MIDI en Windows: reconectar un puerto y abrir cada uno por su lado
+
+- **Aviso de Windows** (`midi_setup_win.cpp`): da la ruta del aparato, la misma que `DRV_QUERYDEVICEINTERFACE` da para cada
+  puerto. Solo se reabre si es de un aparato MIDI; un pendrive o unos auriculares no cortan nada. Se recuerdan las rutas ya
+  vistas porque, al reconectar, puede haber un momento en que el puerto no esté en la lista. Un controlador que no da
+  ruta se queda con el número de puertos, como antes.
+- **El aviso se cancela al cerrar** (`midi_setup_stop`): si no, Windows llamaría a una DLL ya descargada.
+- **Cada puerto se abre por su lado**, de entrada y de salida, y el que falla se reintenta solo cada 1,5 s.
+- **Dos destinos al mismo puerto lo comparten**: Windows no deja abrirlo dos veces en un programa, y el segundo no iba.
+- **Medido** en el 33.0.3 portable con puertos virtuales: antes, ninguna reconexión se recuperaba; ahora, 75 de 75 al azar y
+  cuatro pasadas completas, 0 fugas. Una primera versión, sin recordar rutas, dejó una vez el puerto sin abrir tras 16
+  reconexiones seguidas; no se reprodujo, así que la causa no está confirmada.
+
 ### 2026-12-27 — El paso 5 del Mac, comprobado en Windows
 
 En el 33.0.3 portable, con un puerto virtual de teVirtualMIDI propio, la 0.1.1 y la rama (a330977):

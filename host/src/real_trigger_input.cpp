@@ -87,24 +87,43 @@ void RealTriggerInput::rescan_midi() {
     try {
         RtMidiIn probe;
         unsigned int n = probe.getPortCount();
-        if (n == midi_ports_open_ && changes == midi_changes_seen_) return;
-        midi_.clear();
-        for (unsigned int i = 0; i < n; ++i) {
-            In slot;
-            slot.ctx = std::make_unique<CallbackCtx>();
-            slot.ctx->self = this;
-            slot.ctx->port = probe.getPortName(i);
-            slot.in = std::make_unique<RtMidiIn>();
-            slot.in->openPort(i);
-            // sysex through (a plugin can ask for it), timing/sense still dropped
-            slot.in->ignoreTypes(false, true, true);
-            slot.in->setCallback(&RealTriggerInput::midi_callback, slot.ctx.get());
-            midi_.push_back(std::move(slot));
+        if (n != midi_ports_open_ || changes != midi_changes_seen_) {
+            midi_.clear();
+            midi_ports_open_ = 0;   // until the list below is whole
+            for (unsigned int i = 0; i < n; ++i) {
+                In slot;
+                slot.ctx = std::make_unique<CallbackCtx>();
+                slot.ctx->self = this;
+                slot.ctx->port = probe.getPortName(i);
+                midi_.push_back(std::move(slot));
+            }
+            midi_ports_open_ = n;
+            midi_changes_seen_ = changes;
         }
-        midi_ports_open_ = n;
-        midi_changes_seen_ = changes;
     } catch (const RtMidiError&) {
         // A device vanished mid-scan; try again next tick.
+        midi_.clear();
+        midi_ports_open_ = 0;
+        return;
+    }
+    open_missing_midi();
+}
+
+void RealTriggerInput::open_missing_midi() {
+    for (unsigned int i = 0; i < midi_.size(); ++i) {
+        In& slot = midi_[i];
+        if (slot.in) continue;
+        // Each on its own: a port that does not open, because another program has
+        // it for instance, leaves the others alone and is tried again next tick.
+        try {
+            auto in = std::make_unique<RtMidiIn>();
+            in->openPort(i);
+            // sysex through (a plugin can ask for it), timing/sense still dropped
+            in->ignoreTypes(false, true, true);
+            in->setCallback(&RealTriggerInput::midi_callback, slot.ctx.get());
+            slot.in = std::move(in);
+        } catch (const RtMidiError&) {
+        }
     }
 }
 

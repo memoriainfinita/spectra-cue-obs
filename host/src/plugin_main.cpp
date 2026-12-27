@@ -30,6 +30,7 @@
 #include "real_obs_backend.h"
 #include "real_osc_sender.h"
 #include "real_trigger_input.h"
+#include "midi_setup.h"
 #include "real_midi_sender.h"
 #include <spectra_host/midi_cue.h>
 #include "real_http_sender.h"
@@ -614,6 +615,7 @@ static void shut_down() {
     g_buses.reset();                             // destroys remaining source-buses
     g_osc.reset();                               // after the engine join (in-flight sends done)
     g_midi.reset();                              // after the engine join (in-flight sends done)
+    spectra::host::midi_setup_stop();            // both MIDI scans are gone by now
     g_http.reset();                              // after the engine join; deletes QNAM (cancels replies)
     g_pool.reset();
 }

@@ -73,10 +73,8 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.
 - [ ] **Instalador de Mac, por probar**: otro Mac, también con Intel, y otra versión de macOS.
   `README.md` dice que el `.pkg` llega con la primera versión posterior a la 0.1.1: quitar esa frase al publicarla.
-- [ ] **Windows: un puerto MIDI en uso que se quita y se vuelve a poner queda muerto**, sin error, hasta reabrir OBS. También
-  en la 0.1.1. Propuesta: aviso de dispositivos de Windows en `midi_setup_changes()`, como en Mac. Ver history 2026-12-27.
-- [ ] **Un destino MIDI que no se puede abrir** (ocupado por otro programa) deja sin abrir los que van detrás:
-  `RealMidiSender::resolve()` sale del bucle con la excepción. Leído en el código; visto con dos destinos al mismo puerto.
+- [ ] **Reconexión MIDI en Windows, con un aparato USB real** y con un puerto ocupado por otro programa que luego lo suelta.
+  Con puertos virtuales va bien. Ver history 2026-12-27.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta

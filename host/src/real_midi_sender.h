@@ -21,14 +21,20 @@ public:
     void set_destinations(const std::vector<spectra::MidiDestination>& dests) override;
     bool send(const std::string& dest_id, const std::vector<std::byte>& bytes) override;
     bool send_raw(const std::string& port_name, const std::vector<std::byte>& bytes) override;
-    bool rescan();   // reopen if the devices changed; true if they did
+    // Reopens if the devices changed, and otherwise tries again the ports that did
+    // not open, such as one another program had. True if anything was opened anew.
+    bool rescan();
 
 private:
-    void resolve();  // (re)open each destination's port by name; under mx_
+    void resolve(RtMidiOut& probe);       // close all and open them again; under mx_
+    bool open_missing(RtMidiOut& probe);  // the destinations with no port yet; true if any opened; under mx_
     static bool write_bytes(RtMidiOut& out, const std::vector<std::byte>& bytes);
     struct Out {
         std::string port_name;
-        std::unique_ptr<RtMidiOut> out;   // null if the port is not present
+        unsigned int port{0};             // its index, while out is set
+        // Null if the port is not present or did not open. Shared by the
+        // destinations that name one port: Windows opens it once per program.
+        std::shared_ptr<RtMidiOut> out;
     };
     std::mutex mx_;
     std::vector<spectra::MidiDestination> dests_;

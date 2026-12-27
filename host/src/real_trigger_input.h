@@ -35,6 +35,7 @@ public:
 private:
     void on_osc_ready();
     void rescan_midi();
+    void open_missing_midi();   // the listed ports with no input open yet
     static void midi_callback(double, std::vector<unsigned char>* msg, void* user);
 
     // What RtMidi is handed as its user pointer, so a callback knows which port
@@ -51,7 +52,7 @@ private:
         // the next hotplug rescan would leave it dangling on a thread we do not
         // control.
         std::unique_ptr<CallbackCtx> ctx;
-        std::unique_ptr<rt::midi::RtMidiIn> in;
+        std::unique_ptr<rt::midi::RtMidiIn> in;   // null if the port did not open
     };
 
     int osc_port_;
@@ -59,7 +60,7 @@ private:
     RawMidiTap raw_tap_;
     QUdpSocket* socket_{nullptr};
     QTimer* rescan_{nullptr};
-    std::vector<In> midi_;
+    std::vector<In> midi_;   // one per listed port, in its order
     unsigned int midi_ports_open_{0};
     unsigned int midi_changes_seen_{0};
 };

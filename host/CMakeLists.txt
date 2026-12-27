@@ -237,6 +237,7 @@ if(BUILD_SPECTRA_PLUGIN)
         $<IF:$<BOOL:${WIN32}>,src/serial_device_win.cpp,src/serial_device_posix.cpp>
         $<$<BOOL:${APPLE}>:src/serial_ports_mac.cpp>
         $<$<BOOL:${APPLE}>:src/midi_setup_mac.cpp>
+        $<$<BOOL:${WIN32}>:src/midi_setup_win.cpp>
         third_party/rtmidi/RtMidi.cpp
         src/channel_pool.cpp
         src/audio_params.cpp
@@ -308,7 +309,7 @@ if(BUILD_SPECTRA_PLUGIN)
     target_include_directories(spectra-cue-obs PRIVATE third_party/rtmidi)
     if(WIN32)
         target_compile_definitions(spectra-cue-obs PRIVATE __WINDOWS_MM__)
-        target_link_libraries(spectra-cue-obs PRIVATE setupapi winmm)
+        target_link_libraries(spectra-cue-obs PRIVATE setupapi winmm cfgmgr32)
         # The name of the pdb instead of its path on the machine that built it.
         target_link_options(spectra-cue-obs PRIVATE "/PDBALTPATH:%_PDB%")
     elseif(APPLE)

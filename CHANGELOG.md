@@ -10,6 +10,11 @@
 ### Fixed
 
 - Plugging in a MIDI device while MIDI cues were firing could crash OBS.
+- On Windows, a MIDI port in use that was unplugged and plugged back in stayed dead, with
+  no error, until OBS was restarted.
+- A MIDI port that could not be opened, such as one another program had, also left closed
+  the ones after it. It is now tried again on its own, and opens once it is free.
+- Of two MIDI destinations with the same port, only the first worked on Windows.
 - An OSC cue ended as if it had been sent when the system refused to send it. It is
   now an error of the cue.
 
