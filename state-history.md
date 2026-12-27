@@ -16,6 +16,9 @@ Más reciente arriba.
 - **Medido** en el 33.0.3 portable con puertos virtuales: antes, ninguna reconexión se recuperaba; ahora, 75 de 75 al azar y
   cuatro pasadas completas, 0 fugas. Una primera versión, sin recordar rutas, dejó una vez el puerto sin abrir tras 16
   reconexiones seguidas; no se reprodujo, así que la causa no está confirmada.
+- **En Mac** (sesión del Mac; macOS 26.6.2, Apple Silicon, OBS 32.2.2, puertos virtuales): compila en arm64 y x86_64, y pasan
+  cue, disparador, dos destinos al mismo puerto y destino ausente. 40 reconexiones al azar con 6524 cues: vuelve siempre, 1,73 s
+  en el peor caso, 0 fugas. No se probó un puerto que no abre: CoreMIDI los comparte.
 
 ### 2026-12-27 — El paso 5 del Mac, comprobado en Windows
 
