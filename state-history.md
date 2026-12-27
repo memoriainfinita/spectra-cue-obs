@@ -4,6 +4,21 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-27 — La duración de los cues de audio y vídeo
+
+Arreglado el fallo encontrado al leer los comentarios (entrada siguiente). Un cue de audio o vídeo no guarda duración: guarda
+entrada y salida, posiciones en el archivo.
+
+- **La conversión de shows antiguos solo corre al abrir un archivo.** Antes corría también en cada edición, y como respeta la
+  salida que ya hay, descartaba el cambio.
+- **La duración la traduce el plugin, no el panel** (`edit_cue`, `edit_cues`, `add_cues`): al editar varios cues, la misma
+  duración da una salida distinta según la entrada y la velocidad de cada uno.
+- **En un loop es lo que dura una pasada.** El timeline dibuja el total, así que ahí no hay borde derecho que arrastrar.
+- **La duración natural tampoco cuenta la salida**: es el tope del borde derecho, y con ella un cue recortado no se podía alargar.
+- **El borde izquierdo solo mueve la entrada**, a la velocidad del cue; la salida se queda y el borde derecho no se mueve.
+- **Comprobado** en el panel del OBS 33.0.3 portable: la misma prueba falla con la 0.2.0 y pasa con el arreglo, 0 fugas. No se
+  reprodujo ningún cue: lo comprobado son los valores y las duraciones, no el sonido.
+
 ### 2026-12-27 — Los comentarios del panel
 
 Leído `host/data/ui` entero, sin `vendor/`: 66 correcciones en 21 archivos, solo en comentarios (el código sin ellos es
@@ -12,13 +27,15 @@ pegados a otro símbolo, referencias a fases, versiones y documentos que no dice
 
 - **`EventSource` no reintenta tras un 403.** Tres comentarios decían que sí. Medido en Chrome sin ventana: una petición en 25 s.
   Con una conexión cortada sí reintenta, y se para al recibir el 403. El panel ya se comporta bien en los dos casos.
-- **Fallo encontrado, sin arreglar: la duración en audio y vídeo.** `cue_from_json` lleva dentro la conversión de los shows
+- **Fallo encontrado (arreglado después): la duración en audio y vídeo.** `cue_from_json` lleva dentro la conversión de los shows
   antiguos (`duration_ms` pasa a `media_out_ms`) y las ediciones pasan por ahí. La primera fija el punto de salida; como ya
   existe, las siguientes se descartan y el comando responde bien. La conversión tampoco cuenta la velocidad. Comprobado
   ejecutando el core: 5000 ms y luego 3000 ms dejan `media_out_ms` en 6000 las dos veces (entrada en 1000). Por el código,
   afecta a Duration, Media out, la columna de duración y los bordes del timeline; los tiradores de la onda escriben
-  `media_out_ms` y no pasan por esto. En el panel no se ha probado.
+  `media_out_ms` y no pasan por esto.
 - **Detalles sin arreglar**: `styles.css` usa `--fg`, que no existe, en el botón de recargar de la sesión caducada;
+  «grupo nuevo» de choke (`choke_groups.mjs`) no mira los cues de los botones y podría repetir un número; sin cabecera SPDX
+  `midi_messages`, `http_headers`, `corner_pin_editor`, `trigger_source` y `osc_args` (`.mjs`);
   `forgetPeaks` solo lo llaman las pruebas, así que un archivo cambiado en la misma ruta conserva la onda vieja hasta recargar
   el panel; `cue_clone.mjs` vacía el destino antes de anotarlo y la nota sale sin id (solo se usa el recuento).
 

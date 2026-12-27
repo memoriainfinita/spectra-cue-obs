@@ -151,6 +151,12 @@ cue, in the JSON vocabulary of a cue object. `unset` is a list of top-level keys
 to remove, which is how you express "no duration of its own" — a merge cannot
 say "delete this", and `null` would be ambiguous.
 
+**`duration_ms` on audio and video cues.** These hold no duration of their own, so
+`edit_cue`, `edit_cues` and `add_cues` turn it into `params.media_out_ms`
+(`media_in_ms` + duration × `rate`), replacing the one the cue had. With `loop` on
+it is the length of one pass. `unset: ["duration_ms"]` removes `media_out_ms`. Zero
+or less is refused (`a media cue needs a duration above zero`).
+
 The two ways to write the opaque per-type `params` section differ, and the
 difference matters:
 

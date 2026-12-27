@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #include <spectra/show_io.h>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -330,7 +331,6 @@ Cue cue_from_json(const nlohmann::json& j) {
     c.pre_wait = Ms{j.value("pre_wait_ms", 0)};
     if (j.contains("duration_ms")) c.duration_override = Ms{j["duration_ms"].get<int64_t>()};
     c.post_wait = Ms{j.value("post_wait_ms", 0)};
-    // (media out-point migration runs after params load, below)
     c.next_action = next_action_from(j.value("next_action", "do_nothing"));
     c.retrigger = retrigger_from(j.value("retrigger", "restart"));
     c.armed = j.value("armed", true);
@@ -343,22 +343,41 @@ Cue cue_from_json(const nlohmann::json& j) {
     for (const auto& child : j.value("children", nlohmann::json::array()))
         c.children.push_back(cue_from_json(child));
     c.params = j.value("params", nlohmann::json::object());
-    // Schema migration: media cues stored their out-point as the duration
-    // override. The out is a media property (symmetric with media_in_ms), and
-    // an override also schedules a hard stop that would cut a looping cue, so
-    // it moves into params. duration_ms was a length from the in-point;
-    // media_out_ms is an absolute file position, so the in-point is added back.
-    if ((c.type == "audio" || c.type == "video") && c.duration_override) {
-        if (!c.params.contains("media_out_ms")) {
-            c.params["media_out_ms"] =
-                c.duration_override->count() + c.params.value("media_in_ms", 0);
-        }
-        c.duration_override.reset();
-    }
     return c;
 }
 
+bool is_media_cue(const Cue& c) { return c.type == "audio" || c.type == "video"; }
+
+void duration_to_media_out(Cue& c) {
+    if (is_media_cue(c) && c.duration_override) {
+        // The duration runs on the timeline and the out-point on the file, so
+        // the speed stands between the two.
+        double rate = c.params.value("rate", 1.0);
+        if (rate <= 0.0) rate = 1.0;
+        if (c.duration_override->count() > 0)
+            c.params["media_out_ms"] =
+                c.params.value("media_in_ms", std::int64_t{0}) +
+                static_cast<std::int64_t>(std::llround(c.duration_override->count() * rate));
+        c.duration_override.reset();
+    }
+    for (Cue& child : c.children) duration_to_media_out(child);
+}
+
 namespace {
+
+// Schema migration: media cues stored their out-point as the duration override.
+// Only on opening a file. An out-point already there wins over the leftover
+// duration, which is right for an old show and would drop an edit.
+void migrate_media_out(Cue& c) {
+    if (is_media_cue(c) && c.params.contains("media_out_ms")) c.duration_override.reset();
+    for (Cue& child : c.children) migrate_media_out(child);
+}
+Cue cue_from_file(const nlohmann::json& j) {
+    Cue c = cue_from_json(j);
+    migrate_media_out(c);
+    duration_to_media_out(c);
+    return c;
+}
 
 nlohmann::json slot_to_json(const ButtonSlot& s) {
     nlohmann::json js = {{"page", s.page}, {"row", s.row}, {"col", s.col}, {"key", s.key}};
@@ -374,7 +393,7 @@ ButtonSlot slot_from_json(const nlohmann::json& js) {
     slot.col = js.value("col", 0);
     slot.key = js.value("key", "");
     slot.cue_ref = js.value("cue_ref", "");
-    if (js.contains("cue")) slot.cue = cue_from_json(js["cue"]);
+    if (js.contains("cue")) slot.cue = cue_from_file(js["cue"]);
     return slot;
 }
 
@@ -432,7 +451,7 @@ ShowParseResult show_from_json(nlohmann::json j) {
             l.id = jl.value("id", new_id());
             l.name = jl.value("name", "");
             for (const auto& jc : jl.value("cues", nlohmann::json::array()))
-                l.cues.push_back(cue_from_json(jc));
+                l.cues.push_back(cue_from_file(jc));
             s.lists.push_back(std::move(l));
         }
         if (j.contains("button_sets") && j["button_sets"].is_array()) {

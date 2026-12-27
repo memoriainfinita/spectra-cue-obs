@@ -22,6 +22,8 @@ import { WarpPanel, warpAvailable, setStrings as setWarpStrings } from "/warp.js
 import { setRedraw as setWaveformRedraw } from "/waveform_data.js";
 import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
+import { editBody } from "/multi_edit.mjs";
+import { editableDuration } from "/media_window.mjs";
 import { LAYOUT_KEY, LAYOUT_DEFAULTS, parseLayout, serializeLayout, clampBottomHeight, clampButtonsWidth, clampSidebarWidth } from "/layout.mjs";
 import { bottomTabIds, resolveBottomTab, sidebarTabIds, resolveSidebarTab } from "/panel_tabs.mjs";
 import { findCue, computeMove, computeMultiMove, resolveDropTarget } from "/dnd_drop.mjs";
@@ -901,12 +903,12 @@ function CueRow({ cue, st, depth }) {
       <${EditCell} cue=${cue} field="pre_wait_ms" start=${formatMs(cue.pre_wait_ms)}
         onCommit=${commitTime("pre_wait_ms")} display=${formatMs(cue.pre_wait_ms)} />
       <${EditCell} cue=${cue} field="duration_ms"
-        start=${formatMs(cue.duration_ms != null ? cue.duration_ms : st.durations[cue.id])}
+        start=${formatMs(editableDuration(cue, st.durations[cue.id]))}
         onCommit=${(v) => {
           const ms = parseTime(v);
-          const patch = { ...cue };
-          if (ms != null) patch.duration_ms = ms; else delete patch.duration_ms;
-          postCmd("edit_cue", { cue: patch });
+          if (ms == null && v.trim()) return;   // not a time: only an empty cell clears it
+          postCmd("edit_cues", editBody([cue.id],
+            ms != null ? { patch: { duration_ms: ms } } : { unset: ["duration_ms"] }));
         }}
         display=${formatMs(st.durations[cue.id])} />
       <${EditCell} cue=${cue} field="post_wait_ms" start=${formatMs(cue.post_wait_ms)}

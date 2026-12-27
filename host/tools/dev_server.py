@@ -601,6 +601,19 @@ def _active_cues():
     return show["lists"][0]["cues"]
 
 
+def _is_media(cue):
+    return cue.get("type") in ("audio", "video")
+
+
+def _duration_to_media_out(cue):
+    """What the core does with the duration of a media cue (show_io.cpp)."""
+    if _is_media(cue) and cue.get("duration_ms") is not None:
+        p = dict(cue.get("params") or {})
+        p["media_out_ms"] = round(p.get("media_in_ms", 0)
+                                  + cue.pop("duration_ms") * (p.get("rate") or 1))
+        cue["params"] = p
+
+
 def _find_cue(cues, cue_id):
     for c in cues:
         if c.get("id") == cue_id:
@@ -1022,6 +1035,9 @@ class H(http.server.SimpleHTTPRequestHandler):
                         c.update(patch)
                         for k in unset:
                             c.pop(k, None)
+                            if k == "duration_ms" and _is_media(c):
+                                c["params"] = {**(c.get("params") or {})}
+                                c["params"].pop("media_out_ms", None)
                         # Per-key merge inside params, mirroring the bridge: a
                         # shared edit must not copy the anchor's file to the rest.
                         if params_patch or params_unset:
@@ -1030,6 +1046,7 @@ class H(http.server.SimpleHTTPRequestHandler):
                             for k in params_unset:
                                 p.pop(k, None)
                             c["params"] = p
+                        _duration_to_media_out(c)
                     GENERATION += 1
             elif cmd.get("cmd") == "add_cues":
                 loc = dict(cmd.get("location", {}))
@@ -1073,6 +1090,7 @@ class H(http.server.SimpleHTTPRequestHandler):
                     GENERATION += 1
             elif cmd.get("cmd") == "edit_cue":
                 # Reflect edits so conditional UI (show_when) re-renders offline.
+                _duration_to_media_out(cmd.get("cue", {}))
                 for lst in SNAPSHOT["show"]["lists"]:
                     if _replace_cue(lst["cues"], cmd.get("cue", {})):
                         break

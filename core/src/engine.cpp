@@ -7,6 +7,7 @@
 
 #include <spectra/events.h>
 #include <spectra/sequence.h>
+#include <spectra/show_io.h>
 
 namespace spectra {
 
@@ -537,6 +538,8 @@ std::optional<Ms> Engine::cue_natural_duration(const std::string& cue_id) const 
     if (!cue) return std::nullopt;
     Cue bare = *cue;               // effective duration with the override removed
     bare.duration_override.reset();
+    // Same for a media cue, whose trim is its out-point.
+    if (is_media_cue(bare) && bare.params.is_object()) bare.params.erase("media_out_ms");
     return duration_of_cue(bare);
 }
 

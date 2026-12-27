@@ -154,7 +154,7 @@ queda cargado: la copia se hizo; la eliminación, no.
 | Campo | Notas |
 |-------|-------|
 | **Pre-espera (ms)** | Retardo antes de que la cue actúe. |
-| **Duración (ms)** | La duración de la cue; si se deja vacía, usa su duración natural. |
+| **Duración (ms)** | La duración de la cue; si se deja vacía, usa su duración natural. En las cues de audio y vídeo fija la **Salida del medio**; con **Bucle** activado, es lo que dura una pasada. |
 | **Post-espera (ms)** | Retardo después de la cue, antes de que Auto-continuar dispare la siguiente. |
 | **Fundido de entrada** / **Fundido de salida** | Tiempos de fundido; al ponerlos aparece un selector de **curva**. No salen en los grupos ni en las cues de control. |
 

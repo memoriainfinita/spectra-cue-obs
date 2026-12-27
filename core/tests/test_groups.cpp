@@ -322,3 +322,35 @@ TEST_CASE("timeline group with an indefinite child still ticks the playhead posi
     REQUIRE(last.position == 300ms);
     REQUIRE(last.progress == 0.0);
 }
+
+TEST_CASE("cue_natural_duration ignores the out-point: it is the cap for extending", "[groups]") {
+    // Reports the out-point as its duration, the file's end without one.
+    class WindowType : public CueType {
+    public:
+        std::string id() const override { return "audio"; }
+        PropertyDescriptor descriptor() const override { return {}; }
+        bool validate(const Cue&) const override { return true; }
+        std::optional<Ms> duration_of(const Cue& c) const override {
+            return Ms{c.params.value("media_out_ms", 9000)};
+        }
+        std::unique_ptr<CueInstance> create_instance(const Cue&, CueTypeCallbacks) override {
+            return nullptr;
+        }
+    };
+    SimulatedClock clock;
+    CueTypeRegistry registry;
+    registry.register_type(std::make_shared<WindowType>());
+    EventBus bus;
+    Engine engine{clock, registry, bus};
+    Show s;
+    CueList l;
+    l.id = "l";
+    Cue c = Cue::make("1", "audio");
+    c.params = {{"media_out_ms", 4000}};
+    l.cues.push_back(c);
+    s.lists.push_back(l);
+    s.active_list_id = "l";
+    engine.load_show(s);
+    REQUIRE(engine.cue_duration(c.id) == Ms{4000});
+    REQUIRE(engine.cue_natural_duration(c.id) == Ms{9000});
+}

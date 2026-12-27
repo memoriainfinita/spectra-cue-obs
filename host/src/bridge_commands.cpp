@@ -43,8 +43,20 @@ std::set<std::string> shared_param_keys(const spectra::CueTypeRegistry& registry
             });
         if (all) keys.insert(p.key);
     }
+    // The out-point has no property of its own: the panel draws it next to the
+    // in-point, for the types that declare one.
+    if (keys.count("media_in_ms")) keys.insert("media_out_ms");
     return keys;
 }
+
+// A media cue takes a duration as its out-point, which cannot sit on the in-point.
+bool take_duration(spectra::Cue& c) {
+    if (spectra::is_media_cue(c) && c.duration_override && c.duration_override->count() <= 0)
+        return false;
+    spectra::duration_to_media_out(c);
+    return true;
+}
+constexpr const char* kBadDuration = "a media cue needs a duration above zero";
 
 // Reads cue_ids[], fails if any id is unknown, and drops any id that already
 // travels inside another one. Every plural command is all-or-nothing, and a
@@ -353,6 +365,7 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             std::vector<std::string> ids;
             for (const auto& j : body["cues"]) {
                 spectra::Cue c = spectra::cue_from_json(j);
+                if (!take_duration(c)) return {false, kBadDuration};
                 // Rejecting a clash here is what forces paste to re-mint its
                 // ids before calling, instead of quietly making two cues one.
                 if (c.id.empty() || engine.show().find_cue(c.id))
@@ -432,7 +445,14 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                 nlohmann::json j = spectra::cue_to_json(*current);
                 for (auto it = patch.begin(); it != patch.end(); ++it) j[it.key()] = it.value();
                 if (body.contains("unset") && body["unset"].is_array())
-                    for (const auto& k : body["unset"]) j.erase(k.get<std::string>());
+                    for (const auto& k : body["unset"]) {
+                        const std::string key = k.get<std::string>();
+                        j.erase(key);
+                        // "No duration of its own" is, for a media cue, no out-point.
+                        if (key == "duration_ms" && spectra::is_media_cue(*current) &&
+                            j.contains("params") && j["params"].is_object())
+                            j["params"].erase("media_out_ms");
+                    }
                 // Per-key merge inside params: what the panel does for one cue,
                 // so a shared edit cannot copy the anchor's file path over every
                 // other cue in the block.
@@ -447,6 +467,7 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
                     j["params"] = std::move(p);
                 }
                 spectra::Cue after = spectra::cue_from_json(j);
+                if (!take_duration(after)) return {false, kBadDuration};
                 after.id = current->id;   // a patch may not move a cue elsewhere
                 if (after.type != current->type) return {false, "cue type is immutable"};
                 // Numbers are unique per show, so they stay a one-cue edit:
@@ -471,6 +492,7 @@ CommandResult apply_command(BridgeContext& ctx, const nlohmann::json& body) {
             if (!body.contains("cue") || !body["cue"].is_object())
                 return {false, "missing cue"};
             spectra::Cue after = spectra::cue_from_json(body["cue"]);
+            if (!take_duration(after)) return {false, kBadDuration};
             spectra::Cue* current = engine.show().find_cue(after.id);
             if (!current) return {false, "no such cue"};
             if (current->type != after.type)

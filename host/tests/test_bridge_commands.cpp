@@ -1312,3 +1312,103 @@ TEST_CASE("a failed result carries its data so an error can say what it needs") 
     // Nothing to say: no empty key on the wire.
     REQUIRE_FALSE(result_json({false, "cancelled"}).contains("data"));
 }
+
+// On a media cue the duration is the length of its window: it lands in
+// params.media_out_ms, a position in the file, through the cue's own in-point
+// and speed.
+namespace {
+Show media_show() {
+    Show s = two_cue_show();
+    Cue& a = s.lists[0].cues[0];
+    a.type = "audio";
+    a.params = {{"media_in_ms", 1000}};
+    Cue& b = s.lists[0].cues[1];
+    b.type = "audio";
+    b.params = {{"media_in_ms", 0}, {"rate", 2.0}};
+    return s;
+}
+int out_of(Engine& e, const char* id) {
+    return e.show().find_cue(id)->params.value("media_out_ms", -1);
+}
+}  // namespace
+
+TEST_CASE("edit_cue: every duration edit of a media cue moves its out-point") {
+    EngineFixture f;
+    f.engine.load_show(media_show());
+    for (int dur : {5000, 3000, 4000}) {
+        nlohmann::json cue = cue_to_json(*f.engine.show().find_cue("c1"));
+        cue["duration_ms"] = dur;
+        REQUIRE(apply_command(f.ctx, {{"cmd", "edit_cue"}, {"cue", cue}}).ok);
+        REQUIRE(out_of(f.engine, "c1") == 1000 + dur);
+        // An override would also schedule a hard stop and cut a looping cue.
+        REQUIRE_FALSE(f.engine.show().find_cue("c1")->duration_override.has_value());
+    }
+    REQUIRE(f.engine.undo());
+    REQUIRE(out_of(f.engine, "c1") == 4000);
+}
+
+TEST_CASE("edit_cues: one duration for several media cues, each with its in and speed") {
+    EngineFixture f;
+    f.engine.load_show(media_show());
+    for (int dur : {5000, 3000}) {
+        REQUIRE(apply_command(f.ctx, {{"cmd", "edit_cues"}, {"cue_ids", {"c1", "c2"}},
+                                      {"patch", {{"duration_ms", dur}}}}).ok);
+        REQUIRE(out_of(f.engine, "c1") == 1000 + dur);
+        REQUIRE(out_of(f.engine, "c2") == 2 * dur);
+    }
+}
+
+TEST_CASE("edit_cues: unset duration_ms drops the out-point of a media cue") {
+    EngineFixture f;
+    Show s = media_show();
+    s.lists[0].cues[0].params["media_out_ms"] = 4000;
+    f.engine.load_show(s);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "edit_cues"}, {"cue_ids", {"c1"}},
+                                  {"unset", {"duration_ms"}}}).ok);
+    REQUIRE_FALSE(f.engine.show().find_cue("c1")->params.contains("media_out_ms"));
+    REQUIRE(f.engine.show().find_cue("c1")->params.value("media_in_ms", 0) == 1000);
+    REQUIRE(f.engine.undo());
+    REQUIRE(out_of(f.engine, "c1") == 4000);
+}
+
+TEST_CASE("a media cue refuses a duration that leaves nothing to play") {
+    EngineFixture f;
+    f.engine.load_show(media_show());
+    nlohmann::json cue = cue_to_json(*f.engine.show().find_cue("c1"));
+    cue["duration_ms"] = 0;
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "edit_cue"}, {"cue", cue}}).ok);
+    REQUIRE_FALSE(apply_command(f.ctx, {{"cmd", "edit_cues"}, {"cue_ids", {"c1"}},
+                                        {"patch", {{"duration_ms", 0}}}}).ok);
+    REQUIRE(out_of(f.engine, "c1") == -1);
+}
+
+TEST_CASE("add_cues: a media cue that carries a duration gets its out-point") {
+    EngineFixture f;
+    f.engine.load_show(media_show());
+    Cue g = Cue::make("90", "group");
+    g.group_mode = GroupMode::timeline;
+    Cue a = Cue::make("91", "audio");
+    a.params = {{"media_in_ms", 500}, {"rate", 2.0}};
+    a.duration_override = Ms{1000};
+    g.children.push_back(a);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "add_cues"},
+                                  {"cues", nlohmann::json::array({cue_to_json(g)})}}).ok);
+    REQUIRE(out_of(f.engine, a.id.c_str()) == 2500);
+    REQUIRE_FALSE(f.engine.show().find_cue(a.id)->duration_override.has_value());
+}
+
+TEST_CASE("edit_cues: the out-point is shared wherever the in-point is") {
+    EngineFixture f;
+    f.registry.register_type(std::make_shared<DescType>("clip", std::vector<PropertySpec>{
+        {"media_in_ms", "In", "number", {{"min", 0}}}, {"pan", "Pan", "number", {}}}));
+    f.registry.register_type(std::make_shared<DescType>("video", std::vector<PropertySpec>{
+        {"media_in_ms", "In", "number", {{"min", 0}}}}));
+    Show s = media_show();
+    s.lists[0].cues[0].type = "clip";
+    s.lists[0].cues[1].type = "video";
+    f.engine.load_show(s);
+    REQUIRE(apply_command(f.ctx, {{"cmd", "edit_cues"}, {"cue_ids", {"c1", "c2"}},
+                                  {"params_patch", {{"media_out_ms", 7000}}}}).ok);
+    REQUIRE(out_of(f.engine, "c1") == 7000);
+    REQUIRE(out_of(f.engine, "c2") == 7000);
+}

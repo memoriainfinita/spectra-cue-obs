@@ -15,7 +15,7 @@ Reproduce un archivo de sonido en uno o más buses.
 | **Bucle** | Desactivado, **Repeticiones** fija cuántas veces suena (≥ 1). Activado, **Vueltas del bucle** fija el número de vueltas (0 = sin fin). |
 | **Velocidad (1 = normal; cambia el tono)** | Velocidad de reproducción, de 0.1 a 2.0. Al cambiarla cambia el tono. |
 | **Entrada del medio (ms)** | Punto de entrada dentro del archivo. |
-| **Salida del medio (ms)** | Punto de salida (se calcula: entrada + duración × velocidad). |
+| **Salida del medio (ms)** | Punto de salida dentro del archivo. Fijar la **Duración** lo mueve (entrada + duración × velocidad); vaciar cualquiera de los dos reproduce hasta el final del archivo. |
 
 La pestaña **Forma de onda** es el editor del clip de audio de esta cue. Ver
 [El editor de forma de onda](#el-editor-de-forma-de-onda).
@@ -75,7 +75,8 @@ Contiene cues hijas y las dispara según su **Modo de grupo**:
 
 En la línea de tiempo, arrastra un bloque para cambiar cuándo empieza, o sus bordes para
 recortarlo. Los bloques se ajustan unos a otros; mantén pulsada **Alt** para moverlos
-libremente.
+libremente. Una cue con un número fijo de vueltas no tiene borde derecho que arrastrar: su
+bloque muestra todas las pasadas juntas.
 
 ## OBS
 

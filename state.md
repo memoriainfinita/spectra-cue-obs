@@ -69,10 +69,8 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 
 ## TODO
 
-- [ ] **Duración y «Media out» en audio y vídeo**: tras fijar un punto de salida, las ediciones siguientes de duración se
-  ignoran sin aviso, y con velocidad distinta de 1 la primera cae en otro sitio. Ver history 2026-12-27.
-- [ ] **Tres detalles del panel** encontrados al leer los comentarios (color sin definir, onda vieja en caché, nota sin id).
-  Ver history 2026-12-27.
+- [ ] **Cinco detalles del panel** encontrados al leer los comentarios (color sin definir, onda vieja en caché, nota sin id,
+  grupo de choke que no mira los botones, cinco archivos sin cabecera de licencia). Ver history 2026-12-27.
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4
   y el 6; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.

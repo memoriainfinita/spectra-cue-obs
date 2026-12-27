@@ -26,6 +26,15 @@ ShowParseResult show_from_json(nlohmann::json j);  // migrates old versions forw
 nlohmann::json cue_to_json(const Cue& c);
 Cue cue_from_json(const nlohmann::json& j);
 
+// Audio and video hold no duration of their own: it is the length of the window
+// between media_in_ms and media_out_ms. An override would also schedule a hard
+// stop, which cuts a looping cue.
+bool is_media_cue(const Cue& c);
+
+// Turns the duration of a media cue into its out-point, replacing the one it had.
+// Children included; any other cue keeps its override.
+void duration_to_media_out(Cue& c);
+
 // A broken media target that load_show fixed by finding the filename
 // under the show folder (recursive, shallowest match then alphabetical).
 struct RelinkEntry {

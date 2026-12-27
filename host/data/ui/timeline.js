@@ -3,6 +3,7 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { postCmd } from "/api.js";
 import { timelineContext, msToPx, pxToMs, clampOffset, clampDuration, snap } from "/timeline_geom.mjs";
+import { isMedia, isLooping, mediaIn, rateOf, ownDuration, trimLeft } from "/media_window.mjs";
 
 const html = htm.bind(h);
 let S = {};
@@ -48,6 +49,8 @@ function Track({ cue, st, pxPerSec, siblings }) {
   const isGroup = cue.group_mode && cue.group_mode !== "none";
   const open = dur == null;
   const resizable = !open && !isGroup;           // groups derive duration; override ignored
+  // A finite loop draws its total, and the edge would move every pass at once.
+  const rightEdge = resizable && !isLooping(cue);
   const left = msToPx(off, pxPerSec);
   const width = open ? 40 : Math.max(6, msToPx(dur, pxPerSec));
   const sel = st.playheads[st.activeListId] === cue.id;
@@ -106,22 +109,25 @@ function Track({ cue, st, pxPerSec, siblings }) {
 
   // Drag the left handle: pinned model. The right edge stays
   // fixed and the content stays pinned to the timeline: the block starts later
-  // and the media in-point advances by the same amount (it assumes rate 1), so
+  // and the media in-point advances by what plays in that time, so
   // trimming the left edge really skips the start of the file. Dragging back
   // left restores the in-point toward 0. An image has no media: it just trims
-  // its window. Commits pre_wait_ms + duration_ms (+
-  // params.media_in_ms for media) together on release: one gesture, one undo.
+  // its window. Commits pre_wait_ms with params.media_in_ms (media) or
+  // duration_ms (the rest) on release: one gesture, one undo.
   const onLeftDown = (e) => {
     e.preventDefault(); e.stopPropagation();
     postCmd("select", { cue_id: cue.id });
-    const isMedia = cue.type === "audio" || cue.type === "video";
-    const mediaIn = isMedia ? ((cue.params && cue.params.media_in_ms) || 0) : 0;
+    const media = isMedia(cue);
     const startX = e.clientX;
     const el = e.currentTarget.parentElement;
     const end = off + dur;                         // right edge stays put
     // Media: the in-point floors at 0 (start of file). Image: free down to 0 offset.
-    const minOff = isMedia ? Math.max(0, off - mediaIn) : 0;
-    const maxOff = end - 100;                       // keep a min 100ms width
+    const minOff = media ? Math.max(0, off - mediaIn(cue) / rateOf(cue)) : 0;
+    // Keep a min 100ms width. In a finite loop the block is every pass together
+    // and the in-point cannot leave the first one.
+    const pass = !isLooping(cue) ? dur
+      : ownDuration(cue) != null ? ownDuration(cue) : dur / Math.max(1, cue.params.loop_count || 1);
+    const maxOff = off + pass - 100;
     const edges = siblingEdges(siblings, st, cue.id);
     let finalOff = off;
     const clampO = (o) => (o < minOff ? minOff : o > maxOff ? maxOff : o);
@@ -137,10 +143,8 @@ function Track({ cue, st, pxPerSec, siblings }) {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       if (finalOff === off) return;
-      const d = finalOff - off;                     // >0 trims in, <0 restores
-      const cueOut = isMedia
-        ? { ...cue, pre_wait_ms: finalOff, duration_ms: end - finalOff,
-            params: { ...(cue.params || {}), media_in_ms: mediaIn + d } }
+      const cueOut = media
+        ? trimLeft(cue, off, finalOff - off)
         : { ...cue, pre_wait_ms: finalOff, duration_ms: end - finalOff };
       postCmd("edit_cue", { cue: cueOut });
     };
@@ -153,7 +157,7 @@ function Track({ cue, st, pxPerSec, siblings }) {
     <div class=${cls} style=${`left:${left}px;width:${width}px`} onPointerDown=${onBodyDown}>
       ${resizable ? html`<span class="tl-handle tl-handle-left" onPointerDown=${onLeftDown}></span>` : null}
       <span class="tl-label">${cue.number}${label ? " " + label : ""}</span>
-      ${resizable ? html`<span class="tl-handle" onPointerDown=${onHandleDown}></span>` : null}
+      ${rightEdge ? html`<span class="tl-handle" onPointerDown=${onHandleDown}></span>` : null}
     </div>
   </div>`;
 }

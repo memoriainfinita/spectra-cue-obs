@@ -141,7 +141,7 @@ public:
     // their own override. nullopt when any needed piece is unknown.
     std::optional<Ms> cue_duration(const std::string& cue_id) const;
 
-    // Intrinsic duration ignoring duration_override: media
+    // Intrinsic duration ignoring duration_override and the out-point: media
     // reports its probe length, image/loop report nullopt (no natural cap).
     std::optional<Ms> cue_natural_duration(const std::string& cue_id) const;
 

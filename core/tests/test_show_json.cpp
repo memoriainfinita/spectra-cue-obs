@@ -258,3 +258,32 @@ TEST_CASE("choke_group round-trips and defaults to 0", "[show_json]") {
     REQUIRE(j.contains("choke_group") == false);       // not emitted when 0
     REQUIRE(cue_from_json(j).choke_group == 0);
 }
+
+TEST_CASE("legacy media out migration counts the speed, in groups and buttons too", "[show_json]") {
+    Cue a = Cue::make("1", "audio");
+    a.duration_override = 5000ms;
+    a.params = {{"media_in_ms", 2000}, {"rate", 2.0}};
+    Cue g = Cue::make("2", "group");
+    g.group_mode = GroupMode::timeline;
+    g.children.push_back(a);
+    Show s;
+    CueList list;
+    list.id = "l";
+    list.cues.push_back(g);
+    s.lists.push_back(list);
+    s.active_list_id = "l";
+    ButtonSet set;
+    set.id = "s";
+    ButtonSlot slot;
+    slot.cue = g;   // a group on a button: its children migrate too
+    set.layout.push_back(slot);
+    s.button_sets.push_back(set);
+
+    auto result = show_from_json(show_to_json(s));
+    REQUIRE(result.ok);
+    for (const Cue* c : {&result.show.lists[0].cues[0].children[0],
+                         &result.show.button_sets[0].layout[0].cue->children[0]}) {
+        REQUIRE(c->params.value("media_out_ms", 0) == 12000);   // 2000 in + 5000 at x2
+        REQUIRE_FALSE(c->duration_override.has_value());
+    }
+}

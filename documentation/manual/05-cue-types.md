@@ -16,7 +16,7 @@ Plays a sound file into one or more buses.
 | **Loop** | When off, **Play count** sets how many times it plays (≥ 1). When on, **Loop count** sets the number of loops (0 = forever). |
 | **Speed (1 = normal; pitch shifts)** | Playback rate, 0.1–2.0. Changing it shifts the pitch. |
 | **Media in (ms)** | In-point within the file. |
-| **Media out (ms)** | Out-point (derived from in-point + duration × speed). |
+| **Media out (ms)** | Out-point within the file. Setting **Duration** moves it (in-point + duration × speed); emptying either one plays to the end of the file. |
 
 The **Waveform** tab is the audio clip editor for this cue — see
 [The waveform editor](#the-waveform-editor).
@@ -74,7 +74,8 @@ Holds child cues and fires them according to its **Group mode**:
 
 ![The Timeline tab: four children of a group as blocks on a time ruler](../images/timeline.png)
 
-On the timeline, drag a block to change when it starts, or its edges to trim it.
+On the timeline, drag a block to change when it starts, or its edges to trim it. A
+cue with a finite loop has no right edge to drag: its block shows every pass together.
 Blocks snap to each other; hold **Alt** to move freely.
 
 ## OBS

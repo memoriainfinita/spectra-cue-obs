@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- In audio and video cues, only the first change of duration was kept: the next ones were
+  dropped without a word, and a block trimmed on the timeline could not be made longer again.
+- A duration, and a trim from the left edge on the timeline, ignored the speed of the cue.
+- **Duration** was always empty in the inspector for audio and video cues, and emptying it
+  or the column did not remove the trim.
+
 ## 0.2.0 (2026-12-27)
 
 ### Added

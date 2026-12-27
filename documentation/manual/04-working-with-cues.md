@@ -159,7 +159,7 @@ clipboard loaded — the copy happened, only the delete did not.
 | Field | Notes |
 |-------|-------|
 | **Pre-wait (ms)** | Delay before the cue acts. |
-| **Duration (ms)** | The cue's duration; leaving it empty uses the cue's natural length. |
+| **Duration (ms)** | The cue's duration; leaving it empty uses the cue's natural length. In Audio and Video cues it sets **Media out**; with **Loop** on, it is the length of one pass. |
 | **Post-wait (ms)** | Delay after the cue, before an auto-continue fires the next cue. |
 | **Fade in** / **Fade out** | Fade times; when set, a **curve** selector appears. Not shown for groups or Control cues. |
 

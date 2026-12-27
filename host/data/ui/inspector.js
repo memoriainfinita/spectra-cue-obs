@@ -19,6 +19,7 @@ import { icon } from "/ui_icons.mjs";
 import { isMixed, commonOf, commonParam, homogeneousType, commonProperties,
          editBody } from "/multi_edit.mjs";
 import { isLocalHost } from "/is_local.mjs";
+import { mediaIn, ownDuration, outPoint } from "/media_window.mjs";
 
 const html = htm.bind(h);
 
@@ -68,8 +69,8 @@ async function send(ids, sections) {
 function commit(cue, patch, unset = []) {
   send(TARGETS.length ? TARGETS : [cue.id], { patch, unset });
 }
-function commitParams(cue, obj) {
-  send(TARGETS.length ? TARGETS : [cue.id], { paramsPatch: obj });
+function commitParams(cue, obj, unset = []) {
+  send(TARGETS.length ? TARGETS : [cue.id], { paramsPatch: obj, paramsUnset: unset });
 }
 // Number is unique per show, so it stays a one-cue edit: edit_cues rejects it
 // outright and edit_cue is where the duplicate check lives.
@@ -102,10 +103,16 @@ function num(v, fallback) {
 }
 
 // Time entry: shows "1:23.5" / "5.25s", accepts those plus plain ms (timefmt).
-// onCommit receives ms or null (empty/invalid input).
-function TimeField({ id, valueMs, onCommit, mixed }) {
+// onCommit receives ms or null (empty/invalid input). With clears, null is an
+// instruction (drop the value), so it only comes from emptying the field: text
+// that is no time, or leaving the field as it was, commits nothing.
+function TimeField({ id, valueMs, onCommit, mixed, clears }) {
   return html`<${Field} id=${id} value=${formatMs(valueMs)} mixed=${mixed}
-    onCommit=${(v) => onCommit(parseTime(v))} />`;
+    onCommit=${(v) => {
+      const ms = parseTime(v);
+      if (clears && (v === formatMs(valueMs) || (ms == null && v.trim()))) return;
+      onCommit(ms);
+    }} />`;
 }
 
 // The mixed marker for a field that carries it on the label. The structure
@@ -178,7 +185,7 @@ function TimingFields({ cue, cues }) {
   const showFades = cues.every(
     (c) => (!c.group_mode || c.group_mode === "none") && c.type !== "control");
   const pre = commonOf(cues, (c) => c.pre_wait_ms);
-  const dur = commonOf(cues, (c) => c.duration_ms);
+  const dur = commonOf(cues, ownDuration);
   const post = commonOf(cues, (c) => c.post_wait_ms);
   const fin = commonOf(cues, (c) => c.fade_in);
   const fout = commonOf(cues, (c) => c.fade_out);
@@ -186,7 +193,7 @@ function TimingFields({ cue, cues }) {
     <label>${S.f_prewait}<${TimeField} id=${cue.id + ":pre"}
       valueMs=${isMixed(pre) ? null : pre} mixed=${isMixed(pre)}
       onCommit=${(ms) => commit(cue, { pre_wait_ms: ms == null ? 0 : ms })} /></label>
-    <label>${S.f_duration}<${TimeField} id=${cue.id + ":dur"}
+    <label>${S.f_duration}<${TimeField} id=${cue.id + ":dur"} clears=${true}
       valueMs=${isMixed(dur) ? null : dur} mixed=${isMixed(dur)}
       onCommit=${(ms) => ms == null ? commit(cue, {}, ["duration_ms"])
                                     : commit(cue, { duration_ms: ms })} /></label>
@@ -400,8 +407,8 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
     case "duration":
       // Edits the cue's duration override (same value as Duration in Timing),
       // surfaced in the type section (e.g. control's fade/ramp time).
-      const dur = commonOf(cues, (c) => c.duration_ms);
-      return html`<label>${label}<${TimeField} id=${cue.id + ":" + prop.key}
+      const dur = commonOf(cues, ownDuration);
+      return html`<label>${label}<${TimeField} id=${cue.id + ":" + prop.key} clears=${true}
         valueMs=${isMixed(dur) ? null : (dur != null ? dur : null)} mixed=${isMixed(dur)}
         onCommit=${(ms) => ms == null ? commit(cue, {}, ["duration_ms"])
                                       : commit(cue, { duration_ms: ms })} /></label>`;
@@ -575,24 +582,18 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
   }
 }
 
-// Derived out-point in file-time: out = media_in + duration x rate.
-// Committing writes duration_ms, like the Duration field in Timing; for audio
-// and video the core turns that into params.media_out_ms (cue_from_json).
-// Rendered only for types whose descriptor carries media_in_ms (audio/video). Empty when the duration is
-// indefinite (loop) and there is no override; non-numeric input commits nothing.
+// Out-point, a position in the file. Rendered only for types whose descriptor
+// carries media_in_ms (audio/video). Without one it shows the end of the file,
+// or nothing in a looping cue; clearing it plays to the end again.
 function MediaOutField({ cue, cues, st }) {
-  const durCommon = commonOf(cues, (c) => c.duration_ms);
-  const mediaIn = (cue.params && cue.params.media_in_ms) || 0;
-  const rate = (cue.params && cue.params.rate) || 1;
-  const durTl = cue.duration_ms != null ? cue.duration_ms : st.naturalDurations[cue.id];
-  const out = durTl != null ? Math.round(mediaIn + durTl * rate) : null;
-  return html`<label>${S.f_media_out}<${TimeField} id=${cue.id + ":media_out"}
-    valueMs=${isMixed(durCommon) ? null : out} mixed=${isMixed(durCommon)}
-    onCommit=${(ms) => {
-      if (ms == null) return;
-      const dur = Math.max(100, Math.round((ms - mediaIn) / rate));
-      commit(cue, { duration_ms: dur });
-    }} /></label>`;
+  const out = commonOf(cues, (c) => outPoint(c, st.naturalDurations[c.id]));
+  // One out-point for the whole set, so it has to clear the latest in-point.
+  const minOut = Math.max(...cues.map(mediaIn)) + 100;
+  return html`<label>${S.f_media_out}<${TimeField} id=${cue.id + ":media_out"} clears=${true}
+    valueMs=${isMixed(out) ? null : out} mixed=${isMixed(out)}
+    onCommit=${(ms) => ms == null
+      ? commitParams(cue, {}, ["media_out_ms"])
+      : commitParams(cue, { media_out_ms: Math.max(minOut, ms) })} /></label>`;
 }
 
 export function Inspector({ st, store, abSelected, sections, onToggleSection, selectedIds }) {
