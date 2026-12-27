@@ -26,8 +26,6 @@ anyway**.
 
 ### macOS
 
-The installer for the Mac comes with the first release after 0.1.1. Until then, [build it](BUILDING.md).
-
 1. Download the `.pkg` from the [releases page](https://github.com/memoriainfinita/spectra-cue-obs/releases).
 2. Quit OBS and open it. It is not signed by Apple, so macOS blocks it the first time: allow it in
    **System Settings → Privacy & Security → Open Anyway**. It installs for your user only.

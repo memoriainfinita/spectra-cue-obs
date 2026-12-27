@@ -148,8 +148,6 @@ ditto host/build-plugin/RelWithDebInfo/spectra-cue-obs.plugin \
   ~/Library/Application\ Support/obs-studio/plugins/spectra-cue-obs.plugin
 ```
 
-The macOS version is still being tested.
-
 ## Packaging and installing
 
 `tools\package_plugin.ps1` packages the built plugin under `dist\<date>\`: a Windows installer (when

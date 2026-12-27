@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-27)
 
 ### Added
 
-- An installer for macOS 13 or later, for Apple and Intel Macs. See
+- Spectra Cue for macOS 13 or later, on Apple and Intel Macs, with its installer. See
   [Getting started](documentation/manual/02-getting-started.md#on-a-mac).
 
 ### Fixed

@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 ---
 
 # Spectra Cue OBS (spectra-cue-obs) — State
@@ -46,8 +46,10 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 ## Status
 
 **Retomar por:** la 0.1.1 está publicada (2026-12-26): https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.1.1
-Sus archivos son los de `dist\2026-12-26\`. Está instalada, con su setup, en el 33.0.3 portable; el OBS de Steam (33.0.1)
-sigue con la 0.1.0. Sigue la versión de macOS, paso 6.
+Sus archivos son los de `dist\2026-12-26\`. El OBS de Steam (33.0.1)
+sigue con la 0.1.0. La **0.2.0** (primera para Mac) está preparada
+y sin publicar: versión, `CHANGELOG.md` y `docs/release-notes.md` listos.
+En Windows, empaquetada en `dist\2026-12-27\` e instalada con su setup en el 33.0.3 portable. Falta el paquete de Mac.
 
 **macOS**, unido a `master`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
@@ -72,7 +74,6 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
   y el 6; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.
 - [ ] **Instalador de Mac, por probar**: otro Mac, también con Intel, y otra versión de macOS.
-  `README.md` dice que el `.pkg` llega con la primera versión posterior a la 0.1.1: quitar esa frase al publicarla.
 - [ ] **Reconexión MIDI en Windows, con un aparato USB real** y con un puerto ocupado por otro programa que luego lo suelta.
   Con puertos virtuales va bien. Ver history 2026-12-27.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
