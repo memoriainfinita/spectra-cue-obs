@@ -47,7 +47,7 @@ function Track({ cue, st, pxPerSec, siblings }) {
   const natural = st.naturalDurations[cue.id];   // null = image (free) ; only meaningful when dur != null
   const isGroup = cue.group_mode && cue.group_mode !== "none";
   const open = dur == null;
-  const resizable = !open && !isGroup;           // groups derive duration; override ignored (spec §2)
+  const resizable = !open && !isGroup;           // groups derive duration; override ignored
   const left = msToPx(off, pxPerSec);
   const width = open ? 40 : Math.max(6, msToPx(dur, pxPerSec));
   const sel = st.playheads[st.activeListId] === cue.id;
@@ -106,10 +106,10 @@ function Track({ cue, st, pxPerSec, siblings }) {
 
   // Drag the left handle: pinned model. The right edge stays
   // fixed and the content stays pinned to the timeline: the block starts later
-  // and the media in-point advances by the same amount (v1 assumes rate 1), so
+  // and the media in-point advances by the same amount (it assumes rate 1), so
   // trimming the left edge really skips the start of the file. Dragging back
   // left restores the in-point toward 0. An image has no media: it just trims
-  // its window (old behaviour). Commits pre_wait_ms + duration_ms (+
+  // its window. Commits pre_wait_ms + duration_ms (+
   // params.media_in_ms for media) together on release: one gesture, one undo.
   const onLeftDown = (e) => {
     e.preventDefault(); e.stopPropagation();

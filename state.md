@@ -69,6 +69,10 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 
 ## TODO
 
+- [ ] **Duración y «Media out» en audio y vídeo**: tras fijar un punto de salida, las ediciones siguientes de duración se
+  ignoran sin aviso, y con velocidad distinta de 1 la primera cae en otro sitio. Ver history 2026-12-27.
+- [ ] **Tres detalles del panel** encontrados al leer los comentarios (color sin definir, onda vieja en caché, nota sin id).
+  Ver history 2026-12-27.
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4
   y el 6; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.
@@ -109,7 +113,9 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
   Lo que hay es comentario que envejece — 3 afirmaciones falsas verificadas contra el código,
   2 bloques pegados al símbolo que no describen, 3 referencias que no resuelven, 3 promesas de
   futuro ya cumplidas o sin origen, 4 de forma. Detalle en History s134.
-  **Queda por leer: 388 archivos / 4.974 líneas** — `host/data/ui` (102), `host/src` (83),
+  **`host/data/ui` HECHO 2026-12-27**: leído entero, sin `vendor/`; 66 correcciones en 21 archivos. Relleno: cero.
+  Detalle en history 2026-12-27.
+  **Queda por leer: 286 archivos / 3.776 líneas** (recuento de s134) — `host/src` (83),
   `tools/debug` (80) + `examples` (3), `host/tests` (80) + `core/tests` (40). Orden propuesto por
   densidad, ese mismo. De paso, en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas**
   (verificado s99) y "cart" está a cero en todo el árbol.

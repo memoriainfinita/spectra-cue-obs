@@ -14,7 +14,7 @@ export function createStore() {
     playheads: {},            // list_id -> cue_id
     activeListId: "",
     activeSetId: "",
-    live: {},                 // cue_id -> { state, paused, progress, position }
+    live: {},                 // cue_id -> { state, paused, progress, position, loops… }
     armed: null,              // Load to Time: { cueId, positionMs } or null
     broken: new Set(),
     transportPaused: false,
@@ -28,8 +28,8 @@ export function createStore() {
     busLevels: {},            // bus_id -> { volume, mute } (live mirror)
     descriptors: {},          // type_id -> descriptor (fetched once at boot)
     obsEnv: {},               // obs cue: current OBS scenes/sources/filters/hotkeys (edit-time)
-    hostStatus: {},           // what the host could not do at startup (osc_input)
-    confirm: null,            // { message, action, saveButton? } for guarded commands
+    hostStatus: {},           // osc_input (bound at startup or not) and the app settings
+    confirm: null,            // { message, action, … } for guarded commands (ConfirmModal)
     notice: null,             // { message, severity }: info self-clears, error waits
     log: [],                  // client-only ring buffer of engine events (Log tab)
   };
@@ -71,7 +71,7 @@ export function createStore() {
     },
     // Fed from app.js onEvent, NOT from applyEvent: applyEvent never sees
     // show_loaded/show_edited, and the events buffered during a resync reach it
-    // out of order.
+    // late.
     appendLog(ev) {
       const entry = logEntry(ev, Date.now());
       if (!entry) return;   // high-rate event: no state change, no repaint

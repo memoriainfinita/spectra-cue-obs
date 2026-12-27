@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 // Pure resolution of obs_* field options from an obs_environment snapshot.
 // No Preact, no DOM. depends_on chains scene -> source -> filter; mute/unmute
-// have no scene, so an obs_source with no chosen scene lists audio_sources.
+// have no scene, so their obs_source lists audio_sources instead.
 
 function sourcesForScene(env, scene) {
   if (scene && env.scene_sources && env.scene_sources[scene])

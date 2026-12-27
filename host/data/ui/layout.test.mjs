@@ -67,7 +67,7 @@ test("parseLayout: respeta las secciones guardadas y descarta claves desconocida
   const l = parseLayout(raw);
   assert.equal(l.inspectorSections.timing, false);
   assert.equal(l.inspectorSections.behavior, true);
-  assert.equal(l.inspectorSections.identity, true);   // ausente -> default
+  assert.equal(l.inspectorSections.identity, true);   // absent -> default
   assert.equal("nope" in l.inspectorSections, false);
 });
 

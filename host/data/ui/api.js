@@ -33,8 +33,6 @@ export async function fetchSnapshot() {
   return res.json();
 }
 
-// Order matters (spec): connect SSE FIRST, then snapshot, then apply buffered
-// events. Events are absolute states, so replay over the snapshot is idempotent.
 // One request against a token-checked route, for telling a dead bridge from a
 // stale token when the stream drops. Returns the Response; never throws on a
 // non-2xx, because the status IS the answer (403 = this tab's token is old).
@@ -42,12 +40,14 @@ export function authCheck() {
   return fetch("/api/snapshot", { headers: { "X-Spectra-Token": TOKEN } });
 }
 
+// Order matters: connect SSE FIRST, then snapshot, then apply buffered events.
+// Events are absolute states, so replay over the snapshot is idempotent.
 export function connectEvents(onEvent, onOpen, onError) {
   const es = new EventSource("/api/events?token=" + encodeURIComponent(TOKEN) +
                              "&client=" + encodeURIComponent(CLIENT_ID));
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
   es.onopen = onOpen;
-  es.onerror = onError;   // EventSource auto-reconnects; onopen fires again
+  es.onerror = onError;   // a lost connection reconnects alone (onopen fires again); a 403 does not
   return es;
 }
 
@@ -69,9 +69,9 @@ export async function getMidiPorts() {
   return res.json();   // { ports: [...] }
 }
 
-// What the host could not do at startup. Asked for once at boot and again
-// whenever the stream comes back: a failure with nobody connected to hear it
-// has to survive until someone asks.
+// What the host could not do at startup, plus the settings of the installation.
+// Asked for on every resync: a failure with nobody connected to hear it has to
+// survive until someone asks.
 export async function getHostStatus() {
   const res = await fetch("/api/host_status", { headers: { "X-Spectra-Token": TOKEN } });
   if (!res.ok) throw new Error("host_status " + res.status);

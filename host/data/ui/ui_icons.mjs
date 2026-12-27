@@ -5,8 +5,8 @@
 // marker is not a cue type.
 //
 // Unlike cue_icons.mjs this exports a function rather than fixed strings,
-// because the same icon is drawn at three sizes: 12 in the status column,
-// 14 in the row and Active Cues buttons, 16 next to normal text.
+// because the same icon is drawn at two sizes: 14 in the transport buttons of
+// the cue rows and Active Cues, 12 everywhere else.
 //
 // The svg carries aria-hidden: every button that uses one already has a title
 // from strings.json, and announcing both would read the control twice.

@@ -54,7 +54,7 @@ const mix = (a, b, t) => {
 
 // WCAG relative luminance, then the candidate with the better contrast ratio.
 // A fixed luminance threshold picks light text on the mixed yellow, where dark
-// text is more than twice as legible.
+// text has almost twice the contrast.
 const luminance = (s) => {
   const [r, g, b] = channels(s).map((v) => {
     const c = v / 255;

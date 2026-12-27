@@ -7,9 +7,8 @@ export const LAYOUT_DEFAULTS = {
   buttonsWidth: 360, buttonsHidden: false,
   sidebarWidth: 240, sidebarHidden: false,
   waveformStereo: false,
-  // Which inspector sections are open. Behavior starts collapsed: it holds the
-  // fields you set once and forget. Persisted, or collapsing it would be undone
-  // by the next repaint.
+  // Which inspector sections are open. Behavior starts collapsed.
+  // Persisted, or collapsing one would be undone by the next reload.
   inspectorSections: { identity: true, type: true, timing: true, behavior: false, buttons: true },
 };
 
@@ -22,9 +21,8 @@ export function clampSidebarWidth(w) {
   return Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, v));
 }
 
-// Absolute min/max only (M1): unlike the inspector, this does not reserve
-// CUELIST_MIN against the window, so at extreme widths the cue list can be
-// squeezed. Accepted for v1; the smoke test exercises real resizing.
+// Absolute min/max only: nothing is reserved for the cue list, so in a narrow
+// window it can be squeezed.
 export function clampButtonsWidth(w) {
   const v = Number.isFinite(w) ? w : LAYOUT_DEFAULTS.buttonsWidth;
   return Math.max(BTN_MIN, Math.min(BTN_MAX, v));

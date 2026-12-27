@@ -4,6 +4,24 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-27 — Los comentarios del panel
+
+Leído `host/data/ui` entero, sin `vendor/`: 66 correcciones en 21 archivos, solo en comentarios (el código sin ellos es
+idéntico). Relleno, cero, como en las dos tandas anteriores. Lo que había: afirmaciones que el código ya no cumple, dos bloques
+pegados a otro símbolo, referencias a fases, versiones y documentos que no dicen nada a quien lee, y promesas de futuro.
+
+- **`EventSource` no reintenta tras un 403.** Tres comentarios decían que sí. Medido en Chrome sin ventana: una petición en 25 s.
+  Con una conexión cortada sí reintenta, y se para al recibir el 403. El panel ya se comporta bien en los dos casos.
+- **Fallo encontrado, sin arreglar: la duración en audio y vídeo.** `cue_from_json` lleva dentro la conversión de los shows
+  antiguos (`duration_ms` pasa a `media_out_ms`) y las ediciones pasan por ahí. La primera fija el punto de salida; como ya
+  existe, las siguientes se descartan y el comando responde bien. La conversión tampoco cuenta la velocidad. Comprobado
+  ejecutando el core: 5000 ms y luego 3000 ms dejan `media_out_ms` en 6000 las dos veces (entrada en 1000). Por el código,
+  afecta a Duration, Media out, la columna de duración y los bordes del timeline; los tiradores de la onda escriben
+  `media_out_ms` y no pasan por esto. En el panel no se ha probado.
+- **Detalles sin arreglar**: `styles.css` usa `--fg`, que no existe, en el botón de recargar de la sesión caducada;
+  `forgetPeaks` solo lo llaman las pruebas, así que un archivo cambiado en la misma ruta conserva la onda vieja hasta recargar
+  el panel; `cue_clone.mjs` vacía el destino antes de anotarlo y la nota sale sin id (solo se usa el recuento).
+
 ### 2026-12-27 — Los paquetes comprueban la versión del binario
 
 Al preparar la 0.2.0, Xcode reutilizó un objeto viejo y el primer binario de Mac decía 0.1.1, con `Info.plist` y `manifest.json`

@@ -79,8 +79,7 @@ export function createContext(pluginId, deps) {
     // True when the panel is served from the machine that runs OBS. fs and
     // process are loopback-only at the bridge, so from anywhere else those calls
     // answer "local only" -- a plugin that checks this can degrade on purpose instead of
-    // learning where it is by failing. Deliberately NOT the list of capability
-    // names: what exists is a question the manifest answers later.
+    // learning where it is by failing. Not a list of capability names.
     local: local === true,
 
     // --- Contributions: all reverted by dispose() ---
@@ -117,7 +116,7 @@ export function createContext(pluginId, deps) {
 
     // --- Capabilities ---
     // Called by name: midi.send({...}). A method that takes a handler as its
-    // second argument is asynchronous and returns { ref }, which is what closes
+    // second argument is asynchronous and returns { ref, result }; the ref is what closes
     // it later with the same capability's close({ ref }).
     capability(name) {
       return guard("capability", () => new Proxy({}, {
@@ -136,7 +135,7 @@ export function createContext(pluginId, deps) {
     // the plugin is switched off or reloaded. These three are the exception, on
     // purpose: a trigger that stopped working the moment the dock was closed
     // would be useless for the only job it has. The host owns them, keyed
-    // by (plugin, id), and only disable_plugin / reload_plugin clear them.
+    // by (plugin, id); undeclare drops one, disable_plugin / reload_plugin all.
     //
     // The price of surviving the panel is that the action cannot come back into
     // it: a declared trigger runs show commands, never plugin JS. If you want to

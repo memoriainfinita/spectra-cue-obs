@@ -3,8 +3,8 @@
 //
 // The bridge mints a new token on every construction, i.e. on every OBS start,
 // and injects it into index.html. A tab left open across a restart keeps
-// sending the old one: every request is answered 403 and the EventSource
-// retries forever. The panel used to show "Reconnecting…" for that, which names
+// sending the old one: every request is answered 403, the event stream included,
+// and an EventSource does not retry after that. The panel used to show "Reconnecting…" for that, which names
 // the wrong cause -- nothing is coming back, ever, until the page is reloaded.
 //
 // One request tells the two apart: an answer at all means the bridge is up and

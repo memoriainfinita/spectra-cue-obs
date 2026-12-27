@@ -8,8 +8,8 @@
   --broken: #c04040; --playhead: #2c4a7c; --border: #30343d;
   --focus: #7aa7ff; --paused: #cccc33;
 
-  /* Surfaces, dark to light. --sunken is below --bg: the waveform canvas and
-     its scrollbar are cut into the panel, not laid on it. */
+  /* Surfaces, dark to light. --sunken is darker than --panel: the waveform
+     canvas and its scrollbar are cut into the panel, not laid on it. */
   --sunken: #1a1f28; --raised: #333;
   /* Borders, faint to strong. --border-soft separates rows inside one surface;
      --border-strong outlines the waveform controls against --sunken. */
@@ -108,8 +108,8 @@ tr.cue input { user-select: text; }
    edit will touch. Same colour-mix trick, so a coloured cue keeps its colour.
    It sits BEFORE the playhead rule on purpose: same specificity, so a row that
    is both takes the stronger playhead lift from the later rule.
-   The #ffffff here is the only colour left outside :root, and on purpose: it is
-   the direction the mix travels, not a colour of the theme. A light theme would
+   The #ffffff here and in the playhead rule are the only colours outside :root,
+   and on purpose: it is the direction the mix travels, not a colour of the theme. A light theme would
    have to lift towards the dark end instead, which is a change of operation, not
    of value. */
 tr.cue.selected { background: color-mix(in srgb, var(--cue-bg, var(--row)) 88%, #ffffff); }
@@ -271,7 +271,7 @@ td.cue-icon svg { display: block; }
 .fader-field input[type="range"] { flex: 1; min-width: 0; }
 .fader-db { width: 64px; font-family: monospace; color: var(--dim); text-align: right; }
 .sends { display: flex; flex-direction: column; gap: 4px; }
-/* A field is as narrow as 150px: the fader takes its own line under the bus, or
+/* A field can be as narrow as 142px (260 less the label): the fader takes its own line under the bus, or
    it pushes the remove button under the next field's label. */
 .send-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; }
 .send-row .fader-field { flex: 1 1 100%; order: 1; }
@@ -355,8 +355,7 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
   display: flex; align-items: center; gap: 10px; max-width: 70vw; }
 .notice.error { background: var(--error-bg); border-color: var(--error-border); color: var(--error-text); }
 
-/* Plugins screen. Every colour is a palette variable: the fixed hexes still in
-   this file are a tracked debt and this is not the place to add to it. */
+/* Plugins screen. */
 .plugins-screen { display: flex; flex-direction: column; gap: 8px; }
 .plugins-safe { padding: 6px 8px; border: 1px solid var(--accent); color: var(--accent); }
 .plug-row { padding: 8px; background: var(--row); border: 1px solid var(--border); }
@@ -369,9 +368,7 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
 .plug-actions { display: flex; gap: 6px; margin-top: 6px; }
 .plug-hint { color: var(--dim); font-size: 11px; }
 
-/* A plugin view that threw. --broken is the palette's "this is not working";
-   there is no --error variable, and the reds of .notice.error/.log-row.error
-   are fixed hexes already tracked as a debt. */
+/* A plugin view that threw. --broken is the palette's "this is not working". */
 .plugin-failed { padding: 12px; color: var(--dim); }
 .plugin-failed-title { color: var(--broken); margin-bottom: 4px; }
 .plugin-failed-why { font-family: monospace; font-size: 11px; }
@@ -402,7 +399,7 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
 .tl-playhead { position: absolute; top: 16px; bottom: 0; width: 2px; background: var(--tl-playhead); pointer-events: none; }
 .tl-handle-left { left: 0; right: auto; }
 
-/* Action Buttons panel (third column) */
+/* Action Buttons panel (between the cue list and the sidebar) */
 .buttons-col { width: var(--buttons-w, 360px); flex: none; overflow-y: auto;
   background: var(--panel); border-left: 1px solid var(--border); }
 .ab-panel { display: flex; flex-direction: column; height: 100%; padding: 8px; gap: 8px; }
@@ -451,7 +448,7 @@ body.dragging .cue-palette .pal-icon { cursor: grabbing; }
   box-shadow: 0 0 0 2px var(--accent) inset; background: var(--ab-tint, var(--accent-tint)); }
 .ab-key-capture { text-align: center; }
 
-/* Custom dropdown (dropdown.js): never a native <select> outside the inspector */
+/* Custom dropdown (dropdown.js): never a native <select> */
 .dd { position: relative; display: inline-block; }
 .dd-btn { display: inline-flex; align-items: center; gap: 5px; background: var(--row);
   color: var(--text); border: 1px solid var(--border); border-radius: 3px;
@@ -584,7 +581,7 @@ tr.cue:hover .dd-cell .dd-caret,
 .wf-env-pt.wf-env-pan { background: var(--env-pan); }
 
 /* Corner-pin warp panel: flex column filling the bottom panel, lane grows,
-   transport row pinned below (spec 2026-07-24/25). */
+   transport row pinned below. */
 .warp { display: flex; flex-direction: column; height: 100%; }
 .warp-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px; }
 .warp-title { font-size: 12px; opacity: 0.8; }
@@ -593,8 +590,8 @@ tr.cue:hover .dd-cell .dd-caret,
   background: var(--row); border: 1px solid var(--border-strong); color: var(--text); }
 .warp-actions button:disabled { opacity: 0.4; cursor: default; }
 .warp-preview.on { background: var(--wf-on-bg); border-color: var(--wf-on-border); color: var(--wf-on-text); }
-/* Stage centers a fixed-aspect lane so the warp box keeps video proportion
-   (16:9, the OBS canvas default) as the panel resizes, rather than stretching. */
+/* Stage centers a fixed 16:9 lane, whatever the proportion of the media, so the
+   warp box does not stretch as the panel resizes. */
 .warp-stage { flex: 1; min-height: 0; display: flex; align-items: center;
   justify-content: center; overflow: hidden; padding: 0 8px; }
 .warp-lane { position: relative; height: 100%; width: auto; aspect-ratio: 16 / 9;

@@ -50,17 +50,14 @@ import { setStrings as setPluginsScreenStrings } from "/plugins_screen.js";
 const html = htm.bind(h);
 const store = createStore();
 const pluginRegistry = createRegistry();
-// A plugin failure is a Log row, not a toast: ctx.notice is what a plugin says
-// on purpose, and turning every internal throw into a sticky toast would fill
-// the screen mid-show because of a third party.
 // URL parameter only, deliberately: it does not survive a reload, so nobody
 // has to remember to clear it, and there is no persisted mark left behind if
 // the panel dies before it could.
 const SAFE_MODE = new URLSearchParams(location.search).has("safe");
-// The port is only editable from the local dock (the host gates the change to
-// loopback); LAN clients get a read-only list. Declared here rather than beside
-// its other use because createPluginHost below reads it at module evaluation,
-// and a const read before its declaration is a ReferenceError, not undefined.
+// What the host gates to loopback (ports, settings, show files, plugins) is
+// disabled or read-only for LAN clients. Declared this early because
+// createPluginHost below reads it at module evaluation, and a const read before
+// its declaration is a ReferenceError, not undefined.
 const IS_LOCAL = isLocalHost(location.hostname);
 const pluginHost = createPluginHost({
   safeMode: SAFE_MODE,
@@ -71,8 +68,10 @@ const pluginHost = createPluginHost({
   notice: (message, severity) => store.setNotice(message, severity),
   onError: reportPluginError,
 });
-// Shared with the view boundary, so a render failure and an activate failure
-// reach the Log in the same shape.
+// A plugin failure is a Log row, not a toast: ctx.notice is what a plugin says
+// on purpose, and turning every internal throw into a sticky toast would fill
+// the screen mid-show because of a third party. Shared with the view boundary,
+// so a render failure and an activate failure reach the Log in the same shape.
 function reportPluginError(pluginId, message) {
   console.error("plugin " + pluginId + ": " + message);
   store.appendLog({ type: "plugin_error", message: pluginId + ": " + message });
@@ -98,8 +97,8 @@ function setRenumberOpen(v) { uiState.renumberOpen = v; draw(store.getState()); 
 function setSettingsOpen(v) {
   if (v) { uiState.netPortMsg = null; uiState.oscPortMsg = null; }
   // Closing the dialog must disarm Learn. startLearn runs a 120 ms poll that
-  // only stops on capture, so an abandoned Learn would keep polling and would
-  // eventually rewrite a binding with the dialog long closed.
+  // goes on until something is captured, so an abandoned Learn would keep
+  // polling and could rewrite a binding with the dialog long closed.
   if (!v) stopLearn();
   uiState.settingsOpen = v;
   draw(store.getState());
@@ -128,7 +127,7 @@ async function refreshPlugins() {
   catch (e) { console.error("plugins", e); pluginHost.setPlugins([]); }
 }
 
-// Exported: the plugins screen (phase 3) drives the lifecycle through these.
+// The plugins screen gets these two as props: it has no lifecycle of its own.
 export async function setPluginEnabled(id, enabled) {
   const r = await postCmd(enabled ? "enable_plugin" : "disable_plugin", { id });
   if (!r || !r.ok) { store.setNotice(S.plugin_toggle_failed, "error"); return false; }
@@ -189,7 +188,7 @@ function setWarpPreview(v) {
   stopPreviewPoll();
   if (v) {
     // Poll the isolated preview's transport state to drive the scrub head. The
-    // server tears the preview down on selection/tab change; when it reports
+    // server tears the preview down when another cue is selected; when it reports
     // inactive we stop and clear so the toggle reflects reality.
     uiState.previewPoll = setInterval(async () => {
       const r = await postCmd("preview_state");
@@ -362,7 +361,7 @@ function insertLocation(st) {
 }
 
 // Add a cue of `type` (group carries a mode) after the current selection, or at
-// the list end when nothing is selected. Mirrors the old Toolbar add().
+// the list end when nothing is selected.
 function addCueOfType(type, mode) {
   const location = insertLocation(store.getState());
   postCmd("add_cue", { type, ...(mode ? { mode } : {}), ...(location ? { location } : {}) });
@@ -520,7 +519,7 @@ function moveTo(id, listId, parentId, index) {
   postCmd("move_cue", { cue_id: id, location: { list_id: listId, parent_id: parentId, index } });
 }
 
-// Shared by the toolbar and the Delete key. A playing cue asks first; with a
+// Shared by the toolbar, the Delete key and cut. A playing cue asks first; with a
 // block, "playing" means any of them, and the question says how many.
 function deleteCues(st, ids) {
   if (!ids || ids.length === 0) return;
@@ -543,8 +542,7 @@ function Toolbar({ st }) {
   const loc = cueId && st.show ? locate(st.show, cueId) : null;
   const cue = loc ? loc.siblings[loc.index] : null;
   const types = Object.keys(st.descriptors);
-  // Delete takes the whole set; up/down/indent/outdent stay on the anchor for
-  // now, since moving a block with them is a move_cues with a computed target.
+  // Delete takes the whole set; up/down/indent/outdent move the anchor only.
   const del = () => deleteCues(st, selectedIds(st));
   const up = () => loc && loc.index > 0 &&
       moveTo(cue.id, loc.listId, loc.parentId, loc.index - 1);
@@ -619,7 +617,7 @@ function showDisplayName(st) {
 }
 
 // New/Open must not silently drop unsaved changes: confirm, optionally saving
-// first. The engine re-guards server-side (force flag), the modal is UX only.
+// first. The host refuses on its own without the force flag; this only asks.
 function guarded(message, run) {
   if (!store.getState().modified) { run(false); return; }
   store.setConfirm({ message, action: run });
@@ -1082,7 +1080,7 @@ function BottomPanel({ st }) {
 function onButtonsResizeDown(e) {
   e.preventDefault();
   const startX = e.clientX, startW = uiState.layout.buttonsWidth;
-  // Divider sits on the LEFT edge of the buttons column (same as the inspector),
+  // Divider sits on the LEFT edge of the buttons column,
   // so dragging left must GROW it: startX - clientX, not clientX - startX.
   const move = (ev) => setLayout({ buttonsWidth: clampButtonsWidth(startW + (startX - ev.clientX)) }, false);
   const up = () => {
@@ -1254,8 +1252,8 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   // Action Buttons local keys: fire on the active page whenever the app is
-  // focused (Play mode, panel visible). Single-char keys only; Space/Escape and
-  // the special keys above stay reserved (they return before reaching here).
+  // focused (Play mode, panel visible). Single-char keys only. Space and Escape
+  // are handled further down: the key capture in the inspector refuses both.
   if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1
       && !uiState.abEdit && !uiState.layout.buttonsHidden) {
     const st = store.getState();
@@ -1298,21 +1296,21 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Resync cycle (spec order): (1) SSE connected, (2) snapshot, (3) replay the
+// Resync cycle: (1) SSE connected, (2) snapshot, (3) replay the
 // events that arrived in between. Events between snapshot-compose (engine
 // thread) and snapshot-apply are buffered so they are never clobbered.
 let pendingEvents = null;   // non-null while a snapshot fetch is in flight
 
 async function resync() {
   pendingEvents = [];
-  // Asked on every (re)connect, not once at boot: a reconnect can be a restarted
+  // Asked on every resync, not once at boot: a reconnect can be a restarted
   // OBS, and what the host could not do this time is not what it could not do
   // the last time.
   store.refreshHostStatus();
   try {
     const snap = await fetchSnapshot();
     store.applySnapshot(snap);
-    for (const ev of pendingEvents) store.applyEvent(ev);   // spec step (3)
+    for (const ev of pendingEvents) store.applyEvent(ev);   // step (3)
     // The snapshot is the only news of what still exists: show_edited carries
     // no id, so there is no delta to apply.
     const st = store.getState();
@@ -1344,8 +1342,8 @@ function onEvent(ev) {
     pluginHost.dispatchPluginEvent(ev);
     return;   // deliberately before the store: see dispatchPluginEvent
   }
-  store.appendLog(ev);   // before the early returns below: those two types are
-                         // exactly what applyEvent never gets to see.
+  store.appendLog(ev);   // here and not in applyEvent, which never gets to see
+                         // show_loaded or show_edited.
   if (ev.type === "playhead_moved") {
     uiState.selection = onPlayheadMoved(uiState.selection, ev.cue_id, ev.cause);
   }
@@ -1407,10 +1405,9 @@ async function boot() {
   setWaveformRedraw(() => draw(store.getState()));
   store.subscribe(draw);
   draw(store.getState());
-  // A tab restored across an OBS restart never reaches the event stream: the
-  // token died with the previous bridge, so the boot requests are rejected and
-  // refreshPlugins throws right below. Ask once here, before that, or the panel
-  // sits on the initial "Reconnecting…" naming a cause that is not the one.
+  // In a tab restored across an OBS restart the token died with the previous
+  // bridge and every request is rejected. Ask here, before the plugins load, or
+  // the panel starts on "Reconnecting…", naming a cause that is not the one.
   if (await classifyDisconnect(authCheck) === STALE_TOKEN) store.setStaleToken(true);
   // After the first draw (a view needs a mounted panel) and before the event
   // stream (a handler registered in activate must not miss the first events).
@@ -1420,10 +1417,10 @@ async function boot() {
   connectEvents(
     onEvent,
     () => resync(),                       // onOpen: initial connect AND reconnect
-    async () => {                         // onError: EventSource retries alone
+    async () => {                         // onError: a lost connection is retried by EventSource
       store.setConnected(false);
-      // Asked once per drop, not per retry: a stale token never un-stales, and
-      // the retries keep coming every few seconds for as long as the tab lives.
+      // Asked on every error until the answer is a stale token, which never
+      // un-stales.
       if (store.getState().staleToken) return;
       if (await classifyDisconnect(authCheck) === STALE_TOKEN)
         store.setStaleToken(true);

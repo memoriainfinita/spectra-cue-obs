@@ -45,8 +45,8 @@ function findCue(cues, id) {
 }
 
 // Ids the funnel writes to: the whole selected set, or just the anchor when the
-// field is per-cue. Module state and not a prop, because commit is called from
-// ten field components that only ever hold the anchor cue.
+// field is per-cue. Module state and not a prop, so the field components can
+// call commit with nothing but the anchor cue.
 let TARGETS = [];
 function setTargets(ids) { TARGETS = ids; }
 
@@ -108,9 +108,9 @@ function TimeField({ id, valueMs, onCommit, mixed }) {
     onCommit=${(v) => onCommit(parseTime(v))} />`;
 }
 
-// A field whose label carries the mixed marker rather than its value: the
-// structure editors (sends, osc args, headers, midi messages) edit a shape, not
-// a value, and editing any row replaces the whole shape on every cue.
+// The mixed marker for a field that carries it on the label. The structure
+// editors (sends, osc args, headers, midi messages) edit a shape, not a value,
+// and editing any row replaces the whole shape on every cue.
 function MixedTag({ on }) {
   return on ? html`<span class="mixed-tag"
     title=${S.insp_mixed_title}>${S.insp_mixed || "—"}</span>` : null;
@@ -398,7 +398,7 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
           }}>${S.browse}</button>
         </span></label>`;
     case "duration":
-      // Edits the cue's duration override (same value as Duration in Basics),
+      // Edits the cue's duration override (same value as Duration in Timing),
       // surfaced in the type section (e.g. control's fade/ramp time).
       const dur = commonOf(cues, (c) => c.duration_ms);
       return html`<label>${label}<${TimeField} id=${cue.id + ":" + prop.key}
@@ -576,9 +576,9 @@ function TypeField({ cue, cues, prop, buses, st, store }) {
 }
 
 // Derived out-point in file-time: out = media_in + duration x rate.
-// Not a param — duration_override stays the single truth; committing writes
-// duration_ms (same idiom as the Basics Duration field). Rendered only for types
-// whose descriptor carries media_in_ms (audio/video). Empty when the duration is
+// Committing writes duration_ms, like the Duration field in Timing; for audio
+// and video the core turns that into params.media_out_ms (cue_from_json).
+// Rendered only for types whose descriptor carries media_in_ms (audio/video). Empty when the duration is
 // indefinite (loop) and there is no override; non-numeric input commits nothing.
 function MediaOutField({ cue, cues, st }) {
   const durCommon = commonOf(cues, (c) => c.duration_ms);

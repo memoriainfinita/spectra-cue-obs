@@ -35,7 +35,7 @@ test("curveValue: unknown / missing shape falls back to linear", () => {
   assert.equal(curveValue({ shape: "nope" }, 0.5), 0.5);
 });
 
-// Geometry. fileMs=1000, width=1000 -> 1px per ms. height=100 -> mid=50.
+// Geometry. fileMs=1000, width=1000 -> 1px per ms. height=100 -> gain 0 at y=100, gain 1 at y=0.
 const BASE = { inMs: 0, outMs: 1000, fileMs: 1000, width: 1000, height: 100 };
 
 test("envelopePoints: empty when window is non-positive", () => {
@@ -67,7 +67,7 @@ test("envelopePoints: fade-out falls from top to bottom over the fade", () => {
 test("envelopePoints: overlapping fades never reach full gain (peak clipped)", () => {
   const pts = envelopePoints({ ...BASE, fadeInMs: 700, fadeOutMs: 700,
                                curveIn: "linear", curveOut: "linear" });
-  // No fade-in/fade-out overlap window has g=1, so no point reaches the top.
+  // The fades overlap, so one of the two is below 1 at every point.
   assert.ok(Math.min(...pts.map(p => p[1])) > 0, "gain < 1 everywhere (y never at top)");
   assert.ok(pts.every((p, i) => i === 0 || p[0] >= pts[i - 1][0]), "x monotonic");
 });

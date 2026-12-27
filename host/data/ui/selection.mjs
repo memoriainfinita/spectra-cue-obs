@@ -37,8 +37,9 @@ export function isSelected(sel, id) {
   return sel.ids.includes(id);
 }
 
-// A group carries its children, so a list holding both is incoherent. The panel
-// never builds one, but the same rule runs in the bridge for callers that can.
+// A group carries its children, so a list holding both is incoherent. Ctrl-click
+// and Ctrl+A can build one, so the panel normalises what it sends; the same rule
+// runs in the bridge for every other caller.
 // descendantsOf(id) returns the ids hanging off id, not including it.
 export function normalize(sel, descendantsOf) {
   const owned = new Set();

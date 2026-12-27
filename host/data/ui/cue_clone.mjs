@@ -30,7 +30,7 @@ export function makeIdMinter() {
 
 // Mirror of child_suffix (core/src/cue_number.cpp): suffixes count 1..9, 11..19,
 // 21.., so no suffix ends in '0', and they are padded to the width the sibling
-// count needs. Kept in step with the core by the test above, which pins the
+// count needs. Kept in step with the core by cue_clone.test.mjs, which pins the
 // exact strings.
 export function childSuffix(k, n) {
   const value = Math.floor((k - 1) / 9) * 10 + ((k - 1) % 9) + 1;
@@ -90,7 +90,7 @@ export function collectRefNames(cues, show, descriptors) {
   return out;
 }
 
-// id -> name -> nothing, the one rule for every reference (spec decision 20).
+// id -> name -> nothing, the one rule for every bus and destination.
 // Returns the id to use, or null when nothing could be found.
 function resolveRef(id, list, refNames) {
   if (!id) return null;

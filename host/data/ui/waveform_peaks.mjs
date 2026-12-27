@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-// Pure waveform downsampling: no Web Audio, no DOM, node-testable.
+// Pure waveform view geometry (channel bands, zoom window): no DOM, node-testable.
 
 // Split a canvas height into `n` equal stacked bands (top-to-bottom). Each band
 // carries its vertical center `mid` and half-height `half` (amplitude scale).

@@ -42,7 +42,8 @@ export function waveformAvailable(st) {
   return !!cue && (cue.type === "audio" || cue.type === "video");
 }
 
-// Draw peaks to the canvas. Axis = the file (0..durationMs). In split mode
+// Draw peaks to the canvas. Axis = the visible span of the file
+// (startMs..endMs). In split mode
 // (stereo && >=2 channels) one stacked band per channel is drawn; otherwise a
 // single mono band. The region outside [inMs, outMs] is dimmed. The fade
 // envelope and playhead are stroked full-height over the stack. Called from a
@@ -146,15 +147,15 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
 
   const fileMs = pk.duration;
   const inMs = (cue.params && cue.params.media_in_ms) || 0;
-  // Out-point is a media param (spec 2026-07-21). Legacy fallback: a show not
-  // yet migrated reports its window through the snapshot durations.
+  // The out-point is a media param. A cue without one plays to the end of the
+  // file, and its window comes from the snapshot durations.
   const paramOut = cue.params && cue.params.media_out_ms;
   const durMs = st.durations[cue.id] || 0;
   const outMs = Math.min(fileMs, paramOut != null ? paramOut : inMs + durMs);
   const winMs = outMs - inMs;                 // playing window on the file axis
   const fadeInMs = cue.fade_in ? cue.fade_in.duration_ms : 0;
   const fadeOutMs = cue.fade_out ? cue.fade_out.duration_ms : 0;
-  // Loop region: only meaningful with Loop on (play_count 0). Defaults to
+  // Loop region: only meaningful with Loop on. Defaults to
   // [in, out] so an untouched cue shows the region spanning the whole window.
   const looping = !!(cue.params && cue.params.loop);
   const loopStartMs = (cue.params && cue.params.loop_start_ms != null)
@@ -244,7 +245,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
     return { ...cue, params: { ...(cue.params || {}), loop_end_ms: Math.round(n) } };
   });
 
-  // Volume envelope editing (envMode). Add on double-click of empty lane; drag a
+  // Automation lane editing, volume or pan (envMode). Add on double-click of empty lane; drag a
   // point in 2D redrawing locally through envLive; double-click a point removes it.
   const onEnvAdd = (e) => {
     if (!envMode) return;

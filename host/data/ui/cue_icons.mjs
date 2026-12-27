@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 // Pure map from a cue to a base-type icon key, plus the inline SVG dictionary.
-// No Preact, no DOM. Base type only; groups win by group_mode. A cue-type may
-// one day declare its own icon via its descriptor (descriptors[type].icon) —
-// that override is honored here so the UI needs no change when it arrives.
+// No Preact, no DOM. Base type only; groups win by group_mode. An icon
+// key in the descriptor (descriptors[type].icon) wins over both; none sets it.
 
 const KNOWN = new Set(["audio", "video", "image", "control", "obs", "osc", "midi", "http"]);
 

@@ -35,7 +35,7 @@ test("timelineContext: follows the selection only (no live fallback)", () => {
   assert.equal(timelineContext(show, "plain"), null);     // no timeline ancestor -> none
   assert.equal(timelineContext(show, null), null);        // no selection -> none
   // a playing timeline group must NOT keep the panel open when the selection
-  // has moved to a cue with no timeline ancestor (live ids are ignored now).
+  // has moved to a cue with no timeline ancestor (live ids are ignored).
   assert.equal(timelineContext(show, "plain", ["g"]), null);
 });
 
