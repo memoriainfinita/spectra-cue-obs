@@ -20,6 +20,8 @@ Más reciente arriba.
   («the buses were not released in time»). La guía lo explica; el código no se ha cambiado.
   Con el permiso dado, el show se abre en 0,02 s, sin cues rotas.
 - **La ventana del instalador**, vista en los dos idiomas hasta el botón Instalar, sin pulsarlo. No pide elegir destino.
+- **El bloqueo de macOS**, con una copia marcada como descargada (`com.apple.quarantine`), en macOS 26.6.2: la detiene, sale
+  en Privacidad y seguridad con «Open Anyway» / «Abrir igualmente», y al permitirla el usuario se abre el instalador.
 - **Capturas**: `tools/screenshots/stage_mac.py` prepara OBS con el show de demostración, mudo, y restaura la configuración.
 
 ### 2026-12-26 — Paso 5 en Mac: OSC, HTTP, MIDI y serie con puertos virtuales
