@@ -55,7 +55,7 @@ el show abierto y dos cierres con 0 fugas. El audio del recorrido, medido sin al
 grabación de OBS; posición, tamaño, giro, relleno, opacidad y esquinas, medidos en píxeles con OpenGL (error máximo 0,9
 sobre 255). De oído, por los altavoces del Mac (2026-12-26): cues 2, 3, 10 a 12 y 18, y la 18 solo por el bus Monitor.
 Compilar e instalar: `BUILDING.md`. Sin probar: la monitorización por un dispositivo distinto del predeterminado del
-sistema, el renderizador Metal, MIDI, OSC, HTTP, serie con un aparato, el plugin en un Mac Intel y OBS 33.
+sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac Intel y OBS 33.
 
 **Fase:** publicado
 
@@ -69,8 +69,8 @@ sistema, el renderizador Metal, MIDI, OSC, HTTP, serie con un aparato, el plugin
 ## TODO
 
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4;
-  del 5 falta lo que necesita aparatos: IAC Driver, interfaz MIDI, puerto serie real, y el panel desde otro equipo de la
-  red. El material de medida está en `~/spectra-mac-test`, fuera del repo.
+  del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
+  OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.
 - [ ] **Arreglos del paso 5, por probar en Windows** (código compartido): suite `host`, una cue y un disparador MIDI,
   conectar un puerto con cues MIDI disparándose, y una cue OSC. Ver history 2026-12-26.
 - [ ] **Guía de Mac**: permiso de red local para OBS (sin él, OSC y HTTP no salen del equipo) y el puerto 9000, que en Mac

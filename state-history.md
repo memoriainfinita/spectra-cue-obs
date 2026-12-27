@@ -23,6 +23,11 @@ Copia de `02-integraciones.spectra`, OBS 32.2.2 mudo. MIDI con puertos virtuales
   ocupado e inexistente; y con OBS matado de golpe, ningún proceso vivo.
 - **Serie virtual**: los terminales virtuales no son `/dev/cu.*` y el panel no los admite, así que leer y escribir se prueba
   solo con `tools/posix_check`.
+- **IAC Driver** (2026-12-27): su puerto se llama «IAC Driver Bus 1». Envío, disparador, Learn, puerto fuera y de vuelta, y
+  fuera y de vuelta en el mismo repaso, bien. Al activarlo por programa, figuraba en línea sin pasar mensajes, tampoco sin
+  OBS, hasta que el servidor MIDI de macOS se reinició solo al cerrarse OBS.
+- **Panel por la IP del Mac**, abierto en el propio Mac: carga, PANIC responde y guardar da 403. Desde otro equipo, sin
+  probar.
 - **El puerto 9000**: es la entrada OSC de Spectra y el destino de la cue 1 del ejemplo. En Mac, otro programa no puede
   abrirlo a la vez salvo que lo pida. Está en el TODO, para la documentación de Mac.
 
