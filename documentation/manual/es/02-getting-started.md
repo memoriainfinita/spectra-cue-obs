@@ -44,6 +44,9 @@ usuario y no pide contraseña de administrador.
    vez. Cierra ese aviso sin mover el archivo a la papelera.
 4. Abre **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el mensaje sobre el
    instalador y pulsa **Abrir igualmente**. macOS pide tu contraseña para confirmarlo.
+
+   ![Ajustes del Sistema, Privacidad y seguridad: el instalador bloqueado, con el botón Abrir igualmente](../../images/es/open-anyway-mac.jpg)
+
 5. Lee la primera página, que dice dónde va cada cosa, y sigue los pasos.
 
    ![El instalador en un Mac: dónde van el plugin y los shows de ejemplo, y los requisitos](../../images/es/install-mac.jpg)

@@ -42,6 +42,9 @@ asks for no administrator password.
    Close that message without moving the file to the Trash.
 4. Open **System Settings → Privacy & Security**, go down to the message about the
    installer and press **Open Anyway**. macOS asks for your password to confirm.
+
+   ![System Settings, Privacy & Security: the installer was blocked, with the Open Anyway button](../images/open-anyway-mac.jpg)
+
 5. Read the first page, which lists what goes where, and follow the steps.
 
    ![The installer on a Mac: where the plugin and the example shows go, and the requirements](../images/install-mac.jpg)
