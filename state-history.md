@@ -4,6 +4,14 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-28 — Las 15 sondas y el cambio de archivo, con la máquina libre
+
+- Cambio de un archivo de medios con el panel abierto, en el 33.0.3 portable: onda, duración y punto de salida siguen al
+  archivo al recuperar el foco y al reabrir la pestaña; si el archivo desaparece no queda onda, y al volver se recupera. 0 fugas al cerrar.
+- De las 15 sondas, 14 pasan. Fallaban por la CPU al 100 % (otros programas): el panel, que se pinta en menos de 1 s,
+  no llegaba en los 8 s que esperan. El síntoma es un fallo que cambia de sonda en cada pasada, o que no encuentra un botón fijo.
+- `probe_trigger.py` tiene un fallo propio, en la sonda y no en el panel: comprobado que con una espera pasa.
+
 ### 2026-12-28 — Terminada la batida por los comentarios del código
 
 Leídos enteros `host/src`, `core/tests`, `host/tests`, `tools/debug` y `examples`, y releídos `engine_thread.{h,cpp}`; con lo
