@@ -147,6 +147,10 @@ def main():
                 break
             time.sleep(0.1)
         out["learn_updated_source"] = captured
+        for _ in range(50):   # the server has the note before the panel repaints
+            if "E3" in (ev(ws, "(document.querySelector('.trigger-row .tg-learn')||{}).textContent") or ""):
+                break
+            time.sleep(0.1)
         out["learn_button_text"] = ev(
             ws, "(document.querySelector('.trigger-row .tg-learn')||{}).textContent")
 

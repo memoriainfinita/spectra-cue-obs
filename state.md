@@ -48,7 +48,8 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 **Retomar por:** la 0.2.0, primera para Mac, está publicada (2026-12-27):
 https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.2.0
 Los archivos de Windows son los de `dist\2026-12-27\`; los de Mac, los de `dist/2026-12-27/` del Mac. El 33.0.3 portable tiene
-la 0.2.0, instalada con su setup; el OBS de Steam (33.0.1) sigue con la 0.1.0. Sigue lo pendiente de TODO.
+una compilación de `master` posterior a la 0.2.0, con la duración y el cambio de archivo de medios, sin publicar (ver `CHANGELOG.md`);
+el OBS de Steam (33.0.1) sigue con la 0.1.0. Sigue lo pendiente de TODO.
 
 **macOS**, unido a `master`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
@@ -69,8 +70,6 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 
 ## TODO
 
-- [ ] **`probe_trigger.py` lee el botón Learn sin esperar** a que el panel se repinte, y falla con la nota anterior («C-2»).
-  Falta un bucle de espera como los demás de la sonda. El panel está bien. Ver history 2026-12-28.
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4
   y el 6; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.

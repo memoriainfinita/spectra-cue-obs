@@ -10,7 +10,7 @@ Más reciente arriba.
   archivo al recuperar el foco y al reabrir la pestaña; si el archivo desaparece no queda onda, y al volver se recupera. 0 fugas al cerrar.
 - De las 15 sondas, 14 pasan. Fallaban por la CPU al 100 % (otros programas): el panel, que se pinta en menos de 1 s,
   no llegaba en los 8 s que esperan. El síntoma es un fallo que cambia de sonda en cada pasada, o que no encuentra un botón fijo.
-- `probe_trigger.py` tiene un fallo propio, en la sonda y no en el panel: comprobado que con una espera pasa.
+- `probe_trigger.py` tenía un fallo propio, en la sonda y no en el panel: leía el botón Learn antes del repintado. Con una espera, pasa.
 
 ### 2026-12-28 — Terminada la batida por los comentarios del código
 
