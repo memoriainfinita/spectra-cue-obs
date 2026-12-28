@@ -36,12 +36,12 @@ std::size_t AudioPlayback::ring_capacity_for(const ReaderRegion& region,
     if (end <= start) return base;
     const std::int64_t span = end - start;
     // A region held whole costs nothing at the seam; one that does not fit runs
-    // dry once per wrap, measured at one block every 3,008 s for a 3 s region
+    // dry once per wrap, measured at one block every 3.008 s for a 3 s region
     // against a 2 s ring. So the ring is sized to the region rather than the
     // region being asked to fit the ring.
     //
     // The cap is memory: stereo float is 384 KB per second, so the 30 s here is
-    // 11,5 MB per sounding cue. Past it the reader streams, and its wrap is
+    // 11.5 MB per sounding cue. Past it the reader streams, and its wrap is
     // served from the head of the region that AudioReader keeps aside
     // (kLoopHeadDivisor) rather than costing a block.
     const std::int64_t cap = static_cast<std::int64_t>(kMaxRingSeconds) * rate;
@@ -71,7 +71,7 @@ bool AudioPlayback::create_for_bus(const std::string& name, const MediaSettings&
     voice_->set_pan_envelope(settings.pan_envelope);
     if (settings.fade_out_ms.count() > 0) {
         // The anchor is the out point when there is one, and the probed end
-        // otherwise, which is the same rule the old path applied in file time.
+        // otherwise, the same rule MediaPlayback applies in file time.
         std::optional<std::int64_t> anchor;
         if (settings.out_ms)
             anchor = samples_from_ms(*settings.out_ms, rate_);

@@ -21,7 +21,7 @@ namespace spectra::host {
 // to the job from the started handler, so a process that spawns its own children and
 // exits inside that window leaves grandchildren outside the job. Closing it
 // needs a suspended launch instead of QProcess, which is a bigger change than
-// the risk warrants today.
+// the risk warrants.
 class RealChildProcess : public QObject, public ChildProcess {
     Q_OBJECT
 public:

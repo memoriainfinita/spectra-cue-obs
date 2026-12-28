@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) del editor de onda (pestana Waveform):
-#   - select c1 (audio) -> boton "Waveform" en .bottom-tabs; select g1 (grupo) -> sin boton
-#   - abrir la pestana -> tras decode async, .wf-canvas + los 4 .wf-handle renderizan
-#   - arrastrar .wf-in a la derecha  -> edit_cue con params.media_in_ms > 0
-#   - arrastrar .wf-out a la izquierda -> edit_cue con params.media_out_ms menor que el eje del archivo
-#   - arrastrar .wf-fadein a la derecha -> edit_cue con fade_in.duration_ms > 0
-#   - clicar a media onda en .wf-lane -> seek_cue con position_ms > 0
-#   - sin errores de pagina
-# Chrome headless SI tiene AudioContext/decodeAudioData: valida logica de
-# trim/fade/seek y render, NO el codec del CEF de OBS (eso es el smoke, Task 9).
-# Trampa sesion 28: headless solo entrega el pointerup del primer gesto por
-# pagina -> Page.navigate fresco antes de cada gesto de arrastre.
-# Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
+# CDP probe (offline, dev_server) of the waveform editor (Waveform tab):
+#   - select c1 (audio) -> "Waveform" button in .bottom-tabs; select g1 (group) -> no button
+#   - open the tab -> once the peaks arrive, .wf-canvas + the 4 .wf-handle render
+#   - drag .wf-in right     -> edit_cue with params.media_in_ms > 0
+#   - drag .wf-out left     -> edit_cue with params.media_out_ms below the file axis
+#   - drag .wf-fadein right -> edit_cue with fade_in.duration_ms > 0
+#   - click mid-waveform on .wf-lane -> seek_cue with position_ms > 0
+#   - no page errors
+# The peaks come from dev_server's /api/peaks: this checks trim/fade/seek and the
+# drawing, not the host's own decoding.
+# Session-28 trap: headless only delivers the pointerup of the first gesture per
+# page -> a fresh page load before each drag.
+# Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
@@ -103,7 +103,7 @@ def nav_fresh(ws, cue_id, reset=False):
 
 
 def open_wf(ws):
-    # Click the Waveform tab and wait for the async decode to paint the handles.
+    # Click the Waveform tab and wait for the peaks to paint the handles.
     ev(ws, "[...document.querySelectorAll('.bottom-tabs button')]"
            ".find(b => b.textContent.trim() === 'Waveform').click()")
     for _ in range(80):
@@ -177,7 +177,7 @@ def main():
         nav_fresh(ws, "g1")
         out["tab_for_group"] = has_wf_tab(ws)
 
-        # A2: opening the tab paints the canvas + 4 handles after the async decode.
+        # A2: opening the tab paints the canvas + 4 handles once the peaks arrive.
         nav_fresh(ws, "c1", reset=True)
         open_wf(ws)
         out["canvas_present"] = ev(ws, "!!document.querySelector('.wf-canvas')")

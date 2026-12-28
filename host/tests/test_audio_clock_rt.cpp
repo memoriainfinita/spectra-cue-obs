@@ -41,8 +41,8 @@ public:
 }   // namespace
 
 TEST_CASE("rendering a block allocates nothing") {
-    // The audio callback in the old path allocated per block. This test is the
-    // reason the new one cannot regress into it.
+    // An allocation can block, and on this thread a block that arrives late is
+    // a gap in every bus.
     AudioClock c(48000, 2);
     SilentBusSink a;
     c.add_bus(&a, &a);

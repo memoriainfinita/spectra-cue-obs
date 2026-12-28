@@ -2,8 +2,8 @@
 """Does the loop jump SOUND? The open question left by s105.
 
 s105 established the mechanism -- every region jump makes libobs restart the
-source audio, once per loop, 345-440 ms -- and closed the duration defect, but
-the TODO still says "sin medir todavia si suena". This measures it.
+source audio, once per loop, 345-440 ms -- and closed the duration defect
+without measuring whether it can be heard. This measures it.
 
 The material is chosen so that a transient at the seam can only be the
 mechanism:

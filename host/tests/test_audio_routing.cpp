@@ -5,7 +5,7 @@
 using namespace spectra::host;
 
 TEST_CASE("two sends to the same bus keep the last level") {
-    // Same rule as audio_cue today: summing both would double the level.
+    // Same rule as audio_cue: summing both would double the level.
     int busA = 0, voice = 0;
     RoutingTable t;
     t.set_sends(&voice, {{&busA, 0.2f}, {&busA, 0.8f}});

@@ -36,7 +36,7 @@ public:
     // left to hand out is what the rest of the engine counts in.
     std::int64_t length() const override;
     // Varispeed as a real ratio. It stays a double all the way down; the
-    // integer percent the old path clamped to has no counterpart here.
+    // integer percent an ffmpeg_source takes has no counterpart here.
     void set_rate(double rate) override;
     bool seek(std::int64_t index) override;
     std::size_t read(std::size_t frames, float* const* out) override;

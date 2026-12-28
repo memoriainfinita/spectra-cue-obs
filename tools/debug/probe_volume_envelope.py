@@ -9,7 +9,7 @@
 #   - double-clicking a point removes it (edit_cue with one fewer point)
 #   - no page errors
 # The dev_server reflects edit_cue into its SNAPSHOT; the default fixture is intact.
-# Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
+# Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 

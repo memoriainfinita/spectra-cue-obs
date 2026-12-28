@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) del picker de curva de fade + envelope:
-#   - instalar fade_in/fade_out con curva en c1 via edit_cue (fixture por defecto intacto)
-#   - select c1 (audio): el panel inferior arranca en la pestana Inspector
-#   - (Inspector) el Dropdown de curva de fade-in muestra la forma actual (Linear)
-#   - (Inspector) elegir "Ease out" commitea edit_cue con fade_in.curve == "ease_out"
-#   - (Waveform) abrir la pestana -> el canvas dibuja la envelope (hasEnvelope === "1")
-#   - sin errores de pagina
-# OJO: el panel inferior monta SOLO la pestana activa (Inspector | ... | Waveform son
-# mutuamente excluyentes, app.js:579-585). El dropdown vive en Inspector; el canvas en
-# Waveform. Por eso se comprueban en fases separadas.
-# Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
+# CDP probe (offline, dev_server) of the fade curve picker + envelope:
+#   - install fade_in/fade_out with a curve on c1 via edit_cue (default fixture intact)
+#   - select c1 (audio): the bottom panel starts on the Inspector tab
+#   - (Inspector) the fade-in curve dropdown shows the current shape (Linear)
+#   - (Inspector) picking "Ease out" commits edit_cues with fade_in.curve == "ease_out"
+#   - (Waveform) open the tab -> the canvas draws the envelope (hasEnvelope === "1")
+#   - no page errors
+# The bottom panel mounts ONLY the active tab: the dropdown lives in Inspector and
+# the canvas in Waveform, which is why they are checked in separate phases.
+# Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 

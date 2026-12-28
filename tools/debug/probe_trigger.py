@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) of the Control tab (MIDI/OSC input bindings):
-#   - the Control bottom tab exists and lists 0 bindings
+# CDP probe (offline, dev_server) of Settings -> Control (MIDI/OSC input bindings):
+#   - the Control section exists and lists 0 bindings
 #   - "Add binding" posts add_trigger; after the snapshot refetch a row appears
 #   - Learn: clicking the row's learn button posts learn_start; after a simulated
 #     capture the source updates (edit_trigger) and the button reflects the note

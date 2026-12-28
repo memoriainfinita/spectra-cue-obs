@@ -82,8 +82,8 @@ TEST_CASE("the playhead lands on a surviving cue after a group is removed") {
     // Stepping one place lands on 1.2, which is being removed as well; the
     // engine only recovers because collect_subtree_ids yields document order,
     // so 1.2 comes later in the same loop and gets stepped over in turn. This
-    // test does NOT cover an out-of-order id list -- nothing can produce one
-    // yet. It guards the document-order assumption the recovery leans on.
+    // test guards that assumption; an id list in any other order is what
+    // test_plural_commands covers.
     REQUIRE(f.engine.show().active_list()->playhead_cue_id == survivor);
     REQUIRE(f.engine.show().find_cue(
         f.engine.show().active_list()->playhead_cue_id) != nullptr);

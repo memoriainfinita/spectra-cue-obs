@@ -125,8 +125,8 @@ bool command_needs_loopback(const std::string& cmd) {
            cmd == "pick_file" || cmd == "import_media" ||
            cmd == "set_network_port" || cmd == "set_osc_input_port" ||  // host config
            cmd == "set_app_settings" ||
-           cmd == "enable_plugin" || cmd == "disable_plugin" ||
-           cmd == "reload_plugin";   // what runs on this machine
+           cmd == "enable_plugin" || cmd == "disable_plugin" ||  // what runs on this machine
+           cmd == "reload_plugin";
 }
 
 bool open_show_needs_autosave_answer(const nlohmann::json& body, bool newer_autosave_exists) {

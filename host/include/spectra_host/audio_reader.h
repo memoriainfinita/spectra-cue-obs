@@ -68,7 +68,7 @@ public:
     //
     // Why the minimum and not the count of failures: "it did not run dry" is a
     // fact about this machine under this load and does not transfer. "It never
-    // came closer than 1,8 s" does. A take that passes with a few milliseconds
+    // came closer than 1.8 s" does. A take that passes with a few milliseconds
     // of slack is telling you it will fail on a slower disk.
     std::size_t min_slack() const { return slack_seen_ ? min_slack_ : 0; }
     bool slack_measured() const { return slack_seen_; }

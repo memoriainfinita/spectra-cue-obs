@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0
 # CDP probe (offline, dev_server) of the MIDI output + LED feedback UI:
-#   - the MIDI bottom tab exists; "Add destination" posts add_midi_destination and
+#   - Settings has the MIDI section; "Add destination" posts add_midi_destination and
 #     a row appears after the snapshot refetch
 #   - selecting the midi cue shows its inspector with a midi_destination dropdown
 #     and a midi_messages editor that adds a row
-#   - the Feedback bottom tab exists; "Add feedback" posts add_feedback and a row
+#   - Settings has the Feedback section; "Add feedback" posts add_feedback and a row
 #     appears; removing it clears the row
 #   - no page errors
 # Starts its own dev_server (fresh SNAPSHOT) and headless Chrome.

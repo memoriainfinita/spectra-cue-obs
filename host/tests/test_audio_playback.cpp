@@ -143,7 +143,7 @@ TEST_CASE("a seek does not pause anything") {
     c.release_pending();
     pb->attach_send(SourceHandle{&bus}, 1.0f);
     pb->set_master(1.0f);
-    // seek is relative to the in point, the same convention as today's
+    // seek is relative to the in point, the same convention as
     // MediaPlayback::seek, which seeks to t + start_ms_. Here start_ms is 0.
     pb->seek(Ms{2000});
     pb->update(Ms{0});                      // parameter changes land at a block boundary
@@ -313,8 +313,7 @@ TEST_CASE("a mix format change rebuilds the cue where it was") {
 }
 
 TEST_CASE("varispeed reaches the source that decodes") {
-    // The old path applied it as an integer speed_percent. A cue at 2x that
-    // played at 1x under C1 would be a regression nothing else would catch:
+    // A cue at 2x that played at 1x is something nothing else would catch:
     // the block count is unchanged, so only the source can tell.
     AudioClock c(48000, 2);
     PrefetchPool p;
@@ -355,7 +354,7 @@ TEST_CASE("a cue at normal speed does not ask for varispeed") {
 
 TEST_CASE("a loop region decides how much RAM its reader gets") {
     // Measured before this rule existed: a 3 s region against the fixed 2 s ring
-    // ran dry once per wrap, one block every 3,008 s, and the mix of two cues
+    // ran dry once per wrap, one block every 3.008 s, and the mix of two cues
     // diverged at the first seam of the member that did not fit.
     ReaderRegion fits;
     fits.play_count = 0;

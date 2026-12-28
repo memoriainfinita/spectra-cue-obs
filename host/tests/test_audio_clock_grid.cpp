@@ -89,12 +89,12 @@ TEST_CASE("the block grid does not drift away from the wall clock") {
     REQUIRE(leads.size() == 160);
     // Halves compared by their best block and not by a median: the scheduler
     // only ever subtracts, so the best block of a half is that half's offset
-    // with the jitter taken out. A median carries the jitter and moved 7,8 ms
+    // with the jitter taken out. A median carries the jitter and moved 7.8 ms
     // between the halves of one run of this very test.
     const double start = best_ms(head(leads, 50));
     const double end = best_ms(tail(leads, 50));
     // Resolution note: over 160 blocks the only drift in the arithmetic is the
-    // truncated period (0,33 ns a block, so 53 ns over the run). A threshold of
+    // truncated period (0.33 ns a block, so 53 ns over the run). A threshold of
     // 5 ms is far above that and far below the 52 ms it is here to rule out --
     // it does not claim the grid is exact, only that it does not fall behind.
     REQUIRE(std::abs(end - start) < 5.0);
@@ -124,7 +124,7 @@ TEST_CASE("whatever separates the anchor from the thread is carried for good") {
 TEST_CASE("no block is ever stamped ahead of the clock") {
     // The stamp is the anchor plus a block number and the block leaves after
     // its own render, so the lead has no positive term. This is the shape of
-    // the product's reading -- between -0,3 and -106,7 ms over 44 takes -- and
+    // the product's reading -- between -0.3 and -106.7 ms over 44 takes -- and
     // it holds with nothing at all between the anchor and the thread.
     const std::vector<std::int64_t> leads = run(60, 0);
     REQUIRE(best_ms(leads) <= 0.0);
@@ -147,7 +147,7 @@ TEST_CASE("the clock anchors itself, so the start-up is not in the offset") {
     const std::vector<std::int64_t> leads = s.taken();
     REQUIRE(leads.size() == 60);
     // -5 ms and not 0: the block still leaves after its own render, which the
-    // run with nothing in front of it measured at -0,49 ms.
+    // run with nothing in front of it measured at -0.49 ms.
     REQUIRE(best_ms(leads) > -5.0);
     REQUIRE(best_ms(tail(leads, 20)) > -5.0);
 }

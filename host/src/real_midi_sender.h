@@ -14,8 +14,9 @@ namespace spectra::host {
 
 // Sends raw MIDI over RtMidiOut. Everything comes from the engine thread but
 // rescan(), which the Qt main thread calls on a timer: mx_ keeps it from closing
-// a port the engine is sending through. Holds one open RtMidiOut per destination whose port_name matches an enumerated port.
-// rescan() re-resolves after hotplug (mold: RealTriggerInput's input rescan).
+// a port the engine is sending through. Holds one open RtMidiOut per destination
+// whose port_name matches an enumerated port. rescan() re-resolves after hotplug
+// (mold: RealTriggerInput's input rescan).
 class RealMidiSender : public MidiSender {
 public:
     void set_destinations(const std::vector<spectra::MidiDestination>& dests) override;

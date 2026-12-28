@@ -1,4 +1,4 @@
-# Listener v2: like obs_netlisten but ALSO captures /api/snapshot response
+# Network listener: like obs_listen but captures /api/snapshot response
 # BODIES (button_layout slot count), cache flags, and SSE messages as the
 # panel's EventSource sees them. Survives reloads. Duration = argv[1] seconds.
 import json, urllib.request, websocket, time, sys

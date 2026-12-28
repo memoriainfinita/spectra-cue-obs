@@ -46,12 +46,12 @@ TEST_CASE("a mono file arrives on every channel of the mix") {
     float* out[2] = {l.data(), r.data()};
     REQUIRE(s->read(8, out) == 8);
     REQUIRE(l[5] == Catch::Approx(r[5]));
-    // At unity, which is what the old path delivers and therefore what a show
-    // moved onto C1 has to keep hearing.
+    // At unity, which is what an ffmpeg_source delivers: a mono file has the
+    // same level in an audio cue as in a video cue.
     //
     // The resampler's own default is -3 dB (1/sqrt(2)), and this test asserted
     // it until a take measured what it costs: the derivation of a mono file
-    // came out a constant 0,7071 of the file, which is every mono cue in a show
+    // came out a constant 0.7071 of the file, which is every mono cue in a show
     // dropping 3 dB. Pinning a measured default is not the same as accepting
     // it, and the level is now set explicitly in build_resampler.
     REQUIRE(l[5] == Catch::Approx(5.0f / 32768.0f).margin(1e-6));
@@ -113,7 +113,7 @@ TEST_CASE("double speed consumes twice the file for the same block") {
 }
 
 TEST_CASE("varispeed accepts a rate that is not a whole percent") {
-    // 1.37 is not expressible as an integer speed_percent; C1 has no such clamp.
+    // 1.37 is not expressible as an integer speed_percent; this reader has no such clamp.
     auto path = write_ramp_wav(48000, 2, 96000);
     auto s = FfmpegAudioSource::open(path.string(), 48000, 2);
     REQUIRE(s != nullptr);

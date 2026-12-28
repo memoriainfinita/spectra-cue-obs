@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) de loop points + devamp:
-#   Fase A (onda, c1 audio):
-#     - Loop off -> la onda NO pinta .wf-loopstart/.wf-loopend
-#     - edit_cue con loop:true + region -> aparecen .wf-loopstart y .wf-loopend
-#     - arrastrar .wf-loopstart -> edit_cue con params.loop_start_ms
-#     - arrastrar .wf-loopend   -> edit_cue con params.loop_end_ms
-#   Fase B (Active Cues):
-#     - una fila con vamping:true muestra el boton .ac-devamp; una sin el, no
-#     - clicar .ac-devamp -> devamp_cue con su cue_id
-#   - sin errores de pagina
-# No toca el fixture por defecto (loop se activa via edit_cue): probe_waveform
-# sigue viendo 4 handles. Trampa sesion 28: Page.navigate fresco antes de arrastrar.
-# Trampa sesion 55: los eventos sinteticos se despachan en document, no window.
+# CDP probe (offline, dev_server) of loop points + devamp:
+#   Phase A (waveform, c1 audio):
+#     - Loop off -> the waveform does NOT draw .wf-loopstart/.wf-loopend
+#     - edit_cue with loop:true + region -> .wf-loopstart and .wf-loopend appear
+#     - dragging .wf-loopstart -> edit_cue with params.loop_start_ms
+#     - dragging .wf-loopend   -> edit_cue with params.loop_end_ms
+#   Phase B (Active Cues):
+#     - a row with vamping:true shows the .ac-devamp button; one without it does not
+#     - clicking .ac-devamp -> devamp_cue with its cue_id
+#   - no page errors
+# The default fixture is untouched (loop is switched on via edit_cue): probe_waveform
+# still sees 4 handles. Session-28 trap: a fresh page load before each drag.
+# Move and release are dispatched on document and bubble to window, where the
+# panel listens.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
@@ -99,7 +100,7 @@ def nav_fresh(ws, cue_id, cue=None):
 
 
 def open_wf(ws, want_loop):
-    # Click the Waveform tab; wait for the async decode. With Loop on, the loop
+    # Click the Waveform tab; wait for the peaks. With Loop on, the loop
     # handles must appear; otherwise wait for the 4 trim/fade handles.
     ev(ws, "[...document.querySelectorAll('.bottom-tabs button')]"
            ".find(b => b.textContent.trim() === 'Waveform').click()")
@@ -112,8 +113,8 @@ def open_wf(ws, want_loop):
         time.sleep(0.1)
 
 
-# Synthetic drag: pointerdown on the handle, pointermove+up on document (session
-# 55: the handler listens on document, not window).
+# Synthetic drag: pointerdown on the handle, pointermove+up on document, from
+# where they bubble to the panel's listeners on window.
 def drag(ws, selector, dx):
     # The gap before the release is a hand's: the press posts a select of its own,
     # and with none the two requests can arrive in either order.

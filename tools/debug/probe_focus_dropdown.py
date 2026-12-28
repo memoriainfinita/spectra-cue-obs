@@ -158,7 +158,7 @@ def main():
         }})()""")
         assert named, "aria-activedescendant does not name the active option"
 
-        # 9. Enter commits: the list closes and an edit_cue goes out. The value
+        # 9. Enter commits: the list closes and an edit goes out. The value
         #    is index 1, different from the cue's current do_nothing, so the
         #    component's "same value, no command" guard does not swallow it.
         ev(ws, "window.__posts = []; true")

@@ -38,8 +38,8 @@ TEST_CASE("master gain scales every sample") {
 }
 
 TEST_CASE("a volume fade moves within one block instead of once per block") {
-    // The point of C1: the ramp is applied per sample, so the first and last
-    // sample of a block differ. The old path moved gain once every engine tick.
+    // The ramp is applied per sample, so the first and last sample of a block
+    // differ. Moved once per engine tick, a short fade steps.
     auto v = voice();
     v->set_master(1.0f);
     v->arm_volume_fade(0.0f, 1.0f, Curve{}, Ms{1000});

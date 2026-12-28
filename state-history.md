@@ -4,6 +4,21 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-28 — Terminada la batida por los comentarios del código
+
+Leídos enteros `host/src`, `core/tests`, `host/tests`, `tools/debug` y `examples`, y releídos `engine_thread.{h,cpp}`; con lo
+de s99, s134 y el 2026-12-27 queda cubierto todo el alcance de la petición de s98. Relleno, casi nada, como en las tandas
+anteriores: lo que había era comentario envejecido. Criterio, el de siempre: cierto, con origen, y que diga algo que el código no diga; ante la duda, se queda.
+
+- Falsos: en `peaks_service.h`, lo que pasa con `to` igual o menor que `from`; en `test_remove_descendants.cpp`, que nada
+  produce una lista desordenada; en `probe_loop_devamp.py`, dónde escucha el panel el arrastre; en `probe_waveform.py`, que
+  el navegador decodifica el audio (los picos vienen de `/api/peaks`); en `diag_midi_listen.py`, el fallo que s91 desmintió.
+- Cabeceras de sondas que describían la interfaz de antes: pestañas inferiores que hoy son secciones de Settings, `edit_cue` donde sale `edit_cues`.
+- Referencias a líneas de otros archivos, cambiadas por el nombre de la función o del archivo; «el camino viejo», «C1» y números de tarea, fuera.
+- Las nueve sondas comentadas en español, a inglés, y las comas decimales a puntos.
+
+Comprobado que solo cambian comentarios comparando el código sin ellos (en Python, el árbol sintáctico sin docstrings).
+
 ### 2026-12-28 — Los cinco detalles del panel, y dos fallos más
 
 Arreglados los cinco de la entrada «Los comentarios del panel»: color, onda vieja, nota sin id, grupo de choke y cabeceras SPDX.

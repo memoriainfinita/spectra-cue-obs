@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) del toggle mono/canales del panel de onda:
+# CDP probe (offline, dev_server) of the waveform panel's mono/channels toggle:
 #   - select c1 (audio), waveformStereo=false -> canvas.dataset.view == "mono",
-#     dataset.channels == "2" (el fixture del dev_server es estereo)
-#   - clic en .wf-toggle -> repaint con dataset.view == "split", channels == "2"
-#   - el boton .wf-toggle existe y no esta deshabilitado (channels >= 2)
-#   - sin errores de pagina
-# Arranca su propio dev_server (fixture estereo) y Chrome headless. Perfil y
-# puerto propios para no chocar con probe_waveform.
+#     dataset.channels == "2" (the dev_server fixture is stereo)
+#   - click .wf-toggle -> repaint with dataset.view == "split", channels == "2"
+#   - the .wf-toggle button exists and is not disabled (channels >= 2)
+#   - no page errors
+# Starts its own dev_server (stereo fixture) and Chrome headless, with its own
+# profile and port so as not to collide with probe_waveform.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 

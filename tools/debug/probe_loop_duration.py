@@ -12,7 +12,7 @@ its SHAPE:
   - per-jump cost (pause+seek+resume on ffmpeg) scales with loop_count-1,
     and loop_count 1 (no jumps at all) would come out exact;
   - a missed loop_end crossing falls through to the region_eof path
-    (media_playback.h:143), which plays to the file end and restarts -- one
+    (media_playback.h), which plays to the file end and restarts -- one
     whole tail plus a restart, a step of roughly a pass, not a slope.
 
 Sweeping loop_count separates them without instrumenting anything.

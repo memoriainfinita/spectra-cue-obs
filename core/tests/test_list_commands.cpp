@@ -12,7 +12,7 @@ struct EngineFixture {
     SimulatedClock clock;
     CueTypeRegistry registry;
     EventBus bus;
-    // Engine's constructor seeds one default list "Main" (engine.cpp:15-19).
+    // Engine's constructor seeds one default list "Main".
     Engine engine{clock, registry, bus};
     EngineFixture() {
         CueList l2; l2.id = "L2"; l2.name = "Second";

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) de Button Sets (slice 2b):
-#   - la seccion Button Sets del sidebar muestra "Set 1" activa
-#   - el panel de botones refleja el set activo (celdas llenas + paginas de SET1)
-#   - "+ New Set" crea "Set 2" que pasa a activa; el panel queda vacio (1 pagina)
-#   - clicar la fila "Set 1" postea set_active_set y el panel vuelve a su grid
-#   - drag de una fila de set sobre otra postea reorder_set (via /api/lastpost)
-#   - borrar el segundo set lo quita; con un solo set la X queda deshabilitada
-#   - sin errores de pagina
-# Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
+# CDP probe (offline, dev_server) of Button Sets:
+#   - the sidebar's Button Sets section shows "Set 1" as active
+#   - the button panel follows the active set (SET1's filled cells + pages)
+#   - "+ New Set" creates "Set 2", which becomes active; the panel is empty (1 page)
+#   - clicking the "Set 1" row posts set_active_set and the panel returns to its grid
+#   - dragging one set row onto another posts reorder_set (via /api/lastpost)
+#   - deleting the second set removes it; with a single set the X is disabled
+#   - no page errors
+# Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
@@ -100,29 +100,29 @@ def main():
         ev(ws, "window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message)));")
 
         out = {}
-        # 1. seccion Button Sets con "Set 1" activa
+        # 1. Button Sets section with "Set 1" active
         out["sets_initial"] = ev(ws, "[...document.querySelectorAll('.set-row .list-name')].map(b=>b.textContent.trim())")
         out["active_initial"] = ev(ws, "(document.querySelector('.set-row.active .list-name')||{}).textContent")
         out["del_disabled_single"] = ev(ws, "(() => { const b=document.querySelector('.set-row .list-del'); return !!(b && b.disabled); })()")
 
-        # 2. el panel refleja SET1: 2 celdas llenas, 2 paginas
+        # 2. the panel follows SET1: 2 filled cells, 2 pages
         out["filled_set1"] = ev(ws, "document.querySelectorAll('.ab-cell.filled').length")
         out["pages_set1"] = ev(ws, "document.querySelectorAll('.ab-pages button:not(.ab-addpage)').length")
 
-        # 3. + New Set -> "Set 2" activa, panel vacio con 1 pagina
+        # 3. + New Set -> "Set 2" active, panel empty with 1 page
         click_text(ws, ".sidebar-new", "+ New Set"); time.sleep(0.4)
         out["sets_after_add"] = ev(ws, "[...document.querySelectorAll('.set-row .list-name')].map(b=>b.textContent.trim())")
         out["active_after_add"] = ev(ws, "(document.querySelector('.set-row.active .list-name')||{}).textContent")
         out["filled_set2"] = ev(ws, "document.querySelectorAll('.ab-cell.filled').length")
         out["pages_set2"] = ev(ws, "document.querySelectorAll('.ab-pages button:not(.ab-addpage)').length")
 
-        # 4. clicar "Set 1" -> set_active_set, el panel recupera su grid
+        # 4. click "Set 1" -> set_active_set, the panel gets its grid back
         ev(ws, "document.querySelectorAll('.set-row')[0].click()"); time.sleep(0.4)
         out["post_activate"] = lastpost()
         out["active_after_click_first"] = ev(ws, "(document.querySelector('.set-row.active .list-name')||{}).textContent")
         out["filled_back"] = ev(ws, "document.querySelectorAll('.ab-cell.filled').length")
 
-        # 5. drag "Set 2" sobre "Set 1" -> postea reorder_set
+        # 5. drag "Set 2" onto "Set 1" -> posts reorder_set
         ev(ws, """(() => {
           const rows = document.querySelectorAll('.set-row');
           const dt = new DataTransfer();
@@ -133,7 +133,7 @@ def main():
         out["post_reorder"] = lastpost()
         out["sets_after_reorder"] = ev(ws, "[...document.querySelectorAll('.set-row .list-name')].map(b=>b.textContent.trim())")
 
-        # 6. borrar "Set 2" (ahora primera fila) -> queda solo "Set 1", X deshabilitada
+        # 6. delete "Set 2" (now the first row) -> only "Set 1" left, X disabled
         ev(ws, """(() => {
           const row = [...document.querySelectorAll('.set-row')]
             .find(r => r.textContent.includes('Set 2'));

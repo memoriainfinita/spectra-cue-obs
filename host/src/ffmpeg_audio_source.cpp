@@ -56,8 +56,7 @@ std::unique_ptr<FfmpegAudioSource> FfmpegAudioSource::open(const std::string& fi
     // Straight to samples at the mix rate, never via milliseconds: rounding the
     // duration to a millisecond first loses up to 48 samples of a 48 kHz file,
     // and the reader's default out point is this number. A file of 10007
-    // samples declared as 9984 stops 23 samples early, which is the same class
-    // of defect C1 exists to remove.
+    // samples declared as 9984 stops 23 samples early.
     if (st->duration != AV_NOPTS_VALUE && st->duration > 0) {
         s->length_ = av_rescale_q(st->duration, st->time_base,
                                   AVRational{1, static_cast<int>(mix_rate)});
@@ -88,12 +87,11 @@ bool FfmpegAudioSource::build_resampler() {
                                        0, nullptr);
     av_channel_layout_uninit(&out_layout);
     if (ok < 0) return false;
-    // Mono spread across the pair at unity, which is what the old path
+    // Mono spread across the pair at unity, which is what an ffmpeg_source
     // delivers. Left to itself the resampler hands mono to every output channel
     // at -3 dB: measured in the product, the derivation of a mono file came out
-    // a constant 0,7071 of the file, and `ffmpeg -ac 2` on the same file
-    // reproduces it sample for sample outside our code. Without this, moving a
-    // show onto C1 quietly drops the level of every mono cue.
+    // a constant 0.7071 of the file, and `ffmpeg -ac 2` on the same file
+    // reproduces it sample for sample outside our code.
     if (codec_->ch_layout.nb_channels == 1 && mix_channels_ > 1) {
         double matrix[kMaxChannels] = {};
         for (std::size_t ch = 0; ch < mix_channels_ && ch < kMaxChannels; ++ch)

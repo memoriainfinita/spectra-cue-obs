@@ -62,7 +62,7 @@ TEST_CASE("osc decode_address rejects a datagram not starting with slash", "[tri
 }
 
 TEST_CASE("sysex never reaches the trigger path so the raw tap can let it through") {
-    // The input stops ignoring sysex in this phase (a plugin needs it). This is
+    // The input lets sysex through (a plugin can ask for it). This is
     // the assumption that makes that safe: the trigger parser has no branch for
     // 0xF0 and returns nothing, so nothing new can dispatch a cue.
     REQUIRE_FALSE(parse_midi({0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7}).has_value());

@@ -14,8 +14,7 @@ namespace spectra::host {
 // One bus's way out of the engine. It applies the bus balance and hands the
 // block to libobs; nothing above it knows obs_source_output_audio exists.
 //
-// The balance is read per block from an atomic the engine thread writes, which
-// is the same arrangement the capture callback used.
+// The balance is read per block from an atomic the engine thread writes.
 class ObsSourceSink : public BusSink {
 public:
     ObsSourceSink(obs_source_t* bus, std::uint32_t rate, std::size_t channels,

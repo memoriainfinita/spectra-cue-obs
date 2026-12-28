@@ -26,7 +26,7 @@ struct CueRef {
 // Subscribes to the EventBus and writes events as JSONL to `path`, one file
 // per plugin session. Enrichment (cue number/name) uses a cached index
 // refreshed on the engine thread via `poster`. All disk I/O happens on an
-// owned writer thread; the engine thread never blocks (engine_thread.h:15-16).
+// owned writer thread; the engine thread never blocks (see engine_thread.h).
 class EventLogger {
 public:
     using Poster = std::function<void(std::function<void(const spectra::Show&)>)>;

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0
-# Diagnostic for the phase 6 finding: midi.listen delivered nothing while
-# inbound MIDI reached the trigger dispatch in the same session.
+# Diagnostic for a phase 6 reading that turned out wrong (s91): that midi.listen
+# delivered nothing while inbound MIDI reached the trigger dispatch in the same
+# session.
 #
 # It measures the HOST alone. No panel and no plugin take part: this process is
 # its own SSE client, opens the listener over HTTP with a client id it chose,

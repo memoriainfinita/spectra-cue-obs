@@ -9,7 +9,7 @@ using namespace spectra;
 using namespace spectra::host;
 
 static Cue midi_cue(nlohmann::json params) {
-    spectra::Cue c = spectra::Cue::make("1", "midi");   // factory, per test_osc_cue.cpp:11
+    spectra::Cue c = spectra::Cue::make("1", "midi");
     c.params = std::move(params);
     return c;
 }

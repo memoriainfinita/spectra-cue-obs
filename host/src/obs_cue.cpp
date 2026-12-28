@@ -59,7 +59,7 @@ public:
         else if (action == "trigger_hotkey")  obs_.trigger_hotkey(hotkey, cue_id_);
         else return false;                    // unknown action -> broken (never validated)
         // Fire-and-forget: on_finished is safe synchronously (engine wraps it in
-        // marshal_, engine.cpp:210). The async action can still fail afterwards,
+        // Engine::marshal_). The async action can still fail afterwards,
         // when this instance no longer exists: it reports through the backend
         // with the cue id, not via cb_.on_error.
         if (cb_.on_finished) cb_.on_finished();

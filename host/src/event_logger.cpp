@@ -80,7 +80,7 @@ void EventLogger::on_event(const spectra::Event& e) {
     if (e.type == EventType::cue_progress || e.type == EventType::bus_level)
         return;  // per-tick spam
 
-    // Runs on the engine thread inside emit(): must never throw (diseno.md §5).
+    // Runs on the engine thread inside emit(): must never throw (spec §5).
     try {
         const std::int64_t t = now_ms();
         if (e.type == EventType::show_loaded) {

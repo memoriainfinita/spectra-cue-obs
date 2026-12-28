@@ -10,7 +10,7 @@ using namespace spectra::host;
 
 TEST_CASE("peaks come from the same samples the reader plays") {
     // The invariant: a transient sits in the same index in the drawing and in
-    // the delivery. Two decoders cannot promise that; one can.
+    // the delivery. Two decoders could not promise that.
     auto path = write_silence_wav_with_spike(48000, 2, 48000, /*spike_at=*/24000);
     auto s = FfmpegAudioSource::open(path.string(), 48000, 2);
     REQUIRE(s != nullptr);

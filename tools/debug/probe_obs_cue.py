@@ -5,13 +5,12 @@
 #     (the .obs-refresh button renders only for obs cues)
 #   - the cuelist Target cell of o1 shows the compound label "Main"
 #     (obsTargetLabel; the target lives in params, not cue.target)
-#   - default action set_scene shows exactly 1 custom dropdown (scene) and the
-#     obs target fields are custom .dd, never a native <select> (only the action
-#     enum is a native select in the obs section)
-#   - driving the action <select> to show_source POSTS edit_cue (UI commit path)
-#     and the section then shows 2 dropdowns (scene + source: show_when + the
-#     scene->source dependency both react)
-#   - action rec_start hides every obs target field (0 dropdowns)
+#   - default action set_scene shows exactly 2 custom dropdowns (action + scene),
+#     and no native <select> anywhere in the section
+#   - picking show_source POSTS edit_cues (UI commit path) and the section then
+#     shows 3 dropdowns (action + scene + source: show_when + the scene->source
+#     dependency both react)
+#   - action rec_start hides every obs target field (only the action is left)
 #   - no page errors
 # Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys

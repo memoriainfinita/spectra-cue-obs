@@ -79,7 +79,7 @@ TEST_CASE("victim with fade_out lingers during the ramp, hard without it", "[cho
     f.step(100ms);
     REQUIRE(f.engine.live_count(a->id) == 0);  // fade elapsed
 
-    // sin fade_out: corte seco
+    // no fade_out: hard cut
     Cue* c = f.add("3", 2);
     Cue* d = f.add("4", 2);
     f.engine.trigger(c->id);

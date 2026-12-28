@@ -198,7 +198,7 @@ void RealObsBackend::set_geometry(SourceHandle h, const GeometryParams& g) {
     struct obs_video_info ovi;
     obs_get_video_info(&ovi);
     // Fill delegated to OBS bounds; user scale multiplies the bounds box. Pos is
-    // an offset from the anchor. Exact composition tuned during the smoke-test.
+    // an offset from the anchor.
     obs_bounds_type bt = OBS_BOUNDS_SCALE_INNER;
     if (g.fill == FillMode::fill) bt = OBS_BOUNDS_SCALE_OUTER;
     else if (g.fill == FillMode::stretch) bt = OBS_BOUNDS_STRETCH;

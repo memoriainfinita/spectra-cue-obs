@@ -6,7 +6,7 @@
 // What these tests cannot reach: cue params are opaque to the core, so a param
 // written under the wrong key is invisible here. It falls back to a default in
 // silence rather than failing. Walking the tour in OBS is the only check for
-// that, and the plan's last task is exactly that walk.
+// that.
 #include <catch2/catch_amalgamated.hpp>
 #include <spectra/show_io.h>
 #include <spectra_host/audio_params.h>
@@ -133,7 +133,7 @@ TEST_CASE("the tour covers groups control cues and per-cue policies") {
 
     // Every control cue points at a cue that exists in this show. This is the
     // check that catches a mistyped id; the engine uses the same rule
-    // (core/src/engine.cpp:1042).
+    // when it validates the show.
     int control_cues = 0;
     for (const Cue& c : cues) {
         if (c.type != "control") continue;
@@ -143,7 +143,7 @@ TEST_CASE("the tour covers groups control cues and per-cue policies") {
     REQUIRE(control_cues >= 2);
 
     // The fade length lives in duration_override, not in a param: begin_control
-    // reads cue.duration_override (core/src/engine.cpp:431). A fade cue without
+    // reads cue.duration_override (core/src/engine.cpp). A fade cue without
     // it snaps instead of fading, while its name promises seconds.
     const Cue* fade_cue = find_by_id(cues, "tour-control-fade");
     REQUIRE(fade_cue != nullptr);
@@ -172,7 +172,7 @@ TEST_CASE("the tour covers buses sends buttons and a second list") {
     REQUIRE(res.ok);
 
     // Three buses, and the monitor one carries routing or it does nothing
-    // (host/src/bus_manager.cpp:50-55).
+    // (BusManager::apply_routing).
     REQUIRE(res.show.buses.size() == 3);
     const Bus* monitor = nullptr;
     for (const Bus& b : res.show.buses)
@@ -259,7 +259,7 @@ TEST_CASE("the integrations show names destinations that exist in it") {
 TEST_CASE("every cue type registered by the plugin appears in an example show") {
     // A reminder, not a proof: the registry is built in plugin_main.cpp with the
     // OBS backend, and this test does not link OBS, so the list is by hand.
-    // Keep it in step with host/src/plugin_main.cpp:199-216. A type added there
+    // Keep it in step with the register_type calls there. A type added there
     // and nowhere else slips past this.
     const std::vector<std::string> expected = {
         "audio", "video", "image", "control", "obs", "osc", "midi", "http"};

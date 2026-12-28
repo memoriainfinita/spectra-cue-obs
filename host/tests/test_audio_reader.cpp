@@ -362,7 +362,7 @@ TEST_CASE("a region larger than the ring wraps without running dry") {
     // Measured in the product: a region that does not fit the ring is not
     // resident, its window only ever moves forward, and every wrap finds
     // nothing to read -- one dry block per turn, for ever. Enlarging the ring
-    // only moves the boundary (11,5 MB per cue at the 30 s cap); what removes
+    // only moves the boundary (11.5 MB per cue at the 30 s cap); what removes
     // the seam is keeping the head of the region aside, so the wrap is served
     // from RAM while the window seeks back to it.
     ReaderRegion rg;
@@ -403,7 +403,7 @@ TEST_CASE("the slack of a streaming loop is not read off the end of its region")
     // the loop end the window holds less and less ahead because the region ends
     // there, not because anything arrived late -- and what comes next is the
     // head, which is in RAM. Measured in the product before this: a 35 s region
-    // that never ran dry reported 13,3 ms of worst slack, and the moment it
+    // that never ran dry reported 13.3 ms of worst slack, and the moment it
     // named was the last block before the seam.
     ReaderRegion rg;
     rg.in = 0;

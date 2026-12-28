@@ -299,8 +299,8 @@ void obs_module_post_load(void) {
     g_engine->set_after_pass([] { g_backend.audio_clock().release_pending(); });
     // An obs action that fails does so on the OBS UI thread, after the cue
     // instance is gone. Same route as the HTTP sender above: post to the engine
-    // thread (single-emitter invariant), which emits cue_error. Until this, the
-    // cue did nothing and the panel said nothing.
+    // thread (single-emitter invariant), which emits cue_error. Without it the
+    // cue does nothing and the panel says nothing.
     g_backend.set_error_reporter([](const std::string& cue_id, const std::string& msg) {
         if (g_engine)
             g_engine->post([cue_id, msg](Engine& e) { e.report_error(cue_id, msg); });
@@ -368,8 +368,6 @@ void obs_module_post_load(void) {
         } catch (const RtMidiError&) {}
         return names;
     });
-    // Plugins. Both lambdas run on the Qt thread, which is where routes and
-    // transport commands are served, so enabled_plugins needs no lock.
     // The waveform comes off the same reader the cue will play, so a transient
     // sits at the same index in the drawing and in the delivery.
     g_bridge->set_peaks_provider([](const std::string& file, std::size_t bins, long long from,
@@ -398,6 +396,8 @@ void obs_module_post_load(void) {
         return out;
     });
 
+    // Plugins. Both lambdas run on the Qt thread, which is where routes and
+    // transport commands are served, so enabled_plugins needs no lock.
     g_bridge->set_plugins_provider([]() -> nlohmann::json {
         char* pdir = obs_module_config_path("plugins");
         std::filesystem::path root = pdir ? pdir : "";

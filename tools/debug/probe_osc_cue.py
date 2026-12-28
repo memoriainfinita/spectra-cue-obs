@@ -2,14 +2,14 @@
 # CDP probe (offline, dev_server) of the OSC output cue UI:
 #   - select osc1 (type "osc"): the inspector renders the osc fields
 #     (destination dropdown, address input, args editor .osc-args)
-#   - clicking "+ arg" commits edit_cue whose params.args gained one entry,
+#   - clicking "+ arg" commits edit_cues whose params.args gained one entry,
 #     and an .osc-arg-row appears
-#   - the OSC bottom tab exists; "Add destination" posts add_osc_destination
+#   - Settings has the OSC section; "Add destination" posts add_osc_destination
 #     and, after the snapshot refetch, an .osc-dest-row appears
 #   - a direct edit_cue setting destination/address/args round-trips into the
 #     snapshot (inspector reflects it)
 #   - no page errors
-# Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
+# Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 

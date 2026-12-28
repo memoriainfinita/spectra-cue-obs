@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) del panel inferior tras mover el inspector:
-#   - el inspector vive en .bottom-panel, no en .main-row
-#   - pestaña sticky: seleccionar una cue NO cambia de pestaña
-#   - GO no cambia de pestaña
-#   - entrar en Edit de Action Buttons enfoca Inspector
+# CDP probe (offline, dev_server) of the bottom panel:
+#   - the inspector lives in .bottom-panel, not in .main-row
+#   - sticky tab: selecting a cue does NOT change tab
+#   - GO does not change tab
+#   - entering Edit in Action Buttons focuses Inspector
 #
-# La "otra pestaña" con la que se comprueba lo sticky era Buses, que el slice de
-# UX se llevó del panel inferior en s78: desde entonces la sonda daba PASS false
-# con el codigo correcto (arreglado s85). Ahora es la pestaña de un plugin, que
-# es igual de incondicional que lo era Buses -- las tres fijas restantes
-# (Timeline, Waveform, Warp) dependen de la cue seleccionada, asi que al cambiar
-# de cue desaparecerian por contexto y eso no seria un fallo de stickiness.
-# De paso cubre lo que ahora importa: un panel de plugin no se cierra solo
-# porque el operador seleccione otra cue.
+# The "other tab" stickiness is checked with comes from a plugin, because it does
+# not depend on the selected cue. The fixed ones (Timeline, Waveform, Warp) do:
+# changing cue would take them away by context, and that is not a stickiness
+# failure. It also covers a plugin panel not closing on its own because the
+# operator selected another cue.
 import json, subprocess, sys, time, urllib.request, socket, os
 import websocket
 
@@ -101,7 +98,7 @@ def main():
         send(ws, "Page.enable")
         send(ws, "Network.enable")
         send(ws, "Network.setCacheDisabled", {"cacheDisabled": True})
-        # recargar sin caché (el cdp_profile puede servir JS viejo)
+        # reload without cache (cdp_profile can serve stale JS)
         ev(ws, "window.__stale = true")
         send(ws, "Page.reload", {"ignoreCache": True})
         for _ in range(100):   # the old document still has rows: wait for the new one
@@ -115,30 +112,30 @@ def main():
 
         ev(ws, "window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message)));")
 
-        # Una pestaña que no dependa de la cue seleccionada. La aporta un plugin
-        # a través de las funciones de ciclo de vida que app.js exporta.
+        # A tab that does not depend on the selected cue. A plugin contributes it,
+        # through the lifecycle functions app.js exports.
         ev(ws, "(async () => { const m = await import('/app.js');"
                "  return m.setPluginEnabled('probe-plugin', true); })()")
         time.sleep(0.6)
 
         out = {}
-        # estructura
+        # structure
         out["inspector_in_bottom"] = ev(ws, "!!document.querySelector('.bottom-panel .inspector')")
         out["inspector_in_mainrow"] = ev(ws, "!!document.querySelector('.main-row .inspector')")
         out["tab_labels"] = ev(ws, "[...document.querySelectorAll('.bottom-tabs button')].map(b=>b.textContent.trim())")
 
-        # sticky en la pestaña del plugin: seleccionar cue no cambia de pestaña
+        # sticky on the plugin's tab: selecting a cue does not change tab
         click_tab(ws, OTHER_TAB); time.sleep(0.1)
         out["tab_after_other_click"] = active_tab(ws)
         select_row(ws, 0); time.sleep(0.2)
         out["tab_after_select_from_other"] = active_tab(ws)
 
-        # GO no cambia de pestaña
+        # GO does not change tab
         ev(ws, "(document.querySelector('.transport .go')||{}).click && document.querySelector('.transport .go').click()")
         time.sleep(0.2)
         out["tab_after_go_from_other"] = active_tab(ws)
 
-        # sticky en Inspector + contenido sigue selección
+        # sticky on Inspector + its content follows the selection
         click_tab(ws, "Inspector"); time.sleep(0.1)
         out["tab_after_inspector_click"] = active_tab(ws)
         select_row(ws, 0); time.sleep(0.2)
@@ -148,7 +145,7 @@ def main():
         out["tab_still_inspector_after_selects"] = active_tab(ws)
         out["inspector_content_changed"] = (insp0 is not None and insp1 is not None and insp0 != insp1)
 
-        # entrar en Edit de Action Buttons enfoca Inspector
+        # entering Edit in Action Buttons focuses Inspector
         click_tab(ws, OTHER_TAB); time.sleep(0.1)
         ev(ws, """(() => {
           const b = [...document.querySelectorAll('.ab-header button')].find(x => x.textContent.trim() === 'Edit');

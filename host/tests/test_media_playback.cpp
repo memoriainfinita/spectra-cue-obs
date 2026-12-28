@@ -349,7 +349,7 @@ TEST_CASE("an inverted loop region is ignored", "[media_playback]") {
 }
 
 TEST_CASE("a single-play cue ends at its out-point by position", "[media_playback]") {
-    // Task 1 removed the engine hard-stop; the out is now enforced here.
+    // The engine schedules no stop at the out: it is enforced here.
     FakeObsBackend obs;
     MediaPlayback mp(obs);
     MediaSettings s; s.file = "a.wav"; s.play_count = 1; s.out_ms = 4000ms;

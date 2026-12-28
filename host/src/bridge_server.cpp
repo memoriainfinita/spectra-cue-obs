@@ -83,7 +83,8 @@ bool BridgeServer::start(std::uint16_t desired_port) {
     }
 
     // Enumerate the machine's usable IPv4 addresses (any-thread Qt call) for the
-    // Host allowlist and the shown URLs. Computed once at start (spec: limitación).
+    // Host allowlist and the shown URLs. Computed once at start: an address
+    // the machine gets later is not in either until OBS restarts.
     std::vector<NicAddr> nics;
     for (const QNetworkInterface& iface : QNetworkInterface::allInterfaces()) {
         const bool up = iface.flags().testFlag(QNetworkInterface::IsUp) &&
@@ -132,7 +133,7 @@ bool BridgeServer::start(std::uint16_t desired_port) {
     QObject::connect(plugin_flush_timer_, &QTimer::timeout, this,
                      &BridgeServer::flush_plugin_events);
 
-    // EventBus fires on the engine thread (events.h:61-64): hop to the Qt
+    // EventBus fires on the engine thread (engine_thread.h): hop to the Qt
     // thread before touching any socket. Queued invoke on `this` does that.
     bus_subscription_ = bus_.subscribe([this](const spectra::Event& e) {
         QMetaObject::invokeMethod(this, [this, e] { deliver_event(e); },
@@ -171,9 +172,9 @@ void BridgeServer::on_ready_read(QTcpSocket* sock) {
     using S = HttpRequestBuffer::Status;
     if (st == S::need_more) return;
     if (st == S::too_large) {
-        // 400 "bad request" told a plugin its fs.write was malformed when it was
-        // merely over the 1 MB buffer ceiling (bridge_http.h). postCmd parses the
-        // body whatever the status, so the panel now sees a capability error.
+        // Not a 400: that would tell a plugin its fs.write was malformed when it
+        // is merely over the 1 MB buffer ceiling (bridge_http.h). postCmd parses
+        // the body whatever the status, so the panel sees a capability error.
         sock->write(QByteArray::fromStdString(
             http_response(413, "application/json", "{\"ok\":false,\"error\":\"too_large\"}")));
         sock->disconnectFromHost();
@@ -509,7 +510,7 @@ void BridgeServer::respond(QPointer<QTcpSocket> sock, const CommandResult& r) {
 
 void BridgeServer::begin_open_show(QPointer<QTcpSocket> sock, const nlohmann::json& body) {
     // Dialog on the Qt main thread (we are already on it), then load on the
-    // engine thread, then answer back on the Qt thread (spec: cruce de hilos).
+    // engine thread, then answer back on the Qt thread.
     std::string path = body.value("path", std::string());
     bool force = body.value("force", false);
     QWidget* main = static_cast<QWidget*>(obs_frontend_get_main_window());
@@ -616,7 +617,7 @@ void BridgeServer::begin_import_media(QPointer<QTcpSocket> sock, const nlohmann:
 
 void BridgeServer::deliver_event(const spectra::Event& e) {
     if (!throttle_.allow(e)) return;
-    if (sse_clients_.empty()) { ++next_event_id_; return; }  // no client: drop (spec)
+    if (sse_clients_.empty()) { ++next_event_id_; return; }  // no client: drop
     write_frame(sse_frame(e, next_event_id_++));
 }
 

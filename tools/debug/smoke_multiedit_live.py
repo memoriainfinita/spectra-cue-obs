@@ -7,7 +7,7 @@
 # fake and disagreed with the product would pass there and fail here.
 #
 # It reads the descriptors off /api/descriptors first and prints the shared
-# list, so the "eight keys" of the TODO is measured and not quoted.
+# list, so the keys the two types share are measured and not quoted.
 import json
 import os
 import sys
@@ -87,7 +87,7 @@ def main():
         descs = p.ev(DESCS)
         av = shared_keys(descs, ["audio", "video"])
         print(f"descriptors audio+video share: {av}")
-        # The TODO counted eight, `file` among them. The rule leaves it out on
+        # `file` is not one of them. The rule leaves it out on
         # purpose: both types declare it, with different filters in `extra`, and
         # one picker feeding both would offer video files to an audio cue.
         check("0 audio and video share seven params keys", sorted(av),

@@ -3,14 +3,14 @@
 #   - select http1 (type "http"): the inspector renders the http fields
 #     (destination dropdown, method enum, path input, headers editor
 #     .http-headers, body textarea .http-body)
-#   - clicking "+ header" commits edit_cue whose params.headers gained one entry,
+#   - clicking "+ header" commits edit_cues whose params.headers gained one entry,
 #     and an .http-header-row appears
-#   - the HTTP bottom tab exists; "Add destination" posts add_http_destination
+#   - Settings has the HTTP section; "Add destination" posts add_http_destination
 #     and, after the snapshot refetch, an .http-dest-row appears
 #   - a direct edit_cue setting destination/method/path/headers/body round-trips
 #     into the snapshot (inspector reflects it)
 #   - no page errors
-# Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
+# Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 

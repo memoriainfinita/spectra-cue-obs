@@ -14,8 +14,8 @@ namespace spectra::host {
 class AudioCueType : public spectra::CueType {
 public:
     // What builds the thing that plays a cue. The cue never learns which chain
-    // it got, so the tap decides once at startup instead of per cue. Unset
-    // means the media-source chain, which is what the old path did.
+    // it got: the factory decides once, at startup. Unset means the
+    // media-source chain (MediaPlayback).
     using PlaybackFactory = std::function<std::unique_ptr<Playback>()>;
 
     AudioCueType(ObsBackend& obs, BusManager& buses, PlaybackFactory factory = {})

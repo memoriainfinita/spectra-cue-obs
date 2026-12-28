@@ -203,8 +203,8 @@ void AudioClock::mix_into(const RoutingTable::Table* routes, const BusList& buse
             for (std::size_t ch = 0; ch < channels_; ++ch) {
                 float* dst = b->acc[ch].data();
                 const float* src = scratch_[ch].data();
-                // Sums in float with no clamp, the same as the bus mixer does
-                // today: a mix change must not ride inside an engine change.
+                // Sums in float with no clamp: what goes over full scale is
+                // counted at the sink and left as it is.
                 for (std::size_t i = 0; i < kBlockFrames; ++i) dst[i] += src[i] * s.level;
             }
             break;
@@ -348,9 +348,9 @@ void AudioClock::start() {
         // Both references are taken here, one line apart, on the thread that
         // uses them: whatever the caller did to get this far -- opening the
         // prefetch pool, creating this thread -- is already behind and cannot
-        // reach the stamps. It used to be taken by the caller, and the distance
-        // between the two went into every block for the rest of the session,
-        // never recovered: the loop's grid is absolute, so what it can pay back
+        // reach the stamps. Taken by the caller, the distance between the two
+        // would go into every block for the rest of the session and never be
+        // recovered: the loop's grid is absolute, so what it can pay back
         // is a late wake-up, not its own origin. Measured at -50.4 ms permanent
         // for 50 ms of caller.
         //

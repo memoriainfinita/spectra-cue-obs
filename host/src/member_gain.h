@@ -5,7 +5,7 @@
 namespace spectra::host {
 
 // Per-channel gain of one bus member: its send gain with the source's own pan
-// folded in. Split out of the capture callback so the arithmetic can be tested
+// folded in. Apart from the capture callback so the arithmetic can be tested
 // without libobs.
 //
 // balance_native is what libobs stores: 0..1 with 0.5 centred. Panning

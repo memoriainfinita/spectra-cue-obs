@@ -141,7 +141,7 @@ AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
             g *= fadeout_gain(remaining, window, auto_fade_curve_);
         }
 
-        // The same shape the bus mixer already pans with, so C1 pans identically.
+        // The same shape member_channel_gain pans a video cue with.
         double gl = 1.0, gr = 1.0;
         if (!pan_env_.empty()) {
             const double bal = std::clamp(envelope_interp(pan_env_, at), -1.0, 1.0);

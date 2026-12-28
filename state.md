@@ -1,6 +1,6 @@
 ---
 created: 2026-07-01
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Spectra Cue OBS (spectra-cue-obs) — State
@@ -86,40 +86,9 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 
 ## Aparcado
 
-- [ ] **Batida por todos los comentarios del código** (petición s98, tras retirar el vocabulario
-  inventado). Criterio, el mismo que se aplica a los `.md` del proyecto: cada comentario tiene que
-  ser **cierto**, tener **origen** (algo medido, decidido o leído, no plausible), y **aportar** algo
-  que el código no diga ya. Fuera: relleno, paráfrasis de la línea siguiente, y afirmaciones sobre
-  quién usará esto o cómo. Alcance: `core/src`, `core/include`, `core/tests`, `host/src`,
-  `host/include`, `host/data/ui`, `host/tests`, `tools/debug`, `examples/` — **sin `third_party/`**
-  (`core/tests` faltaba en la lista original, y es donde vivía uno de los hallazgos de s99). No es un
-  grep: el slop de este proyecto no deja huella léxica (lección de s97), hay que leer. Riesgo
-  conocido: un comentario que explica *por qué* algo es contraintuitivo vale más que el código, y una
-  batida con prisa los borra; ante la duda, se queda.
-  **Alcance remedido en s134** (clasificador línea a línea, no grep; no distingue un `//` dentro de
-  una cadena). Por directorio, archivos / líneas de comentario: `core/src` 9/105, `core/include`
-  14/237, `core/tests` 40/156, `host/src` 83/1102, `host/include` 72/985, `host/data/ui` 102/1198,
-  `host/tests` 80/736, `tools/debug` 80/1734, `examples` 3/48.
-  **`tools/debug` son 80 archivos, no 248**: los otros 168 son perfiles de Chrome de las sondas CDP
-  (`cdp_profile*/Default/Extensions/`), código ajeno y ya en `.gitignore`. Fuera de la batida.
-  **`core/src` y `core/include` HECHOS s99**: los "23 archivos" de s99 son exactamente esos dos
-  (9 + 14). **La calidad era alta y no hubo relleno que cortar**: lo que apareció fueron referencias
-  que ya no resuelven. Desde ese corte (`29b74c2`) solo han cambiado `engine_thread.h` y
-  `engine_thread.cpp`; reverificar esos dos, no los 23.
-  **`core/tests` no se leyó nunca** pese a estar en el alcance: 40 archivos / 156 líneas.
-  **`host/include` HECHO s134**: 72 archivos leídos, 12 cortes en 11. **Relleno: cero, otra vez.**
-  Lo que hay es comentario que envejece — 3 afirmaciones falsas verificadas contra el código,
-  2 bloques pegados al símbolo que no describen, 3 referencias que no resuelven, 3 promesas de
-  futuro ya cumplidas o sin origen, 4 de forma. Detalle en History s134.
-  **`host/data/ui` HECHO 2026-12-27**: leído entero, sin `vendor/`; 66 correcciones en 21 archivos. Relleno: cero.
-  Detalle en history 2026-12-27.
-  **Queda por leer: 286 archivos / 3.776 líneas** (recuento de s134) — `host/src` (83),
-  `tools/debug` (80) + `examples` (3), `host/tests` (80) + `core/tests` (40). Orden propuesto por
-  densidad, ese mismo. De paso, en `host` las 17 referencias `spec 2026-MM-DD` **resuelven todas**
-  (verificado s99) y "cart" está a cero en todo el árbol.
-  **Pasada a Aparcado en s138**: dos tandas completas (s99 y s134) dieron cero relleno y solo
-  referencias envejecidas, y desde entonces el código casi no ha cambiado; sin un riesgo que
-  cubra, no es lo que más vale ahora. Sigue siendo petición del usuario: se retoma cuando quiera.
+- [ ] **Comentarios fuera de la batida** (terminada el 2026-12-28, ver history): `host/tools/make_example_shows.cpp`,
+  `host/tools/dev_server.py` y `tools/audio_bench` no estaban en el alcance y citan líneas de otros archivos que ya no
+  coinciden; `make_example_shows.cpp` tiene además comentarios en español. Mismo criterio que en la batida.
 
 - [ ] **Nombres de `spectra-core` y `spectra-host`** (librerías internas, s138). El plan del
   ecosistema reserva «Spectra Core» para otra pieza (comunicación y sincronización). Hoy no hay

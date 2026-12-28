@@ -2,7 +2,7 @@
 # CDP probe (offline, dev_server) of the inspector "Loop count" field:
 #   - with Loop off, c1 shows NO "Loop count" field (only "Play count")
 #   - with Loop on, c1 shows a "Loop count" number input
-#   - typing 3 into it posts edit_cue with cue.params.loop_count == 3
+#   - typing 3 into it posts edit_cues with loop_count == 3
 # The dev_server reflects edit_cue so show_when re-renders; the commit is canned,
 # so we assert /api/lastpost, not the snapshot.
 import json, subprocess, time, urllib.request, socket, os, sys

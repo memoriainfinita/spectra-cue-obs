@@ -26,8 +26,8 @@ struct VoiceCommand {
 };
 
 // One playing cue. Everything it applies moves per sample: the fade ramp, both
-// envelopes and the auto fade-out. The old path moved gain once per engine
-// tick, which is where the stepping in a short fade came from.
+// envelopes and the auto fade-out. Moved once per engine tick, as
+// MediaPlayback does it, the gain of a short fade steps.
 class CueVoice {
 public:
     CueVoice(std::unique_ptr<AudioReader> reader, std::uint32_t rate);

@@ -124,7 +124,7 @@ TEST_CASE("colouring several cues is one undo step") {
     for (auto& c : f.engine.show().active_list()->cues) REQUIRE(c.color == 0u);
 }
 
-// Every inspector edit goes through the plural command from phase 3 on, so a
+// Every inspector edit goes through the plural command, so a
 // one-cue edit must not announce itself in the plural: this label is the title
 // of the Undo button (bridge_snapshot.cpp -> app.js).
 TEST_CASE("EditCuesCommand labels one cue in the singular") {

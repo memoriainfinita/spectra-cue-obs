@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0
-# The verification phase 6 could not close: a DECLARED feedback actually
-# emitting bytes through a real MIDI port. RealMidiSender::send_raw driven by a
-# declaration has been built since s90 and never observed.
+# What smoke_plugins_phase6.py leaves out: a DECLARED feedback actually emitting
+# bytes through a real MIDI port, RealMidiSender::send_raw driven by a
+# declaration.
 #
 # The loop is physical, not simulated: the declaration writes to the loopMIDI
 # OUTPUT port, loopMIDI feeds it back to its INPUT port, the host's raw tap

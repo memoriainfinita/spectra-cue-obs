@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) del sidebar de listas multiples:
-#   - .sidebar vive en .main-row, con pestanas Lists & Carts / Active Cues
-#   - la pestana Lists muestra la seccion Cue Lists (fila "Main" activa),
-#     "+ New List", y la seccion Button Sets (filas .set-row, sonda propia)
-#   - "+ New List" crea una segunda fila "Cue List 1" que pasa a activa
-#   - clicar la primera fila reactiva su lista y la cuelist repinta sus cues
-#   - el boton borrar (X) esta habilitado con >1 lista y quita la segunda
-#   - el toggle Sidebar oculta/restaura .sidebar-col
-#   - sin errores de pagina
-# Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
+# CDP probe (offline, dev_server) of the sidebar with several cue lists:
+#   - .sidebar lives in .main-row, with the Lists & Carts / Active Cues tabs
+#   - the Lists tab shows the Cue Lists section ("Main" row active),
+#     "+ New List", and the Button Sets section (.set-row rows, own probe)
+#   - "+ New List" creates a second row "Cue List 1", which becomes active
+#   - clicking the first row reactivates its list and the cuelist repaints its cues
+#   - the delete button (X) is enabled with >1 list and removes the second
+#   - the Sidebar toggle hides/restores .sidebar-col
+#   - no page errors
+# Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
@@ -97,35 +97,35 @@ def main():
         ev(ws, "window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message)));")
 
         out = {}
-        # 1. estructura
+        # 1. structure
         out["sidebar_in_mainrow"] = ev(ws, "!!document.querySelector('.main-row .sidebar')")
         out["tab_labels"] = ev(ws, "[...document.querySelectorAll('.sidebar-tabs button')].map(b=>b.textContent.trim())")
 
-        # 2. pestana Lists por defecto: secciones + fila Main activa + botones
+        # 2. Lists tab by default: sections + active Main row + buttons
         out["section_labels"] = ev(ws, "[...document.querySelectorAll('.sidebar-section-label')].map(b=>b.textContent.trim())")
         out["rows_initial"] = ev(ws, "[...document.querySelectorAll('.list-row:not(.set-row) .list-name')].map(b=>b.textContent.trim())")
         out["active_initial"] = ev(ws, "(document.querySelector('.list-row.active:not(.set-row) .list-name')||{}).textContent")
         out["new_list_present"] = ev(ws, "[...document.querySelectorAll('.sidebar-new')].some(b=>b.textContent.trim()==='+ New List')")
         out["new_set_present"] = ev(ws, "[...document.querySelectorAll('.sidebar-new')].some(b=>b.textContent.trim()==='+ New Set')")
-        # borrar deshabilitado con una sola lista
+        # delete is disabled with a single list
         out["del_disabled_single"] = ev(ws, "(() => { const b=document.querySelector('.list-row:not(.set-row) .list-del'); return !!(b && b.disabled); })()")
 
-        # 3. + New List -> segunda fila "Cue List 1" y pasa a activa
+        # 3. + New List -> second row "Cue List 1", which becomes active
         click_text(ws, ".sidebar-new", "+ New List"); time.sleep(0.4)
         out["rows_after_add"] = ev(ws, "[...document.querySelectorAll('.list-row:not(.set-row) .list-name')].map(b=>b.textContent.trim())")
         out["active_after_add"] = ev(ws, "(document.querySelector('.list-row.active:not(.set-row) .list-name')||{}).textContent")
 
-        # 4. clicar la primera fila -> reactiva su lista, cuelist repinta "Intro music"
+        # 4. click the first row -> its list is active again, cuelist repaints "Intro music"
         ev(ws, "document.querySelectorAll('.list-row:not(.set-row)')[0].click()"); time.sleep(0.4)
         out["active_after_click_first"] = ev(ws, "(document.querySelector('.list-row.active:not(.set-row) .list-name')||{}).textContent")
         out["cuelist_has_intro"] = ev(ws, "[...document.querySelectorAll('.cuelist tbody tr')].some(r=>r.textContent.includes('Intro music'))")
 
-        # 5. borrar la segunda lista (habilitado con >1) -> reactiva vecina
+        # 5. delete the second list (enabled with >1) -> its neighbour becomes active
         out["del_enabled_multi"] = ev(ws, "(() => { const b=document.querySelectorAll('.list-row:not(.set-row) .list-del')[1]; return !!(b && !b.disabled); })()")
         ev(ws, "document.querySelectorAll('.list-row:not(.set-row) .list-del')[1].click()"); time.sleep(0.4)
         out["rows_after_del"] = ev(ws, "[...document.querySelectorAll('.list-row:not(.set-row) .list-name')].map(b=>b.textContent.trim())")
 
-        # 6. toggle Sidebar oculta/restaura .sidebar-col
+        # 6. the Sidebar toggle hides/restores .sidebar-col
         click_text(ws, ".view-group .view-toggle", "Sidebar"); time.sleep(0.3)
         out["sidebar_hidden"] = ev(ws, "!document.querySelector('.sidebar-col')")
         click_text(ws, ".view-group .view-toggle", "Sidebar"); time.sleep(0.3)

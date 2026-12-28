@@ -2,19 +2,17 @@
 # Live smoke of the serial capability against the real panel inside OBS.
 #
 # What only this can show. host/tests/test_serial_capability.cpp already covers
-# serial_capability.cpp whole -- 23 test cases against a fake seam -- so nothing
-# here re-measures that. Everything below the seam, real_serial_port.cpp and
-# serial_device_win.cpp, had never run once before this file existed: CreateFileA on \\.\COMn, the DCB and
-# COMMTIMEOUTS, the overlapped reader thread, the overlapped write, the
-# destructor's cancel + join, and the SERIALCOMM + SetupAPI enumeration.
+# serial_capability.cpp whole against a fake seam, so nothing here re-measures
+# that. Everything below the seam, real_serial_port.cpp and serial_device_win.cpp,
+# only runs here: CreateFileA on \\.\COMn, the DCB and COMMTIMEOUTS, the overlapped
+# reader thread, the overlapped write, the destructor's cancel + join, and the
+# SERIALCOMM + SetupAPI enumeration.
 #
-# Two of the checks are NOT what the TODO asked for, and the reason is worth
-# keeping. It asked to provoke "busy" with a second open: that never reaches
-# Win32, because serial_capability.cpp:151 answers busy from its own table
-# first, and the fake already covers it. The Win32 branch only opens when
-# ANOTHER PROCESS holds the port, and then the shape is different -- open
-# succeeds and the failure arrives later as a closed event. Check 4 does it that
-# way.
+# "busy" is not provoked with a second open: that never reaches Win32, because
+# serial_capability.cpp answers busy from its own table first, and the fake
+# already covers it. The Win32 branch only opens when ANOTHER PROCESS holds the
+# port, and then the shape is different -- open succeeds and the failure arrives
+# later as a closed event. Check 4 does it that way.
 #
 # Prerequisites, all verified before the run: OBS launched with
 # --remote-debugging-port=9222, com0com installed with a COM4 <-> COM5 pair,
@@ -203,7 +201,7 @@ def main():
               ports.get("CNCA0"), "CNCA0")
 
         # --- 2. THE INCONSISTENCY. list offers CNCA0; open refuses it, because
-        # valid_com_path (serial_capability.cpp:18) demands COM + digits. The
+        # valid_com_path (serial_capability.cpp) demands COM + digits. The
         # capability advertises a port it will not open.
         check("2 opening a port that list offered is refused",
               p.ev("window.__slOpen({path:'CNCA0'})"), "ERR:bad_args")
@@ -353,7 +351,7 @@ def main():
               far.do(f"tryopen {NEAR}"), "TRYOPEN ok")
 
         # --- 10. serial is loopback-only (bridge_routes.cpp allow-list), and the
-        # refusal happens before dispatch (bridge_server.cpp:273-279). Asked from
+        # refusal happens before dispatch (bridge_server.cpp). Asked from
         # the machine's LAN address, so the peer is genuinely not loopback.
         ip = lan_ip()
         if not ip:

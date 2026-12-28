@@ -346,8 +346,9 @@ AudioReader::ReadState AudioReader::read(std::size_t frames, float* const* out) 
     // load-bearing rather than tidy. Approaching the end of the file the window
     // holds less and less ahead because there is no more to hold, not because
     // anything arrived late -- measured, a take whose streaming phase was
-    // comfortable reported 5,3 ms, and the moment it named was the walk out of
+    // comfortable reported 5.3 ms, and the moment it named was the walk out of
     // the loop on the last turn.
+    //
     // What is still ahead of the playhead before it depends on the disk again.
     // For a streaming loop that is the rest of the region plus the head held
     // aside, because the seam itself is served from RAM: without the head in

@@ -62,6 +62,7 @@ void ObsSourceSink::emit_block(const float* const* data, std::size_t frames,
     out.timestamp = timestamp_ns;
     // Tapped on the same side of obs_source_output_audio as the bench tap, so
     // the two paths stay comparable sample for sample.
+    //
     // Read here and not in the clock, which has no libobs: this is the same
     // clock libobs times its own mixing window by, so the two are comparable.
     const std::int64_t lead = static_cast<std::int64_t>(timestamp_ns) -

@@ -31,7 +31,7 @@
 
 namespace spectra::host {
 
-// Thin Qt transport for the bridge (spec: Capa de transporte). All protocol
+// Thin Qt transport for the bridge. All protocol
 // decisions live in bridge_* pure modules; this class only moves bytes and
 // hops threads. Owned by the OBS main (Qt) thread.
 //

@@ -117,7 +117,7 @@ CapabilityResult FsCapability::call(const CapabilityCall& c) {
     return CapabilityResult::good();
 }
 
-// The ownership check is the caller's now: a read delivers many times and only
+// The ownership check is the caller's: a read delivers many times and only
 // the last of them may consume the flight.
 void FsCapability::deliver(const InFlight& f, nlohmann::json payload) {
     if (!sink_) return;

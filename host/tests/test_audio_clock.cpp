@@ -40,8 +40,8 @@ TEST_CASE("a voice reaches every bus it sends to at that send's level") {
 }
 
 TEST_CASE("a bus with nothing playing still receives silence") {
-    // The clock runs while the app lives, which is what removes the old
-    // limitation of a bus going quiet when its clock member leaves.
+    // The clock runs while the app lives, so a bus does not go quiet when its
+    // last member leaves.
     AudioClock c(48000, 2);
     FakeBusSink a;
     c.add_bus(&a, &a);
@@ -133,7 +133,7 @@ TEST_CASE("a foreign member's delay does not grow with the jitter of its deliver
     REQUIRE(d.gaps == 3);
 
     // 724 frames of silence spliced into a stream that was delivered whole:
-    // 15,1 ms the audio of a video cue never gets back.
+    // 15.1 ms the audio of a video cue never gets back.
     REQUIRE(gaps == 0);
     REQUIRE(last - first == total);
     for (std::size_t i = first; i < last; ++i)
@@ -175,8 +175,8 @@ TEST_CASE("a foreign member that delivers ahead stays late without splicing anyt
 }
 
 TEST_CASE("two voices sum without clipping") {
-    // Today's mixer has no clamp on this path; C1 must not add one, or a mix
-    // change would ride inside an engine change.
+    // No clamp on this path: what goes over full scale is counted at the sink,
+    // and a clamp here would hide it.
     AudioClock c(48000, 2);
     FakeBusSink a;
     c.add_bus(&a, &a);

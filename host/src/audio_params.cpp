@@ -100,8 +100,7 @@ AudioParams audio_params_from_cue(const spectra::Cue& cue) {
 }
 
 std::optional<std::pair<double, double>> automation_target_range(const std::string& target) {
-    // Registry of automatable targets. Future visual targets (opacity, position,
-    // scale) join here when wired; for now only audio lanes are live.
+    // Registry of automatable targets: a lane for any other one is dropped.
     if (target == "volume") return std::make_pair(0.0, 1.0);
     if (target == "pan") return std::make_pair(-1.0, 1.0);
     return std::nullopt;

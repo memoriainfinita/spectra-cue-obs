@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) del zoom + scroll del panel de onda:
-#   - wheel sobre .wf-lane -> la ventana [viewStart,viewEnd] se estrecha (zoom in)
-#   - boton .wf-zoom-in la estrecha mas, centrado
-#   - arrastrar .wf-scroll-thumb desplaza viewStart, span constante
-#   - seek con zoom -> seek_cue con position dentro de la ventana visible actual
-#   - reset: seleccionar otra cue y volver -> vista completa [0, ~fileMs]
-# Arranca su propio dev_server (fixture estereo 500 ms) y Chrome headless.
-# Perfil y puerto propios para no chocar con otras sondas.
+# CDP probe (offline, dev_server) of the waveform panel's zoom + scroll:
+#   - wheel over .wf-lane -> the [viewStart,viewEnd] window narrows (zoom in)
+#   - the .wf-zoom-in button narrows it further, centered
+#   - dragging .wf-scroll-thumb moves viewStart, constant span
+#   - seek while zoomed -> seek_cue with a position inside the visible window
+#   - reset: select another cue and come back -> full view [0, ~fileMs]
+# Starts its own dev_server (500 ms stereo fixture) and Chrome headless, with its
+# own profile and port so as not to collide with other probes.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 

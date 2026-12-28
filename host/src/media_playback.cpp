@@ -45,7 +45,7 @@ bool MediaPlayback::create(const std::string& name, const MediaSettings& s,
     channel_ = *ch;
     play_count_ = s.play_count;
     on_finished_ = std::move(on_finished);
-    // Native infinite loop (no in-point): let ffmpeg loop gaplessly, no signal.
+    // Native infinite loop (settings.looping): let ffmpeg loop gaplessly, no signal.
     // Otherwise the signal only bumps the atomic; update() (engine thread) loops.
     std::function<void()> ended =
         s.looping ? std::function<void()>{} : [this] { pending_ends_.fetch_add(1); };

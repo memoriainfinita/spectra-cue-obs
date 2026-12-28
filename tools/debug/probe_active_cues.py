@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0
-# CDP probe (offline, dev_server) del panel Active Cues del sidebar:
-#   - la pestana Active Cues muestra la cabecera Pause/Resume/Stop All y filas .ac-row
-#   - hierarchy: g1 (grupo) con g1a/g1b indentadas + c1 al nivel raiz
-#   - filas con barra: c1/g1a/g1b arrastrable (duracion finita), g1 visual-only (.loop)
-#   - pausar una cue conmuta el boton a play y aplica .paused
-#   - Stop en una cue quita su fila
-#   - clicar una fila mueve el playhead de la cuelist (select)
-#   - Stop All vacia la lista -> estado "No active cues", botones deshabilitados
-#   - sin errores de pagina
-# Arranca su propio dev_server (SNAPSHOT fresco) y Chrome headless.
+# CDP probe (offline, dev_server) of the sidebar's Active Cues panel:
+#   - the Active Cues tab shows the Pause/Resume/Stop All header and .ac-row rows
+#   - hierarchy: g1 (group) with g1a/g1b indented + c1 at the root level
+#   - rows with a bar: c1/g1a/g1b draggable (finite duration), g1 visual-only (.loop)
+#   - pausing a cue flips its button to play and applies .paused
+#   - Stop on a cue removes its row
+#   - clicking a row moves the cuelist playhead (select)
+#   - Stop All empties the list -> "No active cues", header buttons disabled
+#   - no page errors
+# Starts its own dev_server (fresh SNAPSHOT) and Chrome headless.
 import json, subprocess, time, urllib.request, socket, os, sys
 import websocket
 
