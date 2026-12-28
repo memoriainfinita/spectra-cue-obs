@@ -9,6 +9,11 @@
 - A duration, and a trim from the left edge on the timeline, ignored the speed of the cue.
 - **Duration** was always empty in the inspector for audio and video cues, and emptying it
   or the column did not remove the trim.
+- A media file replaced by another with the same name kept its old duration until OBS was
+  restarted, and its old waveform until the panel was reloaded.
+- A pasted cue lost its target when the target was the cue of an Action Button.
+- The new group offered in **Choke group** could be one a cue of an Action Button already had.
+- The button that reloads an expired session was red instead of the colour of the others.
 
 ## 0.2.0 (2026-12-27)
 

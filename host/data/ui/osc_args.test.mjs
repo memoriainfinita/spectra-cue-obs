@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 import assert from "node:assert";
 import { parseArgs, addArg, removeArg, setType, setValue, TYPES } from "./osc_args.mjs";
 

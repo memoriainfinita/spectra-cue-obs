@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 // Pure corner-pin editor math: no DOM, no Preact. Corners are [[x,y]*4] in
 // tl,tr,br,bl order, normalized to [0,1] of the source frame.
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);

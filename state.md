@@ -69,8 +69,8 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 
 ## TODO
 
-- [ ] **Cinco detalles del panel** encontrados al leer los comentarios (color sin definir, onda vieja en caché, nota sin id,
-  grupo de choke que no mira los botones, cinco archivos sin cabecera de licencia). Ver history 2026-12-27.
+- [ ] **Por comprobar con la máquina libre**: el cambio de un archivo de medios con el panel abierto, en OBS, y las 15 sondas
+  de `tools/debug` que fallaron con el procesador al 100 %. Ver history 2026-12-28.
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4
   y el 6; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.

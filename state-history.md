@@ -4,6 +4,19 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-28 — Los cinco detalles del panel, y dos fallos más
+
+Arreglados los cinco de la entrada «Los comentarios del panel»: color, onda vieja, nota sin id, grupo de choke y cabeceras SPDX.
+
+- **Un archivo cambiado con el mismo nombre se reconoce por fecha y tamaño** (`file_stamp.h`). `/api/peaks` lo devuelve en
+  `version`, y el panel lo compara al mostrar un cue en la pestaña de la onda y al recuperar el foco la ventana. No hay sondeo.
+- **El host tenía el mismo fallo con la duración**: la guardaba por ruta hasta reiniciar OBS. Ahora la guarda con esa marca.
+- **Al pegar, un destino que era el cue de un botón se vaciaba**: `cue_clone.mjs` solo buscaba en las listas.
+- **Las sondas arrancan Chrome en inglés** (`--lang=en-US`): buscan por el texto, y con el sistema en español no lo encontraban.
+- **Comprobado**: suites de core, host y panel, y `probe_waveform`, que ya pasa.
+- **Sin comprobar**: el cambio de archivo en un OBS real (el panel no llegó a abrirse) y 15 sondas que fallaron dos veces con
+  otra tarea ocupando todo el procesador. Los fallos cambiaban de una pasada a otra; `choke_group` y `midi_feedback` ya fallaban antes.
+
 ### 2026-12-27 — La duración de los cues de audio y vídeo
 
 Arreglado el fallo encontrado al leer los comentarios (entrada siguiente). Un cue de audio o vídeo no guarda duración: guarda

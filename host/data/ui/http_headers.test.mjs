@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 import assert from "node:assert";
 import test from "node:test";
 import { parseHeaders, addHeader, removeHeader, setName, setValue } from "./http_headers.mjs";

@@ -93,7 +93,8 @@ def start_chrome(url):
     return subprocess.Popen([
         CHROME, "--headless=new", f"--remote-debugging-port={PORT}",
         "--remote-allow-origins=*", "--user-data-dir=" + PROFILE,
-        "--window-size=1400,1400", "--no-first-run", "--no-default-browser-check",
+        "--window-size=1400,1400", "--lang=en-US",
+        "--no-first-run", "--no-default-browser-check",
         url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

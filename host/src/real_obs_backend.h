@@ -112,7 +112,8 @@ private:
     struct Visual { obs_scene* scene{nullptr}; obs_scene_item* item{nullptr};
                     obs_source* filter{nullptr}; obs_source* warp{nullptr}; };
     std::map<obs_source*, Visual> visuals_;
-    std::map<std::string, std::optional<Ms>> probe_cache_;  // file -> duration; spec: snapshot must not re-probe
+    struct Probed { std::string stamp; Ms duration; };
+    std::map<std::string, Probed> probe_cache_;  // by file; spec: snapshot must not re-probe
 
     struct Member {
         obs_source* source{nullptr};

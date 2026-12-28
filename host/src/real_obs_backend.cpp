@@ -18,6 +18,7 @@
 #include <obs_source_sink.h>
 #include <spectra_host/corner_pin.h>
 #include <spectra_host/obs_errors.h>
+#include <spectra_host/file_stamp.h>
 #include <spectra_host/geometry_params.h>
 #include <spectra_host/sample_index.h>
 
@@ -159,7 +160,11 @@ std::optional<Ms> RealObsBackend::media_time(SourceHandle h) {
     return Ms{obs_source_media_get_time(src(h))};
 }
 std::optional<Ms> RealObsBackend::probe_duration(const std::string& file) {
-    if (auto it = probe_cache_.find(file); it != probe_cache_.end()) return it->second;
+    // Taken before opening: a file replaced meanwhile is probed again next time.
+    const std::string stamp = file_stamp(file);
+    if (auto it = probe_cache_.find(file);
+        it != probe_cache_.end() && !stamp.empty() && it->second.stamp == stamp)
+        return it->second.duration;
     // The reader answers this, so the duration the engine schedules against and
     // the material the reader delivers come from one derivation. Probing
     // separately is how they drifted: an ffmpeg_source only opens its file on
@@ -172,7 +177,7 @@ std::optional<Ms> RealObsBackend::probe_duration(const std::string& file) {
     }
     // Negative results are NOT cached: a probe can fail transiently (file
     // being copied, transient IO), and durations matter for the snapshot.
-    if (result) probe_cache_[file] = result;
+    if (result) probe_cache_[file] = {stamp, *result};
     return result;
 }
 

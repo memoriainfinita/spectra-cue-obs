@@ -45,7 +45,7 @@ def _peaks(query):
         b = max(a + 1, start + (end - start) * (i + 1) // bins)
         span = [samples[f * chans + c] / 32768 for f in range(a, min(b, length)) for c in lanes]
         out.append([min(span), max(span)] if span else [0, 0])
-    return {"rate": rate, "length": length, "channels": chans, "bins": out}
+    return {"version": "fixture", "rate": rate, "length": length, "channels": chans, "bins": out}
 
 UI = os.path.join(os.path.dirname(__file__), "..", "data", "ui")
 PLUGINS_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "plugins")

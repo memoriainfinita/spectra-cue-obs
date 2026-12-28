@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 // Pure logic for the MIDI messages editor. No DOM. Immutable-array style
 // (mirrors osc_args.mjs / the sends editor).
 export const TYPES = ["note_on", "note_off", "cc", "program_change"];

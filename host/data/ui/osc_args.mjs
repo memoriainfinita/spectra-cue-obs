@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 // Pure logic for the OSC arguments editor. No DOM. Mirrors the sends editor's
 // immutable-array style: every op returns a new array.
 export const TYPES = ["i", "f", "s", "T", "F"];

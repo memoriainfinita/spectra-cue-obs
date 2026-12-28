@@ -19,7 +19,7 @@ import { ActionButtonsPanel, setStrings as setABStrings } from "/action_buttons.
 import { Sidebar, setStrings as setSidebarStrings } from "/sidebar.js";
 import { WaveformPanel, waveformAvailable, setStrings as setWaveformStrings } from "/waveform.js";
 import { WarpPanel, warpAvailable, setStrings as setWarpStrings } from "/warp.js";
-import { setRedraw as setWaveformRedraw } from "/waveform_data.js";
+import { setRedraw as setWaveformRedraw, setFileChanged as setWaveformFileChanged } from "/waveform_data.js";
 import { resolveButtonCue, activeSet } from "/action_buttons.mjs";
 import { formatMs, parseTime } from "/timefmt.mjs";
 import { editBody } from "/multi_edit.mjs";
@@ -1405,6 +1405,7 @@ async function boot() {
   uiState.layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
   setDropdownRedraw(() => draw(store.getState()));
   setWaveformRedraw(() => draw(store.getState()));
+  setWaveformFileChanged(() => resync());   // the durations come in the snapshot
   store.subscribe(draw);
   draw(store.getState());
   // In a tab restored across an OBS restart the token died with the previous

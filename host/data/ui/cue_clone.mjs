@@ -136,7 +136,7 @@ export function cloneBlock(cues, { newId, startNumber, show, descriptors, refNam
         if (!cue.target) continue;
         if (idMap[cue.target]) { cue.target = idMap[cue.target]; continue; }
         const stillThere = findCueById(show, cue.target);
-        if (!stillThere) { cue.target = ""; notes.push({ kind: "cue", id: cue.target }); }
+        if (!stillThere) { notes.push({ kind: "cue", id: cue.target }); cue.target = ""; }
       } else if (p.kind === "sends") {
         for (const s of params[p.key] || []) {
           const hit = resolveRef(s.bus, show.buses, refNames);
@@ -170,5 +170,8 @@ function findCueById(show, id) {
     if (!hit) walk(c.children);
   });
   ((show && show.lists) || []).forEach((l) => { if (!hit) walk(l.cues); });
+  // A cue owned by an Action Button is in no list, and it can be a target too.
+  ((show && show.button_sets) || []).forEach((s) =>
+    (s.layout || []).forEach((slot) => { if (slot.cue && !hit) walk([slot.cue]); }));
   return hit;
 }

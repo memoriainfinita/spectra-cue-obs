@@ -110,7 +110,19 @@ test("a target that no longer exists is cleared so the cue reads as broken", () 
   const out = cloneBlock(block, { newId: minter(), startNumber: 10, show: SHOW,
                                   descriptors: DESCRIPTORS });
   assert.equal(out.cues[0].target, "");
-  assert.equal(out.notes.length, 1);
+  assert.deepEqual(out.notes, [{ kind: "cue", id: "ghost" }]);
+});
+
+test("a target owned by an Action Button is kept", () => {
+  const withButton = { ...SHOW, button_sets: [{ id: "s", layout: [
+    { cue: { id: "btn", number: "9", type: "group",
+             children: [{ id: "btn-kid", number: "9.1", type: "audio", children: [] }] } }] }] };
+  const block = ["btn", "btn-kid"].map((target, i) =>
+    ({ id: "b" + i, number: "2", type: "control", target, children: [] }));
+  const out = cloneBlock(block, { newId: minter(), startNumber: 10, show: withButton,
+                                  descriptors: DESCRIPTORS });
+  assert.deepEqual(out.cues.map((c) => c.target), ["btn", "btn-kid"]);
+  assert.deepEqual(out.notes, []);
 });
 
 test("a bus that is gone falls back to the default bus", () => {

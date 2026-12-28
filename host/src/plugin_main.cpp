@@ -44,6 +44,7 @@
 #include "real_udp_socket.h"
 #include <spectra_host/tcp_capability.h>
 #include "real_tcp_connection.h"
+#include <spectra_host/file_stamp.h>
 #include <spectra_host/fs_capability.h>
 #include <spectra_host/process_capability.h>
 #include <spectra_host/declare_capability.h>
@@ -380,12 +381,14 @@ void obs_module_post_load(void) {
             rate = oai.samples_per_sec;
             chans = get_audio_channels(oai.speakers);
         }
+        const std::string version = file_stamp(file);   // before opening it
         auto src = FfmpegAudioSource::open(file, rate, chans);
         if (!src) return nlohmann::json{{"error", "cannot open"}};
         const std::int64_t length = src->length();
         const std::int64_t last = to < 0 ? length : static_cast<std::int64_t>(to);
         auto peaks = compute_peaks_range(*src, from, last, bins, channel);
         nlohmann::json out;
+        out["version"] = version;
         out["rate"] = rate;
         out["length"] = length;
         out["channels"] = static_cast<int>(src->channels());

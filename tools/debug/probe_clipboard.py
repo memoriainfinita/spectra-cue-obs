@@ -115,7 +115,8 @@ def main():
     chrome = subprocess.Popen([
         CHROME, "--headless=new", f"--remote-debugging-port={PORT}",
         "--remote-allow-origins=*", "--user-data-dir=" + PROFILE,
-        "--window-size=1400,1400", "--no-first-run", "--no-default-browser-check",
+        "--window-size=1400,1400", "--lang=en-US",
+        "--no-first-run", "--no-default-browser-check",
         URL], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     fails = []
 

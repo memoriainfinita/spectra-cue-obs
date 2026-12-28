@@ -16,6 +16,9 @@ function collect(cues, out) {
 export function chokeOptions(show, current) {
   const used = new Set();
   for (const list of (show && show.lists) || []) collect(list.cues, used);
+  // A cue owned by an Action Button is in no list, and it chokes like the rest.
+  for (const set of (show && show.button_sets) || [])
+    collect((set.layout || []).map((slot) => slot.cue), used);
   const cur = Number(current);
   if (Number.isFinite(cur) && cur > 0) used.add(cur);
   const groups = [...used].sort((a, b) => a - b);

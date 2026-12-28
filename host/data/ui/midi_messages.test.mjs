@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 import assert from "node:assert";
 import { TYPES, parseMessages, addMessage, removeMessage, setField } from "./midi_messages.mjs";
 

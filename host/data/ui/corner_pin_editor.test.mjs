@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { identityCorners, isIdentity, dragCorner, cornersEqual } from "./corner_pin_editor.mjs";

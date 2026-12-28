@@ -3,7 +3,7 @@ import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
 import { channelBands, zoomWindow, clampWindow } from "/waveform_peaks.mjs";
-import { requestPeaks, requestWindow } from "/waveform_data.js";
+import { requestPeaks, requestWindow, checkPeaks } from "/waveform_data.js";
 import { envelopePoints } from "/curves.mjs";
 import { RANGE, parseLane, writeLane, addPoint, movePoint, removePoint, pointIndexNear } from "/automation.mjs";
 import { postCmd } from "/api.js";
@@ -14,6 +14,19 @@ const MIN_WIN_MS = 10;         // deepest zoom: smallest visible window
 const ZOOM_FACTOR = 1.5;       // per wheel notch / button press
 let S = {};
 export function setStrings(s) { S = s; }
+
+// The cue on screen. A file can be replaced while the panel is open, so the wave
+// is checked when a cue comes on screen and when the window gets the focus back,
+// which is where someone returns from the editor that saved it.
+let shown = null;
+function show(cue) {
+  if (shown && shown.id === cue.id && shown.target === cue.target) return;
+  shown = { id: cue.id, target: cue.target };
+  checkPeaks(shown.id, shown.target);
+}
+// One function for every render: a new one each time would be called on all of them.
+const onPanel = (node) => { if (!node) shown = null; };
+window.addEventListener("focus", () => { if (shown) checkPeaks(shown.id, shown.target); });
 
 // The window comes from the host, which measures it with the reader that will
 // play it. requestWindow caches per span and width, so playback (which
@@ -140,10 +153,11 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
   const cue = findCue(st.show, st.playheads[st.activeListId]);
   if (!cue) return null;
   const pk = requestPeaks(cue.id, cue.target);
+  show(cue);
   if (pk.status === "loading")
-    return html`<div class="wf"><div class="wf-empty">${S.wf_loading}</div></div>`;
+    return html`<div class="wf" ref=${onPanel}><div class="wf-empty">${S.wf_loading}</div></div>`;
   if (pk.status !== "ready" || pk.duration <= 0)
-    return html`<div class="wf"><div class="wf-empty">${S.wf_none}</div></div>`;
+    return html`<div class="wf" ref=${onPanel}><div class="wf-empty">${S.wf_none}</div></div>`;
 
   const fileMs = pk.duration;
   const inMs = (cue.params && cue.params.media_in_ms) || 0;
@@ -181,7 +195,8 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
   const topFrac = (val) => (rHi - val) / (rHi - rLo);
 
   const full = { cueId: cue.id, startMs: 0, endMs: fileMs };
-  const v = (view && view.cueId === cue.id) ? view : full;
+  // Clamped again: the file may be shorter now than when the view was set.
+  const v = (view && view.cueId === cue.id) ? clampWindow(view, fileMs, MIN_WIN_MS) : full;
   const spanMs = v.endMs - v.startMs;
   const pct = (ms) => ((ms - v.startMs) / spanMs) * 100 + "%";
 
@@ -345,7 +360,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
 
   const atFull = spanMs >= fileMs;
   const atMin = spanMs <= MIN_WIN_MS;
-  return html`<div class="wf">
+  return html`<div class="wf" ref=${onPanel}>
     <div class="wf-head">
       <span class="wf-title">${cue.number}${cue.name ? " " + cue.name : ""}</span>
       <span class="wf-zoom">

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert";
 
 globalThis.window = { SPECTRA_TOKEN: "T" };
-const { requestPeaks, requestWindow, forgetPeaks, setRedraw } =
+const { requestPeaks, requestWindow, forgetPeaks, checkPeaks, setRedraw, setFileChanged } =
   await import("./waveform_data.js");
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -76,4 +76,77 @@ test("a redraw is pushed when an answer lands", async () => {
   await settle();
   assert.ok(redraws >= 1);
   setRedraw(() => {});
+});
+
+// A host whose file can be swapped under the same path.
+const fakeHost = (file) => {
+  const calls = [];
+  const fetchStub = async (url) => {
+    calls.push(url);
+    return { ok: true, json: async () => ({ rate: 48000, length: file.length, channels: 1,
+                                            version: file.version, bins: [[-file.peak, file.peak]] }) };
+  };
+  return { calls, fetchStub };
+};
+
+test("a file replaced at the same path is drawn again", async () => {
+  const file = { length: 48000, version: "1", peak: 0.5 };
+  const { fetchStub } = fakeHost(file);
+  let changes = 0;
+  setFileChanged(() => { changes++; });
+  requestPeaks("cue-1", "e.wav", fetchStub);
+  requestWindow("cue-1", "e.wav", 0, 10, 1, -1, fetchStub);
+  await settle();
+
+  Object.assign(file, { length: 96000, version: "2", peak: 1 });
+  assert.equal(requestPeaks("cue-1", "e.wav", fetchStub).duration, 1000);
+  await checkPeaks("cue-1", "e.wav", fetchStub);
+  assert.equal(requestPeaks("cue-1", "e.wav", fetchStub).duration, 2000);
+  assert.equal(requestWindow("cue-1", "e.wav", 0, 10, 1, -1, fetchStub), null);
+  await settle();
+  assert.deepEqual(Array.from(requestWindow("cue-1", "e.wav", 0, 10, 1, -1, fetchStub)), [-1, 1]);
+  assert.equal(changes, 1);
+  setFileChanged(() => {});
+});
+
+test("an unchanged file keeps its drawing", async () => {
+  const { calls, fetchStub } = fakeHost({ length: 48000, version: "1", peak: 0.5 });
+  requestPeaks("cue-1", "f.wav", fetchStub);
+  requestWindow("cue-1", "f.wav", 0, 10, 1, -1, fetchStub);
+  await settle();
+  await checkPeaks("cue-1", "f.wav", fetchStub);
+  assert.ok(requestWindow("cue-1", "f.wav", 0, 10, 1, -1, fetchStub));
+  assert.equal(calls.length, 3);
+});
+
+test("a check the host does not answer leaves the drawing alone", async () => {
+  const { fetchStub } = fakeHost({ length: 48000, version: "1", peak: 0.5 });
+  requestPeaks("cue-1", "g.wav", fetchStub);
+  await settle();
+  await checkPeaks("cue-1", "g.wav", async () => ({ ok: false }));
+  assert.equal(requestPeaks("cue-1", "g.wav", fetchStub).status, "ready");
+});
+
+test("a wave that failed is asked again by the check", async () => {
+  requestPeaks("cue-1", "h.wav", async () => ({ ok: false }));
+  await settle();
+  const { fetchStub } = fakeHost({ length: 48000, version: "1", peak: 0.5 });
+  await checkPeaks("cue-1", "h.wav", fetchStub);
+  assert.equal(requestPeaks("cue-1", "h.wav", fetchStub).status, "ready");
+});
+
+test("an answer about the old file does not land after the change", async () => {
+  let release;
+  const slow = async () => {
+    await new Promise((r) => { release = r; });
+    return { ok: true, json: async () => ({ bins: [[-0.1, 0.1]] }) };
+  };
+  requestWindow("cue-1", "i.wav", 0, 10, 1, -1, slow);
+  forgetPeaks("i.wav");
+  const { fetchStub } = fakeHost({ length: 48000, version: "2", peak: 1 });
+  requestWindow("cue-1", "i.wav", 0, 10, 1, -1, fetchStub);
+  await settle();
+  release();
+  await settle();
+  assert.deepEqual(Array.from(requestWindow("cue-1", "i.wav", 0, 10, 1, -1, fetchStub)), [-1, 1]);
 });

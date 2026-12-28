@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 // Pure logic for the HTTP headers editor. No DOM. Mold: osc_args.mjs — every op
 // returns a new array.
 export function parseHeaders(value) {

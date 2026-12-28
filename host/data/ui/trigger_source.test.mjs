@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 import { formatSource, noteName, emptySource } from "./trigger_source.mjs";
 import assert from "node:assert";
 

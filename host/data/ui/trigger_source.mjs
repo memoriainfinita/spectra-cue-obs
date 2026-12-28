@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0
 // Pure formatting/helpers for trigger sources. No DOM.
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 

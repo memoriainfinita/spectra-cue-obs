@@ -26,6 +26,12 @@ test("groups inside nested children count too", () => {
   assert.deepEqual(chokeOptions(s, 0).map((o) => o.value), [0, 5, 7, 8]);
 });
 
+test("a cue owned by an Action Button counts too", () => {
+  const s = { ...show([cue("a", 1)]),
+              button_sets: [{ id: "S", layout: [{}, { cue: cue("b", 0, [cue("c", 4)]) }, { cue: cue("d", 2) }] }] };
+  assert.deepEqual(chokeOptions(s, 0).map((o) => o.value), [0, 1, 2, 4, 5]);
+});
+
 test("the new group is always one past the highest used", () => {
   const s = show([cue("a", 4)]);
   const opts = chokeOptions(s, 0);

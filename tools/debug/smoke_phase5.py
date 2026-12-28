@@ -119,7 +119,8 @@ def lan_page(lan_url):
     proc = subprocess.Popen([
         CHROME, "--headless=new", f"--remote-debugging-port={CHROME_PORT}",
         "--remote-allow-origins=*", "--user-data-dir=" + PROFILE,
-        "--window-size=1400,1400", "--no-first-run", "--no-default-browser-check",
+        "--window-size=1400,1400", "--lang=en-US",
+        "--no-first-run", "--no-default-browser-check",
         lan_url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(40):
         try:
