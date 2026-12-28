@@ -45,14 +45,11 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 
 ## Status
 
-**Retomar por:** la 0.2.0, primera para Mac, está publicada (2026-12-27):
-https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.2.0
-Los archivos de Windows son los de `dist\2026-12-27\`; los de Mac, los de `dist/2026-12-27/` del Mac. El 33.0.3 portable tiene
-una compilación de `master` posterior a la 0.2.0, con todo lo de `Unreleased`, sin publicar (ver `CHANGELOG.md`);
-el OBS de Steam (33.0.1) sigue con la 0.1.0.
-Siguiente paso recomendado, sin decidir por el usuario: una 0.2.1. La 0.2.0 publicada lleva los fallos de velocidad,
-pasadas, bucle con fundido y duración mayor que el archivo, arreglados el 2026-12-28 (ver `CHANGELOG.md`). La de Windows
-se prepara aquí, en una carpeta nueva de `dist\`; la de Mac hay que compilarla en el Mac. Después, lo pendiente de TODO.
+**Retomar por:** compilar la 0.2.1 para Mac cuando el usuario encienda el Mac. La de Windows está publicada (2026-12-28):
+https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.2.1
+La última para Mac es la 0.2.0, con los fallos que arregla la 0.2.1, y el texto de la release lo dice. Los archivos de
+Windows son los de `dist\2026-12-28\`. El 33.0.3 portable lleva ese mismo paquete; el OBS de Steam (33.0.1) sigue con la
+0.1.0. Después, lo pendiente de TODO.
 
 **macOS**, unido a `master`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
 Apple. Comprobado el 2026-12-25: suites, panel acoplado, abrir un show, registro de los atajos, cambio de colección con
@@ -73,6 +70,9 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 
 ## TODO
 
+- [ ] **La 0.2.1 para Mac**: en el Mac, `git checkout v0.2.1`, compilar y empaquetar con `tools/package_plugin_mac.sh` (`BUILDING.md`),
+  probarla en OBS y añadir el `.pkg` y el `.zip` a la release v0.2.1. Después, quitar «For Windows» del `CHANGELOG.md` y rehacer el
+  apartado macOS de `docs/release-notes.md` y de la release.
 - [ ] **Versión de macOS**: `docs/superpowers/specs/2026-12-25-spectra-macos-design.md`. Hechos los pasos 1 a 4
   y el 6; del 5 falta una interfaz MIDI y un puerto serie reales (el usuario no los tiene a mano), el panel desde otro equipo, y
   OSC y HTTP hacia otro equipo con el permiso de red local dado. El material de medida está en `~/spectra-mac-test`, fuera del repo.
@@ -80,7 +80,7 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 - [ ] **Reconexión MIDI en Windows, con un aparato USB real** y con un puerto ocupado por otro programa que luego lo suelta.
   Con puertos virtuales va bien. Ver history 2026-12-27.
 - [ ] **La comprobación de versión de `package_plugin_mac.sh`, por ejecutar en el Mac** al hacer el próximo paquete. Ver history 2026-12-27.
-- [ ] **La 0.2.0 en OBS 32 para Windows**: no hay un OBS 32 portable en este equipo.
+- [ ] **La 0.2.1 en OBS 32 para Windows**: no hay un OBS 32 portable en este equipo. Lo último probado ahí fue el build del 2026-11-25.
 - [ ] **El instalador, en una máquina ajena** (s137). `tools\installer.iss`, ver
   `docs/build-notes.md`; verificado aquí en el OBS de Steam (32.2.2 y 33.0.1, instalado) y en el 33.0.3
   portable (s139, con los dos formatos). Falta un Windows con OBS que no sea este equipo (no consta
@@ -89,7 +89,7 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
 ## Aparcado
 
 - [ ] **Punto de entrada en vídeo con pocos fotogramas clave**: OBS salta al fotograma clave anterior, así que la cue empieza
-  antes de lo pedido (visto el 2026-12-28 con un vídeo de uno solo). El manual no lo dice.
+  antes de lo pedido (visto el 2026-12-28 con un vídeo de uno solo). El manual lo avisa desde la 0.2.1.
 
 - [ ] **Saltar dentro de una cue que se repite**: `seek_cue` cuenta desde el punto de entrada de una pasada, y la barra es el
   total de todas. Un clic más allá de la primera pasada cae tras el punto de salida. Leído en el código, sin probar.
