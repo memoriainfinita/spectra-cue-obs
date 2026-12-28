@@ -5,6 +5,7 @@
 #include <spectra_host/fade_ramp.h>
 #include <spectra_host/geometry_params.h>
 #include <spectra_host/media_playback.h>
+#include <spectra_host/sample_index.h>
 
 #include <algorithm>
 #include <array>
@@ -88,7 +89,9 @@ public:
     void stop() override { mp_.stop(); }
     void pause() override { paused_ = true; mp_.pause(); }
     void resume() override { paused_ = false; opacity_fade_.reseat(); mp_.resume(); }
-    void seek(spectra::Ms position) override { mp_.seek(position); }
+    void seek(spectra::Ms position) override {
+        mp_.seek(file_from_play(position, aparams_.rate));
+    }
     void set_corner_pin(const std::array<double, 8>& c) override {
         geom_.corners = {{c[0], c[1]}, {c[2], c[3]}, {c[4], c[5]}, {c[6], c[7]}};
         obs_.set_corner_pin(mp_.handle(), geom_.corners);
@@ -130,10 +133,11 @@ public:
             if (auto pos = mp_.media_time()) {
                 Ms played = *pos - aparams_.media_in;  // media_time is file-time
                 if (played < Ms{0}) played = Ms{0};
+                played = play_from_file(played, aparams_.rate);   // the duration is playing time
                 double prog = 0.0;
                 if (duration_ && duration_->count() > 0) {
                     if (aparams_.play_count == 0) {
-                        played += mp_.region_consumed();
+                        played += play_from_file(mp_.region_consumed(), aparams_.rate);
                         prog = std::min(1.0, played.count() / static_cast<double>(duration_->count()));
                     } else {
                         int n = aparams_.play_count < 1 ? 1 : aparams_.play_count;
@@ -228,7 +232,7 @@ std::unique_ptr<spectra::CueInstance> VideoCueType::create_instance(
     // With a loop region the steady-state pass is the region itself (mirrors
     // audio_cue: first pass longer via the in-point, the tail after a devamp).
     if (p.play_count == 0 && p.loop_start && p.loop_end && *p.loop_end > *p.loop_start)
-        pass = *p.loop_end - *p.loop_start;
+        pass = play_from_file(*p.loop_end - *p.loop_start, p.rate);
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
     return std::make_unique<VideoCueInstance>(obs_, pool_, buses_, std::move(p), g, dur, pass,
                                               base, std::move(callbacks), startable);

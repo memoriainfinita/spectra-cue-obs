@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ownDuration, outPoint, editableDuration, trimLeft, isLooping } from "./media_window.mjs";
+import { ownDuration, outPoint, editableDuration, trimLeft, isLooping, playingTime } from "./media_window.mjs";
 
 const audio = (params) => ({ id: "a", type: "audio", params });
 
@@ -37,4 +37,11 @@ test("trimLeft: the in-point advances at the cue's speed and the out stays", () 
   assert.deepEqual(c.params, { media_in_ms: 3000, media_out_ms: 9000, rate: 2 });
   assert.equal(ownDuration(c), 3000);   // 4000 before, 1000 less
   assert.equal(trimLeft(audio({ media_in_ms: 100 }), 500, -200).params.media_in_ms, 0);
+});
+
+test("playingTime: a point of the file, counted from the in-point at the speed", () => {
+  assert.equal(playingTime(audio({}), 5000), 5000);
+  assert.equal(playingTime(audio({ media_in_ms: 1000 }), 5000), 4000);
+  assert.equal(playingTime(audio({ media_in_ms: 1000, rate: 2 }), 5000), 2000);
+  assert.equal(playingTime(audio({ media_in_ms: 1000 }), 400), 0);
 });

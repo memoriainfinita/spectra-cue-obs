@@ -11,6 +11,16 @@
   or the column did not remove the trim.
 - A media file replaced by another with the same name kept its old duration until OBS was
   restarted, and its old waveform until the panel was reloaded.
+- A **Duration** or **Media out** longer than the file kept an audio cue from ever ending,
+  and the fade-out of audio and video cues from being heard.
+- Audio cues with a **Speed** other than 1 read their in, out and loop points, their
+  automation and their fade-out at the wrong place.
+- An audio cue with a **Play count** above 1, or **Loop** with a **Loop count** and no loop
+  region, played once. A video cue with a play count and an out-point did too.
+- A looping audio cue with a fade-out faded at the end of every pass.
+- The progress bar and the waveform playhead of an audio cue with an in-point stood still
+  at first. At a speed other than 1, the progress and the seek of audio and video cues
+  were off, and a click on the waveform ignored the in-point and the speed.
 - A pasted cue lost its target when the target was the cue of an Action Button.
 - The new group offered in **Choke group** could be one a cue of an Action Button already had.
 - The button that reloads an expired session was red instead of the colour of the others.

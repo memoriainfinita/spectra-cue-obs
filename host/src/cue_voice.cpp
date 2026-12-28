@@ -124,22 +124,25 @@ AudioReader::ReadState CueVoice::render(std::size_t frames, float* const* out) {
 
     const std::int64_t anchor =
         auto_fade_anchor_ ? *auto_fade_anchor_ : reader_->out_point();
-    const long long window = auto_fade_.count();
+    // Delivered samples, so the fade lasts what it says at any speed.
+    const std::int64_t window = samples_from_ms(auto_fade_, rate_);
+    // Only the pass that leaves the loop fades: the others come back.
+    const int wraps = reader_->loops_done() - loops_before;
+    const bool leaving = !reader_->vamping();
 
     for (std::size_t i = 0; i < frames; ++i) {
         std::int64_t p = start + static_cast<std::int64_t>(i);
+        int pass = 0;
         if (wrapped && span > 0)
-            while (p >= le) p -= span;
-        const spectra::Ms at = ms_from_samples(p, rate_);
+            for (; pass < wraps && p >= le; ++pass) p -= span;
+        const spectra::Ms at = ms_from_samples(p, rate_, speed_);
 
         double g = level_at(fade_done_ + static_cast<std::int64_t>(i));
 
         if (!vol_env_.empty()) g *= envelope_gain(vol_env_, at);
 
-        if (window > 0) {
-            const long long remaining = ms_from_samples(anchor - p, rate_).count();
-            g *= fadeout_gain(remaining, window, auto_fade_curve_);
-        }
+        if (window > 0 && leaving && pass == wraps)
+            g *= fadeout_gain(anchor - p, window, auto_fade_curve_);
 
         // The same shape member_channel_gain pans a video cue with.
         double gl = 1.0, gr = 1.0;

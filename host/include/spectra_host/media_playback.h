@@ -153,6 +153,7 @@ public:
     std::optional<spectra::Ms> media_time() const override {
         if (!handle_) return std::nullopt;
         if (vamping_ && !region_armed_) return loop_start_;
+        if (!pass_armed_) return start_ms_;      // same, between two plays
         return obs_.media_time(handle_);
     }
 
@@ -163,6 +164,14 @@ public:
         // on this (engine) thread. Reseat to the in-point between passes.
         for (int n = pending_ends_.exchange(0); n > 0 && handle_ && !done_; --n) {
             dbg("media_ended", n);
+            // The file ran out before the jump back from the out-point landed:
+            // that pass is already counted.
+            if (!pass_armed_) {
+                pass_armed_ = true;
+                obs_.media_restart(handle_);
+                apply_in_point();
+                continue;
+            }
             ++plays_done_;
             bool finite_done = play_count_ != 0 && plays_done_ >= play_count_;
             // A region cue that has been devamped ends when its tail hits the
@@ -179,7 +188,7 @@ public:
                 if (on_finished_) on_finished_();
             } else {
                 dbg("end:restart", region_eof ? 1 : 0);
-                if (region_eof) region_consumed_ += loop_end_ - loop_start_;
+                if (region_eof) region_consumed_ += within_file(loop_end_) - loop_start_;
                 obs_.media_restart(handle_);
                 apply_in_point();
                 dbg("end:restarted");
@@ -218,7 +227,18 @@ public:
                     seek_file(loop_start_);                      // infinite region, unchanged
                     rearm_if_landed();
                 }
-            } else if (!vamping_ && out_ && *t >= *out_ && !done_) {
+            } else if (out_ && play_count_ != 0 && *t < *out_) {
+                pass_armed_ = true;
+            } else if (!vamping_ && out_ && *t >= *out_ && !done_ && play_count_ != 0 &&
+                       plays_done_ < play_count_ - 1) {
+                // Plays left: back to the in-point. Counted once per crossing,
+                // since the position stays past the out until the seek lands.
+                if (pass_armed_) {
+                    pass_armed_ = false;
+                    ++plays_done_;
+                    seek_file(start_ms_);
+                }
+            } else if (!vamping_ && out_ && *t >= *out_ && !done_ && pass_armed_) {
                 // Reached the out-point. The engine hard-stop that used to fire
                 // here is gone, so this is now the only mechanism that ends ANY
                 // media cue with an out before the file end -- not just the
@@ -284,6 +304,7 @@ private:
     int loop_count_{0};       // finite region repeats; 0 = infinite
     int region_reps_{0};      // region passes completed (loop_end crossings)
     bool region_armed_{true}; // crossing detector armed (last poll was in-region)
+    bool pass_armed_{true};   // same, for the out-point between counted plays
     Ms region_consumed_{0};   // file-time of the closed region passes (monotonic progress)
     bool finite_loop_{false}; // an explicit region with a finite loop_count
     std::vector<EnvPoint> envelope_;   // volume automation over file ms (empty = none)
@@ -292,7 +313,7 @@ private:
     double rate_{1.0};                 // varispeed; sizes the fade-out window in file-time
     Ms fade_out_ms_{0};                // auto fade-out duration (wall-clock); 0 = none
     spectra::Curve fade_out_curve_{};
-    std::optional<Ms> natural_end_{};  // probed file-end anchor (out_ takes priority)
+    std::optional<Ms> natural_end_{};  // probed end of the file
     double last_fadeout_factor_{1.0};
     bool was_fading_out_{false};
 
@@ -312,12 +333,15 @@ private:
         finite_loop_ = has_region_ && s.loop_count >= 1;
     }
 
+    // A point past the end of the file is the end of the file.
+    Ms within_file(Ms t) const { return natural_end_ && *natural_end_ < t ? *natural_end_ : t; }
+
     // Auto fade-out factor at the current position (1.0 when not applicable).
     // Active only while heading to the true end: single/last finite pass, or a
-    // devamped region tail. Anchor = out_ if set, else the probed file end.
+    // devamped region tail. Anchor = out_ or the probed file end, the first.
     double compute_fadeout_factor() {
         if (fade_out_ms_ <= Ms{0}) return 1.0;
-        std::optional<Ms> anchor = out_ ? out_ : natural_end_;
+        std::optional<Ms> anchor = out_ ? within_file(*out_) : natural_end_;
         if (!anchor) return 1.0;
         bool last_finite = play_count_ != 0 && plays_done_ == play_count_ - 1;
         bool devamped_region = play_count_ == 0 && has_region_ && !vamping_;

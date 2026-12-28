@@ -2,6 +2,7 @@
 import { h } from "/vendor/preact.mjs";
 import htm from "/vendor/htm.mjs";
 import { findCue } from "/dnd_drop.mjs";
+import { rateOf } from "/media_window.mjs";
 import { postCmd } from "/api.js";
 import { icon } from "/ui_icons.mjs";
 import { arrowStep, seekSlider } from "/a11y.mjs";
@@ -127,7 +128,7 @@ export function WarpPanel({ st, preview, setPreview, previewState }) {
   // preview is on ({ active, playing, position_ms, duration_ms }).
   const ps = previewState || {};
   const durMs = ps.duration_ms || 0;
-  const posMs = ps.position_ms || 0;
+  const posMs = Math.round((ps.position_ms || 0) / rateOf(cue));   // file time, over a playing one
   const playing = !!ps.playing;
   const scrubPct = durMs > 0 ? Math.max(0, Math.min(100, (posMs / durMs) * 100)) : 0;
 

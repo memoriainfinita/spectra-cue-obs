@@ -389,3 +389,128 @@ TEST_CASE("a loop region decides how much RAM its reader gets") {
     REQUIRE(AudioPlayback::ring_capacity_for(once, 48000) ==
             AudioPlayback::kDefaultRingSeconds * 48000);
 }
+
+namespace {
+// Plays a cue over a source of `delivered` samples (what the file yields at the
+// speed asked for) until it finishes, and keeps what its bus heard.
+struct Take {
+    std::vector<float> left;
+    int finished{0};
+    int loops_done{0};
+    std::vector<Ms> times;      // media_time after each block
+};
+Take play(MediaSettings s, std::int64_t delivered, int max_blocks) {
+    AudioClock c(48000, 2);
+    PrefetchPool p;
+    FakeBusSink bus;
+    c.add_bus(&bus, &bus);
+    auto pb = std::make_unique<AudioPlayback>(
+        c, p, [delivered](const std::string&) -> std::unique_ptr<AudioSource> {
+            return std::make_unique<FakeAudioSource>(delivered, 48000, 2);
+        });
+    s.file = "x.wav";
+    Take t;
+    REQUIRE(pb->create_for_bus("spectra_audio", s, [&] { ++t.finished; }));
+    c.release_pending();
+    pb->attach_send(SourceHandle{&bus}, 1.0f);
+    pb->set_master(1.0f);
+    for (int i = 0; i < max_blocks && t.finished == 0; ++i) {
+        c.render_block();
+        p.run_once();
+        t.times.push_back(pb->media_time().value_or(Ms{-1}));
+        pb->update(Ms{0});
+    }
+    t.loops_done = pb->loops_done();
+    for (const auto& b : bus.blocks)
+        t.left.insert(t.left.end(), b.left.begin(), b.left.end());
+    return t;
+}
+}   // namespace
+
+TEST_CASE("an out point past the end of the file still ends the cue") {
+    MediaSettings s;
+    s.out_ms = Ms{5000};
+    s.natural_end_ms = Ms{100};
+    REQUIRE(play(s, 4800, 20).finished == 1);
+}
+
+TEST_CASE("an out point past the end of the file fades out by the end of the file") {
+    MediaSettings s;
+    s.out_ms = Ms{5000};
+    s.natural_end_ms = Ms{100};
+    s.fade_out_ms = Ms{50};                 // samples 2400 to 4800
+    const Take t = play(s, 4800, 20);
+    REQUIRE(t.left[2000] == Catch::Approx(2000.0f));
+    REQUIRE(t.left[3600] / 3600.0 == Catch::Approx(0.5).margin(0.03));
+    REQUIRE(t.left[4790] / 4790.0 == Catch::Approx(0.0).margin(0.03));
+}
+
+TEST_CASE("the points of a cue are file time whatever its speed") {
+    // 200 ms of file at 2x: 100 ms, 4800 samples delivered. The window from 40
+    // to 120 ms of the file is samples 960 to 2880 of the delivery.
+    MediaSettings s;
+    s.rate = 2.0;
+    s.start_ms = Ms{40};
+    s.out_ms = Ms{120};
+    s.natural_end_ms = Ms{200};
+    const Take t = play(s, 4800, 20);
+    REQUIRE(t.finished == 1);
+    REQUIRE(t.left[0] == Catch::Approx(960.0f));
+    REQUIRE(t.left[1919] == Catch::Approx(2879.0f));
+    REQUIRE(t.left[1920] == Catch::Approx(0.0f));
+}
+
+TEST_CASE("a cue played faster fades out by its own end") {
+    MediaSettings s;
+    s.rate = 2.0;
+    s.natural_end_ms = Ms{200};
+    s.fade_out_ms = Ms{50};                 // of listening: samples 2400 to 4800
+    const Take t = play(s, 4800, 20);
+    REQUIRE(t.left[2000] == Catch::Approx(2000.0f));
+    REQUIRE(t.left[3600] / 3600.0 == Catch::Approx(0.5).margin(0.03));
+}
+
+TEST_CASE("an envelope follows the file whatever the speed") {
+    MediaSettings s;
+    s.rate = 2.0;
+    s.volume_envelope = {{Ms{0}, 1.0}, {Ms{99}, 1.0}, {Ms{100}, 0.0}};
+    const Take t = play(s, 4800, 20);
+    REQUIRE(t.left[2300] == Catch::Approx(2300.0f));   // 95 ms of the file
+    REQUIRE(t.left[2500] == Catch::Approx(0.0f));      // 104 ms
+}
+
+TEST_CASE("the position of a cue is where it is in the file") {
+    // Not where it is from the in point: the cue takes the in point off itself.
+    MediaSettings s;
+    s.start_ms = Ms{1000};
+    REQUIRE(play(s, 480000, 1).times[0] == Ms{1021});
+    s.rate = 2.0;
+    REQUIRE(play(s, 480000, 1).times[0] == Ms{1042});
+}
+
+TEST_CASE("a play count plays the cue that many times") {
+    MediaSettings s;
+    s.play_count = 3;
+    s.start_ms = Ms{10};                    // samples 480 to 4800
+    s.fade_out_ms = Ms{10};
+    s.natural_end_ms = Ms{100};
+    const Take t = play(s, 4800, 40);
+    REQUIRE(t.finished == 1);
+    REQUIRE(t.loops_done == 3);
+    REQUIRE(t.left[4319] == Catch::Approx(4799.0f));   // no fade on the first pass
+    REQUIRE(t.left[4320] == Catch::Approx(480.0f));
+    REQUIRE(t.left[8640] == Catch::Approx(480.0f));
+    REQUIRE(t.left[12959] / 4799.0 == Catch::Approx(0.0).margin(0.02));
+    REQUIRE(t.left[12960] == Catch::Approx(0.0f));
+}
+
+TEST_CASE("a loop does not fade out on every pass") {
+    MediaSettings s;
+    s.play_count = 0;
+    s.natural_end_ms = Ms{100};
+    s.fade_out_ms = Ms{50};
+    const Take t = play(s, 4800, 10);
+    REQUIRE(t.finished == 0);
+    REQUIRE(t.left[4799] == Catch::Approx(4799.0f));
+    REQUIRE(t.left[9599] == Catch::Approx(4799.0f));
+}

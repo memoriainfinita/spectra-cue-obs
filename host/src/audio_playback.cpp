@@ -9,12 +9,21 @@ namespace spectra::host {
 
 namespace {
 
+// The settings are file time and the reader counts what it delivers, so the
+// speed stands between them.
 ReaderRegion region_from(const MediaSettings& s, std::uint32_t rate) {
+    auto at = [&](spectra::Ms t) { return samples_from_ms(t, rate, s.rate); };
     ReaderRegion r;
-    r.in = samples_from_ms(s.start_ms, rate);
-    r.out = s.out_ms ? samples_from_ms(*s.out_ms, rate) : -1;
-    r.loop_start = s.loop_start_ms ? samples_from_ms(*s.loop_start_ms, rate) : -1;
-    r.loop_end = s.loop_end_ms ? samples_from_ms(*s.loop_end_ms, rate) : -1;
+    r.in = at(s.start_ms);
+    r.out = s.out_ms ? at(*s.out_ms) : -1;
+    if (s.play_count > 1) {
+        // N plays are a loop over the whole window that leaves after N turns.
+        r.play_count = 0;
+        r.loop_count = s.play_count;
+        return r;
+    }
+    r.loop_start = s.loop_start_ms ? at(*s.loop_start_ms) : -1;
+    r.loop_end = s.loop_end_ms ? at(*s.loop_end_ms) : -1;
     r.loop_count = s.loop_count;
     r.play_count = s.play_count;
     return r;
@@ -69,16 +78,11 @@ bool AudioPlayback::create_for_bus(const std::string& name, const MediaSettings&
     voice_ = std::make_unique<CueVoice>(std::move(reader), rate_);
     voice_->set_volume_envelope(settings.volume_envelope);
     voice_->set_pan_envelope(settings.pan_envelope);
-    if (settings.fade_out_ms.count() > 0) {
-        // The anchor is the out point when there is one, and the probed end
-        // otherwise, the same rule MediaPlayback applies in file time.
-        std::optional<std::int64_t> anchor;
-        if (settings.out_ms)
-            anchor = samples_from_ms(*settings.out_ms, rate_);
-        else if (settings.natural_end_ms)
-            anchor = samples_from_ms(*settings.natural_end_ms, rate_);
-        voice_->set_auto_fade_out(settings.fade_out_ms, settings.fade_out_curve, anchor);
-    }
+    voice_->set_speed(settings.rate);
+    // No anchor: it is the reader's own end, the out point or the end of the
+    // file, whichever comes first.
+    if (settings.fade_out_ms.count() > 0)
+        voice_->set_auto_fade_out(settings.fade_out_ms, settings.fade_out_curve);
 
     settings_ = settings;
     on_finished_ = std::move(on_finished);
@@ -98,7 +102,7 @@ void AudioPlayback::rebuild_at(std::uint32_t rate, std::size_t channels) {
     if (!voice_ || !reader_ || !factory_) return;
     // Where the cue is now, in file time. The sample index means nothing across
     // a rate change; the milliseconds do.
-    const spectra::Ms at = ms_from_samples(reader_->position() - region_.in, rate_);
+    const spectra::Ms at = ms_from_samples(reader_->position(), rate_, settings_.rate);
 
     auto src = factory_(settings_.file);
     if (!src) return;
@@ -106,7 +110,7 @@ void AudioPlayback::rebuild_at(std::uint32_t rate, std::size_t channels) {
     rate_ = src->rate();
     region_ = region_from(settings_, rate_);
     auto reader = std::make_unique<AudioReader>(std::move(src), region_);
-    reader->set_position(region_.in + samples_from_ms(at, rate_));
+    reader->set_position(samples_from_ms(at, rate_, settings_.rate));
     if (!reader->prime()) return;
 
     pool_.remove(reader_);
@@ -169,7 +173,7 @@ void AudioPlayback::apply_in_point() {
 
 void AudioPlayback::seek(spectra::Ms t) {
     if (!voice_ || !reader_) return;
-    const std::int64_t target = region_.in + samples_from_ms(t, rate_);
+    const std::int64_t target = region_.in + samples_from_ms(t, rate_, settings_.rate);
     // Repositioning may leave the ring holding nothing for the new position,
     // and refilling it is I/O. The voice goes quiet while that happens on this
     // thread, rather than the clock discovering an unprimed reader.
@@ -186,6 +190,7 @@ void AudioPlayback::seek(spectra::Ms t) {
 }
 
 void AudioPlayback::devamp() {
+    if (settings_.play_count != 0) return;
     VoiceCommand c;
     c.kind = VoiceCommand::Kind::devamp;
     post(c);
@@ -218,28 +223,32 @@ void AudioPlayback::stop() {
     sends_.clear();
 }
 
-bool AudioPlayback::vamping() const { return reader_ && reader_->vamping(); }
+// Counted plays are not a loop anyone can leave.
+bool AudioPlayback::vamping() const {
+    return settings_.play_count == 0 && reader_ && reader_->vamping();
+}
 
 int AudioPlayback::loops_done() const {
     if (!reader_) return 0;
-    return region_.play_count != 0 ? plays_done() : reader_->loops_done();
+    return settings_.play_count != 0 ? plays_done() : reader_->loops_done();
 }
 
 int AudioPlayback::loops_total() const {
-    if (region_.play_count != 0) return region_.play_count;
+    if (settings_.play_count != 0) return settings_.play_count;
     return region_.loop_count;
 }
 
 int AudioPlayback::plays_done() const {
-    if (!voice_) return 0;
-    return voice_->exhausted() ? 1 : 0;
+    if (!voice_ || !reader_) return 0;
+    if (voice_->exhausted()) return std::max(1, settings_.play_count);
+    return settings_.play_count > 1 ? reader_->loops_done() : 0;
 }
 
 spectra::Ms AudioPlayback::region_consumed() const {
-    if (!reader_) return spectra::Ms{0};
+    if (!reader_ || settings_.play_count != 0) return spectra::Ms{0};
     const std::int64_t span = reader_->loop_end() - reader_->loop_start();
     if (span <= 0) return spectra::Ms{0};
-    return ms_from_samples(span * reader_->loops_done(), rate_);
+    return ms_from_samples(span * reader_->loops_done(), rate_, settings_.rate);
 }
 
 std::optional<spectra::Ms> AudioPlayback::media_time() const {
@@ -247,7 +256,7 @@ std::optional<spectra::Ms> AudioPlayback::media_time() const {
     // Read while the clock may be advancing it. An aligned 64-bit load does not
     // tear on the platforms this ships to, and a position one block stale is
     // what a progress bar already tolerates.
-    return ms_from_samples(reader_->position() - region_.in, rate_);
+    return ms_from_samples(reader_->position(), rate_, settings_.rate);
 }
 
 void AudioPlayback::update(spectra::Ms engine_now) {

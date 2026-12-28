@@ -6,6 +6,7 @@ import { channelBands, zoomWindow, clampWindow } from "/waveform_peaks.mjs";
 import { requestPeaks, requestWindow, checkPeaks } from "/waveform_data.js";
 import { envelopePoints } from "/curves.mjs";
 import { RANGE, parseLane, writeLane, addPoint, movePoint, removePoint, pointIndexNear } from "/automation.mjs";
+import { playingTime } from "/media_window.mjs";
 import { postCmd } from "/api.js";
 import { theme } from "/theme.mjs";
 
@@ -295,7 +296,8 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
     postCmd("edit_cue", { cue: withEnv(removePoint(envPoints, idx)) });
   };
 
-  // Click/drag on the canvas: seek. Commit absolute file ms on release.
+  // Click/drag on the canvas: seek. The lane is file time and seek_cue takes
+  // playing time from the in-point.
   const onSeek = (e) => {
     if (envMode) return;   // envelope editing owns the lane while the mode is on
     if (e.target.classList.contains("wf-handle")) return;
@@ -310,7 +312,7 @@ export function WaveformPanel({ st, stereo, onToggleStereo, view, setView, envMo
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      postCmd("seek_cue", { cue_id: cue.id, position_ms: Math.round(ms) });
+      postCmd("seek_cue", { cue_id: cue.id, position_ms: playingTime(cue, ms) });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

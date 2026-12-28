@@ -17,9 +17,11 @@ AudioReader::AudioReader(std::unique_ptr<AudioSource> src, ReaderRegion region)
 }
 
 std::int64_t AudioReader::out_point() const {
-    std::int64_t end = region_.out >= 0 ? region_.out : src_->length();
-    if (end < 0) end = std::numeric_limits<std::int64_t>::max();
-    return end;
+    // An out point trims and never extends: past the end there are no samples to
+    // wait for, and a reader told to reach it would never finish.
+    const std::int64_t len = src_->length();
+    if (region_.out >= 0) return len >= 0 ? std::min(region_.out, len) : region_.out;
+    return len >= 0 ? len : std::numeric_limits<std::int64_t>::max();
 }
 
 std::int64_t AudioReader::loop_start() const {
@@ -27,7 +29,8 @@ std::int64_t AudioReader::loop_start() const {
 }
 
 std::int64_t AudioReader::loop_end() const {
-    return region_.loop_end >= 0 ? region_.loop_end : out_point();
+    const std::int64_t out = out_point();
+    return region_.loop_end >= 0 ? std::min(region_.loop_end, out) : out;
 }
 
 bool AudioReader::looping() const {

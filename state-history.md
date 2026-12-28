@@ -4,6 +4,19 @@ Lo que salió de `state.md`. Se escribe solo si explica por qué las cosas son c
 
 Más reciente arriba.
 
+### 2026-12-28 — Tiempo de archivo y tiempo de escucha en las cues de medios
+
+Al comprobar un fundido que no sonaba con una duración mayor que el archivo salieron varios fallos, todos en la 0.2.0:
+la cue de audio no terminaba nunca, la velocidad descuadraba puntos y automatización, el número de pasadas se ignoraba, y
+un bucle con fundido de salida bajaba al final de cada pasada.
+
+- Origen: `AudioPlayback` sustituyó a `MediaPlayback` en audio y su lector cuenta muestras entregadas, no posición en el
+  archivo. Las pruebas de la cue usan el reproductor antiguo, así que ninguna lo veía.
+- Regla desde ahora: `Playback` habla en tiempo de archivo (`media_time` es absoluto, `seek` cuenta desde el punto de entrada);
+  la cue y el motor, en tiempo de escucha. La conversión está en `sample_index.h`.
+- N pasadas de audio son un bucle de N vueltas sobre la ventana, para que la unión salga del mismo lector.
+- Comprobado en el 33.0.3 portable con el audio del bus capturado (`SPECTRA_DERIVE`) y un archivo que cambia de nivel cada segundo.
+
 ### 2026-12-28 — Las 15 sondas y el cambio de archivo, con la máquina libre
 
 - Cambio de un archivo de medios con el panel abierto, en el 33.0.3 portable: onda, duración y punto de salida siguen al

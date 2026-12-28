@@ -103,7 +103,7 @@ Unless noted, `cue_id`, `bus_id`, etc. are required and refer to existing object
 | `play_cue` | `cue_id` | Fire this cue directly, out of sequence (honours its retrigger policy). |
 | `stop_cue` | `cue_id` | Stop this cue's live instances. |
 | `pause_cue` / `resume_cue` | `cue_id` | Act on this cue's instances only, without touching the transport. |
-| `seek_cue` | `cue_id`, `position_ms` | Seek live playback. |
+| `seek_cue` | `cue_id`, `position_ms` | Seek live playback. Playing time from the in-point, not a position in the file: at speed 2, 1000 is two seconds into it. |
 | `devamp_cue` | `cue_id` | Leave a loop; tail plays out to the out-point. |
 
 ### Preview and warp
@@ -169,9 +169,12 @@ difference matters:
 They are mutually exclusive in one call (`params and params_patch are
 exclusive`): both write the same section with no defined order between them.
 
-Any call that touches `params` in either form requires the cues to be of the
-**same type** (`params patch across mixed cue types`), because `params` is only
-meaningful to the cue-type that owns it.
+Across cues of **different types**, `patch.params` is refused (`params patch
+across mixed cue types`), because `params` is only meaningful to the cue-type
+that owns it. `params_patch` and `params_unset` accept the keys that every
+selected type declares the same way, such as `volume` or `media_in_ms` for audio
+and video, and refuse any other (`params key not shared by the selected cue
+types`).
 
 A cue's `number` cannot be changed here (`cue number is per-cue`): numbers are
 unique per show, so they stay a one-cue edit through `edit_cue`. The cue type is

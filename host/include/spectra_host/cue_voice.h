@@ -35,11 +35,13 @@ public:
     void set_master(float g) { master_ = g; }
     void arm_volume_fade(float from, float to, const spectra::Curve& curve, spectra::Ms duration);
     void set_volume_envelope(std::vector<EnvPoint> pts) { vol_env_ = std::move(pts); }
+    // File time per delivered time: what places the envelopes, which are file time.
+    void set_speed(double speed) { speed_ = speed; }
     void set_pan_envelope(std::vector<EnvPoint> pts) { pan_env_ = std::move(pts); }
     // `anchor` is the sample index where the fade reaches zero. Unset means the
     // reader's out point.
     void set_auto_fade_out(spectra::Ms duration, const spectra::Curve& curve,
-                           std::optional<std::int64_t> anchor);
+                           std::optional<std::int64_t> anchor = std::nullopt);
 
     AudioReader::ReadState render(std::size_t frames, float* const* out);
 
@@ -80,6 +82,7 @@ private:
 
     std::unique_ptr<AudioReader> reader_;
     std::uint32_t rate_{48000};
+    double speed_{1.0};
     float master_{1.0f};
 
     // The ramp is counted in samples, not in milliseconds: a ramp advanced once

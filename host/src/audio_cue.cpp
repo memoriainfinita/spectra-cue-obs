@@ -2,6 +2,7 @@
 #include <spectra_host/audio_cue.h>
 
 #include <spectra_host/media_playback.h>
+#include <spectra_host/sample_index.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -71,7 +72,9 @@ public:
     void stop() override { mp_->stop(); }
     void pause() override { paused_ = true; mp_->pause(); }
     void resume() override { paused_ = false; mp_->resume(); }
-    void seek(spectra::Ms position) override { mp_->seek(position); }
+    void seek(spectra::Ms position) override {
+        mp_->seek(file_from_play(position, params_.rate));
+    }
     void devamp() override { mp_->devamp(); }
     bool vamping() const override { return mp_->vamping(); }
     int loops_done() const override { return mp_->loops_done(); }
@@ -95,12 +98,13 @@ public:
             if (auto pos = mp_->media_time()) {
                 Ms played = *pos - params_.media_in;   // media_time is file-time
                 if (played < Ms{0}) played = Ms{0};
+                played = play_from_file(played, params_.rate);   // the duration is playing time
                 double prog = 0.0;
                 if (duration_ && duration_->count() > 0) {
                     if (params_.play_count == 0) {
                         // Finite loop region: accumulate the closed region passes so
                         // the bar is monotonic despite media_time jumping to loop start.
-                        played += mp_->region_consumed();
+                        played += play_from_file(mp_->region_consumed(), params_.rate);
                         prog = std::min(1.0, played.count() / static_cast<double>(duration_->count()));
                     } else {
                         // Cumulative across finite whole-cue passes: window = duration_/N.
@@ -181,7 +185,7 @@ std::unique_ptr<spectra::CueInstance> AudioCueType::create_instance(
     // window is the tail). Reporting the region is the state a vamping cue spends
     // its life in; per-pass progress is best-effort for an indefinite loop.
     if (p.play_count == 0 && p.loop_start && p.loop_end && *p.loop_end > *p.loop_start)
-        pass = *p.loop_end - *p.loop_start;
+        pass = play_from_file(*p.loop_end - *p.loop_start, p.rate);
     bool startable = !(p.media_in > Ms{0} && base && p.media_in >= *base);
     auto mp = factory_ ? factory_()
                        : std::unique_ptr<Playback>(std::make_unique<MediaPlayback>(obs_));

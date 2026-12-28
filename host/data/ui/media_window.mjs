@@ -32,6 +32,11 @@ export function outPoint(cue, naturalMs) {
   return Math.round(mediaIn(cue) + naturalMs * rateOf(cue));
 }
 
+// A position in the file as playing time from the in-point.
+export function playingTime(cue, fileMs) {
+  return Math.max(0, Math.round((fileMs - mediaIn(cue)) / rateOf(cue)));
+}
+
 // The value a duration cell starts from when it is edited. A finite loop shows
 // its total, which is not what gets written, so it starts empty instead.
 export function editableDuration(cue, shownMs) {

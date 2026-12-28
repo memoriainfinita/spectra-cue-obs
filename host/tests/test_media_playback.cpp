@@ -839,3 +839,42 @@ TEST_CASE("media playback satisfies the playback contract") {
     REQUIRE(p->media_time().has_value());
     p->stop();
 }
+
+TEST_CASE("auto fade-out ends with the file when the out-point is past it", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 1; s.out_ms = 9000ms; s.natural_end_ms = 4000ms;
+    s.fade_out_ms = 1000ms;
+    REQUIRE(mp.create_for_bus("m", s, [] {}));
+    SourceHandle bus = obs.create_bus("b", nullptr);
+    mp.attach_send(bus, 1.0f);
+    mp.set_master(1.0f);
+    obs.rec(mp.handle())->time = 3500ms;
+    mp.update(0ms);
+    REQUIRE(mp.fadeout_factor() == Catch::Approx(0.5).margin(0.01));
+}
+
+TEST_CASE("a play count with an out-point plays every pass", "[media_playback]") {
+    FakeObsBackend obs;
+    MediaPlayback mp(obs);
+    MediaSettings s;
+    s.file = "a.wav"; s.play_count = 2; s.start_ms = 500ms; s.out_ms = 2000ms;
+    s.natural_end_ms = 4000ms;
+    int finished = 0;
+    REQUIRE(mp.create_for_bus("m", s, [&] { ++finished; }));
+    auto h = mp.handle();
+    obs.rec(h)->time = 2010ms;
+    mp.update(0ms);
+    REQUIRE(finished == 0);
+    REQUIRE(mp.plays_done() == 1);
+    obs.rec(h)->time = 2030ms;              // the seek has not landed yet
+    mp.update(20ms);
+    REQUIRE(finished == 0);
+    REQUIRE(mp.plays_done() == 1);
+    obs.rec(h)->time = 600ms;
+    mp.update(40ms);
+    obs.rec(h)->time = 2010ms;
+    mp.update(60ms);
+    REQUIRE(finished == 1);
+}

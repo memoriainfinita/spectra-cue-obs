@@ -160,3 +160,21 @@ TEST_CASE("probed duration matches what the reader delivers") {
     // And the length it declares is that same number, not a second derivation.
     REQUIRE(s->length() == delivered);
 }
+
+TEST_CASE("what a source declares is what it delivers, at any speed") {
+    // The reader ends where length() says. A source that delivers less leaves it
+    // waiting for samples that never come.
+    for (std::uint32_t file_rate : {48000u, 44100u})
+        for (double speed : {1.0, 0.5, 0.7, 1.3, 1.5, 2.0}) {
+            auto path = write_ramp_wav(file_rate, 2, 100003);
+            auto s = FfmpegAudioSource::open(path.string(), 48000, 2);
+            REQUIRE(s != nullptr);
+            s->set_rate(speed);
+            std::vector<float> l(4096), r(4096);
+            float* out[2] = {l.data(), r.data()};
+            std::int64_t total = 0;
+            while (std::size_t got = s->read(4096, out)) total += static_cast<std::int64_t>(got);
+            CAPTURE(file_rate, speed, total, s->length());
+            CHECK(total >= s->length());
+        }
+}

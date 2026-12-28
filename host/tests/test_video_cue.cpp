@@ -220,3 +220,23 @@ TEST_CASE("video opacity couples with the auto fade-out near the end") {
     inst->update(std::chrono::milliseconds{10});
     REQUIRE(m->opacity == Catch::Approx(1.0).margin(0.02));   // restored
 }
+
+TEST_CASE("a video cue at another speed counts playing time", "[video_cue]") {
+    using ms = std::chrono::milliseconds;
+    BusFixture f;
+    VideoCueType type(f.obs, f.pool, f.buses);
+    f.obs.probe_table["v.mp4"] = ms{10000};
+    spectra::Cue c = spectra::Cue::make("1", "video");
+    c.target = "v.mp4";
+    c.params = {{"bus", "main"}, {"rate", 2.0}, {"media_in_ms", 2000}};   // 4 s to listen to
+    double prog = -1; ms pos{-1};
+    spectra::CueTypeCallbacks cb;
+    cb.on_progress = [&](double p, ms t) { prog = p; pos = t; };
+    auto inst = type.create_instance(c, cb);
+    REQUIRE(inst->start());
+    inst->seek(ms{1000});                        // one second in is 2 s of the file
+    REQUIRE(f.member()->time == ms{4000});
+    inst->update(ms{0});
+    REQUIRE(prog == Catch::Approx(0.25));
+    REQUIRE(pos == ms{1000});
+}

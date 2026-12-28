@@ -48,7 +48,7 @@ Compilación, tests, generación de shows, sondas CDP, plugin OBS e instalación
 **Retomar por:** la 0.2.0, primera para Mac, está publicada (2026-12-27):
 https://github.com/memoriainfinita/spectra-cue-obs/releases/tag/v0.2.0
 Los archivos de Windows son los de `dist\2026-12-27\`; los de Mac, los de `dist/2026-12-27/` del Mac. El 33.0.3 portable tiene
-una compilación de `master` posterior a la 0.2.0, con la duración y el cambio de archivo de medios, sin publicar (ver `CHANGELOG.md`);
+una compilación de `master` posterior a la 0.2.0, con todo lo de `Unreleased`, sin publicar (ver `CHANGELOG.md`);
 el OBS de Steam (33.0.1) sigue con la 0.1.0. Sigue lo pendiente de TODO.
 
 **macOS**, unido a `master`: el plugin compila (universal, macOS 13+, firma ad hoc) y carga en OBS 32.2.2 en un Mac
@@ -84,6 +84,12 @@ sistema, el renderizador Metal, MIDI y serie con un aparato, el plugin en un Mac
   que lo haya).
 
 ## Aparcado
+
+- [ ] **Punto de entrada en vídeo con pocos fotogramas clave**: OBS salta al fotograma clave anterior, así que la cue empieza
+  antes de lo pedido (visto el 2026-12-28 con un vídeo de uno solo). El manual no lo dice.
+
+- [ ] **Saltar dentro de una cue que se repite**: `seek_cue` cuenta desde el punto de entrada de una pasada, y la barra es el
+  total de todas. Un clic más allá de la primera pasada cae tras el punto de salida. Leído en el código, sin probar.
 
 - [ ] **Comentarios fuera de la batida** (terminada el 2026-12-28, ver history): `host/tools/make_example_shows.cpp`,
   `host/tools/dev_server.py` y `tools/audio_bench` no estaban en el alcance y citan líneas de otros archivos que ya no

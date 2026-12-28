@@ -145,7 +145,7 @@ TEST_CASE("an auto fade out reaches zero at its anchor") {
     Buf b(480);
     v->render(480, b.out);
     // The whole block is inside the window: sample 10 is 9.79 ms from the anchor.
-    REQUIRE(b.l[10] / 10.0 == Catch::Approx(0.9).margin(0.01));
+    REQUIRE(b.l[10] / 10.0 == Catch::Approx(0.979).margin(0.002));
     REQUIRE(b.l[240] / 240.0 == Catch::Approx(0.5).margin(0.01));
     REQUIRE(b.l[479] / 479.0 == Catch::Approx(0.0).margin(0.01));
 }
