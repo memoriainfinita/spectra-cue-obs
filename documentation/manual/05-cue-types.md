@@ -38,6 +38,10 @@ filters: `.mp4 .mkv .mov .webm`), plus on-screen geometry:
 A fade on a video cue couples **opacity and volume together** from zero. The
 **Waveform** tab (audio) and the **Warp** tab (corner-pin) both apply.
 
+With a **Media in**, some videos start a little earlier than asked. OBS jumps to the
+keyframe before that point, and a video with few keyframes has them far apart. If the
+start has to be exact, export the video with more keyframes, or already trimmed.
+
 ## Image
 
 Shows a still image over the program. Uses the same geometry fields as video

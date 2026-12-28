@@ -37,6 +37,11 @@ Reproduce vídeo en la salida de programa. Tiene todos los campos de audio anter
 Un fundido en una cue de vídeo lleva **la opacidad y el volumen juntos** desde cero. Se le
 aplican tanto la pestaña **Forma de onda** (audio) como la pestaña **Deformar** (esquinas).
 
+Con **Entrada del medio**, algunos vídeos empiezan un poco antes de lo pedido. OBS salta al
+fotograma clave anterior a ese punto, y en un vídeo con pocos fotogramas clave están muy
+separados. Si el comienzo tiene que ser exacto, exporta el vídeo con más fotogramas clave, o
+ya recortado.
+
 ## Imagen
 
 Muestra una imagen fija sobre el programa. Usa los mismos campos de geometría que el

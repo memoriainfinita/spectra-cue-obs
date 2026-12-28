@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-28)
+
+For Windows. The Mac version is still 0.2.0.
 
 ### Fixed
 
